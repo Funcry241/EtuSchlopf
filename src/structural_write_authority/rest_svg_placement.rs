@@ -1,11 +1,16 @@
 use super::parse_atomic_notes;
-use super::svg_notation_geometry::rests::{Reading, Scene, improves};
+use super::svg_notation_geometry::rests::{
+    Reading, Scene, improves, required_rest_clearance_in_staff_spaces,
+};
 use crate::arrangement::InteriorRestReadSet;
 use crate::pipeline::PhraseSvgPreview;
 use anyhow::{Context, Result};
 use roxmltree::{Document, Node};
 use std::collections::BTreeMap;
 use std::ops::Range;
+
+#[path = "rest_svg_owned_clearance.rs"]
+mod owned_clearance;
 
 type Edit = (usize, usize, String);
 
@@ -263,7 +268,8 @@ impl PlacementProof<'_> {
     // in the marked page and pass the geometry proof in the plain page.
     fn confirms_move(plain: &Scene, marked: &Scene, rest: &Rest, before: &Reading) -> bool {
         marked.reading(&rest.tags).is_some_and(|after| {
-            marked.clearance(&after) >= 0.50 && plain.verifies_move(before, &after)
+            marked.clearance(&after) >= required_rest_clearance_in_staff_spaces()
+                && plain.verifies_move(before, &after)
         })
     }
 
@@ -394,7 +400,7 @@ fn placement(
             if rest.anchor == anchor
                 || rest.movement(anchor).is_none()
                 || !improves(origin, &after)
-                || trial.clearance(&after) < 0.50
+                || trial.clearance(&after) < required_rest_clearance_in_staff_spaces()
             {
                 continue;
             }
@@ -463,6 +469,46 @@ fn placement(
     None
 }
 
+pub(crate) fn continued_master_rest_reads(
+    master: &crate::structural_write_authority::MasterAdoptedState,
+    source: &str,
+) -> Result<InteriorRestReadSet> {
+    let roles = master.selected_interior_roles().map_err(anyhow::Error::msg)?;
+    anyhow::ensure!(
+        !roles.is_empty() && roles.first_open().is_none(),
+        "FinalAutomaticRestClearance: missing continued Master roles"
+    );
+    roles.rest_read_set(source)
+}
+
+pub(crate) fn observe_automatic(
+    source: &str,
+    owned: &InteriorRestReadSet,
+    preview: &mut PhraseSvgPreview,
+) -> Result<usize> {
+    let clearances = owned_clearance::measure(source, owned, |xml| {
+        if preview.wants_slur_paint() {
+            return None;
+        }
+        render_shadow(preview, xml)
+    })
+    .context("Pausenfreiheit im Schlussrender konnte nicht gemessen werden")?;
+    for rest in &clearances {
+        anyhow::ensure!(
+            rest.passes(),
+            "Pausenfreiheit im Schlussrender von 0,50 Zwischenräumen ist nicht belegt (XML-Position {})",
+            rest.note.start
+        );
+    }
+    Ok(clearances.len())
+}
+
+fn render_shadow(preview: &mut PhraseSvgPreview, source: &str) -> Option<Vec<String>> {
+    preview.render(source, |path, bytes| {
+        crate::structural_write_authority::write_renderer_feasibility_shadow_candidate_authorized(path, bytes).ok()
+    })
+}
+
 pub(crate) fn adopt(
     state: &mut crate::structural_write_authority::RenderSovereignState,
     preview: &mut PhraseSvgPreview,
@@ -473,9 +519,7 @@ pub(crate) fn adopt(
     let root = state.require_state_root("FinalRenderedRestHeight");
     let owned_rests = state.interior_reads_for_root(&root)?;
     let Some(verified) = placement(root.document(), &owned_rests, |xml| {
-        preview.render(xml, |path, bytes| {
-            crate::structural_write_authority::write_renderer_feasibility_shadow_candidate_authorized(path, bytes).ok()
-        })
+        render_shadow(preview, xml)
     }) else {
         return Ok(0);
     };

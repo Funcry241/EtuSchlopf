@@ -53,6 +53,7 @@ pub struct MidiSeedStats {
     /// takes it out of the stats immediately and transports it with the seed.
     pub(crate) master_genesis: Option<crate::master_state_identity::MasterGenesisIdentity>,
     pub(crate) rhythmic_courses: MidiSeedRhythmicCourses,
+    pub(crate) written_role_report: String,
     pub(crate) notation_time: std::sync::Arc<NotationTimePlan>,
 }
 
@@ -1925,12 +1926,13 @@ pub fn midi_to_musicxml_seed_with_profile_and_hotspots(
         source_selection_solver_causality: SourceSelectionSolverCausalityProjection::default(),
         master_genesis: None,
         rhythmic_courses,
+        written_role_report: String::new(),
         notation_time,
     };
 
     let mut stats = stats;
     let (proposed_roles, presentation) = interior_rest_role::admitted_presentation(
-        &stats.rhythmic_courses, decoded.opening_key_signature,
+        &stats.rhythmic_courses, decoded.opening_key_signature, &mut stats.written_role_report,
     )?;
     stats.rhythmic_courses.presentation_voices = presentation;
     let (xml, measure_raw_note_counts, serialized_source_identity_rows) =

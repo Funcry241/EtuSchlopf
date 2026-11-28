@@ -2,7 +2,13 @@
 //! address this exact plan and are consumed once by its emission receipt.
 use super::{MidiSeedRhythmicCourses, PlannedSeedOccurrence, RhythmicCreationIdentity};
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write;
 use std::ops::Range;
+
+#[path = "interior_rest_role/graph.rs"]
+mod graph;
+
+use graph::Outcome;
 
 type Lane = (RhythmicCreationIdentity, usize);
 
@@ -41,9 +47,83 @@ pub(crate) struct BoundInteriorRole {
 pub(super) struct PlannedRole {
     staff: u8,
     upper: Lane,
+    baseline_orientation: bool,
     slots: Vec<usize>,
     pauses: Vec<[usize; 3]>,
     cursor_voices: BTreeMap<usize, usize>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum GroupRejection {
+    UnboundSection,
+    Chord,
+    InvalidCarrier,
+    TieChain,
+    LaneCount,
+    LaneCoverage,
+    GraphUnresolved,
+    LaneMismatch,
+    NoProof,
+    Cursor,
+    ClaimConflict,
+    StaffTransfer,
+}
+
+enum GroupDisposition {
+    Bound { changed: bool },
+    Rejected(GroupRejection),
+}
+
+fn report_group_outcome(
+    plan: &MidiSeedRhythmicCourses,
+    staff: u8,
+    slots: &[usize],
+    pauses: &[[usize; 3]],
+    disposition: GroupDisposition,
+    report: &mut String,
+) {
+    let rows = &plan.planned;
+    let sources = slots
+        .iter()
+        .filter_map(|&slot| rows[slot].source)
+        .collect::<BTreeSet<_>>();
+    let ticks = pauses
+        .iter()
+        .map(|&[_, rest, _]| rows[rest].interval.start)
+        .collect::<BTreeSet<_>>();
+    let measures = ticks
+        .iter()
+        .filter_map(|&tick| plan.metric.ordinal_at(tick).map(|index| index + 1))
+        .collect::<BTreeSet<_>>();
+    let _ = write!(
+        report,
+        "WrittenRoleGroup: staff={staff}; measures={measures:?}; rest_ticks={ticks:?}; sources={sources:?}; "
+    );
+    match disposition {
+        GroupDisposition::Bound { changed } => {
+            let _ = writeln!(report, "outcome=bound; changed={changed}");
+        }
+        GroupDisposition::Rejected(GroupRejection::NoProof) => {
+            let _ = writeln!(
+                report,
+                "outcome=not_admitted; reason=NoProof; detail=kein Nachweis"
+            );
+        }
+        GroupDisposition::Rejected(reason) => {
+            let _ = writeln!(report, "outcome=not_admitted; reason={reason:?}");
+        }
+    }
+}
+
+impl PlannedRole {
+    fn report(
+        &self,
+        plan: &MidiSeedRhythmicCourses,
+        outcome: GroupDisposition,
+        report: &mut String,
+    ) {
+        report_group_outcome(plan, self.staff, &self.slots, &self.pauses, outcome, report);
+    }
 }
 
 impl PlannedRole {
@@ -106,7 +186,7 @@ fn connect_fragments(
     rows: &[PlannedSeedOccurrence],
     slots: &[usize],
     edges: &mut [Vec<usize>],
-    invalid: &mut [bool],
+    invalid: &mut [Option<GroupRejection>],
 ) {
     let mut sources: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
     for &i in slots {
@@ -133,7 +213,7 @@ fn connect_fragments(
             }
         } else {
             for &slot in fragments {
-                invalid[slot] = true;
+                invalid[slot].get_or_insert(GroupRejection::TieChain);
             }
         }
     }
@@ -143,12 +223,14 @@ fn collect_staff(
     plan: &MidiSeedRhythmicCourses,
     staff: u8,
     mut slots: Vec<usize>,
+    report: &mut String,
 ) -> Vec<PlannedRole> {
     let rows = &plan.planned;
     slots.sort_by_key(|&i| (rows[i].interval.start, rows[i].interval.end, i));
+    let proven_roles = staff_role_proof(rows, &slots, staff, report);
     let mut lanes: BTreeMap<Lane, LaneIntervals> = BTreeMap::new();
     let mut edges = vec![Vec::new(); rows.len()];
-    let mut invalid = vec![false; rows.len()];
+    let mut invalid = vec![None; rows.len()];
     let mut overlaps = BTreeSet::new();
     let mut active = Vec::<usize>::new();
     for &i in &slots {
@@ -158,16 +240,26 @@ fn collect_staff(
             .or_default()
             .push(i, row.interval.end);
         let scope = plan.metric.ordinal_at(row.interval.start);
-        invalid[i] = scope.is_none_or(|bar| {
+        invalid[i] = if scope.is_none_or(|bar| {
             !plan.bound_written_sections.contains(&(bar, staff))
                 || plan
                     .metric
                     .measure(bar)
                     .is_none_or(|b| row.interval.end > b.end)
-        }) || row.interval.is_empty()
-            || row.chord
+        }) {
+            Some(GroupRejection::UnboundSection)
+        } else if row.chord {
+            // Frozen voice-channel transfer requires separable carriers.
+            // Chords still participate in the proof above.
+            Some(GroupRejection::Chord)
+        } else if row.interval.is_empty()
             || row.source.is_some() != row.pitch.is_some()
-            || (row.source.is_none() && (row.tie_start || row.tie_stop));
+            || (row.source.is_none() && (row.tie_start || row.tie_stop))
+        {
+            Some(GroupRejection::InvalidCarrier)
+        } else {
+            None
+        };
         if row.source.is_none() && row.pitch.is_none() {
             continue;
         }
@@ -250,11 +342,27 @@ fn collect_staff(
             }
         }
         component.sort_unstable();
-        if component.iter().any(|&i| invalid[i]) {
+        let bound = component
+            .iter()
+            .filter_map(|i| pauses.get(i).copied())
+            .collect::<Vec<_>>();
+        let refuse = |reason, report: &mut String| {
+            report_group_outcome(
+                plan,
+                staff,
+                &component,
+                &bound,
+                GroupDisposition::Rejected(reason),
+                report,
+            );
+        };
+        if let Some(reason) = component.iter().filter_map(|&i| invalid[i]).min() {
+            refuse(reason, report);
             continue;
         }
         let occupied: BTreeSet<_> = component.iter().map(|&i| lane(&rows[i], staff)).collect();
         if occupied.len() != 2 {
+            refuse(GroupRejection::LaneCount, report);
             continue;
         }
         let min = component
@@ -271,41 +379,94 @@ fn collect_staff(
             let local = lanes[key].window(rows, &(min..max));
             local
                 .iter()
-                .all(|&i| !intersects(&rows[i].interval, &(min..max)) || !invalid[i])
+                .all(|&i| !intersects(&rows[i].interval, &(min..max)) || invalid[i].is_none())
                 && covers(local, rows, &(min..max), false)
         }) {
+            refuse(GroupRejection::LaneCoverage, report);
             continue;
         }
-        let mut upper = BTreeSet::new();
-        let mut ordered = true;
-        for &i in &component {
-            for &j in &edges[i] {
-                let (a, b) = (&rows[i], &rows[j]);
-                let (Some(x), Some(y)) = (a.pitch, b.pitch) else {
-                    continue;
-                };
-                if j <= i || !intersects(&a.interval, &b.interval) {
+        let inherited_upper = baseline_upper_lane(rows, &edges, &component, staff);
+        let upper = match inherited_upper {
+            Some(upper) => upper,
+            None => match graph_upper_lane(rows, &component, staff, &proven_roles) {
+                Ok(upper) => upper,
+                Err(reason) => {
+                    refuse(reason, report);
                     continue;
                 }
-                ordered &= x != y && lane(a, staff).1 != lane(b, staff).1;
-                upper.insert(lane(if x > y { a } else { b }, staff));
-            }
-        }
-        if ordered && upper.len() == 1 {
-            let bound = component
-                .iter()
-                .filter_map(|i| pauses.get(i).copied())
-                .collect();
-            groups.push(PlannedRole {
-                staff,
-                upper: *upper.first().unwrap(),
-                slots: component,
-                pauses: bound,
-                cursor_voices: BTreeMap::new(),
-            });
-        }
+            },
+        };
+        groups.push(PlannedRole {
+            staff,
+            upper,
+            baseline_orientation: inherited_upper.is_some(),
+            slots: component,
+            pauses: bound,
+            cursor_voices: BTreeMap::new(),
+        });
     }
     groups
+}
+
+// Preserve the orientation accepted by r2034, including members linked
+// through a pause that have no sounding edge of their own.
+fn baseline_upper_lane(
+    rows: &[PlannedSeedOccurrence],
+    edges: &[Vec<usize>],
+    component: &[usize],
+    staff: u8,
+) -> Option<Lane> {
+    let mut upper = BTreeSet::new();
+    for &i in component {
+        for &j in &edges[i] {
+            let (a, b) = (&rows[i], &rows[j]);
+            let (Some(x), Some(y)) = (a.pitch, b.pitch) else {
+                continue;
+            };
+            if j <= i || !intersects(&a.interval, &b.interval) {
+                continue;
+            }
+            if x == y || lane(a, staff).1 == lane(b, staff).1 {
+                return None;
+            }
+            upper.insert(lane(if x > y { a } else { b }, staff));
+        }
+    }
+    (upper.len() == 1).then(|| *upper.first().expect("one baseline upper lane"))
+}
+
+fn graph_upper_lane(
+    rows: &[PlannedSeedOccurrence],
+    component: &[usize],
+    staff: u8,
+    proven_roles: &BTreeMap<usize, WrittenRole>,
+) -> Result<Lane, GroupRejection> {
+    let mut lane_roles = BTreeMap::new();
+    for &slot in component {
+        let note = &rows[slot];
+        let Some(source) = note.source else {
+            continue;
+        };
+        let role = *proven_roles
+            .get(&source)
+            .ok_or(GroupRejection::GraphUnresolved)?;
+        if lane_roles
+            .insert(lane(note, staff), role)
+            .is_some_and(|prior| prior != role)
+        {
+            return Err(GroupRejection::LaneMismatch);
+        }
+    }
+    let mut upper_lanes = lane_roles
+        .iter()
+        .filter_map(|(&lane, &role)| (role == WrittenRole::Upper).then_some(lane));
+    if lane_roles.len() == 2
+        && let Some(upper) = upper_lanes.next()
+        && upper_lanes.next().is_none()
+    {
+        return Ok(upper);
+    }
+    Err(GroupRejection::LaneMismatch)
 }
 
 // Chords can have non-monotone ends. The prefix maximum bounds a local
@@ -338,7 +499,84 @@ impl LaneIntervals {
     }
 }
 
-pub(super) fn plan(input: &MidiSeedRhythmicCourses) -> Vec<PlannedRole> {
+fn staff_role_proof(
+    rows: &[PlannedSeedOccurrence],
+    slots: &[usize],
+    staff: u8,
+    report: &mut String,
+) -> BTreeMap<usize, WrittenRole> {
+    // Only sounding intervals participate. The first and last fragment delimit
+    // one source tone; connect_fragments separately checks that each writable
+    // group retains an exact, contiguous tie chain.
+    let mut sources = BTreeMap::<usize, (Range<i64>, i32)>::new();
+    for &slot in slots {
+        let row = &rows[slot];
+        if let (Some(source), Some(pitch), false) = (row.source, row.pitch, row.interval.is_empty())
+        {
+            sources
+                .entry(source)
+                .and_modify(|(interval, _)| interval.end = interval.end.max(row.interval.end))
+                .or_insert((row.interval.clone(), pitch));
+        }
+    }
+    let components = graph::classify(
+        sources
+            .iter()
+            .map(|(&source, (interval, pitch))| (source, interval.clone(), *pitch)),
+    );
+    let mut counts = [0; 6];
+    let mut roles = BTreeMap::new();
+    for component in components {
+        let outcome = component.outcome;
+        let index = match outcome {
+            Outcome::Oriented { .. } => 0,
+            Outcome::Crossing => 1,
+            Outcome::Interleaved => 2,
+            Outcome::Unisono => 3,
+            Outcome::Isolated => 4,
+            Outcome::ThirdLayer => 5,
+        };
+        counts[index] += 1;
+        if let Outcome::Oriented { upper } = outcome {
+            roles.extend(component.members.into_iter().map(|(source, color)| {
+                let role = if color == upper {
+                    WrittenRole::Upper
+                } else {
+                    WrittenRole::Lower
+                };
+                (source, role)
+            }));
+        } else if !matches!(outcome, Outcome::Isolated) {
+            let sources = component
+                .members
+                .iter()
+                .map(|&(id, _)| id)
+                .collect::<Vec<_>>();
+            let _ = write!(
+                report,
+                "\nWrittenRoleOpen: staff={staff}; reason={outcome:?}; sources={sources:?}"
+            );
+            if !matches!(outcome, Outcome::ThirdLayer) {
+                let _ = write!(report, "; partition={:?}", component.members);
+            }
+        }
+    }
+    let [
+        oriented,
+        crossing,
+        interleaved,
+        unisono,
+        isolated,
+        third_layer,
+    ] = counts;
+    let _ = writeln!(
+        report,
+        "\nWrittenRoleGraph: staff={staff}; oriented={oriented}; crossing={crossing}; interleaved={interleaved}; unisono={unisono}; isolated={isolated}; third_layer={third_layer}"
+    );
+    roles
+}
+
+fn role_plan(input: &MidiSeedRhythmicCourses, report: &mut String) -> Vec<PlannedRole> {
     if input.source_voices || input.bound_written_sections.is_empty() {
         return Vec::new();
     }
@@ -355,8 +593,13 @@ pub(super) fn plan(input: &MidiSeedRhythmicCourses) -> Vec<PlannedRole> {
     }
     by_staff
         .into_iter()
-        .flat_map(|(staff, rows)| collect_staff(input, staff, rows))
+        .flat_map(|(staff, rows)| collect_staff(input, staff, rows, report))
         .collect()
+}
+
+#[cfg(test)]
+fn plan(input: &MidiSeedRhythmicCourses) -> Vec<PlannedRole> {
+    role_plan(input, &mut String::new())
 }
 
 fn written_voice(row: &PlannedSeedOccurrence, group: &PlannedRole) -> usize {
@@ -440,7 +683,11 @@ fn group_voices<'a>(
 
 /// Conflicting claims withdraw every group that needs the same occurrence.
 /// Independent groups on other occurrences retain their assignments.
-fn retain_compatible_claims(input: &MidiSeedRhythmicCourses, groups: &mut Vec<PlannedRole>) {
+fn retain_compatible_claims(
+    input: &MidiSeedRhythmicCourses,
+    groups: &mut Vec<PlannedRole>,
+    report: &mut String,
+) {
     let mut assigned = BTreeMap::new();
     let mut conflicts = BTreeSet::new();
     for (slot, voice) in groups.iter().flat_map(|group| group_voices(input, group)) {
@@ -452,8 +699,17 @@ fn retain_compatible_claims(input: &MidiSeedRhythmicCourses, groups: &mut Vec<Pl
         }
     }
     if !conflicts.is_empty() {
-        groups
-            .retain(|group| group_voices(input, group).all(|(slot, _)| !conflicts.contains(&slot)));
+        groups.retain(|group| {
+            let compatible = group_voices(input, group).all(|(slot, _)| !conflicts.contains(&slot));
+            if !compatible {
+                group.report(
+                    input,
+                    GroupDisposition::Rejected(GroupRejection::ClaimConflict),
+                    report,
+                );
+            }
+            compatible
+        });
     }
 }
 
@@ -462,19 +718,58 @@ fn retain_compatible_claims(input: &MidiSeedRhythmicCourses, groups: &mut Vec<Pl
 pub(super) fn admitted_presentation(
     input: &MidiSeedRhythmicCourses,
     key: Option<super::MidiKeySignature>,
+    report: &mut String,
 ) -> anyhow::Result<(Vec<PlannedRole>, BTreeMap<usize, usize>)> {
-    let mut groups = plan(input);
+    let slur_paint = crate::pipeline::PhraseSvgPreview::default().wants_slur_paint();
+    let _ = writeln!(
+        report,
+        "WrittenRoleAdmissionPolicy: baseline=r2034; new_group_geometry=unavailable"
+    );
+    // Scope: the r2034 baseline can keep its original bindings. New
+    // graph groups remain open until their layout envelope is known.
+    admitted_presentation_with(input, key, report, |input, group| {
+        !slur_paint
+            && group.baseline_orientation
+            && super::interior_rest_band::unique_for_group(input, group, key)
+    })
+}
+
+pub(super) fn admitted_presentation_with(
+    input: &MidiSeedRhythmicCourses,
+    key: Option<super::MidiKeySignature>,
+    report: &mut String,
+    has_geometry_proof: impl Fn(&MidiSeedRhythmicCourses, &PlannedRole) -> bool,
+) -> anyhow::Result<(Vec<PlannedRole>, BTreeMap<usize, usize>)> {
+    let mut groups = role_plan(input, report);
+    groups.retain(|group| {
+        let proven = has_geometry_proof(input, group);
+        if !proven {
+            group.report(
+                input,
+                GroupDisposition::Rejected(GroupRejection::NoProof),
+                report,
+            );
+        }
+        proven
+    });
     groups.retain_mut(|group| match accompanying_cursor_voices(input, group) {
         Some(voices) => {
             group.cursor_voices = voices;
             true
         }
-        None => false,
+        None => {
+            group.report(
+                input,
+                GroupDisposition::Rejected(GroupRejection::Cursor),
+                report,
+            );
+            false
+        }
     });
-    groups.retain(|group| super::interior_rest_band::unique_for_group(input, group, key));
-    retain_compatible_claims(input, &mut groups);
+    retain_compatible_claims(input, &mut groups, report);
     if groups.is_empty() || !input.preserve_attacks {
         let voices = presentation_voices(input, &groups)?;
+        report_admission(input, &groups, &voices, report);
         return Ok((groups, voices));
     }
     let base_moves = opening_staff_transfers(input, key, &BTreeMap::new());
@@ -487,7 +782,7 @@ pub(super) fn admitted_presentation(
             .collect::<BTreeSet<_>>();
         let previous = groups.len();
         groups.retain(|group| {
-            !moved.iter().any(|&slot| {
+            let affected = moved.iter().any(|&slot| {
                 group.slots.contains(&slot)
                     || (group.staff == 2
                         && group.slots.iter().any(|&member| {
@@ -496,12 +791,64 @@ pub(super) fn admitted_presentation(
                                 &input.planned[slot].interval,
                             )
                         }))
-            })
+            });
+            if affected {
+                group.report(
+                    input,
+                    GroupDisposition::Rejected(GroupRejection::StaffTransfer),
+                    report,
+                );
+            }
+            !affected
         });
         if groups.len() == previous {
+            report_admission(input, &groups, &voices, report);
             return Ok((groups, voices));
         }
     }
+}
+
+fn report_admission(
+    input: &MidiSeedRhythmicCourses,
+    groups: &[PlannedRole],
+    voices: &BTreeMap<usize, usize>,
+    report: &mut String,
+) {
+    if report.is_empty() {
+        return;
+    }
+    let mut changed = BTreeSet::new();
+    for group in groups {
+        let group_changed = group_voices(input, group)
+            .any(|(slot, voice)| lane(&input.planned[slot], group.staff).1 != voice);
+        group.report(
+            input,
+            GroupDisposition::Bound {
+                changed: group_changed,
+            },
+            report,
+        );
+        for &slot in &group.slots {
+            let row = &input.planned[slot];
+            let original = lane(row, group.staff).1;
+            if let Some(source) = row.source
+                && original != voices[&slot]
+                && changed.insert(source)
+            {
+                let _ = writeln!(
+                    report,
+                    "WrittenRoleSeedChange: staff={}; source={source}; tick={}; voice={original}->{}",
+                    group.staff, row.interval.start, voices[&slot]
+                );
+            }
+        }
+    }
+    let _ = writeln!(
+        report,
+        "WrittenRoleSeedAdmission: groups={}; changed_sources={}",
+        groups.len(),
+        changed.len()
+    );
 }
 
 fn opening_staff_transfers(

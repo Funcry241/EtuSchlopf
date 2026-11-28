@@ -213,6 +213,9 @@ fn run_render_pdf_source_selection_stage(
     } else {
         source.musicxml_out.as_path()
     };
+    let master_has_written_roles = pdf_render_requested
+        && !render_xml_selected_for_pdf
+        && master_state.selected_interior_roles().is_ok_and(|roles| !roles.is_empty());
     let committed_voice_plan = final_pdf_source_commit
         .as_ref()
         .and_then(|commit| commit.committed_voice_plan().cloned());
@@ -403,6 +406,30 @@ fn run_render_pdf_source_selection_stage(
         anyhow::bail!(
             "FinalNotationHorizontalLayoutPlanningCutover: finaler Decision-Plan stimmt nicht mit dem snapshot-gebundenen Planvertrag ueberein"
         );
+    }
+
+    if pdf_render_requested {
+        let svg_source = &selected_final_notation_xml_before_renderer;
+        let automatic_rests = if render_xml_selected_for_pdf {
+            let root = render_state.require_state_root("FinalAutomaticRestClearance");
+            render_state.interior_reads_for_root(&root)
+        } else if master_has_written_roles {
+            rest_svg_placement::continued_master_rest_reads(master_state, svg_source)
+        } else {
+            Ok(Default::default())
+        };
+        // Only already approved r2034 bindings reach this observation.
+        match automatic_rests.and_then(|rests| {
+            rest_svg_placement::observe_automatic(svg_source, &rests, &mut phrase_preview)
+        }) {
+            Ok(0) => {}
+            Ok(checked) => console_progress(format!(
+                "Automatische Pausen im finalen Render bestätigt: {checked}"
+            )),
+            Err(error) => console_progress(format!(
+                "Pausenfreiheit im Schlussrender für r2034-Bindung offen: {error}"
+            )),
+        }
     }
 
     let mut pdf_actual_pages: Option<usize> = None;
