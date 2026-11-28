@@ -123,6 +123,13 @@ impl MasterAdoptedState {
         &self.document
     }
 
+    pub(crate) fn selected_interior_roles(&self) -> Result<crate::arrangement::InteriorRoleEpoch, String> {
+        let selected = self.selected_custody.as_ref().ok_or("Missing selected Master custody")?;
+        if let Some(reason) = &selected.unknown { return Err(reason.clone()); }
+        selected.bound.as_ref().ok_or("Missing selected Master material")?
+            .interior_role_epoch(&self.document).map_err(|error| format!("{error:#}"))
+    }
+
     pub(crate) fn original_respelling_input(&self, export_xml: &str)
         -> crate::master_state_identity::OriginalFunctionalRespellingChains {
         let received = (|| {

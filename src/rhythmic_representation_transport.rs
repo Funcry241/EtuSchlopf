@@ -304,6 +304,8 @@ impl RhythmicRepresentationTransport {
     }
 
     /// Complete original operation chain, including every intermediate state.
+    pub(crate) fn interior_role_steps(&self) -> &[RepresentationStep] { &self.steps }
+
     pub(crate) fn recorded_documents(&self) -> Result<(&str, &str)> {
         let first = self.steps.first().ok_or_else(|| anyhow::anyhow!("Missing recorded representation"))?;
         let mut previous = first.before.as_str();

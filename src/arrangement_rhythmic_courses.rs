@@ -74,6 +74,7 @@ impl ValidatedMemo {
 /// for a different later document and no canonical pitched-source role.
 #[derive(Clone)]
 pub(crate) struct ArrangementRhythmicCourses {
+    pub(super) interior_roles: Vec<crate::midi_seed::interior_rest_role::BoundInteriorRole>,
     coverage: Vec<SeedArrangementCourse>,
     roots: BTreeMap<RhythmicCreationIdentity, CourseOccurrence>,
     history: BTreeMap<RhythmicCreationIdentity, CreationEdge>,
@@ -158,7 +159,7 @@ impl ArrangementRhythmicCourses {
         let roots = occurrences.iter().map(|o| (o.creation, o.clone())).collect();
         let history = occurrences.iter().map(|o| (o.creation, o.edge())).collect();
         let state = Self {
-            coverage, roots, history, occurrences, snapshot: xml.to_owned(),
+            interior_roles: seed.interior_roles.clone(), coverage, roots, history, occurrences, snapshot: xml.to_owned(),
             validated: ValidatedMemo::default(),
         };
         state.validate_binding(xml)?;
@@ -192,7 +193,7 @@ impl ArrangementRhythmicCourses {
             history.insert(*id, edge.clone());
         }
         let state = Self {
-            coverage: self.coverage.clone(), roots: self.roots.clone(),
+            interior_roles: self.interior_roles.clone(), coverage: self.coverage.clone(), roots: self.roots.clone(),
             history, occurrences, snapshot: xml.to_owned(), validated: ValidatedMemo::default(),
         };
         state.validate_binding(xml)?;

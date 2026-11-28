@@ -1455,6 +1455,15 @@ pub(super) fn check_original_component_written_reuse(
     if rests.len() != after.non_pitched_note_positions.len() {
         return Err(sharing_error("original_written_reuse_unknown_rest_positions"));
     }
+    // Both original projections preserve every non-pitched resource above.
+    // Compare their physical cursor positions as well. A cursor on a received
+    // role's lane in another measure cannot occupy this written occurrence.
+    let received_sources = canonical.written_interior_roles.iter()
+        .flat_map(|epoch| epoch.pitched_role_groups()).flatten()
+        .map(|(source,_,_)| source).collect::<BTreeSet<_>>();
+    let received_lanes = before.notes.values().filter(|note| received_sources.contains(&note.source))
+        .map(|note| (note.measure, note.label.as_str())).collect::<BTreeSet<_>>();
+    let same_cursors = before.cursor_channels == after.cursor_channels;
     for (key, old) in &before.notes {
         let new = &after.notes[key];
         if old.source != new.source || old.attack != new.attack || old.measure != new.measure
@@ -1487,9 +1496,11 @@ pub(super) fn check_original_component_written_reuse(
                         .is_none_or(|rest_written| written.overlaps(rest_written)))
         { return Err(sharing_error("original_written_reuse_written_occupancy_collision")); }
         for (projection, label) in [(&before, &old.label), (&after, &new.label)] {
-            if projection.voices.channel_for_label(label)
-                .and_then(|channel| projection.protected_resources.get(&channel))
-                .is_some_and(|resources| resources.contains("forward") || resources.contains("backup"))
+            let channel = projection.voices.channel_for_label(label)
+                .ok_or_else(|| sharing_error("original_written_reuse_missing_cursor_channel"))?;
+            if projection.cursor_channels.iter().any(|(_, owner, measure)|
+                channel == *owner && (*measure == old.measure || !same_cursors
+                    || !received_lanes.contains(&(*measure,label.as_str()))))
             { return Err(sharing_error("original_written_reuse_unresolved_cursor_channel")); }
         }
     }

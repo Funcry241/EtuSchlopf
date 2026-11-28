@@ -88,6 +88,7 @@ fn run_final_render_notation_authority_stage(
     // es entsteht weder ein neuer Writer noch ein Repair-Pass.
     if final_render_source_available {
         let final_notation_root = render_state.require_state_root("FinalNotation B3");
+        let interior_roles = render_state.interior_roles_for_root(&final_notation_root)?;
         let final_clef_course_source_xml = final_notation_root.document().to_string();
         let mut final_notation_receipts = crate::master_state_identity::RenderTransitionReceipts::new();
         let mut final_chord_projection_input_xml = String::new();
@@ -145,33 +146,24 @@ fn run_final_render_notation_authority_stage(
         // ordering class without widening writer reachability to a noncanonical
         // pipeline writer. Selection is pure; materialization remains exclusively
         // inside the existing StructuralWriteAuthority RestVisibility capability.
-        let bound_shadow_before =
-            final_visible_shadow_bookkeeping_regression_candidates_with_voice_binding(
-                projected_continuation.xml(),
-                frozen_serialized_voice_plan,
-            )
-            .ok_or_else(|| {
-                anyhow::anyhow!(
-                    "FinalVisibleRestRoleFrozenVoiceBindingClosure konnte den gebundenen Kandidaten vor Materialisierung nicht klassifizieren"
-                )
-            })?;
+        let owned_rests = final_notation_receipts.interior_rest_reads_after(
+            interior_roles,
+            &final_clef_course_source_xml,
+            projected_continuation.xml(),
+            "FinalVisibleRestRoleFrozenVoiceBindingClosure input",
+        )?;
         let bound_shadow_replacements =
-            final_visible_shadow_bookkeeping_replacements_with_voice_binding(
+            final_visible_shadow_bookkeeping_replacements_protecting_roles(
                 projected_continuation.xml(),
                 frozen_serialized_voice_plan,
+                &owned_rests,
             )
             .ok_or_else(|| {
                 anyhow::anyhow!(
                     "FinalVisibleRestRoleFrozenVoiceBindingClosure konnte keinen relocatable Replacement-Plan ableiten"
                 )
             })?;
-        if bound_shadow_replacements.len() != bound_shadow_before {
-            anyhow::bail!(
-                "FinalVisibleRestRoleFrozenVoiceBindingClosure lokale Selektionsbilanz divergiert: candidates={} replacements={}",
-                bound_shadow_before,
-                bound_shadow_replacements.len(),
-            );
-        }
+        let bound_shadow_before = bound_shadow_replacements.len();
 
         let final_notation_candidate_xml = if bound_shadow_replacements.is_empty() {
             projected_continuation.xml().to_string()
@@ -188,16 +180,24 @@ fn run_final_render_notation_authority_stage(
             })?
         };
 
+        let owned_rests = final_notation_receipts.interior_rest_reads_after(
+            interior_roles,
+            &final_clef_course_source_xml,
+            &final_notation_candidate_xml,
+            "FinalVisibleRestRoleFrozenVoiceBindingClosure output",
+        )?;
         let bound_shadow_after =
-            final_visible_shadow_bookkeeping_regression_candidates_with_voice_binding(
+            final_visible_shadow_bookkeeping_replacements_protecting_roles(
                 &final_notation_candidate_xml,
                 frozen_serialized_voice_plan,
+                &owned_rests,
             )
             .ok_or_else(|| {
                 anyhow::anyhow!(
                     "FinalVisibleRestRoleFrozenVoiceBindingClosure konnte den gebundenen Kandidaten nach Materialisierung nicht klassifizieren"
                 )
-            })?;
+            })?
+            .len();
         let (bound_before_events, bound_before_backup_forward_ok) =
             collect_render_xml_note_events(projected_continuation.xml());
         let (bound_after_events, bound_after_backup_forward_ok) =

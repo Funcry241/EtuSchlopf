@@ -64,6 +64,8 @@ mod r1230_ir17_ir18_prepared_chain_tests {
         std::fs::remove_file(p).unwrap();
     }
 
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/unit/typed_role_ir17_guard.rs"));
+
     #[test]
     fn ir18_two_accepted_transactions_replay_in_order_and_typed_e025_commits() {
         let a = source();
@@ -122,7 +124,7 @@ mod r1230_ir17_ir18_prepared_chain_tests {
             assert_eq!(find_next_measure_bounds(&a, 0).expect("relocated numeric scope").2, base);
             let p = path("full-ir17");
             let _ = std::fs::remove_file(&p);
-            let (trial, candidate, chain) = build_strict_visible_rest_arithmetic_materializer_trial_prepared(&a, "test", &p).unwrap();
+            let (trial, candidate, chain) = build_strict_visible_rest_arithmetic_materializer_trial_prepared(&a, "test", &p, None).unwrap();
             assert!(trial.written);
             assert_eq!(trial.missing_inserted, 1);
             assert!(!p.exists(), "prepare is pure");
@@ -204,7 +206,7 @@ mod r1230_ir17_ir18_prepared_chain_tests {
         let a = source();
         let p = path("pure");
         std::fs::write(&p, "sentinel").unwrap();
-        let (_, _, chain) = build_strict_visible_rest_arithmetic_materializer_trial_prepared(&a, "test", &p).unwrap();
+        let (_, _, chain) = build_strict_visible_rest_arithmetic_materializer_trial_prepared(&a, "test", &p, None).unwrap();
         assert_eq!(std::fs::read_to_string(&p).unwrap(), "sentinel");
         chain.discard_unadopted(RenderDiscardReason::LosingCandidate);
         std::fs::remove_file(p).unwrap();
@@ -265,7 +267,7 @@ mod r1230_ir17_ir18_prepared_chain_tests {
         assert!(receipts.is_empty());
         receipts.discard_unadopted(RenderDiscardReason::LosingCandidate);
         let (trial, candidate, receipts) = build_strict_visible_rest_arithmetic_materializer_trial_prepared(
-            "not XML", "test", &p,
+            "not XML", "test", &p, None,
         ).unwrap();
         assert!(!trial.written);
         assert!(candidate.is_none());
@@ -313,7 +315,7 @@ mod r1230_ir17_ir18_prepared_chain_tests {
             assert_eq!(find_next_measure_bounds(&a, 0).expect("relocated numeric scope").2, base);
             let p = path("noop");
             let _ = std::fs::remove_file(&p);
-            let (trial, candidate, receipts) = build_strict_visible_rest_arithmetic_materializer_trial_prepared(&a, "test", &p).unwrap();
+            let (trial, candidate, receipts) = build_strict_visible_rest_arithmetic_materializer_trial_prepared(&a, "test", &p, None).unwrap();
             assert!(!trial.written);
             assert!(candidate.is_none());
             assert!(receipts.is_empty());

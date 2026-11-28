@@ -1027,3 +1027,33 @@ fn sustained_head_extends_only_its_bound_contiguous_tail() {
     }
     bound.course_carry_births(&receipt.unwrap()).unwrap();
 }
+
+
+#[test]
+fn equal_byte_replacement_cannot_acquire_the_emitter_copy_proof() {
+    let mut first = ActualBeamNoteMap::default();
+    first.copied(2..7, 6..11);
+    let mut explicit_replacement = ActualBeamNoteMap::default();
+    explicit_replacement.0.push((6..11, 6..11));
+    let mut untouched = ActualBeamNoteMap::default();
+    untouched.copied(6..11, 6..11);
+    let write = first.then(&explicit_replacement);
+    let copy = first.then(&untouched);
+    assert_eq!(write.0, copy.0);
+    assert!(write.1.is_empty());
+    assert_eq!(copy.1, vec![(2..7, 6..11)]);
+}
+
+
+#[test]
+fn only_the_pitched_notes_interelement_layout_can_be_replaced_on_the_copy_path() {
+    let note = "<note><pitch><step>D</step><octave>3</octave></pitch><voice>2</voice><beam number=\"1\">begin</beam></note>";
+    let spaced = note.replace("</voice><beam","</voice>\n  <beam");
+    assert_eq!(copy_pitched_note_with_layout(note,&spaced), Some(spaced.clone()));
+    for changed in [spaced.replace(">2</voice>",">1</voice>"), spaced.replace(">begin<",">end<"),
+        spaced.replace("<step>D","<step>E"),spaced.replace("</voice>","</voice><!--not whitespace-->")] {
+        assert!(copy_pitched_note_with_layout(note,&changed).is_none());
+    }
+    let rest="<note><rest/><voice>2</voice></note>";
+    assert!(copy_pitched_note_with_layout(rest,&rest.replace("/><voice","/> <voice")).is_none());
+}

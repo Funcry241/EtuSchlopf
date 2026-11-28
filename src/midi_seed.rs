@@ -25,6 +25,10 @@ use std::path::Path;
 
 #[path = "midi_seed/bound_duration.rs"]
 mod bound_duration;
+#[path = "midi_seed/interior_rest_band.rs"]
+mod interior_rest_band;
+#[path = "midi_seed/interior_rest_role.rs"]
+pub(crate) mod interior_rest_role;
 
 const DIVISIONS: i64 = 96;
 #[cfg(test)]
@@ -202,6 +206,8 @@ pub(crate) struct MidiSeedRhythmicCourses {
     sources: Vec<MidiSeedNote>,
     planned: Vec<PlannedSeedOccurrence>,
     occurrences: Vec<SeedRhythmicOccurrence>,
+    presentation_voices: BTreeMap<usize, usize>,
+    pub(crate) interior_roles: Vec<interior_rest_role::BoundInteriorRole>,
     metric: MetricTimeline,
     emission_snapshot: Option<String>,
     source_voices: bool,
@@ -1181,7 +1187,7 @@ impl MidiSeedRhythmicCourses {
             let planned = source_voice_fragments(sources, metric, source_voices, &courses)?;
             return Ok(Self {
                 courses, sources: sources.to_vec(), planned, occurrences: Vec::new(),
-                metric: metric.clone(), emission_snapshot: None, source_voices: true, bound_written_sections: BTreeSet::new(), preserve_attacks,
+                metric: metric.clone(), emission_snapshot: None, interior_roles: Vec::new(), presentation_voices: BTreeMap::new(), source_voices: true, bound_written_sections: BTreeSet::new(), preserve_attacks,
             });
         }
         if let Some(time) = bound_time {
@@ -1190,7 +1196,7 @@ impl MidiSeedRhythmicCourses {
                 .flat_map(|measure| [(measure, 1), (measure, 2)]).collect();
             return Ok(Self {
                 courses, sources: sources.to_vec(), planned, occurrences: Vec::new(),
-                metric: metric.clone(), emission_snapshot: None, source_voices: false,
+                metric: metric.clone(), emission_snapshot: None, interior_roles: Vec::new(), presentation_voices: BTreeMap::new(), source_voices: false,
                 bound_written_sections, preserve_attacks,
             });
         }
@@ -1429,7 +1435,7 @@ impl MidiSeedRhythmicCourses {
         }
         Ok(Self {
             courses, sources, planned, occurrences: Vec::new(),
-            metric: metric.clone(), emission_snapshot: None, source_voices: false, bound_written_sections, preserve_attacks,
+            metric: metric.clone(), emission_snapshot: None, interior_roles: Vec::new(), presentation_voices: BTreeMap::new(), source_voices: false, bound_written_sections, preserve_attacks,
         })
     }
 
@@ -1504,13 +1510,20 @@ impl MidiSeedRhythmicCourses {
         {
             return Err(anyhow!("Incomplete rhythmic seed creation inventory"));
         }
-        for (occurrence, planned) in self.occurrences.iter().zip(&self.planned) {
+        for (slot, (occurrence, planned)) in self.occurrences.iter().zip(&self.planned).enumerate() {
             let grace = occurrence.source.is_some_and(|ordinal| self.sources.iter()
                 .any(|n| n.source_ordinal == ordinal && n.len == 0));
             let course = self.courses.iter().find(|c| c.creation == occurrence.course)
                 .ok_or_else(|| anyhow!("Foreign rhythmic course"))?;
             let fragment = xml.get(occurrence.bytes.clone())
                 .ok_or_else(|| anyhow!("Invalid rhythmic seed byte continuation"))?;
+            let note_document = roxmltree::Document::parse(fragment.trim())?;
+            let note = note_document.root_element();
+            let planned_voice_matches = self.presentation_voices.get(&slot).is_none_or(|voice| {
+                note.children().find(|child| child.has_tag_name("voice"))
+                    .and_then(|child| child.text())
+                    .and_then(|value| value.parse().ok()) == Some(*voice)
+            });
             if (self.source_voices || planned.tie_start || planned.tie_stop) && let Some(source) = occurrence.source {
                 let original = self.sources.iter().find(|n| n.source_ordinal == source)
                     .ok_or_else(|| anyhow!("Missing original source voice interval"))?;
@@ -1530,7 +1543,8 @@ impl MidiSeedRhythmicCourses {
                 || !identities.insert(occurrence.creation) || occurrence.bytes.start < byte_cursor
                 || !fragment.starts_with("      <note>\n")
                 || !fragment.ends_with("      </note>\n")
-                || fragment.contains("<rest/>") != occurrence.source.is_none()
+                || note.children().any(|child| child.has_tag_name("rest")) != occurrence.source.is_none()
+                || !planned_voice_matches
                 || !fragment.contains(&format!("<staff>{}</staff>", course.staff))
                 || (grace && (!fragment.contains("<grace") || fragment.contains("<duration>") || planned.chord))
                 || (!grace && (fragment.contains("<grace") || !fragment.contains(&format!("<duration>{}</duration>",
@@ -1915,8 +1929,13 @@ pub fn midi_to_musicxml_seed_with_profile_and_hotspots(
     };
 
     let mut stats = stats;
+    let (proposed_roles, presentation) = interior_rest_role::admitted_presentation(
+        &stats.rhythmic_courses, decoded.opening_key_signature,
+    )?;
+    stats.rhythmic_courses.presentation_voices = presentation;
     let (xml, measure_raw_note_counts, serialized_source_identity_rows) =
         build_musicxml(title, &notes, measures, &mut stats.rhythmic_courses, decoded.opening_key_signature)?;
+    stats.rhythmic_courses.interior_roles = interior_rest_role::bind_emitted(&stats.rhythmic_courses, proposed_roles)?;
     crate::source_selection::bind_midi_seed_serialized_source_identity_plan(
         &mut stats.source_selection_full_causal,
         measure_raw_note_counts,
@@ -3741,7 +3760,8 @@ fn append_staff_voice(
             independent_cursor = Some(occurrence.interval.end);
         }
         let duration = occurrence.interval.end - occurrence.interval.start;
-        let source_voice = occurrence.source_voice.map(|voice| voice.to_string());
+        let presentation = rhythmic_courses.presentation_voices.get(&rhythmic_courses.occurrences.len());
+        let source_voice = presentation.copied().or(occurrence.source_voice).map(|voice| voice.to_string());
         let voice = source_voice.as_deref().unwrap_or(voice);
         let byte_start = xml.len();
         match (occurrence.source, occurrence.pitch) {

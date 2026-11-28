@@ -1,6 +1,6 @@
 kind=EtuSchlopfTake
 version=0.10.1839
-revision=r2022
-name=Oktavbewertung
-parent_revision=r2021
-change_class=RefactorOnly
+revision=r2034
+name=Bassstimmrollen
+parent_revision=r2033
+change_class=MusicMutation

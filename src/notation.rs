@@ -1317,8 +1317,6 @@ mod final_stem_direction;
         let mut edits = Vec::new();
         let mut last = 0_usize;
         for note in &raw_notes {
-            rebuilt.push_str(&text[last..note.start]);
-            let output_start = rebuilt.len();
             let mut replacement = if final_directions.is_some() {
                 note.text.clone()
             } else if let Some(states) = beam_state_by_note.get(&note.start) {
@@ -1343,8 +1341,12 @@ mod final_stem_direction;
                 replacement = replacement.replace("<stem>up</stem>", direction)
                     .replace("<stem>down</stem>", direction);
             }
+            // Emit and journal the writer's actual changed notes. All intervening
+            // material, including untouched rests, travels on the copy path.
+            if replacement == note.text { continue; }
+            rebuilt.push_str(&text[last..note.start]);
             rebuilt.push_str(&replacement);
-            edits.push((note.start..note.end, rebuilt[output_start..].to_owned()));
+            edits.push((note.start..note.end, replacement));
             last = note.end;
         }
         rebuilt.push_str(&text[last..]);
@@ -2341,6 +2343,22 @@ mod final_stem_direction;
 
         fn note(step: &str, duration: i64, note_type: &str, beams: &str) -> String {
             note_on_staff(step, duration, note_type, "1", beams)
+        }
+
+        #[test]
+        fn beam_polish_copies_a_rest_even_when_its_neighbor_needs_a_write() {
+            let rest = "<note><rest/><duration>24</duration><voice>1</voice><type>quarter</type><staff>1</staff></note>";
+            let document = format!(
+                "<score-partwise><part id=\"P1\"><measure><attributes><divisions>24</divisions></attributes>{rest}{}</measure></part></score-partwise>",
+                note("D", 24, "quarter", "<beam number=\"1\">begin</beam>"));
+            let polished = super::polish_musicxml(&document).unwrap();
+            assert!(polished.preserving_receipt.is_some());
+            assert!(polished.xml.contains(rest));
+            assert!(!polished.xml.contains("<beam "));
+            let edits = polished.rhythmic_transport.interior_role_steps().iter()
+                .flat_map(|step| step.original_operations()).collect::<Vec<_>>();
+            assert_eq!(edits.len(), 1);
+            assert!(document[edits[0].0.clone()].contains("<pitch>"));
         }
 
         #[test]

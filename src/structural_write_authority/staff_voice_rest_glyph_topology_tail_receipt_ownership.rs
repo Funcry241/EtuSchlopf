@@ -2,7 +2,7 @@
 // Included in the pipeline lexical namespace to retain private selection facts.
 // The complete preparation and mutation implementations live here; no forwarding facade.
 
-fn apply_final_visible_rest_role_purge_and_vertical_placement_write_with_receipts(xml: &str, source_label: &str) -> (String, UpperStaffShadowRestVoice1KeepWithoutShadowLaneFixAudit, crate::master_state_identity::RenderTransitionReceipts) {
+fn apply_final_visible_rest_role_purge_and_vertical_placement_write_with_receipts(xml: &str, source_label: &str, owned: &crate::arrangement::InteriorRestReadSet) -> (String, UpperStaffShadowRestVoice1KeepWithoutShadowLaneFixAudit, crate::master_state_identity::RenderTransitionReceipts) {
     // v0.10.383: fix the v0.10.381/382 no-candidate classifier path.
     // The previous implementation used collect_render_timeline_fragments_in_segment() over a full
     // measure. That scanner is useful for contiguous local segments, but it can miss MusicXML lanes
@@ -35,6 +35,10 @@ fn apply_final_visible_rest_role_purge_and_vertical_placement_write_with_receipt
     let mut mixed_review_rows = 0usize;
 
     for rest in notes.iter().filter(|note| note.visible && note.pitch.is_none() && note.duration > 0 && !note.is_chord) {
+        if owned.contains_note(rest.note_start, rest.note_end) {
+            independent_countervoice_rows += 1;
+            continue;
+        }
         let role_observation = observe_atomic_visible_rest_role(rest, &notes);
 
         if role_observation.pitched_overlap_count == 0 {

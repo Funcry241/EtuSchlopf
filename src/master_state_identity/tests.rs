@@ -1344,3 +1344,16 @@ fn conserved_projection_preserves_serialized_fields_and_defaults() {
     assert_eq!(conserved_content_projection("<broken>"), None);
     assert_eq!(conserved_content_projection("<score-partwise/>"), Some(String::new()));
 }
+
+#[test]
+fn unchanged_exact_receipt_alone_cannot_attest_a_protected_write_was_absent() {
+    let before = "<note><rest/></note>";
+    let span = before.find("<rest/>").unwrap();
+    let range = span..span+"<rest/>".len();
+    let mut actual = before.to_owned();
+    actual.replace_range(range.clone(), &before[range.clone()]);
+    assert_eq!(actual,before);
+    let replay = vec![ExactEdit::bound(range.start,range.end,before[range].to_owned())];
+    assert!(ExactTransformationReceipt::mint_exact_receipt(TestExactOwner,before,&actual,replay).is_none());
+    assert!(ExactTransformationReceipt::mint_exact_receipt(TestExactOwner,before,before,Vec::new()).is_none());
+}

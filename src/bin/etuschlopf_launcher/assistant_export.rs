@@ -652,7 +652,7 @@ fn write_source_snapshot_archive(
         let source = project_root.join(relative);
         let name = normalize_catalog_path(relative);
         zip.start_file(name, options)?;
-        zip.write_all(&fs::read(source)?)?;
+        io::copy(&mut File::open(source)?, &mut zip)?;
     }
     zip.finish()?;
     Ok(())
@@ -5488,7 +5488,8 @@ fn zip_directory_flat(source_dir: &Path, zip_path: &Path) -> AppResult<()> {
     let started = Instant::now();
     let file = File::create(zip_path)?;
     let mut zip = zip::ZipWriter::new(file);
-    let options = FileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+    let deflated = FileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+    let stored = FileOptions::default().compression_method(zip::CompressionMethod::Stored);
 
     let mut root_entries = fs::read_dir(source_dir)?.collect::<Result<Vec<_>, _>>()?;
     root_entries.sort_by_key(|entry| entry.file_name().to_string_lossy().into_owned());
@@ -5502,8 +5503,8 @@ fn zip_directory_flat(source_dir: &Path, zip_path: &Path) -> AppResult<()> {
             ));
         }
         if metadata.is_file() {
-            zip.start_file(file_name_string(&path), options)?;
-            zip.write_all(&fs::read(&path)?)?;
+            zip.start_file(file_name_string(&path), deflated)?;
+            io::copy(&mut File::open(&path)?, &mut zip)?;
             continue;
         }
         if metadata.is_dir() && entry.file_name().to_string_lossy() == SOURCE_SNAPSHOT_DIR {
@@ -5521,8 +5522,17 @@ fn zip_directory_flat(source_dir: &Path, zip_path: &Path) -> AppResult<()> {
                     ));
                 }
                 let relative = Path::new(SOURCE_SNAPSHOT_DIR).join(child.file_name());
+                // Source snapshot archives already compress their own entries.
+                let options = if relative
+                    .extension()
+                    .is_some_and(|extension| extension.eq_ignore_ascii_case("zip"))
+                {
+                    stored
+                } else {
+                    deflated
+                };
                 zip.start_file(normalize_catalog_path(&relative), options)?;
-                zip.write_all(&fs::read(&child_path)?)?;
+                io::copy(&mut File::open(&child_path)?, &mut zip)?;
             }
             continue;
         }
@@ -6213,6 +6223,8 @@ mod source_snapshot_tests {
         let latest = root.join("target/etuschlopf_assistant_export/latest");
         fs::create_dir_all(&latest).expect("latest");
         seed_complete_source_root(&root);
+        let source_payload = b"streamed source payload\n".repeat(2049);
+        fs::write(root.join("tools/proof.txt"), &source_payload).expect("large source fixture");
         let mut included = Vec::new();
         let mut omitted = Vec::new();
         let outcome = stage_source_snapshot(
@@ -6253,6 +6265,12 @@ mod source_snapshot_tests {
         ] {
             assert!(zip.by_name(required).is_ok(), "missing {required}");
         }
+        let mut source_entry = Vec::new();
+        zip.by_name("tools/proof.txt")
+            .expect("source payload entry")
+            .read_to_end(&mut source_entry)
+            .expect("source payload bytes");
+        assert_eq!(source_entry, source_payload);
         let metadata = fs::read_to_string(
             latest.join(SOURCE_SNAPSHOT_DIR).join(SOURCE_SNAPSHOT_METADATA_FILE),
         )
@@ -6266,22 +6284,37 @@ mod source_snapshot_tests {
             "TransportPathBudgetUtf16=archive_name<=64;entry_filename<=120;relative_path<=140;extracted_envelope<=180"
         ));
 
+        fs::copy(&archive_path, latest.join("root_attachment.zip")).expect("root ZIP fixture");
         let outer_zip_path = root.join("assistant_export_latest.zip");
         zip_directory_flat(&latest, &outer_zip_path).expect("outer assistant export");
         let outer_file = File::open(&outer_zip_path).expect("outer archive open");
         let mut outer_zip = zip::ZipArchive::new(outer_file).expect("outer archive parse");
-        assert!(
+        assert_eq!(
             outer_zip
                 .by_name(&format!("{SOURCE_SNAPSHOT_DIR}/{SOURCE_SNAPSHOT_METADATA_FILE}"))
-                .is_ok(),
-            "outer export must contain source snapshot metadata"
+                .expect("source snapshot metadata")
+                .compression(),
+            zip::CompressionMethod::Deflated
         );
-        assert!(
+        assert_eq!(
             outer_zip
-                .by_name(&format!("{SOURCE_SNAPSHOT_DIR}/{archive_name}"))
-                .is_ok(),
-            "outer export must contain source snapshot archive"
+                .by_name("root_attachment.zip")
+                .expect("root ZIP entry")
+                .compression(),
+            zip::CompressionMethod::Deflated
         );
+        {
+            let mut embedded = outer_zip
+                .by_name(&format!("{SOURCE_SNAPSHOT_DIR}/{archive_name}"))
+                .expect("source snapshot archive");
+            assert_eq!(embedded.compression(), zip::CompressionMethod::Stored);
+            let mut embedded_bytes = Vec::new();
+            embedded
+                .read_to_end(&mut embedded_bytes)
+                .expect("embedded source snapshot bytes");
+            assert_eq!(embedded_bytes, archive_bytes);
+            assert_eq!(sha256::hex(&embedded_bytes), expected_sha256);
+        }
         drop(zip);
         drop(outer_zip);
         fs::remove_dir_all(root).expect("cleanup");
