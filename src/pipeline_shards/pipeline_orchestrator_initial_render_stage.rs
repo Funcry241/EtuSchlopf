@@ -812,8 +812,9 @@ fn run_initial_render_transaction_stage(
     let final_visible_rest_role_purge_and_vertical_placement_write_audit =
         if final_render_source_available {
             let root = render_state.require_state_root("IR16 visible rest role");
+            let interior = render_state.interior_reads_for_root(&root)?;
             let (candidate, audit, receipts) = apply_final_visible_rest_role_purge_and_vertical_placement_write_with_receipts(
-                root.document(), "Render-XML nach Oberhand-Schattenpausen-Fix und StrictStaff",
+                root.document(), "Render-XML nach Oberhand-Schattenpausen-Fix und StrictStaff", &interior,
             );
             if audit.written {
                 render_state.adopt_transition(root, &candidate, receipts,
@@ -833,8 +834,10 @@ fn run_initial_render_transaction_stage(
         };
     let strict_visible_rest_arithmetic_materializer_trial = if final_render_source_available {
         let root = render_state.require_state_root("IR17 final rest closure");
+        let interior_roles = render_state.interior_roles_for_root(&root)?;
         let (trial, candidate, receipts) = build_strict_visible_rest_arithmetic_materializer_trial_prepared(
             root.document(), "finale Render-MusicXML vor FinalRestClosureByInvariantProof", &render_xml_trial_path,
+            interior_roles,
         )?;
         if let Some(candidate) = candidate.as_deref() {
             render_state.adopt_transition(root, candidate, receipts, structural_write_authority::RenderSinkKind::StrictVisibleRestArithmeticTrial,

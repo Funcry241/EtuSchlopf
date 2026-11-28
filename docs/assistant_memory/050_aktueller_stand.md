@@ -1,10 +1,12 @@
 # 050 – Aktueller Stand
 
-Stand der vorliegenden Prüfbelege vom 12. November 2026. Maßgeblich für die
-Annahme eines Takes sind der Windows-Export und der darin gebundene
-Annahmebeleg.
+Stand der vorliegenden Prüfbelege vom 28. November 2026. Windows hat den
+Musik-Take r2034 nach dem Kodex-Take r2033 angenommen. Der Vollkorpus lief
+mit 15 Projekten, 58 PDF-Seiten und Exitcode 0. Der Vergleich der
+Chopin-Einspielungen belegt die früh geschriebene Bassstimme bei erhaltener
+Drucklage in Takt 7. [Windows-Abnahme r2034](../evidence/r2034/README.md)
 
-## BWV 847 und technische Pflege
+## Historische Einzelprüfung zu BWV 847
 
 | Revision | Änderung | Beleg |
 | --- | --- | --- |
@@ -18,10 +20,9 @@ Der bestätigte r1747-Export bindet den Take an die SHA-256
 
 ## Geltungsbereich der Nachweise
 
-Die aktuellen Windows-Exporte prüfen BWV 847 als Einzelprojekt. Die
-[Mathe-Seite](../MATHEMATIK.md#historischer-vollkorpuslauf-r1683) dokumentiert
-den Vollkorpuslauf r1683 mit seinem damaligen Stand. Ein aktueller
-Vollkorpuslauf ist in den vorliegenden Exporten nicht belegt.
+Die historischen BWV-847-Einzelläufe betreffen den oben aufgeführten
+Stand. Die [Mathe-Seite](../MATHEMATIK.md#kapitel-9) dokumentiert den aktuellen
+Vollkorpus und den Vergleich mit der vorigen öffentlichen Galerie.
 
 Die Schlöpfchen-Formel bleibt ein Entwurf für die Seitenfüllung.
 Ein Versuch zur Seitenverdichtung setzt begründete sichtbare Mindestabstände

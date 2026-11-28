@@ -1428,6 +1428,9 @@ fn carry_actual_beams(steps: &[RenderStep],
     observed
 }
 
+#[path = "interior_role_render.rs"]
+mod interior_role_render;
+
 impl VerifiedRenderTransition {
     /// Read-only custody continuation evaluated on the verified owner chain.
     /// A missing operation map is UNKNOWN; only a newly executed E053 emitter

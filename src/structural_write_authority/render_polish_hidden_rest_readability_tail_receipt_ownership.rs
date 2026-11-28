@@ -19,9 +19,26 @@ fn set_rest_note_duration_type_with_receipt(
     crate::structural_write_authority::set_rest_note_duration_type_authorized(fragment, duration)
 }
 
-fn apply_pianistic_rest_consolidation_with_receipts(
-    xml: &str,
+struct RestConsolidationRequest<'a> {
     max_actions: usize,
+    owned_rests: Option<&'a crate::arrangement::InteriorRestReadSet>,
+}
+
+impl From<usize> for RestConsolidationRequest<'_> {
+    fn from(max_actions: usize) -> Self {
+        Self { max_actions, owned_rests: None }
+    }
+}
+
+impl<'a> From<(usize, &'a crate::arrangement::InteriorRestReadSet)> for RestConsolidationRequest<'a> {
+    fn from((max_actions, owned_rests): (usize, &'a crate::arrangement::InteriorRestReadSet)) -> Self {
+        Self { max_actions, owned_rests: Some(owned_rests) }
+    }
+}
+
+fn apply_pianistic_rest_consolidation_with_receipts<'a>(
+    xml: &str,
+    request: impl Into<RestConsolidationRequest<'a>>,
 ) -> (
     String,
     Vec<RenderXmlPianisticRestRepairAction>,
@@ -29,6 +46,7 @@ fn apply_pianistic_rest_consolidation_with_receipts(
     Vec<GeneratedRestDurationReceipt>,
     Option<crate::master_state_identity::ExactTransformationReceipt>,
 ) {
+    let RestConsolidationRequest { max_actions, owned_rests } = request.into();
     let metric_by_scope = render_scope_metric_expected_and_beat_map(xml);
     let candidates = build_rest_consolidation_candidates(xml);
     let mut selected: Vec<RenderXmlRestConsolidationCandidate> = Vec::new();
@@ -40,7 +58,9 @@ fn apply_pianistic_rest_consolidation_with_receipts(
         let overlaps = candidate.spans.iter().any(|span| {
             occupied.iter().any(|(start, end)| span.start < *end && span.end > *start)
         });
-        if overlaps {
+        if overlaps || owned_rests.is_some_and(|owned| {
+            candidate.spans.iter().any(|span| owned.contains_note(span.start, span.end))
+        }) {
             continue;
         }
         let chord_anchor_dependency = candidate.spans.iter().any(|span| {
@@ -110,12 +130,12 @@ fn apply_pianistic_rest_consolidation_with_receipts(
     (out, actions, candidates.len(), generated_receipts, consumer_receipt)
 }
 
-fn apply_pianistic_rest_consolidation_prepared(
+fn apply_pianistic_rest_consolidation_prepared<'a>(
     xml: &str,
-    max_actions: usize,
+    request: impl Into<RestConsolidationRequest<'a>>,
 ) -> (String, Vec<RenderXmlPianisticRestRepairAction>, usize, crate::master_state_identity::RenderTransitionReceipts) {
     let (out, actions, seen, generated, consumer) =
-        apply_pianistic_rest_consolidation_with_receipts(xml, max_actions);
+        apply_pianistic_rest_consolidation_with_receipts(xml, request);
     let mut receipts = crate::master_state_identity::RenderTransitionReceipts::new();
     for generated in generated {
         receipts.push_generated_block(Some(generated.receipt), &generated.pre_fragment,
@@ -638,6 +658,7 @@ fn build_strict_visible_rest_arithmetic_materializer_trial_prepared(
     xml: &str,
     source_label: &str,
     output_path: &Path,
+    interior_roles: Option<&crate::arrangement::InteriorRoleEpoch>,
 ) -> anyhow::Result<(RenderXmlPianisticRestRepairTrial, Option<String>, crate::master_state_identity::RenderTransitionReceipts)> {
     let (before_events, before_backup_forward_ok) = collect_render_xml_note_events(xml);
     let mut trial = RenderXmlPianisticRestRepairTrial {
@@ -663,6 +684,10 @@ fn build_strict_visible_rest_arithmetic_materializer_trial_prepared(
         return Ok((trial, None, crate::master_state_identity::RenderTransitionReceipts::new()));
     }
     let mut receipts = crate::master_state_identity::RenderTransitionReceipts::new();
+    let owned_rests = match interior_roles {
+        Some(roles) => roles.rest_read_set(xml)?,
+        None => Default::default(),
+    };
     trial.attempted = true;
     let initial_consolidation_candidates = build_rest_consolidation_candidates(xml).len();
     let mut blocked_examples = Vec::new();
@@ -673,7 +698,8 @@ fn build_strict_visible_rest_arithmetic_materializer_trial_prepared(
     probe.discard_unadopted(crate::master_state_identity::RenderDiscardReason::ReadOnlyProbe);
     trial.missing_candidates_seen = missing_rows_seen;
     trial.consolidation_candidates_seen = initial_consolidation_candidates;
-    let (mut candidate_xml, mut actions, first_consolidation_count, first_receipts) = apply_pianistic_rest_consolidation_prepared(xml, 256);
+    let (mut candidate_xml, mut actions, first_consolidation_count, first_receipts) =
+        apply_pianistic_rest_consolidation_prepared(xml, (256, &owned_rests));
     receipts.append(first_receipts);
     trial.consolidation_candidates_seen = trial.consolidation_candidates_seen.max(first_consolidation_count);
     trial.consolidation_attempted += actions.len();
@@ -699,13 +725,28 @@ fn build_strict_visible_rest_arithmetic_materializer_trial_prepared(
     else { missing_receipts.discard_unadopted(crate::master_state_identity::RenderDiscardReason::LosingCandidate); }
     // On this snapshot the owner has the complete set of beat-local chains.
     // Bind their disjoint replacements together against the same source bytes.
+    let owned_rests = match receipts.interior_rest_reads_after(
+        interior_roles, xml, &candidate_xml, "IR17 rest consolidation input",
+    ) {
+        Ok(owned_rests) => owned_rests,
+        Err(error) => {
+            receipts.discard_unadopted(crate::master_state_identity::RenderDiscardReason::LosingCandidate);
+            return Err(error);
+        }
+    };
     let (candidate_xml, mut consolidation_actions, post_insertion_candidates, consolidation_receipts) =
-        apply_pianistic_rest_consolidation_prepared(&candidate_xml, usize::MAX);
+        apply_pianistic_rest_consolidation_prepared(&candidate_xml, (usize::MAX, &owned_rests));
     trial.consolidation_candidates_seen =
         trial.consolidation_candidates_seen.max(post_insertion_candidates);
     trial.consolidation_attempted += consolidation_actions.len();
     actions.append(&mut consolidation_actions);
     receipts.append(consolidation_receipts);
+    if let Err(error) =
+        receipts.interior_rest_reads_after(interior_roles, xml, &candidate_xml, "IR17 output")
+    {
+        receipts.discard_unadopted(crate::master_state_identity::RenderDiscardReason::LosingCandidate);
+        return Err(error);
+    }
     let (after_events, after_backup_forward_ok) = collect_render_xml_note_events(&candidate_xml);
     trial.visible_pitched_after = after_events.iter().filter(|event| !event.is_hidden && event.midi.is_some()).count();
     trial.visible_rests_after = after_events.iter().filter(|event| !event.is_hidden && event.is_rest).count();

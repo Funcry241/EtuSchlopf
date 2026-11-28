@@ -1441,6 +1441,7 @@ struct FinalChordWrittenProjectionEvidence {
 
 #[derive(Debug, Clone)]
 pub(crate) struct CanonicalFinalChordStructuralPlan {
+    written_interior_roles: Option<crate::arrangement::InteriorRoleEpoch>,
     primary_beam_tie_trials: std::sync::Arc<PrimaryBeamTieTrials>,
     rest_bridge_main_state: Option<(usize, String)>,
     rest_bridge_extension_course: Option<RestBridgeExtensionCourse>,
@@ -1467,6 +1468,7 @@ pub(crate) struct CanonicalFinalChordStructuralPlan {
 impl Default for CanonicalFinalChordStructuralPlan {
     fn default() -> Self {
         Self {
+            written_interior_roles: None,
             primary_beam_tie_trials: Default::default(),
             bridge_voice_guard: None,
             cursor_exchange: None,
@@ -1495,6 +1497,10 @@ impl Default for CanonicalFinalChordStructuralPlan {
 }
 
 impl CanonicalFinalChordStructuralPlan {
+    pub(crate) fn bind_written_interior_roles(&mut self, roles: Option<crate::arrangement::InteriorRoleEpoch>) {
+        self.written_interior_roles = roles.filter(|epoch| epoch.has_bound_groups());
+    }
+
     pub(crate) fn bind_original_respelling_input(&mut self,
         original: crate::master_state_identity::OriginalFunctionalRespellingChains) {
         self.original_respelling_input = Some(original);
@@ -2013,6 +2019,105 @@ impl FrozenSerializationVoiceChannelPlan {
         }
         let _ = writeln!(out, "OriginalBeamRoleComponent: stage=entry_rest_member_channel; sources={sources:?}; admitted_targets={admitted}; authority=none");
         result.filter(|_| admitted == 1)
+    }
+
+    pub(crate) fn align_written_interior_channels(
+        mut self,
+        canonical: &CanonicalFinalChordStructuralPlan,
+        attacks: &[FrozenVoiceAttackEvidenceRow],
+        mut voices: FrozenSerializedVoicePlan,
+    ) -> (Self, FrozenSerializedVoicePlan) {
+        let Some(epoch) = &canonical.written_interior_roles else { return (self, voices); };
+        for group in epoch.pitched_role_groups() {
+            match self.checked_written_interior_channels(canonical, attacks, &voices, &group) {
+                Ok(Some((accepted, names))) => {
+                    self = accepted;
+                    voices = names;
+                    eprintln!("FrozenInteriorChannel accepted members={group:?}");
+                }
+                Ok(None) => eprintln!("FrozenInteriorChannel unchanged members={group:?}"),
+                Err(err) => eprintln!("FrozenInteriorChannel open reason={err} members={group:?}"),
+            }
+        }
+        (self, voices)
+    }
+
+    fn checked_written_interior_channels(
+        &self,
+        canonical: &CanonicalFinalChordStructuralPlan,
+        attacks: &[FrozenVoiceAttackEvidenceRow],
+        before: &FrozenSerializedVoicePlan,
+        group: &[(usize, u8, crate::midi_seed::interior_rest_role::WrittenRole)],
+    ) -> io::Result<Option<(Self, FrozenSerializedVoicePlan)>> {
+        use crate::midi_seed::interior_rest_role::WrittenRole;
+        use SerializedVoicePresentationRole::{UpperPrimary, UpperSecondary, LowerPrimary, LowerSecondary};
+        let mut allocation = std::collections::BTreeMap::new();
+        let mut expected_names = std::collections::BTreeMap::new();
+        for &(source, staff, role) in group {
+            let family = match (staff, role) {
+                (1, WrittenRole::Upper) => UpperPrimary,
+                (1, WrittenRole::Lower) => UpperSecondary,
+                (2, WrittenRole::Upper) => LowerPrimary,
+                (2, WrittenRole::Lower) => LowerSecondary,
+                _ => return Err(io::Error::other("unsupported written role staff")),
+            };
+            if !matches!(self.source_to_role.get(&source),Some(UpperPrimary | UpperSecondary | LowerPrimary | LowerSecondary)) {
+                return Err(io::Error::other("source outside the two written families"));
+            }
+            let label = family.canonical_label_preference();
+            let Some((&channel, _)) = before.channel_to_label.iter().find(|(_,n)| n.as_str()==label) else {
+                return Err(io::Error::other("no original renderer lane for written role"));
+            };
+            if self.channel_to_role.get(&channel) != Some(&family) {
+                return Err(io::Error::other("existing renderer lane belongs to another family"));
+            }
+            if allocation.insert(source, channel).is_some_and(|other| other != channel) {
+                return Err(io::Error::other("unsplittable source has competing roles"));
+            }
+            expected_names.insert(source, label);
+        }
+        if allocation.iter().all(|(s,c)| self.source_to_channel.get(s)==Some(c)) { return Ok(None); }
+        let target = |source:usize| allocation.get(&source).or_else(|| self.source_to_channel.get(&source)).copied();
+        let moves = |source:usize| target(source)!=self.source_to_channel.get(&source).copied();
+        let written = canonical.written_projection.as_ref().ok_or_else(||io::Error::other("missing original written projection"))?;
+        for a in written.occurrences.iter().filter(|a| moves(a.source_event_id)) {
+            if let Some(b)=written.occurrences.iter().find(|b| a.source_event_id!=b.source_event_id
+                && target(a.source_event_id)==target(b.source_event_id) && a.written_interval().overlaps(b.written_interval())) {
+                return Err(io::Error::other(format!("written overlap sources {} and {}",a.source_event_id,b.source_event_id)));
+            }
+        }
+        for a in attacks.iter().filter(|a| moves(a.source_event_id)) {
+            if let Some(b)=attacks.iter().find(|b| a.source_event_id!=b.source_event_id
+                && target(a.source_event_id)==target(b.source_event_id) && a.sounding_interval().overlaps(b.sounding_interval())) {
+                return Err(io::Error::other(format!("sounding overlap sources {} and {}",a.source_event_id,b.source_event_id)));
+            }
+        }
+        let mut proposal = self.clone();
+        for (&source,&channel) in &allocation {
+            proposal.source_to_channel.insert(source,channel);
+            proposal.source_to_role.insert(source,proposal.channel_to_role[&channel]);
+        }
+        proposal.channel_to_role.retain(|c,_|proposal.source_to_channel.values().any(|id| id==c));
+        proposal.channel_count=proposal.channel_to_role.len();
+        proposal.label_continuation=None;
+        proposal.semantic_fingerprint_fnv64=fingerprint(&format!("ETUSCHLOPF_WRITTEN_INTERIOR_VOICE_V1|{:016x}|{allocation:?}",self.semantic_fingerprint_fnv64));
+        // Each destination above is the actual channel that already carries
+        // the required label. Preserve that channel-to-label bijection even
+        // when all pitched members of a surviving channel belong to the group.
+        let canonical_names = bind_musicxml_voice_labels(&proposal, &[])?;
+        let mut names_by_original = std::collections::BTreeMap::new();
+        for (channel, label) in &canonical_names.channel_to_label {
+            let original = before.channel_to_label.get(channel).ok_or_else(||
+                io::Error::other("written role channel lacks its original label"))?;
+            names_by_original.insert(label.clone(), original.clone());
+        }
+        let permutation = names_by_original.into_values().collect::<Vec<_>>();
+        let names = final_chord_permute_sealed_voice_labels(&canonical_names,&permutation)?;
+        proposal.require_consumer_admission(canonical,&names)?;
+        if expected_names.iter().any(|(&s,&n)| names.label_for_source(s)!=Some(n)) {
+            return Err(io::Error::other("consumer did not bind the original written role lane"));
+        }
+        Ok(Some((proposal,names)))
     }
 
     fn checked_original_component_channel_assignment(
@@ -4665,6 +4770,7 @@ pub(crate) fn plan_canonical_final_chord_structure_once(
     let semantic_signature = final_chord_semantic_equivalence_signature(&context)?;
     let semantic_fingerprint_fnv64 = fingerprint(&semantic_signature);
     let mut plan = CanonicalFinalChordStructuralPlan {
+        written_interior_roles: None,
         primary_beam_tie_trials: Default::default(),
         rest_bridge_main_state: None,
         rest_bridge_extension_course: None,
@@ -11486,6 +11592,7 @@ mod tests {
             }
         }).collect();
         (CanonicalFinalChordStructuralPlan {
+            written_interior_roles: None,
             primary_beam_tie_trials: Default::default(),
             bridge_voice_guard: None,
             cursor_exchange: None,
@@ -12546,6 +12653,7 @@ mod tests {
             },
         ];
         let base = CanonicalFinalChordStructuralPlan {
+            written_interior_roles: None,
             primary_beam_tie_trials: Default::default(),
             bridge_voice_guard: None,
             cursor_exchange: None,
@@ -12792,6 +12900,7 @@ mod tests {
             ..baseline_final_chord_canonical_source_locator()
         };
         let canonical = CanonicalFinalChordStructuralPlan {
+            written_interior_roles: None,
             primary_beam_tie_trials: Default::default(),
             bridge_voice_guard: None,
             cursor_exchange: None,
@@ -13010,6 +13119,7 @@ mod tests {
             ..baseline_final_chord_canonical_source_locator()
         };
         let canonical = CanonicalFinalChordStructuralPlan {
+            written_interior_roles: None,
             primary_beam_tie_trials: Default::default(),
             bridge_voice_guard: None,
             cursor_exchange: None,
@@ -13121,6 +13231,7 @@ mod tests {
             ..baseline_final_chord_canonical_source_locator()
         };
         let canonical = CanonicalFinalChordStructuralPlan {
+            written_interior_roles: None,
             primary_beam_tie_trials: Default::default(),
             bridge_voice_guard: None,
             cursor_exchange: None,
@@ -13229,6 +13340,7 @@ mod tests {
             ..baseline_final_chord_canonical_source_locator()
         };
         let canonical = CanonicalFinalChordStructuralPlan {
+            written_interior_roles: None,
             primary_beam_tie_trials: Default::default(),
             bridge_voice_guard: None,
             cursor_exchange: None,
@@ -13534,6 +13646,7 @@ mod tests {
             },
         ];
         let canonical = CanonicalFinalChordStructuralPlan {
+            written_interior_roles: None,
             primary_beam_tie_trials: Default::default(),
             bridge_voice_guard: None,
             cursor_exchange: None,
@@ -14141,6 +14254,7 @@ mod tests {
             },
         ];
         let canonical = CanonicalFinalChordStructuralPlan {
+            written_interior_roles: None,
             primary_beam_tie_trials: Default::default(),
             bridge_voice_guard: None,
             cursor_exchange: None,

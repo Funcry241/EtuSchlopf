@@ -139,7 +139,11 @@ impl PianoClef {
 pub(crate) fn observe_pitch(note: &str) -> Option<ClefPitchObservation> {
     let step = first_tag_text(note, "step")?;
     let octave = first_tag_text(note, "octave")?.parse::<i64>().ok()?;
-    let step_index = match step.as_str() {
+    observe_written_pitch(&step, octave)
+}
+
+pub(crate) fn observe_written_pitch(step: &str, octave: i64) -> Option<ClefPitchObservation> {
+    let step_index = match step {
         "C" => 0,
         "D" => 1,
         "E" => 2,

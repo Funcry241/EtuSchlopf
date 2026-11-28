@@ -520,6 +520,14 @@ pub(crate) fn final_visible_shadow_bookkeeping_replacements_with_voice_binding(
     xml: &str,
     voice_plan: &crate::structural_write_authority::FrozenSerializedVoicePlan,
 ) -> Option<Vec<(usize, usize, String)>> {
+    final_visible_shadow_bookkeeping_replacements_protecting_roles(xml, voice_plan, &Default::default())
+}
+
+fn final_visible_shadow_bookkeeping_replacements_protecting_roles(
+    xml: &str,
+    voice_plan: &crate::structural_write_authority::FrozenSerializedVoicePlan,
+    owned_rests: &crate::arrangement::InteriorRestReadSet,
+) -> Option<Vec<(usize, usize, String)>> {
     if !voice_plan.is_bound() || parse_musicxml(xml).is_err() {
         return None;
     }
@@ -527,13 +535,14 @@ pub(crate) fn final_visible_shadow_bookkeeping_replacements_with_voice_binding(
     let original_gap_starts = voice_plan.source_voice_gap_rest_starts(xml);
     let mut replacements = Vec::<(usize, usize, String)>::new();
     for rest in notes.iter().filter(|rest| {
-        atomic_visible_rest_is_shadow_bookkeeping_candidate_with_voice_binding(
-            xml,
-            rest,
-            &notes,
-            voice_plan,
-            original_gap_starts.contains(&rest.note_start),
-        )
+        !owned_rests.contains_note(rest.note_start, rest.note_end)
+            && atomic_visible_rest_is_shadow_bookkeeping_candidate_with_voice_binding(
+                xml,
+                rest,
+                &notes,
+                voice_plan,
+                original_gap_starts.contains(&rest.note_start),
+            )
     }) {
         replacements.push((
             rest.note_start,
@@ -1274,6 +1283,7 @@ fn build_piano_final_rest_glyph_canonical_height_write(
     source_label: &str,
     output_path: &Path,
     voice_plan: Option<&crate::structural_write_authority::FrozenSerializedVoicePlan>,
+    interior: &crate::arrangement::InteriorRestReadSet,
 ) -> anyhow::Result<(String, PianoFinalRestGlyphCanonicalHeightWriteAudit, crate::master_state_identity::RenderTransitionReceipts)> {
     let mut audit = PianoFinalRestGlyphCanonicalHeightWriteAudit {
         source_label: source_label.to_string(),
@@ -1318,6 +1328,9 @@ fn build_piano_final_rest_glyph_canonical_height_write(
         let current_position = current_rest_display_position(fragment);
         if current_position != "auto_renderer_or_voice_default" {
             audit.coordinates_before = audit.coordinates_before.saturating_add(1);
+        }
+        if interior.contains_note(rest.note_start, rest.note_end) {
+            continue;
         }
         let upper_anchor = if upper_voice_rests.contains(&rest.note_start)
             && matches!(rest_type_trimmed, "eighth" | "16th" | "32nd" | "64th")
@@ -1609,6 +1622,8 @@ mod final_visible_shadow_bookkeeping_regression_tests {
             );
         }
     }
+
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/unit/typed_role_b3_guard.rs"));
 
     #[test]
     fn original_voice_gap_is_bound_to_one_physical_rest_and_has_no_channel_conflict() {

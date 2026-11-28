@@ -7,7 +7,7 @@
     mod rhythmic_courses;
     use rhythmic_courses::{ArrangementRhythmicCourses, CourseMeasure, CourseOccurrence, CreationEdge};
     use crate::midi_seed::{MidiSeedRhythmicCourses, RhythmicCreationIdentity};
-    pub(crate) use rhythmic_courses::continuation::OwnedRhythmicContinuation;
+    pub(crate) use rhythmic_courses::continuation::{OwnedRhythmicContinuation, InteriorRestReadSet, InteriorRoleEpoch};
     #[path = "physical_rhythmic_births.rs"]
     pub(crate) mod physical_births;
     use physical_births::{BirthDrafts, PhysicalBirthKind, PhysicalRhythmicBirths};
@@ -818,46 +818,62 @@
         independent: &BTreeSet<usize>,
         beat: i64,
     ) -> BTreeSet<usize> {
-        use crate::clef_readability_observation::{observe_pitch, PianoClef};
-        let upper = |note: &&NoteMeta| note.staff == PianoStaff::Right && note.start < beat;
-        if !notes.iter().filter(upper).any(|note| {
-            note.start == 0 && !independent.contains(&note.raw_idx)
-                && raw[note.raw_idx].text.contains("<tie type=\"stop\"")
-        }) {
+        let rows = notes.iter().map(|note| {
+            let xml = &raw[note.raw_idx].text;
+            OpeningCourseNote {
+                slot: note.raw_idx, staff: if note.staff == PianoStaff::Right { 1 } else { 2 },
+                voice: &note.voice, start: note.start, duration: note.duration, midi: note.midi,
+                pitch: crate::clef_readability_observation::observe_pitch(xml),
+                independent: independent.contains(&note.raw_idx), chord: note.is_chord,
+                tied: xml.contains("<tie"), tie_stop: xml.contains("<tie type=\"stop\""),
+            }
+        }).collect::<Vec<_>>();
+        opening_accompaniment_staff_moves(&rows, beat)
+    }
+
+    pub(crate) struct OpeningCourseNote<'a> {
+        pub(crate) slot: usize,
+        pub(crate) staff: u8,
+        pub(crate) voice: &'a str,
+        pub(crate) start: i64,
+        pub(crate) duration: i64,
+        pub(crate) midi: Option<i32>,
+        pub(crate) pitch: Option<crate::clef_readability_observation::ClefPitchObservation>,
+        pub(crate) independent: bool,
+        pub(crate) chord: bool,
+        pub(crate) tied: bool,
+        pub(crate) tie_stop: bool,
+    }
+
+    pub(crate) fn opening_accompaniment_staff_moves(notes: &[OpeningCourseNote<'_>], beat: i64) -> BTreeSet<usize> {
+        use crate::clef_readability_observation::PianoClef;
+        let upper = |note: &&OpeningCourseNote<'_>| note.staff == 1 && note.start < beat;
+        if !notes.iter().filter(upper).any(|note| note.start == 0 && !note.independent && note.tie_stop) {
             return BTreeSet::new();
         }
-        let accompaniment = notes.iter().filter(upper)
-            .filter(|note| independent.contains(&note.raw_idx))
-            .collect::<Vec<_>>();
+        let accompaniment = notes.iter().filter(upper).filter(|note| note.independent);
         let mut end = 0;
         let mut ledger_saving = 0;
         let mut chord_head = None;
-        for note in &accompaniment {
-            let xml = &raw[note.raw_idx].text;
-            let (Some(midi), Some(pitch)) = (note.midi, observe_pitch(xml)) else {
-                return BTreeSet::new();
-            };
-            if note.duration == 0 || xml.contains("<tie")
-                || notes.iter().any(|other| {
-                    other.staff == PianoStaff::Left && other.start < note.start + note.duration
-                        && note.start < other.start + other.duration
-                        && (other.voice == note.voice || other.midi.is_some_and(|bass| bass >= midi))
-                })
-            {
-                return BTreeSet::new();
-            }
-            ledger_saving += PianoClef::TrebleG2.ledger_lines(pitch)
-                - PianoClef::BassF4.ledger_lines(pitch);
-            if note.is_chord {
+        let mut moved = BTreeSet::new();
+        for note in accompaniment {
+            let (Some(midi), Some(pitch)) = (note.midi, note.pitch) else { return BTreeSet::new(); };
+            if note.duration == 0 || note.tied || notes.iter().any(|other| {
+                other.staff == 2 && other.start < note.start + note.duration
+                    && note.start < other.start + other.duration
+                    && (other.voice == note.voice || other.midi.is_some_and(|bass| bass >= midi))
+            }) { return BTreeSet::new(); }
+            ledger_saving += PianoClef::TrebleG2.ledger_lines(pitch) - PianoClef::BassF4.ledger_lines(pitch);
+            if note.chord {
                 if chord_head != Some((note.start, note.duration)) { return BTreeSet::new(); }
             } else {
                 if note.start != end { return BTreeSet::new(); }
                 end += note.duration;
-                chord_head = Some((note.start, note.duration));
+                chord_head = Some((note.start,note.duration));
             }
+            moved.insert(note.slot);
         }
-        if end != beat || ledger_saving <= 0 { return BTreeSet::new(); }
-        accompaniment.iter().map(|note| note.raw_idx).collect()
+        if end == beat && ledger_saving > 0 { moved } else { BTreeSet::new() }
     }
 
     fn collect_note_metas(measure_text: &str, raw_notes: &[RawNote]) -> Vec<NoteMeta> {

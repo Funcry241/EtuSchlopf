@@ -2003,13 +2003,15 @@ fn realize_metric_beam_revision(
             let desired = states.iter().map(|(level, state)| (*level as u8, state.clone())).collect();
             if written == desired {
                 output.push_str(&note.text);
+                map.copied(note.start..note.end, start..output.len());
             } else {
                 output.push_str(&partial_beat_insert_beam_text_tags(&partial_beat_strip_beam_tags(&note.text), &states));
+                map.0.push((note.start..note.end, start..output.len()));
             }
         } else {
             output.push_str(&note.text);
+            map.copied(note.start..note.end, start..output.len());
         }
-        map.0.push((note.start..note.end, start..output.len()));
         cursor = note.end;
     }
     anyhow::ensure!(edits.is_empty(), "Revised beam plan refers outside complete source notes");
@@ -2117,7 +2119,7 @@ fn enforce_beat_scoped_beaming_in_xml(xml: &mut String) -> BeatScopedBeamPatchSt
     let mut metric = BeatScopedMetric::default();
     let mut total = BeatScopedBeamPatchStats::default();
     for span in spans {
-        total.actual_note_map.0.extend(beat_scoped_unchanged_note_map(&xml[last..span.start], last, out.len()).0);
+        total.actual_note_map.extend(beat_scoped_unchanged_note_map(&xml[last..span.start], last, out.len()));
         out.push_str(&xml[last..span.start]);
         let measure_text = &xml[span.start..span.end];
         metric.update(measure_text);
@@ -2131,13 +2133,13 @@ fn enforce_beat_scoped_beaming_in_xml(xml: &mut String) -> BeatScopedBeamPatchSt
         total.groups += stats.groups;
         total.notes += stats.notes;
         stats.actual_note_map.lift(span.start, out.len());
-        total.actual_note_map.0.extend(stats.actual_note_map.0);
+        total.actual_note_map.extend(stats.actual_note_map);
         for emission in &mut stats.actual_beam_emissions { emission.lift(span.start); }
         total.actual_beam_emissions.extend(stats.actual_beam_emissions);
         out.push_str(&patched);
         last = span.end;
     }
-    total.actual_note_map.0.extend(beat_scoped_unchanged_note_map(&xml[last..], last, out.len()).0);
+    total.actual_note_map.extend(beat_scoped_unchanged_note_map(&xml[last..], last, out.len()));
     out.push_str(&xml[last..]);
     *xml = out;
     total
@@ -2177,21 +2179,32 @@ fn patch_beat_scoped_beaming_in_measure(
     if states_by_note.is_empty() && explicit_negative_notes.is_empty() {
         return (measure_text.to_string(), stats);
     }
-    stats.actual_note_map.0.clear();
+    stats.actual_note_map = ActualBeamNoteMap::default();
     let mut rebuilt = String::with_capacity(measure_text.len() + stats.notes * 40);
     let mut last = 0_usize;
     for note in &raw_notes {
         rebuilt.push_str(&measure_text[last..note.start]);
         let emitted_start = rebuilt.len();
-        if let Some(states) = states_by_note.get(&note.start) {
+        let planned = if let Some(states) = states_by_note.get(&note.start) {
             let cleaned = partial_beat_strip_beam_tags(&note.text);
-            rebuilt.push_str(&partial_beat_insert_beam_tags(&cleaned, states));
+            Some(partial_beat_insert_beam_tags(&cleaned, states))
         } else if explicit_negative_notes.contains(&note.start) {
-            rebuilt.push_str(&partial_beat_strip_beam_tags(&note.text));
+            Some(partial_beat_strip_beam_tags(&note.text))
+        } else {
+            None
+        };
+        if let Some(write) = planned.filter(|value| value != &note.text) {
+            if let Some(copied) = copy_pitched_note_with_layout(&note.text, &write) {
+                rebuilt.push_str(&copied);
+                stats.actual_note_map.copied(note.start..note.end, emitted_start..rebuilt.len());
+            } else {
+                rebuilt.push_str(&write);
+                stats.actual_note_map.0.push((note.start..note.end, emitted_start..rebuilt.len()));
+            }
         } else {
             rebuilt.push_str(&note.text);
+            stats.actual_note_map.copied(note.start..note.end, emitted_start..rebuilt.len());
         }
-        stats.actual_note_map.0.push((note.start..note.end, emitted_start..rebuilt.len()));
         last = note.end;
     }
     rebuilt.push_str(&measure_text[last..]);
@@ -2200,7 +2213,7 @@ fn patch_beat_scoped_beaming_in_measure(
 
 #[cfg(test)]
 mod beat_scoped_beam_decision_scope_materialization_tests {
-    use super::{BeatScopedMetric, patch_beat_scoped_beaming_in_measure};
+    use super::{BeatScopedMetric, copy_pitched_note_with_layout, patch_beat_scoped_beaming_in_measure};
 
     fn note(step: &str, duration: i64, note_type: &str, beams: &str) -> String {
         format!(
@@ -2302,6 +2315,23 @@ mod beat_scoped_beam_decision_scope_materialization_tests {
     }
 
     #[test]
+    fn stable_beam_plan_emits_the_canonical_members_as_copies() {
+        let mut measure = String::from("<measure><attributes><divisions>96</divisions></attributes>");
+        for step in ["D","F","E","G"] { measure.push_str(&note(step,24,"16th","")); }
+        measure.push_str("</measure>");
+        let metric = BeatScopedMetric { divisions: 96, ..Default::default() };
+        let (first, first_run) = patch_beat_scoped_beaming_in_measure(&measure, metric);
+        assert!(first_run.groups > 0);
+        let (second, second_run) = patch_beat_scoped_beaming_in_measure(&first, metric);
+        assert_ne!(first, second, "the historical emitter also produces inter-element layout");
+        assert_eq!(second_run.actual_note_map.0,second_run.actual_note_map.1);
+        for (from,to) in &second_run.actual_note_map.1 {
+            assert_eq!(copy_pitched_note_with_layout(&first[from.clone()],&second[to.clone()]).as_deref(),
+                Some(&second[to.clone()]));
+        }
+    }
+
+    #[test]
     fn beat_without_a_positive_run_keeps_foreign_beam_bytes_untouched() {
         let foreign = note(
             "E",
@@ -2329,7 +2359,7 @@ fn enforce_beat_scoped_rest_completion_in_xml(xml: &mut String) -> BeatScopedRes
     let mut metric = BeatScopedMetric::default();
     let mut total = BeatScopedRestPatchStats::default();
     for span in spans {
-        total.actual_note_map.0.extend(beat_scoped_unchanged_note_map(&xml[last..span.start], last, out.len()).0);
+        total.actual_note_map.extend(beat_scoped_unchanged_note_map(&xml[last..span.start], last, out.len()));
         out.push_str(&xml[last..span.start]);
         let measure_text = &xml[span.start..span.end];
         metric.update(measure_text);
@@ -2347,11 +2377,11 @@ fn enforce_beat_scoped_rest_completion_in_xml(xml: &mut String) -> BeatScopedRes
         total.rests_rewritten += stats.rests_rewritten;
         total.rest_only_aux_rests_hidden += stats.rest_only_aux_rests_hidden;
         stats.actual_note_map.lift(span.start, out.len());
-        total.actual_note_map.0.extend(stats.actual_note_map.0);
+        total.actual_note_map.extend(stats.actual_note_map);
         out.push_str(&patched);
         last = span.end;
     }
-    total.actual_note_map.0.extend(beat_scoped_unchanged_note_map(&xml[last..], last, out.len()).0);
+    total.actual_note_map.extend(beat_scoped_unchanged_note_map(&xml[last..], last, out.len()));
     out.push_str(&xml[last..]);
     *xml = out;
     total
@@ -2467,7 +2497,7 @@ fn patch_beat_scoped_rest_completion_in_measure(
             }
         } else {
             rebuilt.push_str(&note.text);
-            assembled_map.0.push((note.start..note.end,emitted_start..rebuilt.len()));
+            assembled_map.copied(note.start..note.end, emitted_start..rebuilt.len());
         }
         last = note.end;
     }
@@ -2958,7 +2988,7 @@ fn normalize_metric_visible_rests_with_actual_carry(
             rebuilt.push_str(replacement);
         } else {
             rebuilt.push_str(&note.text);
-            actual_note_map.0.push((note.start..note.end,emitted_start..rebuilt.len()));
+            actual_note_map.copied(note.start..note.end, emitted_start..rebuilt.len());
         }
         last = note.end;
     }

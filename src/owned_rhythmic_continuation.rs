@@ -4,6 +4,9 @@ use super::*;
 use crate::arrangement::physical_births::{PhysicalBirthKind, PhysicalRhythmicBirths};
 use crate::master_state_identity::{ExactTransformationReceipt};
 use std::sync::Arc;
+#[path = "owned_interior_role.rs"]
+mod interior_role;
+pub(crate) use interior_role::{InteriorRestReadSet, InteriorRoleEpoch};
 #[path = "owned_rhythmic_consolidation.rs"]
 mod consolidation;
 use consolidation::ConsolidatedOrigin;
@@ -201,6 +204,12 @@ fn same_sounding_disposition(before: &str, after: &str) -> bool {
 }
 
 impl OwnedRhythmicContinuation {
+    #[cfg(test)]
+    pub(crate) fn receive_test_seed(seed: &MidiSeedRhythmicCourses, xml: &str) -> Result<Self> {
+        let original = ArrangementRhythmicCourses::receive(seed, xml)?;
+        Self::receive(&original, xml)
+    }
+
     #[cfg(test)]
     pub(crate) fn synthetic_source_received_for_test(rows: &[(usize, i64, i64, u8, i32)], count: usize) -> Self {
         let (xml, seed) = crate::midi_seed::rhythmic_course_creation_tests::arrangement_source_lengths_fixture(rows, count);

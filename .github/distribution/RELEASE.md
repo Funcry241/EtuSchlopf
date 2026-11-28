@@ -6,6 +6,6 @@ Die Windows-Vorschau r2022 enthält die portable x64-EXE, das Quellpaket, das St
 
 ## Build und Startbeispiel
 
-Der Windows-Workflow rekonstruiert den abgenommenen r2022-Quellstand, baut die Vorschau und prüft das Paket. Für das Startbeispiel übernimmt er MIDI und WAV aus dem r1994-Release. Das Skript prüft die SHA-256-Summe dieses Eingabearchivs und erzeugt das Beispiel-PDF mit der aktuellen EXE. [Windows-Workflow](../workflows/windows-download.yml) · [Skript für das Startbeispiel](start-example.ps1)
+Der Windows-Workflow rekonstruiert den [abgenommenen r2034-Quellstand](../../docs/evidence/r2034/README.md), baut die Vorschau und prüft das Paket. Für das Startbeispiel übernimmt er MIDI und WAV aus dem r1994-Release. Das Skript prüft die SHA-256-Summe dieses Eingabearchivs und erzeugt das Beispiel-PDF mit der aktuellen EXE. [Windows-Workflow](../workflows/windows-download.yml) · [Skript für das Startbeispiel](start-example.ps1)
 
 Die früheren Windows-Workflows für r1992 und r1994 sind im damaligen Repository-Stand dokumentiert. [Historische Workflows](https://github.com/Funcry241/EtuSchlopf/tree/2f3889216637099de3f66dc7a808fdeac1d11771/.github/workflows)

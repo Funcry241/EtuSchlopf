@@ -1,6 +1,6 @@
 # Wegweiser durch die Dokumentation
 
-Der abgenommene Windows-Vollkorpus **r2022** umfasst 15 Stücke und 58 PDF-Seiten. [Notenbilder r2022](examples/README.md#notenbilder) · [Windows-Abnahme r2022](evidence/r2022/README.md)
+Der abgenommene Windows-Vollkorpus **r2034** umfasst 15 Stücke und 58 PDF-Seiten. [Notenbilder r2034](examples/README.md#notenbilder) · [Windows-Abnahme r2034](evidence/r2034/README.md)
 
 | Aufgabe | Einstieg |
 | --- | --- |
@@ -13,5 +13,5 @@ Der abgenommene Windows-Vollkorpus **r2022** umfasst 15 Stücke und 58 PDF-Seite
 | Umgang miteinander und Moderation | [Verhaltenskodex](CODE_OF_CONDUCT.md) |
 | Bedienhürden und bekannte Grenzen | [Barrierefreiheit](ACCESSIBILITY.md) |
 | Welche Mathematik wo genutzt wird und was das Notenbild ändert | [Mathematik in EtuSchlopf · Kapitelübersicht](MATHEMATIK.md) |
-| Aktuellen Quellstand und Windows-Abnahme prüfen | [Abnahme r2022](evidence/r2022/README.md) |
+| Aktuellen Quellstand und Windows-Abnahme prüfen | [Abnahme r2034](evidence/r2034/README.md) |
 | Lizenzen und Fremdkomponenten | [Fremdlizenzhinweise](THIRD_PARTY_NOTICES.md) und [Musikquellen](examples/README.md#quellen-und-rechte) |

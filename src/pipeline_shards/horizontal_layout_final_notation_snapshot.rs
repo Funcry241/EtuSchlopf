@@ -72,6 +72,12 @@ impl FinalNotationLayoutSnapshotSet {
         if render_selected {
             self.render.as_ref()
         } else {
+            // This is the actual selected Master snapshot. The release owner
+            // compares these exact bytes with the file before and after PDF export.
+            match self.master_state.selected_interior_roles() {
+                Ok(epoch) => epoch.observe(&self.master.xml, "Release/PdfMasterSnapshot"),
+                Err(reason) => eprintln!("WrittenInteriorRole stage=Release/PdfMasterSnapshot unavailable={reason}"),
+            }
             Some(&self.master)
         }
     }

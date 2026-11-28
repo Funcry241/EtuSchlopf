@@ -163,6 +163,7 @@ pub(crate) struct RenderPathBoundOutcome<T> {
 
 #[derive(Debug)]
 pub(crate) struct RenderAdoptedState {
+    interior_roles: Result<std::sync::Arc<crate::arrangement::InteriorRoleEpoch>, String>,
     document: String,
     lineage: RenderLineage,
 }
@@ -174,6 +175,8 @@ pub(crate) struct RenderSovereignState {
     identity: RenderSovereignIdentity,
     adopted: Option<RenderAdoptedState>,
     early_epoch: RenderMasterEpoch,
+    early_roles: Result<std::sync::Arc<crate::arrangement::InteriorRoleEpoch>, String>,
+    checkpoint_roles: Option<Result<std::sync::Arc<crate::arrangement::InteriorRoleEpoch>, String>>,
     late_epoch: Option<RenderMasterEpoch>,
     last_checkpoint_58: Option<(RenderLineagePosition, String)>,
 }
@@ -186,10 +189,17 @@ impl RenderSovereignState {
     /// Starts the Render pass of a project on the sovereign Master selected
     /// before the initial Render trials (the G1/G2 epoch).
     pub(crate) fn begin_project_render(artifact_path: &Path, master: &MasterAdoptedState) -> Self {
+        let early_roles = master.selected_interior_roles().map(std::sync::Arc::new);
+        match &early_roles {
+            Ok(roles) => roles.observe(master.document(), "SelectedMasterBeforeIR1"),
+            Err(reason) => eprintln!("WrittenInteriorRole stage=SelectedMasterBeforeIR1 unavailable={reason}"),
+        }
         Self {
             artifact_path: artifact_path.to_path_buf(),
             identity: RenderSovereignIdentity::mint(),
             adopted: None,
+            early_roles,
+            checkpoint_roles: None,
             early_epoch: RenderMasterEpoch::before_initial_render_trials(
                 master.lineage(),
                 master.document(),
@@ -197,6 +207,12 @@ impl RenderSovereignState {
             late_epoch: None,
             last_checkpoint_58: None,
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn observed_inner_roles(&self) -> Result<&crate::arrangement::InteriorRoleEpoch, &str> {
+        let source = self.adopted.as_ref().map_or(&self.early_roles, |state| &state.interior_roles);
+        source.as_deref().map_err(String::as_str)
     }
 
     pub(crate) fn artifact_path(&self) -> &Path {
@@ -261,9 +277,49 @@ impl RenderSovereignState {
                 &format!("{label}: Render root requested without a sovereign Render state (class F)"),
             ),
         };
+        match &state.interior_roles {
+            Ok(roles) => roles.observe(&state.document, label),
+            Err(reason) => eprintln!("WrittenInteriorRole stage={} unavailable={reason}", label),
+        }
         RenderTrialRoot {
             basis: RootBasis::State(state.lineage.position()),
             document: state.document.clone(),
+        }
+    }
+
+    pub(crate) fn interior_roles_for_root(
+        &self,
+        root: &RenderTrialRoot,
+    ) -> anyhow::Result<Option<&crate::arrangement::InteriorRoleEpoch>> {
+        let state = self.adopted.as_ref()
+            .ok_or_else(|| anyhow::anyhow!("Missing adopted Render predecessor"))?;
+        anyhow::ensure!(
+            matches!(&root.basis, RootBasis::State(position) if position == &state.lineage.position())
+                && root.document() == state.document,
+            "Foreign Render trial root"
+        );
+        match &state.interior_roles {
+            Ok(roles) if roles.is_empty() => Ok(None),
+            Ok(roles) => {
+                anyhow::ensure!(
+                    roles.first_open().is_none(),
+                    "Missing continued interior-rest custody: {}",
+                    roles.first_open().unwrap_or_default()
+                );
+                Ok(Some(roles))
+            }
+            Err(_) if !self.early_roles.as_ref().is_ok_and(|roles| !roles.is_empty()) => Ok(None),
+            Err(reason) => Err(anyhow::anyhow!("Missing continued interior-rest custody: {reason}")),
+        }
+    }
+
+    pub(crate) fn interior_reads_for_root(
+        &self,
+        root: &RenderTrialRoot,
+    ) -> anyhow::Result<crate::arrangement::InteriorRestReadSet> {
+        match self.interior_roles_for_root(root)? {
+            Some(roles) => roles.rest_read_set(root.document()),
+            None => Ok(crate::arrangement::InteriorRestReadSet::default()),
         }
     }
 
@@ -544,9 +600,15 @@ impl RenderSovereignState {
         let current = self.document().map(str::to_string);
         let requires_commit = verified.requires_lineage_commit(current.as_deref());
         if requires_commit {
+            let interior_roles = verified.continued_interior_roles(&self.early_roles,
+                self.adopted.as_ref().map(|state| &state.interior_roles), self.checkpoint_roles.as_ref(), label);
             let lineage = self.adopted.take().map(|state| state.lineage);
             let (lineage, document) = verified.commit(&COMMIT_BOUNDARY, lineage, label);
-            self.adopted = Some(RenderAdoptedState { document, lineage });
+            match &interior_roles {
+                Ok(roles) => roles.observe(&document, label),
+                Err(reason) => eprintln!("WrittenInteriorRole stage={label} unavailable={reason}"),
+            }
+            self.adopted = Some(RenderAdoptedState { document, lineage, interior_roles });
         } else {
             // A sink write of unchanged bytes is no event: no receipt, no commit.
             count_render_unchanged_sink_write();
@@ -555,6 +617,7 @@ impl RenderSovereignState {
         if sink.is_checkpoint()
             && let Some(state) = self.adopted.as_ref()
         {
+            self.checkpoint_roles = Some(state.interior_roles.clone());
             self.last_checkpoint_58 = Some((state.lineage.position(), state.document.clone()));
         }
     }
@@ -599,6 +662,22 @@ impl RenderSovereignState {
         self.verify_root_is_current(&root, &label);
         let (prepared, receipts) = Self::prepare_final_notation_owner(&self.artifact_path, candidate, receipts)?;
         let verified = self.verify(&root, receipts, &prepared, &label);
+        if self.early_roles.as_ref().is_ok_and(|roles| !roles.is_empty()) {
+            let custody = verified.continued_interior_roles(
+                &self.early_roles,
+                self.adopted.as_ref().map(|state| &state.interior_roles),
+                self.checkpoint_roles.as_ref(),
+                &label,
+            );
+            let error = match &custody {
+                Ok(roles) => roles.first_open(),
+                Err(reason) => Some(reason.as_str()),
+            };
+            if let Some(error) = error {
+                verified.discard_verified(crate::master_state_identity::RenderDiscardReason::LosingCandidate);
+                return Err(std::io::Error::other(format!("FinalNotation interior-rest custody: {error}")));
+            }
+        }
         if let Err(error) = write(&self.artifact_path, verified.candidate()) {
             count_render_closure_failure(RenderClosureMetric::CandidateCoverageFailures);
             verified.discard_verified(crate::master_state_identity::RenderDiscardReason::LosingCandidate);

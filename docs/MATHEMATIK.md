@@ -1,6 +1,6 @@
 # Mathematik in EtuSchlopf
 
-**Wie lange soll eine gespielte Note im Notenbild stehen?** EtuSchlopf leitet die Dauer einer frei gespielten Klaviernote aus den Einsätzen, der Artikulation und den gleichzeitig laufenden Stimmen ab. Beim Vergleich mit einer Druckvorlage lassen sich Einsatz, Tonhöhe und geschriebene Dauer einzeln prüfen. Die folgenden Formeln beschreiben diese Entscheidungen und die Grenzen der Auswertung. [Aktuelle Referenzen](examples/README.md#aktuelle-referenzen) · [Aktueller Windows-Prüfbeleg](evidence/r2022/README.md)
+**Wie lange soll eine gespielte Note im Notenbild stehen?** EtuSchlopf leitet die Dauer einer frei gespielten Klaviernote aus den Einsätzen, der Artikulation und den gleichzeitig laufenden Stimmen ab. Beim Vergleich mit einer Druckvorlage lassen sich Einsatz, Tonhöhe und geschriebene Dauer einzeln prüfen. Die folgenden Formeln beschreiben diese Entscheidungen und die Grenzen der Auswertung. [Aktuelle Referenzen](examples/README.md#aktuelle-referenzen) · [Aktueller Windows-Prüfbeleg](evidence/r2034/README.md)
 
 Diese Seite bündelt die Mathematik des Projekts. Für einen Verweis genügt die Kapitelnummer, etwa [Kapitel 3.2 · Folgeeinsatz oder Akkordende](#kapitel-3-2). Bestehende Kapitel behalten ihre Nummer.
 
@@ -65,7 +65,7 @@ Diese Seite bündelt die Mathematik des Projekts. Für einen Verweis genügt die
 | --- | --- |
 | Wie gelangt eine frei gespielte Note in den gedruckten Takt? | [Kapitel 3 · Vom Anschlag zur geschriebenen Dauer](#kapitel-3) |
 | Welche Zusammenhänge beschreibt das Modell für Stimmen, Register und Seiten? | [Kapitel 4 · Verfahrensfamilien](#kapitel-4) und [Kapitel 6 · Formeln](#kapitel-6) |
-| Was wurde mit welchen Stücken geprüft? | [Kapitel 9 · Korpusprüfung](#kapitel-9) · [Windows-Vollkorpus r2022](evidence/r2022/README.md) |
+| Was wurde mit welchen Stücken geprüft? | [Kapitel 9 · Korpusprüfung](#kapitel-9) · [Windows-Vollkorpus r2034](evidence/r2034/README.md) |
 | Woran ließe sich als Nächstes arbeiten? | [Kapitel 10 · Nächste mathematische Vorhaben](#kapitel-10) |
 
 <a name="kapitel-1"></a>
@@ -835,6 +835,8 @@ Für den vollständigen zulässigen Plan $p$ gilt zusätzlich die vorab festgele
 
 #### Belege zu 6.19
 
+**Produktiver Rollenbeleg r2034.** Bei eindeutig gebundenen Bass-Innenpausen ordnet EtuSchlopf die Pause und ihre beiden Flankennoten beim ersten Schreiben derselben Stimme zu. Die Regel prüft zwei belegte Bahnen je Konfliktgruppe. Eine dritte Stimme außerhalb der Konfliktgruppe kann bestehen bleiben. In Takt 7 der beiden Chopin-Einspielungen wechselt die Gruppe von Stimme 4 auf Stimme 2. Die Drucklage der Pause und die angrenzenden Zeichen bleiben erhalten. [Regel für Stimmrollen](selector_derivation_contract_owned_inner_role_channels.md) · [Windows-Prüfbeleg r2034](evidence/r2034/README.md)
+
 **Gegenproben.** Ein strikter Mitlauf lässt weiterhin einen Plan mit getrennten Hälsen zu. Ein einzelner abweichender Notenwert kann die Rangfolge zweier vorgeschlagener Gruppen umkehren. Ein Gleichstand lässt den Befund offen. Die vierte Probe prüft die Dauer vor der Gruppenbildung bei gleichem Tastenüberhang und unterschiedlicher Linienbindung. [Vier synthetische Modellproben](../tests/rollenplan_mathe.rs) · [Gleicher Überhang und andere Linie](#kapitel-3-2a)
 
 **Lokaler Befund an Chopin p02.** Bei getrennter Prüfung der Stimmnummerntausche $1\leftrightarrow3$ im oberen und $2\leftrightarrow4$ im unteren System änderte MuseScore 4.7.5 unter Linux die Zuordnung zu Spuren. Oben änderten sich die Seite des Bindebogens bei Takt 5 und 6 sowie die Pausenlage in Takt 9. Unten rückten vier Pausen in den Bereich des Basssystems. Das Fähnchen am A blieb in beiden Proben sichtbar. Die Probe belegt die Spurwirkung für diese Fassungen und dieses Rendererprofil. Die gemeinsame Halsgruppe von Cis und A bleibt offen. [Render-MusicXML r2020](examples/chopin-op10-no3-p02-r2020.render.musicxml) · [PDF r2020](examples/chopin-op10-no3-p02-r2020.pdf)
@@ -870,6 +872,8 @@ Zwei zeitlich gebundene Noten können im selben Ausgabekanal liegen, wenn eine z
 <a name="korpusprüfung-und-grenzen"></a>
 
 ## 9 Korpusprüfung und Grenzen
+
+Der Windows-Vollkorpus r2034 umfasst 15 Partituren mit 58 PDF-Seiten. Im Vergleich zur veröffentlichten Galerie r2022 sind bei 13 Partituren die verwendeten MusicXML-Dateien bytegleich und 56 PDF-Seiten bei 144 dpi pixelgleich. Die beiden Chopin-Einspielungen belegen die geänderte Stimmrolle in Takt 7 bei erhaltener Drucklage. Die in p02 gegenüber r2022 sichtbare Bewegung in Takt 5 war bereits mit r2032 erfolgt. [Windows-Prüfbeleg r2034](evidence/r2034/README.md) · [Notenbilder](examples/README.md#notenbilder)
 
 Der unter Windows abgenommene Stand r2022 erzeugt aus MIDI und WAV 15 Partituren mit 58 PDF-Seiten. Die Galerie enthält die Original-PDFs dieses Laufs und die jeweils verwendete MusicXML. Die 15 als PDF-Quelle verwendeten MusicXML-Dateien sind bytegleich zur r2020-Galerie. Alle 58 Seiten sind im Vergleich mit dieser Galerie bei 300 dpi pixelgleich. [Windows-Prüfbeleg](evidence/r2022/README.md) · [Notenbilder](examples/README.md#notenbilder)
 

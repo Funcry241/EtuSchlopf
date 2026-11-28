@@ -10,14 +10,15 @@ für die Weiterbearbeitung und einen Laufbericht.
 
 ## Stand der Notenausgabe
 
-Der unter Windows abgenommene Quellstand **r2022 / 0.10.1839** erzeugt 15 Partituren
-mit zusammen 58 PDF-Seiten. Die Galerie zeigt die Original-PDFs dieses Laufs,
-Vorschauausschnitte und die jeweils verwendete MusicXML. Die Oktavbewertung
-verwendet die vorhandene Zeitanalyse wieder. Das Notenbild stimmt mit r2021
-überein.
+Der unter Windows abgenommene Quellstand **r2034 / 0.10.1839** erzeugt
+15 Partituren mit zusammen 58 PDF-Seiten. In beiden Chopin-Einspielungen
+stehen Basspause und Flankennoten in Takt 7 schon beim ersten Schreiben
+in derselben Stimme. Die Pause behält ihre Drucklage. Für die übrigen
+13 Stücke sind die MusicXML-Druckquellen bytegleich und alle 56 PDF-Seiten
+bei 144 dpi pixelgleich mit r2022.
 
 [Windows-Download r2022](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2022-windows-preview) ·
-[Windows-Abnahme r2022](docs/evidence/r2022/README.md) ·
+[Windows-Abnahme r2034](docs/evidence/r2034/README.md) ·
 [Halsnachweis](docs/MATHEMATIK.md#kapitel-6-18)
 
 <a name="dein-erstes-stück"></a>

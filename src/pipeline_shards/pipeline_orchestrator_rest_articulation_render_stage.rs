@@ -87,13 +87,14 @@ fn run_rest_and_articulation_render_stage(
     repair_loop_invocation_evidence.fragmented_rest_written =
         fragmented_rest_chain_transactional_write_trial.written;
     let piano_final_rest_glyph_canonical_height_write_audit = if final_render_source_available {
-        let piano_final_rest_source_xml = render_state.require_document("RestArticulation source").to_owned();
         let root = render_state.require_state_root("RestArticulation current State");
+        let interior = render_state.interior_reads_for_root(&root)?;
         let (piano_final_rest_after_xml, audit, receipts) = build_piano_final_rest_glyph_canonical_height_write(
-            &piano_final_rest_source_xml,
+            root.document(),
             "finale Render-MusicXML nach FragmentedRestChainTransactionalWrite; Pausenhoehe nach Glyph und belegter Stimme",
             render_xml_trial_path,
             Some(frozen_serialized_voice_plan),
+            &interior,
         )?;
         if audit.written {
             render_state.adopt_transition(root, &piano_final_rest_after_xml, receipts,

@@ -1,34 +1,94 @@
 // Actual E053 beam decisions, carried from their emitter, never reconstructed
 // from a later XML voice/pitch/time match. Read-only; no allocation permit.
-#[derive(Debug, Clone, Default)]
-struct ActualBeamNoteMap(Vec<(std::ops::Range<usize>, std::ops::Range<usize>)>);
-impl ActualBeamNoteMap {
-    fn unchanged(notes: &[PartialBeatRawNote]) -> Self {
-        Self(
-            notes
-                .iter()
-                .map(|n| (n.start..n.end, n.start..n.end))
-                .collect(),
-        )
+type BeamNoteRanges = Vec<(std::ops::Range<usize>, std::ops::Range<usize>)>;
+
+/// Reproduce the historical layout bytes while physically copying the note
+/// element, every child and its contents from the original emitter input.
+/// Only whitespace between direct child elements or before the closing note
+/// can come from the proposed output. Rests never take this representation.
+pub(crate) fn copy_pitched_note_with_layout(original: &str, proposed: &str) -> Option<String> {
+    let before = roxmltree::Document::parse(original).ok()?;
+    let after = roxmltree::Document::parse(proposed).ok()?;
+    let a = before.root_element();
+    let b = after.root_element();
+    let mut old = a.children().filter(|n| n.is_element());
+    let mut new = b.children().filter(|n| n.is_element());
+    if !a.has_tag_name("note") || !b.has_tag_name("note")
+        || !old.clone().any(|n| n.has_tag_name("pitch"))
+        || old.clone().any(|n| n.has_tag_name("rest")) { return None; }
+    let mut from = old.clone().next()?.range().start;
+    let mut to = new.clone().next()?.range().start;
+    if original.get(..from)? != proposed.get(..to)? { return None; }
+    let mut output = original.get(..from)?.to_owned();
+    let layout = |s: &str| s.bytes().all(|c| matches!(c,b' '|b'\t'|b'\r'|b'\n'));
+    loop {
+        let (previous, next) = match (old.next(),new.next()) {
+            (None,None) => break,
+            (Some(x),Some(y)) => (x.range(),y.range()),
+            _ => return None,
+        };
+        let gap = proposed.get(to..next.start)?;
+        let source = original.get(previous.clone())?;
+        if !layout(original.get(from..previous.start)?) || !layout(gap)
+            || source != proposed.get(next.clone())? { return None; }
+        output.push_str(gap);
+        output.push_str(source);
+        from = previous.end;
+        to = next.end;
     }
+    let end_a = original.rfind("</note>")?;
+    let end_b = proposed.rfind("</note>")?;
+    let tail = proposed.get(to..end_b)?;
+    if !layout(original.get(from..end_a)?) || !layout(tail)
+        || original.get(end_a..)? != proposed.get(end_b..)? { return None; }
+    output.push_str(tail);
+    output.push_str(original.get(end_a..)?);
+    Some(output)
+}
+
+#[derive(Debug, Clone, Default)]
+struct ActualBeamNoteMap(BeamNoteRanges, BeamNoteRanges);
+impl ActualBeamNoteMap {
+    // The first projection carries surviving notes through the historical
+    // transformations. The second certifies both emitters copied the original elements.
+    fn unchanged(notes: &[PartialBeatRawNote]) -> Self {
+        let mut map = Self::default();
+        for note in notes { map.copied(note.start..note.end, note.start..note.end); }
+        map
+    }
+
+    fn copied(&mut self, from: std::ops::Range<usize>, to: std::ops::Range<usize>) {
+        self.0.push((from.clone(), to.clone()));
+        self.1.push((from, to));
+    }
+
+    fn extend(&mut self, next: Self) {
+        self.0.extend(next.0);
+        self.1.extend(next.1);
+    }
+
     fn lift(&mut self, source: usize, output: usize) {
-        for (a, b) in &mut self.0 {
+        for (a, b) in self.0.iter_mut().chain(&mut self.1) {
             *a = source + a.start..source + a.end;
             *b = output + b.start..output + b.end;
         }
     }
-    fn carry(&self, range: &std::ops::Range<usize>) -> Option<std::ops::Range<usize>> {
-        let mut found = self.0.iter().filter(|(a, _)| a == range);
+
+    fn unique(ranges: &BeamNoteRanges, range: &std::ops::Range<usize>) -> Option<std::ops::Range<usize>> {
+        let mut found = ranges.iter().filter(|(a, _)| a == range);
         let result = found.next()?.1.clone();
         found.next().is_none().then_some(result)
     }
+
+    fn carry(&self, range: &std::ops::Range<usize>) -> Option<std::ops::Range<usize>> {
+        Self::unique(&self.0, range)
+    }
+
     fn then(&self, next: &Self) -> Self {
-        Self(
-            self.0
-                .iter()
-                .filter_map(|(a, b)| next.carry(b).map(|c| (a.clone(), c)))
-                .collect(),
-        )
+        let compose = |first: &BeamNoteRanges, second: &BeamNoteRanges| {
+            first.iter().filter_map(|(a,b)| Self::unique(second,b).map(|c| (a.clone(),c))).collect()
+        };
+        Self(compose(&self.0,&next.0), compose(&self.1,&next.1))
     }
 }
 
@@ -277,6 +337,7 @@ pub(crate) struct ActualCanonicalBeamCapture {
     bridge_edges: Vec<OriginalBridgeBeamEdge>,
     // E053 emitter journal: every complete note, beam stage then rest stage.
     course_carry: std::sync::Arc<Vec<(std::ops::Range<usize>, std::ops::Range<usize>)>>,
+    copied_at_emission: std::sync::Arc<BeamNoteRanges>,
 }
 impl ActualCanonicalBeamCapture {
     fn at_owner(
@@ -402,6 +463,7 @@ impl ActualCanonicalBeamCapture {
         let chord_attachments =
             capture_actual_chord_beam_attachments(before, after, beam_map, rest_map, &occurrences)
                 .map_err(|error| error.to_string());
+        let composed = beam_map.then(rest_map);
         Ok(Self {
             execution: *receipt.ssc_bound_origin().0,
             before: std::sync::Arc::from(before),
@@ -410,7 +472,8 @@ impl ActualCanonicalBeamCapture {
             occurrences,
             chord_attachments,
             bridge_edges: Vec::new(),
-            course_carry: std::sync::Arc::new(beam_map.then(rest_map).0),
+            course_carry: std::sync::Arc::new(composed.0),
+            copied_at_emission: std::sync::Arc::new(composed.1),
         })
     }
     fn inherit_untouched_clef_beams(
@@ -462,6 +525,15 @@ impl ActualCanonicalBeamCapture {
 
     /// Course custody carry of the original E053 execution, bound to its own
     /// receipt and owner bytes. It reconstructs nothing from later output.
+    pub(crate) fn original_copied_notes(
+        &self, receipt: &BlockTransformationReceipt, before: &str, after: &str,
+    ) -> anyhow::Result<&[(std::ops::Range<usize>,std::ops::Range<usize>)]> {
+        self.binds_original_receipt(receipt)?;
+        anyhow::ensure!(self.before.as_ref() == before && self.after.as_ref() == after,
+            "Copy proof belongs to another beam/rest execution");
+        Ok(&self.copied_at_emission)
+    }
+
     pub(crate) fn course_carry_births(
         &self,
         receipt: &BlockTransformationReceipt,

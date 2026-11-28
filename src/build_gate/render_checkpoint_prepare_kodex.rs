@@ -28,7 +28,9 @@ const PARENTS: &[(&str, &str)] = &[
 ];
 pub(crate) fn render_successor(bytes: &[u8]) -> bool { crate::sha256::hex(bytes)=="9f8bb3e6d95b0d8af3a2bf7829a1d32647e23d0cf9092b0a2f812e39821920c7" }
 pub(crate) fn stage_successor(bytes: &[u8]) -> bool {
-    crate::sha256::hex(bytes)=="72a4088ddbdde09c7961e9be6d9026658ae117685a632f3fd3dff6379523801c" || c3_stage::accepts(bytes)
+    let digest = crate::sha256::hex(bytes);
+    digest == "72a4088ddbdde09c7961e9be6d9026658ae117685a632f3fd3dff6379523801c"
+        || digest == INNER_ROLE_STAGE.1 || digest == REST_WRITER_STAGE.1 || c3_stage::accepts(bytes)
 }
 fn installed(root: &Path) -> bool {
     root.join(MARKER).exists() || std::fs::read(root.join("src/structural_write_authority/master_adoption/render_adopted_state.rs")).is_ok_and(|bytes| render_successor(&bytes))
@@ -109,6 +111,14 @@ fn required_product_state(root: &Path) -> Result<bool, String> {
     Ok(true)
 }
 fn required_product_bound_image(root: &Path, path: &str, digest: &str) -> Result<bool,String> {
+    if (path, digest) == INNER_ROLE_STAGE {
+        let render = writer_image(root, INNER_ROLE_IMAGES[0].0)?;
+        return interior_role_images(root, render.as_deref());
+    }
+    if REST_WRITER_IMAGES.contains(&(path, digest)) {
+        let render = writer_image(root, INNER_ROLE_IMAGES[0].0)?;
+        return rest_writer_images_match(render.as_deref(), |p| writer_image(root, p));
+    }
     if path == "src/pipeline_shards/pipeline_orchestrator_initial_render_stage.rs" && c3_stage::accepts(&read(root,path)?) {
         return Ok(true);
     }
@@ -128,6 +138,7 @@ fn required_product_transition(parent: &Path, child: &Path, class: &str) -> Resu
 
 pub(crate) fn validate_tree(root: &Path) -> Result<(), String> {
     if !installed(root) { return Ok(()); }
+    validate_rest_writer_images(root)?;
     let writer_retired = writer_retirement_state(root)?;
     if metric_continuation_checkpoint_images_match(root, true)? {
         validate_metric_continuation_retired_authorities(root)?;
@@ -305,13 +316,113 @@ const METRIC_CONTINUATION_CHECKPOINT_IMAGES: &[(&str, &str, &str)] = &[
     ("src/build_gate/ssc_containment_envelopes_v1.tsv", "bf48f878e4aafb71f257bbe5b599e01b9110d26125604525e16973246dea9c4c", "c119d64268eedf92f9c982447b9fd936c2d97010600f00bc3c53733c1672a602"),
 ];
 
+// The cursor gate recognizes the exact IR16 call. Checkpoint58 binds that call
+// and its original writer to the same authenticated role reader and transport.
+// The existing retired authorities and all sibling bindings remain mandatory.
+const INNER_ROLE_STAGE: (&str, &str) = ("src/pipeline_shards/pipeline_orchestrator_initial_render_stage.rs", "48845aa41965007fd114733c99c944f450b8ec9a9dcb62a4999956e37f836bc2");
+const INNER_ROLE_IMAGES: &[(&str,&str)] = &[
+    ("src/structural_write_authority/master_adoption/render_adopted_state.rs", "d070fa9f8f052c4cc2ac7f0189ee0f2d7be3a6a1545a04f59b93878f0198aa38"),
+    ("src/master_state_identity/render_lineage.rs", "fc53c4b0c5a7b387968794ea7b50b832dec1b1cc39c2ed4d4d71595d221a9e60"),
+    ("src/master_state_identity/interior_role_render.rs", "4cd654087debbf18c35a2c64d558dcc5519cd9cd45cb483d65860942b1412674"),
+    ("src/structural_write_authority/master_adoption/adopted_state.rs", "7cc5ad4f27cfe9126c6cf5032bab1a31bc2821849e4c016028def6c6bbe3d98d"),
+    ("src/owned_rhythmic_continuation.rs", "eb38bfafe05717d986499739530881a980c44126b6e8c491514481c885e04a97"),
+    ("src/owned_interior_role.rs", "3353198af7c02e782adb7c9dfad86a2a67f73fc57e2d43543df194d8d3f8856e"),
+    ("src/rhythmic_representation_transport.rs", "8fc69f444e73d5cbb528a02081b7de4ef2ea97ea32904c676a562b39eee8685c"),
+    ("docs/selector_derivation_contract_owned_inner_rest_role.md", "55a52916a2619f9a7923bc059753b921d4c9754eee3a5fa87c58418fb48a031d"),
+    INNER_ROLE_STAGE,
+    ("src/structural_write_authority/staff_voice_rest_glyph_topology_tail_receipt_ownership.rs", "eedc141cf004f7d848dc587a4e065e6f885ccc3cd3cabe808892eb94cf52da3e"),
+];
+// The final-layout reader uses the signed E007 copy and phrase plan. Its
+// partner follows the received rhythmic roots across emitted fragments.
+// Both images form one successor. The other eight IR16 dependencies stay exact.
+const FINAL_LAYOUT_ROLE_READERS: &[(&str, &str)] = &[
+    ("src/master_state_identity/interior_role_render.rs", "6a37a090210319c7bf1b7030f32ddea7be63970bb473ca4cccb5ebea60d8e15f"),
+    ("src/owned_interior_role.rs", "4e32b76e9e7322018ed7457ebdfec0743657db6644fc114a76c66282fc9bf730"),
+];
+
+// The complete signed successor adds read-only custody to IR17 and B3.
+// The changed call sites and their unpinned reader and owner counterparts
+// must match this tuple. Every unchanged IR16 participant stays bound.
+const REST_WRITER_STAGE: (&str, &str) =
+    ("src/pipeline_shards/pipeline_orchestrator_initial_render_stage.rs", "ecb9eb3b6d23907892639f639cd31f3adf5689a0a7a053087b7da5db2e4b0ec8");
+const REST_WRITER_IMAGES: &[(&str, &str)] = &[
+    REST_WRITER_STAGE,
+    ("src/master_state_identity/interior_role_render.rs", "e15e03486247badc0d924cc6d3a59318b3bf4dfdef492725913022259955e7fa"),
+    ("src/pipeline_shards/pipeline_orchestrator_final_notation_support.rs", "b22d886a34a530bf6baf644df0d7955fadccf78e2860819492e2a1faabb07d4a"),
+    ("src/pipeline_shards/staff_voice_rest_glyph_topology_tail.rs", "675163e8624d9a7cd7896414d5375c839fd8c9c31313607ba4ba0375cb95fdb7"),
+    ("src/structural_write_authority/master_adoption/render_adopted_state.rs", "828c7e88a6c209d3acf58d2265b2dc2674a6974cf747327c0ebdfe7697b42ef7"),
+    ("src/structural_write_authority/render_polish_hidden_rest_readability_tail_receipt_ownership.rs", "01c50a6341e565c40e61b7367dacc3a7313a972512165bc2d6a0e2bf65b53eeb"),
+];
+
+fn match_interior_role_images(
+    digest: Option<&str>, mut observed: impl FnMut(&str) -> Result<Option<String>, String>,
+) -> Result<bool, String> {
+    if digest != Some(INNER_ROLE_IMAGES[0].1) { return Ok(false); }
+    let mut original = true;
+    let mut with_final_layout = true;
+    for &(path, expected) in &INNER_ROLE_IMAGES[1..] {
+        let actual = observed(path)?;
+        let successor = FINAL_LAYOUT_ROLE_READERS.iter().find(|&&(changed, _)| changed == path)
+            .map_or(expected, |&(_, digest)| digest);
+        original &= actual.as_deref() == Some(expected);
+        with_final_layout &= actual.as_deref() == Some(successor);
+        if !original && !with_final_layout { return Ok(false); }
+    }
+    Ok(original || with_final_layout)
+}
+
+fn rest_writer_images_match(
+    render_digest: Option<&str>,
+    mut observed: impl FnMut(&str) -> Result<Option<String>, String>,
+) -> Result<bool, String> {
+    let render_path = INNER_ROLE_IMAGES[0].0;
+    let render = REST_WRITER_IMAGES.iter().find(|&&(path, _)| path == render_path);
+    if !render.is_some_and(|&(_, digest)| Some(digest) == render_digest) {
+        return Ok(false);
+    }
+    let unchanged_roles = INNER_ROLE_IMAGES.iter().copied()
+        .filter(|(path, _)| !REST_WRITER_IMAGES.iter().any(|(changed, _)| changed == path))
+        .map(|(path, historical)| {
+            let digest = FINAL_LAYOUT_ROLE_READERS.iter().find(|&&(changed, _)| changed == path)
+                .map_or(historical, |&(_, digest)| digest);
+            (path, digest)
+        });
+    for (path, digest) in REST_WRITER_IMAGES.iter().copied().chain(unchanged_roles) {
+        if path != render_path && observed(path)?.as_deref() != Some(digest) {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+fn validate_rest_writer_images(root: &Path) -> Result<(), String> {
+    let mut signalled = false;
+    for (path, digest) in REST_WRITER_IMAGES {
+        signalled |= writer_image(root, path)?.as_deref() == Some(*digest);
+    }
+    if signalled {
+        let render = writer_image(root, INNER_ROLE_IMAGES[0].0)?;
+        if !rest_writer_images_match(render.as_deref(), |p| writer_image(root, p))? {
+            return Err("Checkpoint58 rest writer requires its complete exact custody tuple".into());
+        }
+    }
+    Ok(())
+}
+
+fn interior_role_images(root: &Path, digest: Option<&str>) -> Result<bool, String> {
+    Ok(match_interior_role_images(digest, |path| writer_image(root, path))?
+        || rest_writer_images_match(digest, |path| writer_image(root, path))?)
+}
+
 fn metric_continuation_checkpoint_images_match(root: &Path, successor: bool) -> Result<bool, String> {
     for (path, before, after) in METRIC_CONTINUATION_CHECKPOINT_IMAGES {
         let expected = if successor { after } else { before };
         let actual = writer_image(root, path)?;
         let expression_successor = successor && *path == "src/structural_write_authority/mod.rs"
             && matches!(actual.as_deref(), Some("ea24a8bb1944bb4c5f52fb28218d7c387d3d48c050b89047385a4b9b65d5742e" | "d3075cd8f2a161599d76201159c0aa61140170429c0adfc2a989039516e37863"));
-        if actual.as_deref() != Some(*expected) && !expression_successor {
+        let role_successor = successor && *path == INNER_ROLE_IMAGES[0].0
+            && interior_role_images(root, actual.as_deref())?;
+        if actual.as_deref() != Some(*expected) && !expression_successor && !role_successor {
             return Ok(false);
         }
     }
@@ -322,6 +433,8 @@ fn metric_continuation_checkpoint_images_match(root: &Path, successor: bool) -> 
 enum SisterFeedbackRetirementImages {
     Historical,
     MetricContinuation,
+    MetricInteriorRole,
+    MetricInteriorRestWriter,
 }
 
 fn installed_sister_feedback_retirement(root: &Path) -> Result<Option<SisterFeedbackRetirementImages>, String> {
@@ -329,7 +442,13 @@ fn installed_sister_feedback_retirement(root: &Path) -> Result<Option<SisterFeed
         return Ok(Some(SisterFeedbackRetirementImages::Historical));
     }
     if metric_continuation_checkpoint_images_match(root, true)? {
-        return Ok(Some(SisterFeedbackRetirementImages::MetricContinuation));
+        let render = writer_image(root, INNER_ROLE_IMAGES[0].0)?;
+        let kind = if rest_writer_images_match(render.as_deref(), |p| writer_image(root, p))? {
+            SisterFeedbackRetirementImages::MetricInteriorRestWriter
+        } else if render.as_deref() == Some(INNER_ROLE_IMAGES[0].1) {
+            SisterFeedbackRetirementImages::MetricInteriorRole
+        } else { SisterFeedbackRetirementImages::MetricContinuation };
+        return Ok(Some(kind));
     }
     Ok(None)
 }
@@ -347,7 +466,13 @@ fn sister_feedback_retirement_bound_image(path: &str, digest: &str, installed: O
     match installed {
         Some(SisterFeedbackRetirementImages::Historical) => SISTER_FEEDBACK_RETIREMENT_IMAGES.iter()
             .any(|(bound_path, bound_digest)| *bound_path == path && *bound_digest == digest),
-        Some(SisterFeedbackRetirementImages::MetricContinuation) => METRIC_CONTINUATION_CHECKPOINT_IMAGES.iter()
+        Some(SisterFeedbackRetirementImages::MetricInteriorRole)
+            if path == INNER_ROLE_IMAGES[0].0 && digest == INNER_ROLE_IMAGES[0].1 => true,
+        Some(SisterFeedbackRetirementImages::MetricInteriorRestWriter)
+            if REST_WRITER_IMAGES.contains(&(path, digest)) => true,
+        Some(SisterFeedbackRetirementImages::MetricContinuation
+            | SisterFeedbackRetirementImages::MetricInteriorRole
+            | SisterFeedbackRetirementImages::MetricInteriorRestWriter) => METRIC_CONTINUATION_CHECKPOINT_IMAGES.iter()
             .any(|(bound_path, _, after)| *bound_path == path && *after == digest)
             || (path == "src/structural_write_authority/mod.rs"
                 && matches!(digest, "ea24a8bb1944bb4c5f52fb28218d7c387d3d48c050b89047385a4b9b65d5742e" | "d3075cd8f2a161599d76201159c0aa61140170429c0adfc2a989039516e37863")),
@@ -516,6 +641,7 @@ mod bridge_transport_tests {
             let file = root.join(path); std::fs::create_dir_all(file.parent().unwrap()).unwrap();
             std::fs::write(&file,read(parent,path).unwrap()).unwrap();
         }
+        copy_interior_role_fixture(parent, &root);
         if writer_retirement_state(parent).unwrap() {
             for (path,_,after) in WRITER_RETIREMENT_IMAGES {
                 if after.is_some() {
@@ -617,6 +743,7 @@ mod writer_retirement_installed_tests {
         let parent = Path::new(env!("CARGO_MANIFEST_DIR"));
         let root = std::env::temp_dir().join(format!("writer-retirement-installed-{tag}-{}",std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
+        copy_interior_role_fixture(parent, &root);
         // Copy the complete current contract into the synthetic installed tree;
         // the product successor adds bound owner files outside the old tables.
         let product_paths = if required_product_state(parent).unwrap() { REQUIRED_PRODUCT_IMAGES } else { &[] };
@@ -798,5 +925,184 @@ fn retirement_images_cannot_borrow_a_pin_from_the_other_tuple() {
         assert!(sister_feedback_retirement_bound_image(path, digest, metric));
         assert!(!sister_feedback_retirement_bound_image(path, digest, historical));
         assert!(!sister_feedback_retirement_bound_image(path, digest, None));
+    }
+}
+
+
+#[cfg(test)]
+#[test]
+fn final_layout_role_reader_requires_its_complete_received_partner() {
+    use std::collections::BTreeMap;
+    let original: BTreeMap<_, _> = INNER_ROLE_IMAGES.iter().copied().collect();
+    let mut successor = original.clone();
+    assert_eq!(FINAL_LAYOUT_ROLE_READERS.len(), 2);
+    for &(path, sha) in FINAL_LAYOUT_ROLE_READERS {
+        assert_eq!(sha.len(), 64);
+        let previous = successor.insert(path, sha).expect("existing IR16 dependency");
+        assert_ne!(previous, sha);
+    }
+    let accepts = |images: &BTreeMap<&str, &str>| {
+        match_interior_role_images(images.get(INNER_ROLE_IMAGES[0].0).copied(),
+            |path| Ok(images.get(path).map(|value| (*value).to_owned()))).unwrap()
+    };
+    assert!(accepts(&original));
+    assert!(accepts(&successor));
+    for &(path, _) in FINAL_LAYOUT_ROLE_READERS {
+        let mut mixed = successor.clone();
+        mixed.insert(path, original[path]);
+        assert!(!accepts(&mixed));
+    }
+    for &(path, _) in INNER_ROLE_IMAGES {
+        let mut missing = successor.clone();
+        missing.remove(path);
+        assert!(!accepts(&missing));
+        missing.insert(path, "foreign");
+        assert!(!accepts(&missing));
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn role_readback_tuple_rejects_each_missing_and_drifted_image() {
+    let pinned = INNER_ROLE_IMAGES.iter().copied().collect::<std::collections::BTreeMap<_, _>>();
+    assert_eq!(pinned.len(), INNER_ROLE_IMAGES.len());
+    for &(path, _) in INNER_ROLE_IMAGES {
+        for bad in [None, Some("different".to_owned())] {
+            let actual = |requested: &str| {
+                if requested == path { bad.clone() }
+                else { pinned.get(requested).map(|digest| (*digest).to_owned()) }
+            };
+            let root = actual(INNER_ROLE_IMAGES[0].0);
+            assert!(!match_interior_role_images(root.as_deref(), |p| Ok(actual(p))).unwrap());
+        }
+    }
+    assert!(match_interior_role_images(Some(INNER_ROLE_IMAGES[0].1),
+        |p| Ok(pinned.get(p).map(|digest| (*digest).to_owned()))).unwrap());
+}
+
+#[cfg(test)]
+#[test]
+fn role_readback_requires_its_exact_complete_companions() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let source = std::fs::read(root.join(INNER_ROLE_IMAGES[0].0)).unwrap();
+    let digest = crate::sha256::hex(&source);
+    // The standalone definition can precede the implementation in its own
+    // parent. Only the implemented tuple can supply the successor signal.
+    assert!(!interior_role_images(root, Some("unrelated")).unwrap());
+    if digest != INNER_ROLE_IMAGES[0].1 { return; }
+    assert!(interior_role_images(root,Some(&digest)).unwrap());
+    let dir=std::env::temp_dir().join(format!("interior-role-tuple-{}-{:?}",std::process::id(),std::thread::current().id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    for (path,_) in &INNER_ROLE_IMAGES[1..] {
+        let dest=dir.join(path);
+        std::fs::create_dir_all(dest.parent().unwrap()).unwrap();
+        std::fs::copy(root.join(path), &dest).unwrap();
+    }
+    for (path,_) in &INNER_ROLE_IMAGES[1..] {
+        let dest=dir.join(path);
+        let bytes=std::fs::read(&dest).unwrap();
+        std::fs::remove_file(&dest).unwrap();
+        assert!(!interior_role_images(&dir,Some(&digest)).unwrap());
+        let mut drift=bytes.clone(); drift.push(b' ');
+        std::fs::write(&dest,drift).unwrap();
+        assert!(!interior_role_images(&dir,Some(&digest)).unwrap());
+        std::fs::write(dest,bytes).unwrap();
+    }
+    assert!(interior_role_images(&dir,Some(&digest)).unwrap());
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[cfg(test)]
+fn copy_interior_role_fixture(parent: &Path, root: &Path) {
+    let render = writer_image(parent, INNER_ROLE_IMAGES[0].0).unwrap();
+    let accepted = interior_role_images(parent, render.as_deref()).unwrap();
+    if !accepted {
+        return;
+    }
+    let with_writer = rest_writer_images_match(render.as_deref(), |p| writer_image(parent, p)).unwrap();
+    let writers = REST_WRITER_IMAGES.iter().filter(|_| with_writer);
+    for &(path, _) in INNER_ROLE_IMAGES.iter().chain(writers) {
+        let destination = root.join(path);
+        std::fs::create_dir_all(destination.parent().unwrap()).unwrap();
+        std::fs::copy(parent.join(path), destination).unwrap();
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn ir16_read_handoff_adds_only_the_two_bound_arguments() {
+    const BEFORE: &str = concat!(
+        "            let root = render_state.require_state_root(\"IR16 visible rest role\");\n",
+        "            let (candidate, audit, receipts) = apply_final_visible_rest_role_purge_and_vertical_placement_write_with_receipts(\n",
+        "                root.document(), \"Render-XML nach Oberhand-Schattenpausen-Fix und StrictStaff\",\n",
+    );
+    const AFTER: &str = concat!(
+        "            let root = render_state.require_state_root(\"IR16 visible rest role\");\n",
+        "            let interior = render_state.interior_reads_for_root(&root)?;\n",
+        "            let (candidate, audit, receipts) = apply_final_visible_rest_role_purge_and_vertical_placement_write_with_receipts(\n",
+        "                root.document(), \"Render-XML nach Oberhand-Schattenpausen-Fix und StrictStaff\", &interior,\n",
+    );
+    const PARENT: &str = "cafaaa1b2cfecb9d428cd93623ed8627ee3aa2ee37d46bb8072be5b673d15e6d";
+    // Rebuild the historical beam-custody predecessor from its accepted C3
+    // fixture. Later legal stage successors do not change this regression proof.
+    let mut parent = include_str!("ssc_c3_initial_stage_successor_r1564.txt").to_owned();
+    for (before, after) in [
+        ("    pre_preview_render_xml_for_gap: String,\n",
+         "    pre_preview_render_xml_for_gap: String,\n    render_beam_custody: JointReadingRenderCustody,\n"),
+        ("    apply_joint_reading_course(&mut best, &mut render_state, joint_reading_custody)?;",
+         "    apply_joint_reading_course(&mut best, &mut render_state, joint_reading_custody.clone())?;"),
+        ("            pre_preview_render_xml_for_gap,\n",
+         "            pre_preview_render_xml_for_gap,\n            render_beam_custody: joint_reading_custody,\n"),
+    ] {
+        assert_eq!(parent.matches(before).count(), 1);
+        parent = parent.replacen(before, after, 1);
+    }
+    assert_eq!(crate::sha256::hex(parent.as_bytes()), PARENT);
+    assert_eq!(parent.matches(BEFORE).count(), 1);
+    let child = parent.replacen(BEFORE, AFTER, 1);
+    assert_eq!(crate::sha256::hex(child.as_bytes()), INNER_ROLE_STAGE.1);
+    assert!(stage_successor(parent.as_bytes()));
+    assert!(stage_successor(child.as_bytes()));
+    for (from, to) in [
+        ("let interior = render_state.interior_reads_for_root(&root)?;", ""),
+        (" &interior,", " &Default::default(),"),
+        ("IR16 visible rest role", "IR17 final rest closure"),
+        ("check_master_cursor_boundary(best.layout_xml())?", "check_master_cursor_boundary(best.layout_xml()).unwrap()"),
+    ] {
+        assert!(child.contains(from));
+        assert!(!stage_successor(child.replacen(from, to, 1).as_bytes()));
+    }
+    assert!(!stage_successor(format!("{child}\n{AFTER}").as_bytes()));
+}
+
+#[cfg(test)]
+#[test]
+fn rest_writer_readers_and_owners_form_one_closed_tuple() {
+    use std::collections::BTreeMap;
+    let historical: BTreeMap<_, _> = INNER_ROLE_IMAGES.iter().copied().collect();
+    let final_layout: BTreeMap<_, _> = historical.iter().map(|(&p, &h)| (p, h))
+        .chain(FINAL_LAYOUT_ROLE_READERS.iter().copied()).collect();
+    let successor: BTreeMap<_, _> = final_layout.iter().map(|(&p, &h)| (p, h))
+        .chain(REST_WRITER_IMAGES.iter().copied()).collect();
+    let accepts = |rows: &BTreeMap<&str, &str>| {
+        let render = rows.get(INNER_ROLE_IMAGES[0].0).copied();
+        rest_writer_images_match(render, |p| Ok(rows.get(p).map(|h| (*h).to_owned()))).unwrap()
+    };
+    assert!(accepts(&successor));
+    assert!(!accepts(&final_layout));
+    assert!(!accepts(&historical));
+    assert!(!accepts(&BTreeMap::new()));
+    for path in successor.keys() {
+        let mut missing = successor.clone();
+        missing.remove(path);
+        assert!(!accepts(&missing), "missing {path}");
+        missing.insert(path, "foreign");
+        assert!(!accepts(&missing), "drifted {path}");
+        if let Some(digest) = final_layout.get(path) {
+            if digest != &successor[path] {
+                missing.insert(path, digest);
+                assert!(!accepts(&missing), "mixed {path}");
+            }
+        }
     }
 }

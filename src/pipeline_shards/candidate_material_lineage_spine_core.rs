@@ -3124,6 +3124,11 @@ fn freeze_final_sounding_material(
             label: attack.voice.clone(),
         })
         .collect::<Vec<_>>();
+    let received_interior_roles = candidate.master_state.selected_interior_roles().ok()
+        .filter(|epoch| epoch.source() == pre_final_chord_xml);
+    if let Some(roles) = &received_interior_roles {
+        roles.observe(pre_final_chord_xml, "FreezeInputMaster");
+    }
     let original_course_input = candidate.master_state.original_respelling_input(pre_final_chord_xml);
     let mut received_notation_evidence = String::new();
     if let Err(error) = original_course_input.append_received_notation_obligations(
@@ -3139,6 +3144,7 @@ fn freeze_final_sounding_material(
             ((attack.source_event_id.0, attack.attack_id.0), attack.voice.clone())).collect(),
     };
     let mut allocator_canonical = final_chord_structural_plan.clone();
+    allocator_canonical.bind_written_interior_roles(received_interior_roles);
     allocator_canonical.bind_original_beam_voice_groups(
         pre_final_chord_xml, candidate.master_state.actual_beam_capture(), &original_notation_voices,
     );
@@ -3201,8 +3207,11 @@ fn freeze_final_sounding_material(
         &mut written_only_probe,
         replacement.as_ref().map(|(_, plan)| plan),
     );
-    let (frozen_channels, mut frozen_serialized_voice_plan) =
+    let (frozen_channels, frozen_serialized_voice_plan) =
         replacement.unwrap_or((frozen_channels, frozen_serialized_voice_plan));
+    let (frozen_channels, mut frozen_serialized_voice_plan) = frozen_channels.align_written_interior_channels(
+        final_chord_structural_plan, &frozen_voice_attacks, frozen_serialized_voice_plan,
+    );
     let mut observed_canonical = final_chord_structural_plan.clone();
     observed_canonical.observe_primary_beam_tie_trials(
         &frozen_voice_attacks,
