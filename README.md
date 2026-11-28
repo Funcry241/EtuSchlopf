@@ -17,7 +17,7 @@ in derselben Stimme. Die Pause behält ihre Drucklage. Für die übrigen
 13 Stücke sind die MusicXML-Druckquellen bytegleich und alle 56 PDF-Seiten
 bei 144 dpi pixelgleich mit r2022.
 
-[Windows-Download r2022](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2022-windows-preview) ·
+[Windows-Download r2034](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2034-windows-preview) ·
 [Windows-Abnahme r2034](docs/evidence/r2034/README.md) ·
 [Halsnachweis](docs/MATHEMATIK.md#kapitel-6-18)
 
