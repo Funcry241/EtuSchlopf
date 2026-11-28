@@ -17,7 +17,7 @@ Stimmzuordnung. In Chopin p01, Takt 8, meldet der Lauf „kein Nachweis“
 und erzeugt das PDF. Alle 15 Druckquellen sind bytegleich und alle 58
 PDF-Seiten bei 144 dpi pixelgleich mit r2034.
 
-[Windows-Download r2034](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2034-windows-preview) ·
+[Windows-Download r2036](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2036-windows-preview) ·
 [Windows-Abnahme r2036](docs/evidence/r2036/README.md) ·
 [Halsnachweis](docs/MATHEMATIK.md#kapitel-6-18)
 
