@@ -1,8 +1,8 @@
 # Windows-Download
 
-Die Windows-Vorschau r2022 enthält die portable x64-EXE, das Quellpaket, das Startbeispiel, den Build-Nachweis und die SHA-256-Prüfsummen. Die EXE benötigt für die PDF-Ausgabe eine MuseScore-Installation. [Windows-Download r2022](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2022-windows-preview)
+Die Windows-Vorschau r2034 enthält die portable x64-EXE, das Quellpaket, das Startbeispiel, den Build-Nachweis und die SHA-256-Prüfsummen. Die EXE benötigt für die PDF-Ausgabe eine MuseScore-Installation. [Windows-Download r2034](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2034-windows-preview)
 
-[Einstieg](../README.md#dein-erstes-stück) · [Notenbilder](../../docs/examples/README.md#notenbilder) · [Windows-Prüfbeleg](../../docs/evidence/r2022/README.md) · [Mathe-Seite](../../docs/MATHEMATIK.md#kapitel-6-18)
+[Einstieg](../README.md#dein-erstes-stück) · [Notenbilder](../../docs/examples/README.md#notenbilder) · [Windows-Prüfbeleg](../../docs/evidence/r2034/README.md) · [Mathe-Seite](../../docs/MATHEMATIK.md#kapitel-6-18)
 
 ## Build und Startbeispiel
 
