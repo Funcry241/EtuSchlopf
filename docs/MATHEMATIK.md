@@ -1,6 +1,6 @@
 # Mathematik in EtuSchlopf
 
-**Wie lange soll eine gespielte Note im Notenbild stehen?** EtuSchlopf leitet die Dauer einer frei gespielten Klaviernote aus den Einsätzen, der Artikulation und den gleichzeitig laufenden Stimmen ab. Beim Vergleich mit einer Druckvorlage lassen sich Einsatz, Tonhöhe und geschriebene Dauer einzeln prüfen. Die folgenden Formeln beschreiben diese Entscheidungen und die Grenzen der Auswertung. [Aktuelle Referenzen](examples/README.md#aktuelle-referenzen) · [Aktueller Windows-Prüfbeleg](evidence/r2034/README.md)
+**Wie lange soll eine gespielte Note im Notenbild stehen?** EtuSchlopf leitet die Dauer einer frei gespielten Klaviernote aus den Einsätzen, der Artikulation und den gleichzeitig laufenden Stimmen ab. Beim Vergleich mit einer Druckvorlage lassen sich Einsatz, Tonhöhe und geschriebene Dauer einzeln prüfen. Die folgenden Formeln beschreiben diese Entscheidungen und die Grenzen der Auswertung. [Aktuelle Referenzen](examples/README.md#aktuelle-referenzen) · [Aktueller Windows-Prüfbeleg](evidence/r2036/README.md)
 
 Diese Seite bündelt die Mathematik des Projekts. Für einen Verweis genügt die Kapitelnummer, etwa [Kapitel 3.2 · Folgeeinsatz oder Akkordende](#kapitel-3-2). Bestehende Kapitel behalten ihre Nummer.
 
@@ -65,7 +65,7 @@ Diese Seite bündelt die Mathematik des Projekts. Für einen Verweis genügt die
 | --- | --- |
 | Wie gelangt eine frei gespielte Note in den gedruckten Takt? | [Kapitel 3 · Vom Anschlag zur geschriebenen Dauer](#kapitel-3) |
 | Welche Zusammenhänge beschreibt das Modell für Stimmen, Register und Seiten? | [Kapitel 4 · Verfahrensfamilien](#kapitel-4) und [Kapitel 6 · Formeln](#kapitel-6) |
-| Was wurde mit welchen Stücken geprüft? | [Kapitel 9 · Korpusprüfung](#kapitel-9) · [Windows-Vollkorpus r2034](evidence/r2034/README.md) |
+| Was wurde mit welchen Stücken geprüft? | [Kapitel 9 · Korpusprüfung](#kapitel-9) · [Windows-Vollkorpus r2036](evidence/r2036/README.md) |
 | Woran ließe sich als Nächstes arbeiten? | [Kapitel 10 · Nächste mathematische Vorhaben](#kapitel-10) |
 
 <a name="kapitel-1"></a>
@@ -407,6 +407,7 @@ Der jeweilige Notationsschritt wertet die am Einsatz belegten Stimmen und ihre N
 | Aufgabe | Ausgewertete Größen | Entscheidung |
 | --- | --- | --- |
 | Pausen im geschriebenen Takt | Rationale Start- und Endzeiten, metrische Gruppen sowie belegte Zeitintervalle der sichtbaren Stimme | Der Pausenplan bestimmt die freie Zeit innerhalb des lokalen Takts und bewertet ihre Zerlegung anhand der metrischen Gruppierung. [Metrische Pausen](../src/model/metric_rest_notation.rs) · [Lokale Intervalle](selector_derivation_contract_final_local_rest_intervals.md) |
+| Stimmrolle bei einer gebundenen Innenpause | Notierte Klangintervalle, Tonhöhen und die belegten Flankennoten | Der Intervallgraph prüft die zeitliche Zweiteilung und die Tonhöhenordnung. Die zuständige Regel prüft die Zulassung vor dem Schreiben der MusicXML. [Rollen und Zulassung](#kapitel-6-19) |
 | Notenhals am Stimmeinsatz | Stimme, gleichzeitige Nachbarstimmen und bereits gebundene Balkengruppen | Die Richtung folgt den sichtbaren Beziehungen am Einsatz und innerhalb der gebundenen Gruppe. [Notenhälse](../src/notation_final_stems.rs) · [Vertrag](selector_derivation_contract_final_stem_direction.md) |
 | Registerkontinuität | Benachbarte Abschnitte, gebundene Stimmzuordnung und Lesbarkeit des Schlüsselverlaufs | Die Entscheidung berücksichtigt den Anschluss zwischen Abschnitten. Der Nachweis bindet die Darstellung an die musikalischen Ereignisse. [Register und Stimmeinsatz](selector_derivation_contract_voice_entry_and_register_continuity.md) |
 
@@ -833,7 +834,17 @@ Für den vollständigen zulässigen Plan $p$ gilt zusätzlich die vorab festgele
 
 **Rolle und Spur.** Die Linie bezeichnet den musikalischen Zusammenhang. Die Rolle beschreibt seine Darstellung im jeweiligen System. Eine technische Spur speichert die Rolle im Ausgabeprofil. Die Schreibquittung bindet jedes Quellvorkommen an genau ein Nachvorkommen mit gleichem Einsatz, gleicher Dauer und gleicher Tonhöhe. Bei weiter geltenden Halteketten hält sie die Zuordnung der Fragmente fest. Sie weist ausdrücklich aus, welche Gruppen, Rollen und Spuren sich ändern. Ein geprüftes Renderergebnis bestätigt die tatsächlich gelesene Spur und die Lage der betroffenen Zeichen.
 
+#### Rollen aus notierten Klangintervallen
+
+Für den Rollenbefund in r2036 fasst EtuSchlopf die Haltefragmente eines Tons zu einem halboffenen Klangintervall zusammen. Auf derselben Notenzeile bilden Töne mit gleichem Intervall einen Akkordknoten. Eine Kante verbindet überlappende Knoten. Bei einer Randberührung hat das erste Intervall sein Ende am Einsatz des zweiten. Die beiden Knoten sind dann durch keine Kante verbunden.
+
+Beim zeitlich sortierten Durchlauf erzwingt ein aktiver Vorgänger die Gegenfarbe. Sind beim Beginn eines Knotens zwei andere Knoten aktiv, bilden die drei ein Dreieck. Dann braucht die Komponente mindestens drei Farben. In einer zusammenhängenden zweifärbbaren Komponente ist die Farbzuordnung bis auf Tausch bestimmt. Für zwei überlappende Akkorde mit Tonhöhenmengen $H_A$ und $H_B$ gilt beispielsweise $\max H_A \le \min H_B$. Sobald dabei mindestens ein Tonhöhenvergleich strikt ist, liegt $B$ oberhalb von $A$. Für die Zuordnung der Farben zu Ober- und Unterstimme müssen alle solchen Vergleiche übereinstimmen. Kreuzungen, ineinandergreifende Tonhöhenbereiche und fehlende Orientierung erscheinen als eigene Befunde. [Intervallgraph und Beweisfälle](../src/midi_seed/interior_rest_role/graph.rs)
+
+Den Rollenbefund und die Zulassung dokumentiert der Bericht getrennt. Vor dem ersten Schreiben der MusicXML prüft die für die Stimmrolle zuständige Regel die Bindung der Pause, ihrer Flankennoten und der belegten Zeitspuren. r2036 übernimmt die bereits nach r2034 zugelassenen Bindungen unter diesen Bedingungen. Für eine zusätzliche Gruppe ohne Geometrienachweis lautet das Ergebnis `NoProof` („kein Nachweis“). Die Gruppe behält die Zuordnung des Ausgangsplans. [Zulassungsregel](selector_derivation_contract_owned_inner_role_channels.md) · [Stimmrollenplanung](../src/midi_seed/interior_rest_role.rs)
+
 #### Belege zu 6.19
+
+**Windows-Beleg r2036.** In Chopin p01 meldet die Pausengruppe im unteren System von Takt 8 vor dem Schreiben „kein Nachweis“. Der Lauf erzeugt die Partitur mit Exitcode 0. Die bereits zugelassene Bindung in Takt 7 setzt EtuSchlopf in beiden Chopin-Einspielungen fort. [Windows-Prüfbeleg r2036](evidence/r2036/README.md) · [Notenbilder](examples/README.md#notenbilder)
 
 **Produktiver Rollenbeleg r2034.** Bei eindeutig gebundenen Bass-Innenpausen ordnet EtuSchlopf die Pause und ihre beiden Flankennoten beim ersten Schreiben derselben Stimme zu. Die Regel prüft zwei belegte Bahnen je Konfliktgruppe. Eine dritte Stimme außerhalb der Konfliktgruppe kann bestehen bleiben. In Takt 7 der beiden Chopin-Einspielungen wechselt die Gruppe von Stimme 4 auf Stimme 2. Die Drucklage der Pause und die angrenzenden Zeichen bleiben erhalten. [Regel für Stimmrollen](selector_derivation_contract_owned_inner_role_channels.md) · [Windows-Prüfbeleg r2034](evidence/r2034/README.md)
 
@@ -872,6 +883,8 @@ Zwei zeitlich gebundene Noten können im selben Ausgabekanal liegen, wenn eine z
 <a name="korpusprüfung-und-grenzen"></a>
 
 ## 9 Korpusprüfung und Grenzen
+
+Der Windows-Vollkorpus r2036 umfasst 15 Partituren mit 58 PDF-Seiten. Alle 15 Projekte endeten mit Exitcode 0 und vollständigen Ausgabedateien. Im Testlauf bestanden 3.286 Tests, zehn wurden übersprungen. Gegenüber r2034 sind alle 15 für den Druck verwendeten MusicXML-Dateien bytegleich und alle 58 PDF-Seiten bei 144 dpi pixelgleich. [Windows-Prüfbeleg r2036](evidence/r2036/README.md) · [Notenbilder](examples/README.md#notenbilder)
 
 Der Windows-Vollkorpus r2034 umfasst 15 Partituren mit 58 PDF-Seiten. Im Vergleich zur veröffentlichten Galerie r2022 sind bei 13 Partituren die verwendeten MusicXML-Dateien bytegleich und 56 PDF-Seiten bei 144 dpi pixelgleich. Die beiden Chopin-Einspielungen belegen die geänderte Stimmrolle in Takt 7 bei erhaltener Drucklage. Die in p02 gegenüber r2022 sichtbare Bewegung in Takt 5 war bereits mit r2032 erfolgt. [Windows-Prüfbeleg r2034](evidence/r2034/README.md) · [Notenbilder](examples/README.md#notenbilder)
 
@@ -953,6 +966,12 @@ d\bigl(B(P),B(H)\bigr) \le d(P,H),\qquad \min_H \frac{\max\bigl(0,d(B(P),B(H))-2
 Die Nachbarzeichen schließen weitere Pausen ein. Notenlinien dienen als Führungsgeometrie und dürfen die Pause kreuzen. Ein gemeinsamer Render prüft alle vorgesehenen Bewegungen, ihren Abstand zu den übrigen Zeichen und die Stabilität der übrigen Geometrie. Bei fehlendem Nachweis bleibt die bisherige Lage erhalten.
 
 Im Windows-Vollkorpus änderten sich zwölf Pausenpositionen in drei Partituren. Alle Master-MusicXML-Dateien sind bytegleich. Im Vergleich mit r2002 blieben 55 von 59 PDF-Seiten bei 144 dpi pixelgleich. Die gemeinsame Wahl von seitlichen Positionen und Zielhöhen bei unterschiedlich hohen Nachbarn bleibt offen. [Windows-Prüfbeleg](evidence/r2005/README.md) · [Platzierungsregel](../src/structural_write_authority/rest_svg_placement.rs) · [Abstandsmessung](../src/structural_write_authority/rest_svg_geometry.rs)
+
+#### Automatische Pausen und zulässige Layoutlagen
+
+Für bereits gebundene automatische Pausen beobachtet r2036 die endgültige Druckquelle. Der Prüfer ordnet die Pause in einer markierten und einer unmarkierten Vorschau eindeutig zu und gleicht deren Geometrie ab. Der lokale Notenlinienabstand liefert den Maßstab für die geforderten 0,50 Zwischenräume. Eine Untergrenze von mindestens 0,50 bestätigt die Freiheit. Eine kleinere Untergrenze lässt offen, ob der wirkliche Abstand genügt. Die Messung protokolliert diesen Befund. [Schlussmessung](../src/structural_write_authority/rest_svg_owned_clearance.rs) · [Abstandsberechnung](../src/structural_write_authority/rest_svg_geometry.rs)
+
+Für neue Bindungen fehlt noch ein Geometrienachweis, den die zuständige Regel vor dem Schreiben verwenden kann. Dazu braucht sie eine Untergrenze von 0,50 Zwischenräumen über alle erlaubten Layoutlagen. Eine einzelne Messung bestätigt nur die konkret geprüfte Fassung. [Zulassung der Stimmrolle](#kapitel-6-19)
 
 <a name="kapitel-11"></a>
 <a name="herkunft-und-eigenanteil"></a>

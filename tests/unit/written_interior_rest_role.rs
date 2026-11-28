@@ -62,9 +62,9 @@ fn emitted_in_meter(attacks: &[Attack], beats: u8) -> (String, MidiSeedRhythmicC
 
 const MOTIF: [Attack; 3] = [(35, 0, 144), (45, 0, 48), (47, 72, 72)];
 
-// The held countervoice tests class recognition over sustained and scaled
-// intervals. The second score uses a fresh simultaneous head so the automatic
-// placement can also be certified and physically written.
+// The held countervoice tests graph recognition over sustained and scaled
+// intervals. The second score exercises the carried-forward binding class
+// with a fresh simultaneous notehead.
 const PRINTABLE: [Attack; 5] = [
     (38, 0, 96),
     (45, 96, 96),
@@ -355,12 +355,12 @@ fn tied_fragments_extend_the_group_across_the_written_boundary() {
 }
 
 #[test]
-fn a_coupled_unison_chord_or_missing_cursor_keeps_its_group_open() {
+fn a_crossing_invalid_chord_or_missing_cursor_keeps_its_group_open() {
     for variant in 0..3 {
         let (_, mut seed) = emitted(&MOTIF);
         let index = plan(&seed)[0].pause_slots()[0][1];
         match variant {
-            0 => seed.planned[index + 1].pitch = Some(MOTIF[0].0.into()),
+            0 => seed.planned[index + 1].pitch = Some(i32::from(MOTIF[0].0) - 1),
             1 => seed.planned[index - 1].chord = true,
             _ => seed.planned[index - 1].interval.end -= 1,
         }
@@ -523,7 +523,10 @@ fn a_tie_may_fill_an_external_cursor_only_for_its_complete_interval() {
         });
     state.planned[cursor_slot].interval = original_end..end + 72;
     assert!(accompanying_cursor_voices(&state, group).is_none());
-    assert!(admitted_presentation(&state, None).unwrap().0.is_empty());
+    assert!(admitted_presentation(&state, None, &mut String::new())
+            .unwrap()
+            .0
+            .is_empty());
     state.planned[cursor_slot].interval.end = end;
     assert!(
         accompanying_cursor_voices(&state, group).is_some(),
@@ -638,17 +641,63 @@ fn incompatible_cursor_claims_withdraw_the_coupled_groups_only() {
         .expect("independent silent occurrence");
     groups[0].cursor_voices.insert(shared, 2);
     groups[1].cursor_voices.insert(shared, 4);
-    retain_compatible_claims(&seed, &mut groups);
+    let mut report = String::new();
+    retain_compatible_claims(&seed, &mut groups, &mut report);
+    assert_eq!(report.matches("reason=ClaimConflict").count(), 2);
     assert_eq!(groups.len(), 1);
     assert_eq!(groups[0].slots, independent);
 }
 
 #[test]
-fn physical_voice_change_needs_certified_placement_and_commutes_with_duplication() {
+fn a_group_without_a_geometry_proof_gets_one_outcome_and_no_voice_change() {
+    let mut attacks = MOTIF.to_vec();
+    attacks.extend(MOTIF.map(|(pitch, start, duration)| (pitch, start + 384, duration)));
+    let (_, seed) = emitted(&attacks);
+    let mut report = String::new();
+    let (bound, presentation) =
+        admitted_presentation_with(&seed, None, &mut report, |input, group| {
+            input.planned[group.pauses[0][1]].interval.start >= 384
+        })
+        .unwrap();
+
+    assert_eq!(bound.len(), 1);
+    assert!(presentation.keys().all(|&slot| seed.planned[slot].interval.start >= 384));
+    let outcomes = report
+        .lines()
+        .filter(|line| line.starts_with("WrittenRoleGroup:"))
+        .collect::<Vec<_>>();
+    assert_eq!(outcomes.len(), 2);
+    assert!(outcomes.iter().any(|line| {
+        line.contains("measures={1}")
+            && line.contains("outcome=not_admitted; reason=NoProof; detail=kein Nachweis")
+    }));
+    assert!(outcomes.iter().any(|line| {
+        line.contains("measures={2}") && line.contains("outcome=bound; changed=true")
+    }));
+}
+
+#[test]
+fn overlap_in_a_pause_lane_is_reported_as_missing_lane_coverage() {
+    let (_, mut seed) = emitted(&MOTIF);
+    let group = plan(&seed).remove(0);
+    let [_, pause, right] = group.pauses[0];
+    let mut extra_cursor = seed.planned[pause].clone();
+    let start = seed.planned[right].interval.start + 1;
+    extra_cursor.interval = start..start + 1;
+    seed.planned.push(extra_cursor);
+
+    let mut report = String::new();
+    assert!(role_plan(&seed, &mut report).is_empty());
+    assert_eq!(report.matches("WrittenRoleGroup:").count(), 1);
+    assert!(report.contains("reason=LaneCoverage"));
+}
+
+#[test]
+fn seed_retains_the_baseline_binding_class_and_leaves_new_proposals_unchanged() {
     let (_, held) = emitted(&MOTIF);
     assert_eq!(planned_signatures(&held).len(), 1);
-    assert!(held.presentation_voices.is_empty());
     assert!(held.interior_roles.is_empty());
+    assert!(held.presentation_voices.is_empty());
     let (_, printable) = emitted_in_meter(&PRINTABLE, 2);
     let first = signatures(&printable.interior_roles);
     assert_eq!(first.len(), 1);
@@ -663,6 +712,65 @@ fn physical_voice_change_needs_certified_placement_and_commutes_with_duplication
     assert_eq!(rows[0], first[0]);
     assert_eq!(rows[1].1, 288..312);
     assert_eq!((rows[1].3, rows[1].4), (WrittenRole::Upper, 2));
+}
+
+#[test]
+fn a_rest_linked_isolated_note_preserves_the_baseline_binding() {
+    let (_, mut seed) = emitted_in_meter(&PRINTABLE, 2);
+    let original = plan(&seed).remove(0);
+    let pause_slot = original.pauses[0][1];
+    let counter_slot = original
+        .slots
+        .iter()
+        .copied()
+        .find(|&slot| seed.planned[slot].interval == (96..192))
+        .unwrap();
+    let counter_voice = seed.planned[counter_slot].source_voice;
+    let counter_source = seed.planned[counter_slot].source.unwrap();
+    seed.planned[counter_slot].interval.end = 120;
+    seed.sources
+        .iter_mut()
+        .find(|source| source.source_ordinal == counter_source)
+        .unwrap()
+        .len = 24;
+
+    let next_source = seed.sources.len();
+    let next_note = crate::midi_seed::MidiSeedNote {
+        source_ordinal: next_source,
+        pos: 120,
+        len: 48,
+        midi: 45,
+        staff: 2,
+    };
+    seed.sources.push(next_note);
+    let mut next_counter = seed.planned[counter_slot].clone();
+    next_counter.interval = 120..168;
+    next_counter.source = Some(next_source);
+    let mut tail_rest = seed.planned[pause_slot].clone();
+    tail_rest.interval = 168..192;
+    tail_rest.source_voice = counter_voice;
+    seed.planned.extend([next_counter, tail_rest]);
+
+    let groups = plan(&seed);
+    assert_eq!(groups.len(), 1);
+    let group = &groups[0];
+    let components = graph::classify(group.slots.iter().filter_map(|&slot| {
+        let row = &seed.planned[slot];
+        Some((row.source?, row.interval.clone(), row.pitch?))
+    }));
+    assert!(components.iter().any(|component| {
+        component.outcome == Outcome::Isolated && component.members == [(counter_source, false)]
+    }));
+    assert!(group.baseline_orientation);
+
+    let mut report = String::new();
+    let (bound, presentation) = admitted_presentation(&seed, None, &mut report).unwrap();
+    assert_eq!(bound.len(), 1, "{report}");
+    assert_eq!(
+        presentation[&pause_slot],
+        written_voice(&seed.planned[pause_slot], group)
+    );
+    assert_eq!(report.matches("outcome=bound").count(), 1, "{report}");
 }
 
 #[test]

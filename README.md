@@ -10,15 +10,15 @@ für die Weiterbearbeitung und einen Laufbericht.
 
 ## Stand der Notenausgabe
 
-Der unter Windows abgenommene Quellstand **r2034 / 0.10.1839** erzeugt
-15 Partituren mit zusammen 58 PDF-Seiten. In beiden Chopin-Einspielungen
-stehen Basspause und Flankennoten in Takt 7 schon beim ersten Schreiben
-in derselben Stimme. Die Pause behält ihre Drucklage. Für die übrigen
-13 Stücke sind die MusicXML-Druckquellen bytegleich und alle 56 PDF-Seiten
-bei 144 dpi pixelgleich mit r2022.
+Der unter Windows abgenommene Quellstand **r2036 / 0.10.1839** erzeugt
+15 Partituren mit zusammen 58 PDF-Seiten. Fehlt für eine neue Pausengruppe
+der Geometrienachweis, behält EtuSchlopf beim ersten Schreiben die bisherige
+Stimmzuordnung. In Chopin p01, Takt 8, meldet der Lauf „kein Nachweis“
+und erzeugt das PDF. Alle 15 Druckquellen sind bytegleich und alle 58
+PDF-Seiten bei 144 dpi pixelgleich mit r2034.
 
 [Windows-Download r2034](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2034-windows-preview) ·
-[Windows-Abnahme r2034](docs/evidence/r2034/README.md) ·
+[Windows-Abnahme r2036](docs/evidence/r2036/README.md) ·
 [Halsnachweis](docs/MATHEMATIK.md#kapitel-6-18)
 
 <a name="dein-erstes-stück"></a>

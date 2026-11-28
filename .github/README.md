@@ -17,16 +17,16 @@ Der Ergebnisordner liegt neben der MIDI. EtuSchlopf arbeitet dort mit Kopien der
 
 ## Notenbilder
 
-Die Galerie enthält alle 15 PDFs aus dem abgenommenen Windows-Lauf r2034. [Alle Notenbilder r2034](../docs/examples/README.md#notenbilder) · [Musikquellen](../docs/examples/README.md#quellen-und-rechte)
+Die Galerie enthält alle 15 PDFs aus dem abgenommenen Windows-Lauf r2036. [Alle Notenbilder r2036](../docs/examples/README.md#notenbilder) · [Musikquellen](../docs/examples/README.md#quellen-und-rechte)
 
 | Bach · Fuge c-Moll BWV 847 | Chopin · Etüde E-Dur op. 10 Nr. 3 | Schubert · Deutscher Tanz As-Dur D. 783 Nr. 15 |
 | --- | --- | --- |
-| [![Bach, Fuge c-Moll, r2034](../docs/images/bwv847-fuge-r2034-ausschnitt.png)](../docs/examples/bwv847-fuge-r2034.pdf) | [![Chopin, Etüde E-Dur, r2034](../docs/images/chopin-op10-no3-p01-r2034-ausschnitt.png)](../docs/examples/chopin-op10-no3-p01-r2034.pdf) | [![Schubert, Deutscher Tanz, r2034](../docs/images/schubert-d783-no15-p18-r2034-ausschnitt.png)](../docs/examples/schubert-d783-no15-p18-r2034.pdf) |
+| [![Bach, Fuge c-Moll, r2036](../docs/images/bwv847-fuge-r2036-ausschnitt.png)](../docs/examples/bwv847-fuge-r2036.pdf) | [![Chopin, Etüde E-Dur, r2036](../docs/images/chopin-op10-no3-p01-r2036-ausschnitt.png)](../docs/examples/chopin-op10-no3-p01-r2036.pdf) | [![Schubert, Deutscher Tanz, r2036](../docs/images/schubert-d783-no15-p18-r2036-ausschnitt.png)](../docs/examples/schubert-d783-no15-p18-r2036.pdf) |
 
 ## Stand auf main
 
-**r2034 / 0.10.1839** setzt alle 15 Stücke auf insgesamt 58 PDF-Seiten.
-[Windows-Abnahme r2034](../docs/evidence/r2034/README.md) · [Mathematik in EtuSchlopf](../docs/MATHEMATIK.md) · [Halsnachweis](../docs/MATHEMATIK.md#kapitel-6-18)
+**r2036 / 0.10.1839** setzt alle 15 Stücke auf insgesamt 58 PDF-Seiten.
+[Windows-Abnahme r2036](../docs/evidence/r2036/README.md) · [Mathematik in EtuSchlopf](../docs/MATHEMATIK.md) · [Halsnachweis](../docs/MATHEMATIK.md#kapitel-6-18)
 
 EtuSchlopf ist experimentell. Bleiben Einsätze oder Taktgrenzen einer frei gespielten Aufnahme mehrdeutig, kann EtuSchlopf den Lauf abbrechen. Chopins Ballade op. 38 wird separat als Stresstest geführt. [Ballade op. 38](../docs/examples/chopin-op38-p01.md)
 

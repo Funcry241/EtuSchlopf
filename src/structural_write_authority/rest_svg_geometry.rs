@@ -1,11 +1,16 @@
-use super::{Bounds, Command, PREVIEW_RESERVE, Page, Shape};
+use super::{Bounds, Command, PREVIEW_RESERVE, Page, Shape, possible_contact};
 use std::collections::{BTreeMap, BTreeSet};
 
 type Locator = (usize, usize);
 
+pub(crate) const fn required_rest_clearance_in_staff_spaces() -> f64 {
+    0.50
+}
+
 pub(crate) struct Scene {
     pages: Vec<Page>,
     tags: BTreeMap<String, Option<Locator>>,
+    marker_prefix: &'static str,
 }
 
 pub(crate) struct Reading {
@@ -18,6 +23,13 @@ pub(crate) struct Reading {
 
 impl Scene {
     pub fn read(svg: &[String]) -> Option<Self> {
+        Self::read_with_marker_prefix(svg, "#a2")
+    }
+
+    pub(crate) fn read_with_marker_prefix(
+        svg: &[String],
+        marker_prefix: &'static str,
+    ) -> Option<Self> {
         let pages = svg
             .iter()
             .map(|s| Page::read(s))
@@ -25,18 +37,19 @@ impl Scene {
         let mut tags = BTreeMap::new();
         for (page, content) in pages.iter().enumerate() {
             for (index, shape) in content.shapes.iter().enumerate() {
-                if let Some(color) = marker(shape) {
+                if let Some(color) = marker(shape, marker_prefix) {
                     tags.entry(color.to_owned())
                         .and_modify(|location| *location = None)
                         .or_insert(Some((page, index)));
                 }
             }
         }
-        Some(Self { pages, tags })
+        Some(Self { pages, tags, marker_prefix })
     }
 
     pub fn proof_of_marks(&self, plain: &Self) -> bool {
         plain.tags.is_empty()
+            && plain.marker_prefix == self.marker_prefix
             && self.pages.len() == plain.pages.len()
             && self.pages.iter().zip(&plain.pages).all(|(a, b)| {
                 a.format == b.format
@@ -44,7 +57,9 @@ impl Scene {
                     && a.shapes
                         .iter()
                         .zip(&b.shapes)
-                        .all(|(tagged, clean)| same_shape(clean, tagged, 0.0, true, 0.0))
+                        .all(|(tagged, clean)| {
+                            same_shape(clean, tagged, 0.0, Some(self.marker_prefix), 0.0)
+                        })
             })
     }
 
@@ -106,7 +121,10 @@ impl Scene {
     }
 
     pub fn clearance(&self, reading: &Reading) -> f64 {
-        let (page, index) = reading.location;
+        self.clearance_at(reading.location, reading.space)
+    }
+
+    fn clearance_at(&self, (page, index): Locator, space: f64) -> f64 {
         let shapes = &self.pages[page].shapes;
         let rest = shapes[index].bounds;
         let gap = shapes
@@ -116,14 +134,68 @@ impl Scene {
             .map(|(_, s)| gap(rest, s.bounds))
             .fold(f64::INFINITY, f64::min);
         // Both enclosing boxes may shift by the renderer's rounding reserve.
-        (gap - 2.0 * PREVIEW_RESERVE).max(0.0) / reading.space
+        (gap - 2.0 * PREVIEW_RESERVE).max(0.0) / space
+    }
+
+    pub(crate) fn automatic_rest_clearance(&self, tag: &str, staff: usize) -> Option<f64> {
+        let location = self.tags.get(tag).copied().flatten()?;
+        let (page_index, shape_index) = location;
+        let page = self.pages.get(page_index)?;
+        let shape = page.shapes.get(shape_index)?;
+        if shape.class != "Rest" || !(1..=2).contains(&staff) {
+            return None;
+        }
+        let systems = page.systems(2)?;
+        let system = systems.partition_point(|&edge| edge < shape.bounds.top - PREVIEW_RESERVE);
+        if system != systems.partition_point(|&edge| edge < shape.bounds.bottom + PREVIEW_RESERVE) {
+            return None;
+        }
+        let mut lines = page
+            .shapes
+            .iter()
+            .filter(|shape| shape.class == "StaffLines")
+            .map(Shape::extent)
+            .collect::<Option<Vec<_>>>()?;
+        lines.sort_by(|a, b| a.0.y.total_cmp(&b.0.y));
+        let first = system * 10 + (staff - 1) * 5;
+        let lines = lines.get(first..first + 5)?;
+        let space = (lines[4].0.y - lines[0].0.y) / 4.0;
+        if space <= 0.0
+            || lines.iter().any(|(start, end)| {
+                shape.bounds.left < start.x || shape.bounds.right > end.x
+            })
+            || lines.windows(2).any(|pair| {
+                (pair[1].0.y - pair[0].0.y - space).abs() > PREVIEW_RESERVE
+            })
+        {
+            return None;
+        }
+        // The first and fifth lines bound four spaces. Round the resulting
+        // staff space up so coordinate uncertainty cannot admit a narrow gap.
+        let space = space + PREVIEW_RESERVE / 2.0;
+        let box_clearance = self.clearance_at(location, space);
+        let required_clearance = required_rest_clearance_in_staff_spaces();
+        let minimum_ink_clearance = required_clearance * space;
+        // A bounding box can cover white space between two curved glyphs.
+        // If boxes alone cannot certify clearance, compare the rendered ink.
+        let contour_clear = box_clearance < required_clearance
+            && page.shapes.iter().enumerate().all(|(index, other)| {
+                index == shape_index
+                    || matches!(other.class.as_str(), "" | "StaffLines")
+                    || !possible_contact(shape, other, minimum_ink_clearance)
+            });
+        Some(if contour_clear {
+            required_clearance
+        } else {
+            box_clearance
+        })
     }
 
     pub fn verifies_move(&self, old: &Reading, new: &Reading) -> bool {
         old.location == new.location
             && old.heads == new.heads
             && improves(old, new)
-            && self.clearance(new) >= 0.50
+            && self.clearance(new) >= required_rest_clearance_in_staff_spaces()
             && (old.space - new.space).abs() <= PREVIEW_RESERVE
     }
 
@@ -149,7 +221,7 @@ impl Scene {
                                 } else {
                                     0.0
                                 };
-                                same_shape(a, b, dy, false, PREVIEW_RESERVE)
+                                same_shape(a, b, dy, None, PREVIEW_RESERVE)
                             },
                         )
                 })
@@ -160,9 +232,9 @@ pub(crate) fn improves(before: &Reading, after: &Reading) -> bool {
     (before.height - before.goal).abs() - (after.height - before.goal).abs() > PREVIEW_RESERVE
 }
 
-fn marker(shape: &Shape) -> Option<&str> {
+fn marker<'a>(shape: &'a Shape, prefix: &str) -> Option<&'a str> {
     shape.paint.iter().find_map(|(key, value)| {
-        (key == "fill" && value.starts_with("#a2")).then_some(value.as_str())
+        (key == "fill" && value.starts_with(prefix)).then_some(value.as_str())
     })
 }
 
@@ -180,10 +252,10 @@ fn gap(a: Bounds, b: Bounds) -> f64 {
     dx.hypot(dy)
 }
 
-fn same_shape(a: &Shape, b: &Shape, shift_y: f64, marked: bool, tolerance: f64) -> bool {
+fn same_shape(a: &Shape, b: &Shape, shift_y: f64, marker: Option<&str>, tolerance: f64) -> bool {
     a.class == b.class
         && a.stroke_scale == b.stroke_scale
-        && normalized_paint(a, false).eq(normalized_paint(b, marked))
+        && normalized_paint(a, None).eq(normalized_paint(b, marker))
         && a.commands.len() == b.commands.len()
         && a.commands.iter().zip(&b.commands).all(|(a, b)| {
             matches!(
@@ -197,10 +269,15 @@ fn same_shape(a: &Shape, b: &Shape, shift_y: f64, marked: bool, tolerance: f64) 
         })
 }
 
-fn normalized_paint(shape: &Shape, marked: bool) -> impl Iterator<Item = (&str, &str)> {
+fn normalized_paint<'a>(
+    shape: &'a Shape,
+    marker: Option<&'a str>,
+) -> impl Iterator<Item = (&'a str, &'a str)> {
     shape.paint.iter().filter_map(move |(key, value)| {
         let value =
-            if marked && matches!(key.as_str(), "fill" | "stroke") && value.starts_with("#a2") {
+            if matches!(key.as_str(), "fill" | "stroke")
+                && marker.is_some_and(|prefix| value.starts_with(prefix))
+            {
                 "#000000"
             } else {
                 value.as_str()

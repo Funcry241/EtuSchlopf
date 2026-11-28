@@ -627,6 +627,10 @@ fn finish_arrangement_solver_stage(
     // exported console; a diagnostic I/O failure cannot change music or adoption.
     let _ = std::io::Write::write_fmt(&mut std::io::stderr().lock(),
         format_args!("{}\n", owned_rhythm_diagnostic_line(project, &state.best)));
+    let _ = std::io::Write::write_all(
+        &mut std::io::stderr().lock(),
+        state.best.midi_seed_stats.written_role_report.as_bytes(),
+    );
     state.best.master_state.observe_selected_custody(project,
         state.best.arrangement_stats.owned_rhythm.clone(),
         state.best.arrangement_stats.owned_rhythm_unknown.clone());

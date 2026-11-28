@@ -29,12 +29,20 @@ Die vorhandene Kurs- und Notationszeitplanung bindet den Rang vor dem ersten Mus
 
 Überlappt eine beteiligte Gegenbahn einen selbständigen stillen Cursor nur teilweise, fehlt die gemeinsame Bindung für dessen Restintervall. Der Eingabeplan behält die gesamte Gruppe einschließlich ihrer Flanken, Haltefortsetzungen und Cursor im Ausgangszustand. Eine Grenzberührung oder ein zeitlich getrennter Träger entsteht dadurch nicht als Konflikt. Die bereits vorhandene Platzierung einer Begleitung auf der anderen Zeile speist dieselbe Konfliktprüfung vor der Stimmenzuordnung und den späteren tatsächlichen Arrangementlauf.
 
-## Experimentelle Freigabe für eine automatische Sechzehntelpause
+## Rollenbeweis aus notierten Intervallen
 
-Der frühe Kursplan kann einen Abstand zur gleichzeitig klingenden Gegenstimme aus deren diatonischer Lage relativ zum geplanten Schlüssel ermitteln. Die Arbeitsprobe verwendet die unskalierten Konturen einer regulären Leland-Sechzehntelpause und eines regulären schwarzen oder halben Notenkopfes. Sie prüft den exakten notierten Dauernanteil und die durchgehend klingende Gegenstimme. Die Pausenkontur soll höchstens einen lokalen Linienabstand über die äußeren Linien hinausragen. Die signierte vertikale Lücke zum Gegenkopf beträgt mindestens einen halben lokalen Linienabstand. Der mögliche und der sichere Bereich müssen auch mit einer Reserve von 1/64 Linienabstand dieselbe einzige Rasterlage liefern. Eine automatische Pause nahe am System kann nur auf eine ganze Zwischenraumweite einrasten. Liegt die einzige geometrische Lösung dazwischen, behält die gesamte Gruppe ihre ursprüngliche Stimme.
+Je Notenzeile bilden gleiche notierte Klangintervalle einen Akkordknoten. Zusammenhängende Haltefragmente desselben Tons zählen als ein Intervall. Echte Überlappungen verbinden Knoten. Bei einer Randberührung endet der erste Knoten vor dem Einsatz des nächsten. Bei höchstens zwei gleichzeitig aktiven Knoten ist die Zweifärbung jeder zusammenhängenden Gruppe bis auf Tausch bestimmt. Die Rollen folgen aus der Tonhöhenordnung der Akkorde. Unisono liefert keine Richtung. Widerspruch, ineinandergreifende Tonhöhen, fehlende Überlappung und eine dritte rhythmische Schicht lassen die mathematische Zuordnung offen.
 
-Das Labor prüft beide Klavierzeilen, beide Rollen, benachbarte diatonische Lagen und beide Kopfformen. Die weitere Einbaufreigabe verlangt außerdem die tatsächliche Schlüssel- und Zeichenlage, Nachbarzeichen, Halteketten sowie den Vergleich mit der schon erreichten Drucklage des Vorgängers. Ein bestimmter Takt und ein bestimmter Display-Ton können kein Schreibrecht erteilen.
+## Zulassung und Bericht
 
-Der erste MusicXML-Schreiber setzt die gemeinsam geplanten Stimmen für klingende Träger, Innenpause und beteiligte Cursor. Die Erzeugungsprüfung bindet die Stimme an das konkrete Notenelement und dessen Intervall. Sie erkennt eine Ruheposition am direkten MusicXML-Kind `rest`, auch wenn dieses eine explizite Anzeigetonhöhe enthält. Die automatische Lage genügt in der hier geprüften Klasse. Bleiben mehrere Lagen möglich, behält die Gruppe ihre ursprüngliche Schreibspur.
+Der erste MusicXML-Schreiber übernimmt die nach r2034 zulässigen Stimmrollen, sofern die gebundenen Noten-, Pausen- und Cursorträger die gemeinsame Darstellung erlauben. Dazu gilt die bisherige Orientierung über die verbundenen Träger einschließlich der Pausenflanken. Der Graph liefert die zusätzliche Aussage über die klingenden Intervalle.
 
-Die späte SVG-Höhenwahl nimmt fortgesetzt gebundene Pausen vor der Geometrieprüfung aus ihrer Auswahl. Für andere Pausen gilt weiterhin der eigenständige Nachweis im Vertrag `selector_derivation_contract_rest_band_independent_evidence.md`.
+Vor dem ersten MusicXML prüft der Stimmrollen-Owner die Zulassung. Für eine zusätzliche Gruppe fehlt in diesem Stand der Geometrienachweis über alle erlaubten Layoutlagen. In diesem Fall meldet der Owner „kein Nachweis“ und behält die Darstellungsspuren des Ausgangsplans. Bei aktiviertem Bogenmodus mit explizitem Renderer meldet er denselben Grund für sonst zulässige Pausengruppen. Für jede erkannte Pausengruppe erscheint genau ein Ausgang mit Notenzeile, Takt, Pausentick und den zugehörigen Quellen. Der Bericht nennt bei Übernahmen, ob sich eine Stimme gegenüber dem anfänglichen Cursorplan dieses Laufs ändert.
+
+## Messung am Schlussrender
+
+Fortgesetzt gebundene Pausen werden automatisch platziert. Die Schlussmessung bestimmt den konservativ nachgewiesenen Abstand am unveränderten finalen Renderer-Eingang. Markierte und unmarkierte Schattenkopie müssen dieselbe Geometrie haben. Der lokale Linienabstand liefert den Maßstab für die geforderten 0,50 Zwischenräume.
+
+Bei einer Bindung des abgenommenen Ausgangsstands meldet die Messung, ob der Nachweis erbracht werden konnte. Die Geometriebeobachtung greift ausschließlich lesend auf die übernommenen Träger zu. Die späte Höhenwahl für andere Pausen folgt dem Vertrag `selector_derivation_contract_rest_band_independent_evidence.md`.
+
+Die Dauerableitung, das Tempo, die Halsentscheidung, die Balken und die Pausenzerlegung haben ihre jeweiligen Zuständigkeiten.
