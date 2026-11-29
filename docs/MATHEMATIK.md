@@ -1000,6 +1000,16 @@ Im Windows-Vollkorpus änderten sich zwölf Pausenpositionen in drei Partituren.
 
 Für bereits gebundene automatische Pausen beobachtet r2036 die endgültige Druckquelle. Der Prüfer ordnet die Pause in einer markierten und einer unmarkierten Vorschau eindeutig zu und gleicht deren Geometrie ab. Der lokale Notenlinienabstand liefert den Maßstab für die geforderten 0,50 Zwischenräume. Eine Untergrenze von mindestens 0,50 bestätigt die Freiheit. Eine kleinere Untergrenze lässt offen, ob der wirkliche Abstand genügt. Die Messung protokolliert diesen Befund. [Schlussmessung](../src/structural_write_authority/rest_svg_owned_clearance.rs) · [Abstandsberechnung](../src/structural_write_authority/rest_svg_geometry.rs)
 
+**Band B für kurze Innenpausen.** Die in r2037 angenommene Fehlerklassendefinition gilt für eine gebundene kurze Innenpause außerhalb einer Balkengruppe mit regulärer Glyphe und klingender Gegenbahn auf derselben Notenzeile. In lokalen Linienabständen mit der Mittellinie bei null sei $A=[-3,3]$. Aus den belegten Extrema $r_{\min}$ und $r_{\max}$ der vollständigen sichtbaren Pausenkontur in ihrer Standardlage folgt
+
+```math
+B=[\min(-3,r_{\min}),\ \max(3,r_{\max})].
+```
+
+Für eine Kontur mit Extrema $c_{\min}$ und $c_{\max}$ und ein Band $[l,u]$ beträgt der Überstand $\max(0,l-c_{\min},c_{\max}-u)$. Ein Extremwert genau auf der Bandkante ist zulässig. Referenz und Kandidat verwenden für jedes Ausgabeformat den jeweils gebundenen Maßstab und die jeweilige Kontur. Im SVG gelten die gezeichneten Pfade. Im PDF liefert dieselbe eingebettete Glyphe die Extrema für Referenz und Kandidat. [Fehlerklassendefinition für Band B](selector_derivation_contract_owned_inner_rest_role_native_v1_6.md)
+
+Der Vorabbericht in r2058 erfasst für zusätzliche Gruppen mit offenem Geometrienachweis die Pausen beider Seed-Notenzeilen im betroffenen Takt und die gewählten Stimmzuordnungen vor der ersten MusicXML-Ausgabe. Die nativen Importspuren und Abstände bleiben in diesem Bericht offen. [Frühe Nachbarinventur](../src/midi_seed/interior_rest_role/early_neighbors.rs)
+
 Für neue Bindungen fehlt noch ein Geometrienachweis, den die zuständige Regel vor dem Schreiben verwenden kann. Dazu braucht sie eine Untergrenze von 0,50 Zwischenräumen über alle erlaubten Layoutlagen. Eine einzelne Messung bestätigt nur die konkret geprüfte Fassung. [Zulassung der Stimmrolle](#kapitel-6-19)
 
 <a name="kapitel-11"></a>
