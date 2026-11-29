@@ -26,6 +26,88 @@
     }
 
     #[test]
+    fn local_rest_custody_follows_only_the_authenticated_render_respelling() {
+        use crate::arrangement::{InteriorRoleEpoch, OwnedRhythmicContinuation};
+        use crate::arrangement::representation_transport::RepresentationStep;
+        use crate::master_state_identity::{RenderDiscardReason, RenderTransitionReceipts};
+        use crate::midi_seed::interior_rest_role::tests::emitted_in_meter;
+
+        let (source, stats) = emitted_in_meter(&[(77, 0, 288), (68, 96, 96)], "3");
+        let seed = &stats.rhythmic_courses;
+        let received = OwnedRhythmicContinuation::receive_test_seed(seed, &source).unwrap();
+        let mut epoch = received.interior_role_epoch(&source).unwrap();
+        let bound_pitched = |epoch: &InteriorRoleEpoch, xml: &str| {
+            let mut lines = epoch.local_voice_rest_inputs(xml);
+            let line = lines.next().expect("one original local voice");
+            assert!(lines.next().is_none());
+            let mut pitched = line.into_iter().filter_map(|(span, source)| source.map(|_| span));
+            let note = pitched.next().expect("one original pitched carrier");
+            assert!(pitched.next().is_none());
+            note
+        };
+        let original = bound_pitched(&epoch, &source);
+        let (fifths, expected_step) = if source[original].contains("<step>G</step>") {
+            (-3, "<step>A</step>")
+        } else {
+            (4, "<step>G</step>")
+        };
+        let document = roxmltree::Document::parse(&source).unwrap();
+        let original_key = document.descendants().find(|node| node.has_tag_name("key"))
+            .unwrap().range();
+        let key = format!("<key><fifths>{fifths}</fifths><mode>major</mode></key>");
+        let mut keyed = source.clone();
+        keyed.replace_range(original_key.clone(), &key);
+        epoch.carry_operations(&source, &keyed, &[(original_key, &key)], "key fixture")
+            .unwrap();
+        let span = bound_pitched(&epoch, &keyed);
+        let ((written, audit), receipt) = apply_key_signature_enharmonic_spelling_render_write(
+            &keyed, "local voice fixture", Path::new("synthetic.render.musicxml"),
+        );
+        assert!(audit.written && audit.diatonic_respellings > 0);
+        let receipt = receipt.expect("the actual #66 writer issued its receipt");
+        let journal = receipt.original_render_notes().unwrap().as_ref().unwrap();
+        assert!(journal.interior_role_steps()[1].original_operations().iter().any(|(range, note)| {
+            *range == span && note.contains(expected_step)
+        }));
+
+        let mut strict_epoch = epoch.clone();
+        for step in journal.interior_role_steps() {
+            let (before, after) = step.original_documents();
+            let edits = step.original_operations().iter().map(|(range, replacement)| {
+                (range.clone(), replacement.as_str())
+            }).collect::<Vec<_>>();
+            strict_epoch.carry_operations(before, after, &edits, "unqualified edit").unwrap();
+        }
+        assert!(!strict_epoch.has_local_voice_rest_groups());
+
+        let foreign = format!("{written}\n");
+        assert!(epoch.clone().carry_local_respelling(&keyed, &foreign, &receipt, "foreign output").is_err());
+        let mut receipts = RenderTransitionReceipts::new();
+        receipts.push_block(Some(receipt), &written);
+        let continued = receipts.interior_role_epoch_after(&epoch, &keyed, &written, "actual #66")
+            .unwrap();
+        let successor = bound_pitched(&continued, &written);
+        assert!(written[successor].contains(expected_step));
+        receipts.discard_unadopted(RenderDiscardReason::ReadOnlyProbe);
+
+        let old_note = &keyed[span.clone()];
+        let changed = old_note.replace("</note>", "<tie type=\"start\"/></note>");
+        assert_ne!(old_note, changed);
+        let mut wrong = keyed.clone();
+        wrong.replace_range(span.clone(), &changed);
+        let forged = BlockTransformationReceipt::mint_block_receipt(
+            RenderRow66BlockMint { _private: () }, &keyed, &wrong, Some((0, keyed.len())),
+        ).unwrap().with_original_respelling(&RenderRow66BlockMint { _private: () }, vec![
+            RepresentationStep::recorded(&keyed, &keyed, Vec::new()),
+            RepresentationStep::recorded(&keyed, &wrong, vec![(span, changed)]),
+        ]);
+        assert!(epoch.carry_local_respelling(&keyed, &wrong, &forged, "malformed #66 journal").is_err());
+        let mut receipts = RenderTransitionReceipts::new();
+        receipts.push_block(Some(forged), &wrong);
+        receipts.discard_unadopted(RenderDiscardReason::ReadOnlyProbe);
+    }
+
+    #[test]
     fn recognizes_the_sharp_side_and_leaves_the_neutral_placeholder_unbound() {
         let g_flat = "<step>G</step><alter>-1</alter><octave>4</octave>";
         let xml = score(2, "<mode>major</mode>", &[g_flat]);

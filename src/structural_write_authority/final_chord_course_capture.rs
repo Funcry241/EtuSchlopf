@@ -91,6 +91,8 @@ pub(super) fn capture_original_execution(
         };
         ensure!(emitted.kind == expected_kind, "Emission differs from original canonical action");
         let row = rows.entry((input.start, input.end)).or_insert_with(|| FinalChordCourseRow {
+            local_voice_transfer: plan.local_voice_transfers.get(&(input.start, input.end)).copied(),
+            written_lane_exchange: plan.written_lane_exchanges.get(&(input.start, input.end)).cloned(),
             input, outputs: Vec::new(), ordinals: Vec::new(), source: Some(binding.source_event_id),
             tied_chain: expected_kind == FinalChordProjectionMaterializationKind::TiedAnchorChain,
             auxiliary: expected_kind == FinalChordProjectionMaterializationKind::AuxiliaryLane,
@@ -104,6 +106,8 @@ pub(super) fn capture_original_execution(
         ensure!(original_notes.get(&(input.start, input.end)).is_some_and(|note| note.rest_like),
             "Non-pitched continuation is not an original rest");
         let row = rows.entry((input.start, input.end)).or_insert_with(|| FinalChordCourseRow {
+            local_voice_transfer: plan.local_voice_transfers.get(&(input.start, input.end)).copied(),
+            written_lane_exchange: plan.written_lane_exchanges.get(&(input.start, input.end)).cloned(),
             input, outputs: Vec::new(), ordinals: Vec::new(), source: None,
             tied_chain: false, auxiliary: false, original_offset: 0,
         });
@@ -123,6 +127,23 @@ pub(super) fn capture_original_execution(
             range.start < range.end && range.end <= after.len() &&
             outputs.insert((range.start, range.end))), "Ambiguous original course emission");
     }
+    for rest in rows.values() {
+        let Some(exchange) = rest.written_lane_exchange() else { continue; };
+        let [(rest_output, false)] = rest.outputs() else {
+            anyhow::bail!("Written lane exchange lacks one original rest note");
+        };
+        ensure!(rest.source().is_none() && rest.local_voice_successor(exchange.original_voice())
+            == Some(exchange.original_voice()) && source.xml.get(rest.input().clone())
+                .is_some_and(|original| after.get(rest_output.clone()) == Some(original)),
+            "Written lane exchange did not carry the original rest");
+        ensure!(!exchange.anchors().is_empty() && exchange.anchors().iter().all(|(input, id)| {
+            rows.get(&(input.start, input.end)).is_some_and(|anchor| {
+                anchor.source() == Some(*id) && !anchor.outputs().is_empty()
+                    && anchor.outputs().iter().all(|(_, forward)| !forward)
+                    && anchor.local_voice_successor(exchange.other_voice()) == Some(exchange.original_voice())
+            })
+        }), "Written lane exchange lacks its reciprocal original pitched emissions");
+    }
     FinalChordCourseCapture::recorded(owner, receipt, source.xml, after, rows.into_values().collect())
 }
 
@@ -130,6 +151,7 @@ pub(super) fn capture_original_execution(
 pub(super) fn record_render_projection(
     receipt: &mut Option<ExactTransformationReceipt>,
     before: &str,
+    plan: &FinalChordEncodingPlan,
     projection: &io::Result<FinalChordProjectionResult>,
 ) {
     let (Some(receipt), Ok(projection)) = (receipt.as_mut(), projection) else { return; };
@@ -138,12 +160,26 @@ pub(super) fn record_render_projection(
     for emitted in &projection.provenance {
         let input = emitted.source_note_start..emitted.source_note_end;
         let row = rows.entry((input.start, input.end)).or_insert_with(|| FinalChordCourseRow {
+            local_voice_transfer: plan.local_voice_transfers.get(&(input.start, input.end)).copied(),
+            written_lane_exchange: None,
             input, outputs: Vec::new(), ordinals: Vec::new(), source: None,
             tied_chain: emitted.kind == FinalChordProjectionMaterializationKind::TiedAnchorChain,
             auxiliary: emitted.kind == FinalChordProjectionMaterializationKind::AuxiliaryLane,
             original_offset: 0,
         });
         row.outputs.push((emitted.projected_note_start..emitted.projected_note_end, false));
+        row.ordinals.push(emitted.fragment_ordinal);
+    }
+    for emitted in &projection.non_pitched_continuations {
+        let input = emitted.source_note_start..emitted.source_note_end;
+        let row = rows.entry((input.start, input.end)).or_insert_with(|| FinalChordCourseRow {
+            local_voice_transfer: plan.local_voice_transfers.get(&(input.start, input.end)).copied(),
+            written_lane_exchange: None,
+            input, outputs: Vec::new(), ordinals: Vec::new(), source: None,
+            tied_chain: false, auxiliary: false, original_offset: 0,
+        });
+        row.outputs.push((emitted.projected_start..emitted.projected_end,
+            emitted.carrier == FinalChordNonPitchedCarrier::Forward));
         row.ordinals.push(emitted.fragment_ordinal);
     }
     let capture = FinalChordCourseCapture::recorded(

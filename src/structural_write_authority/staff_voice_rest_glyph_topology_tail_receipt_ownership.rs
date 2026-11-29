@@ -2,7 +2,16 @@
 // Included in the pipeline lexical namespace to retain private selection facts.
 // The complete preparation and mutation implementations live here; no forwarding facade.
 
-fn apply_final_visible_rest_role_purge_and_vertical_placement_write_with_receipts(xml: &str, source_label: &str, owned: &crate::arrangement::InteriorRestReadSet) -> (String, UpperStaffShadowRestVoice1KeepWithoutShadowLaneFixAudit, crate::master_state_identity::RenderTransitionReceipts) {
+fn apply_final_visible_rest_role_purge_and_vertical_placement_write_with_receipts(
+    xml: &str,
+    source_label: &str,
+    owned: &crate::arrangement::InteriorRestReadSet,
+) -> (
+    String,
+    UpperStaffShadowRestVoice1KeepWithoutShadowLaneFixAudit,
+    crate::master_state_identity::RenderTransitionReceipts,
+    BTreeSet<crate::midi_seed::RhythmicCreationIdentity>,
+) {
     // v0.10.383: fix the v0.10.381/382 no-candidate classifier path.
     // The previous implementation used collect_render_timeline_fragments_in_segment() over a full
     // measure. That scanner is useful for contiguous local segments, but it can miss MusicXML lanes
@@ -33,9 +42,11 @@ fn apply_final_visible_rest_role_purge_and_vertical_placement_write_with_receipt
     let mut real_hand_rest_rows = 0usize;
     let mut independent_countervoice_rows = 0usize;
     let mut mixed_review_rows = 0usize;
+    let mut retained_boundary_roots = BTreeSet::new();
+    let mut projected_forwards = Vec::new();
 
     for rest in notes.iter().filter(|note| note.visible && note.pitch.is_none() && note.duration > 0 && !note.is_chord) {
-        if owned.contains_note(rest.note_start, rest.note_end) {
+        if owned.contains_placement_note(rest.note_start, rest.note_end) {
             independent_countervoice_rows += 1;
             continue;
         }
@@ -66,6 +77,18 @@ fn apply_final_visible_rest_role_purge_and_vertical_placement_write_with_receipt
             continue;
         }
         if occupied.iter().any(|(used_start, used_end)| rest.note_start < *used_end && rest.note_end > *used_start) {
+            continue;
+        }
+
+        if let Some(root) = owned.boundary_root(rest.note_start, rest.note_end) {
+            retained_boundary_roots.insert(root);
+            projected_forwards.push((
+                rest.note_start,
+                rest.note_end,
+                render_forward_fragment(rest.duration as i32),
+            ));
+            occupied.push((rest.note_start, rest.note_end));
+            independent_countervoice_rows += 1;
             continue;
         }
 
@@ -100,6 +123,17 @@ fn apply_final_visible_rest_role_purge_and_vertical_placement_write_with_receipt
     }
 
 
+    if !projected_forwards.is_empty()
+        && !ir16_legacy_forward_projection_is_valid(
+            xml, &replacements, &projected_forwards, &audit, &before_signature,
+            before_backup_forward_ok,
+        )
+    {
+        // The former batch would have stayed on the input in this case.
+        replacements.clear();
+        retained_boundary_roots.clear();
+    }
+
     let (candidate_xml, receipt) = crate::structural_write_authority::apply_final_visible_rest_role_rewrite_authorized(
         xml,
         replacements,
@@ -128,8 +162,7 @@ fn apply_final_visible_rest_role_purge_and_vertical_placement_write_with_receipt
         .all(|row| !row.hard_violation && row.partial_backup_count == 0 && row.post_expected_events == 0);
 
     let changed = candidate_xml != xml;
-    let invariants_ok = changed
-        && audit.candidate_rewrite_path_enabled
+    let invariants_ok = audit.candidate_rewrite_path_enabled
         && audit.sounding_stable
         && audit.parse_after_ok
         && audit.backup_forward_after_ok
@@ -137,7 +170,7 @@ fn apply_final_visible_rest_role_purge_and_vertical_placement_write_with_receipt
         && audit.visible_pitched_before == audit.visible_pitched_after
         && audit.hidden_pitched_before == audit.hidden_pitched_after
         && audit.visible_rests_after <= audit.visible_rests_before;
-    audit.written = invariants_ok;
+    audit.written = changed && invariants_ok;
     audit.verdict = if audit.written {
         "whole_rest_display_coordinate_readback_truth_green_render_xml_only".to_string()
     } else if !changed {
@@ -206,8 +239,63 @@ fn apply_final_visible_rest_role_purge_and_vertical_placement_write_with_receipt
         audit.verdict
     );
 
-    if audit.written { (candidate_xml, audit, receipts) } else {
-        receipts.discard_unadopted(crate::master_state_identity::RenderDiscardReason::LosingCandidate);
-        (xml.to_string(), audit, crate::master_state_identity::RenderTransitionReceipts::new())
+    if !invariants_ok {
+        retained_boundary_roots.clear();
     }
+    if audit.written {
+        (candidate_xml, audit, receipts, retained_boundary_roots)
+    } else {
+        receipts.discard_unadopted(crate::master_state_identity::RenderDiscardReason::LosingCandidate);
+        (
+            xml.to_string(),
+            audit,
+            crate::master_state_identity::RenderTransitionReceipts::new(),
+            retained_boundary_roots,
+        )
+    }
+}
+
+fn ir16_legacy_forward_projection_is_valid(
+    xml: &str,
+    ordinary: &[(usize, usize, String)],
+    retained: &[(usize, usize, String)],
+    before: &UpperStaffShadowRestVoice1KeepWithoutShadowLaneFixAudit,
+    sounding_before: &u64,
+    backup_forward_before_ok: bool,
+) -> bool {
+    let mut projected_edits: Vec<_> = ordinary.iter().chain(retained).collect();
+    projected_edits.sort_unstable_by_key(|(start, _, _)| *start);
+    let mut projected = String::with_capacity(xml.len());
+    let mut cursor = 0;
+    for (start, end, forward) in projected_edits {
+        let Some(prefix) = xml.get(cursor..*start) else {
+            return false;
+        };
+        if xml.get(*start..*end).is_none() {
+            return false;
+        }
+        projected.push_str(prefix);
+        projected.push_str(forward);
+        cursor = *end;
+    }
+    let Some(tail) = xml.get(cursor..) else {
+        return false;
+    };
+    projected.push_str(tail);
+
+    let (events, backup_forward_ok) = collect_render_xml_note_events(&projected);
+    before.candidate_rewrite_path_enabled
+        && backup_forward_before_ok
+        && backup_forward_ok
+        && render_visible_sounding_signature(&events) == *sounding_before
+        && parse_musicxml(&projected).is_ok()
+        && scan_raw_cursor_xml("RenderXML", &projected).into_iter().all(|row| {
+            !row.hard_violation && row.partial_backup_count == 0 && row.post_expected_events == 0
+        })
+        && events.iter().filter(|event| !event.is_hidden && event.midi.is_some()).count()
+            == before.visible_pitched_before
+        && events.iter().filter(|event| event.is_hidden && event.midi.is_some()).count()
+            == before.hidden_pitched_before
+        && events.iter().filter(|event| !event.is_hidden && event.is_rest).count()
+            <= before.visible_rests_before
 }

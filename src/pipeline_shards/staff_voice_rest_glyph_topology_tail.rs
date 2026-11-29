@@ -523,7 +523,7 @@ pub(crate) fn final_visible_shadow_bookkeeping_replacements_with_voice_binding(
     final_visible_shadow_bookkeeping_replacements_protecting_roles(xml, voice_plan, &Default::default())
 }
 
-fn final_visible_shadow_bookkeeping_replacements_protecting_roles(
+pub(crate) fn final_visible_shadow_bookkeeping_replacements_protecting_roles(
     xml: &str,
     voice_plan: &crate::structural_write_authority::FrozenSerializedVoicePlan,
     owned_rests: &crate::arrangement::InteriorRestReadSet,
@@ -536,6 +536,7 @@ fn final_visible_shadow_bookkeeping_replacements_protecting_roles(
     let mut replacements = Vec::<(usize, usize, String)>::new();
     for rest in notes.iter().filter(|rest| {
         !owned_rests.contains_note(rest.note_start, rest.note_end)
+            && !owned_rests.contains_local_line_duty(rest.note_start, rest.note_end)
             && atomic_visible_rest_is_shadow_bookkeeping_candidate_with_voice_binding(
                 xml,
                 rest,
@@ -982,6 +983,14 @@ pub(crate) fn final_visible_shadow_bookkeeping_regression_candidate_rows(
     xml: &str,
     voice_plan: &crate::structural_write_authority::FrozenSerializedVoicePlan,
 ) -> Option<Vec<String>> {
+    final_visible_shadow_bookkeeping_rows_protecting_local_lines(xml, voice_plan, None)
+}
+
+pub(crate) fn final_visible_shadow_bookkeeping_rows_protecting_local_lines(
+    xml: &str,
+    voice_plan: &crate::structural_write_authority::FrozenSerializedVoicePlan,
+    local_rests: Option<&crate::arrangement::InteriorRestReadSet>,
+) -> Option<Vec<String>> {
     if !voice_plan.is_bound() || parse_musicxml(xml).is_err() {
         return None;
     }
@@ -992,7 +1001,8 @@ pub(crate) fn final_visible_shadow_bookkeeping_regression_candidate_rows(
         .iter()
         .filter(|rest| rest.visible && rest.pitch.is_none() && rest.duration > 0 && !rest.is_chord)
     {
-        if !atomic_visible_rest_is_shadow_bookkeeping_candidate_with_voice_binding(
+        if local_rests.is_some_and(|owned| owned.contains_local_line_duty(rest.note_start, rest.note_end))
+            || !atomic_visible_rest_is_shadow_bookkeeping_candidate_with_voice_binding(
             xml,
             rest,
             &notes,

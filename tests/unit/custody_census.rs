@@ -75,11 +75,14 @@ fn census_line_is_projection_text_for_empty_and_unreadable_transitions() {
 }
 
 #[test]
-fn text_only_transition_without_receipts_is_not_written() {
+fn text_only_beam_edit_without_receipts_emits_projection() {
     let receipts = crate::master_state_identity::OwnerReceipts::default();
-    let before = document(&rest(8, 1));
-    let after = document(&rest(8, 1).replace("<note>", "<note print-object=\"no\">"));
-    assert_eq!(receipts.custody_census_line(&before, &after, "Probe"), None);
+    let before = document(&pitched("C", 8, 1));
+    let after = before.replace("</note>", "<beam number=\"1\">begin</beam></note>");
+    let line = receipts.custody_census_line(&before, &after, "Probe").unwrap();
+    assert!(line.contains("unchanged=0; text_only=1; staff_moved=0; disposition_changed=0; removed=0; added=0"));
+    assert!(line.ends_with("projection_only=true"));
+    assert_eq!(receipts.custody_census_line(&before, &before, "Probe"), None);
 }
 
 #[test]

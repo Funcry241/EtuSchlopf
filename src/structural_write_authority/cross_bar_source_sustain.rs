@@ -1235,6 +1235,8 @@ fn capture_sustain_execution(
             tied_chain: false,
             auxiliary: false,
             original_offset: 0,
+            local_voice_transfer: None,
+            written_lane_exchange: None,
         });
     }
     for owner in output.into_values() {
@@ -1266,6 +1268,8 @@ fn capture_sustain_execution(
                 tied_chain: false,
                 auxiliary: false,
                 original_offset: 0,
+                local_voice_transfer: None,
+                written_lane_exchange: None,
             });
         }
     }

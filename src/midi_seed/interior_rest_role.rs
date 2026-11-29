@@ -5,9 +5,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 use std::ops::Range;
 
+#[path = "interior_rest_role/early_neighbors.rs"]
+mod early_neighbors;
 #[path = "interior_rest_role/graph.rs"]
 mod graph;
 
+use early_neighbors::{EarlyRestNeighbors, NativeGeometryGap};
 use graph::Outcome;
 
 type Lane = (RhythmicCreationIdentity, usize);
@@ -28,14 +31,6 @@ pub(crate) struct RoleMember {
     pub(crate) written_voice: usize,
     pub(crate) role: WrittenRole,
     pub(crate) pitch: Option<i32>,
-}
-
-impl RoleMember {
-    // Opaque births are included only in a run-local proof. They never select a role.
-    pub(crate) fn append_ancestry(&self, out: &mut Vec<u8>) {
-        out.extend_from_slice(&self.root.0.to_le_bytes());
-        out.extend_from_slice(&self.course.0.to_le_bytes());
-    }
 }
 
 #[derive(Clone, Debug)]
@@ -63,7 +58,7 @@ enum GroupRejection {
     LaneCoverage,
     GraphUnresolved,
     LaneMismatch,
-    NoProof,
+    NoProof(NativeGeometryGap),
     Cursor,
     ClaimConflict,
     StaffTransfer,
@@ -103,11 +98,18 @@ fn report_group_outcome(
         GroupDisposition::Bound { changed } => {
             let _ = writeln!(report, "outcome=bound; changed={changed}");
         }
-        GroupDisposition::Rejected(GroupRejection::NoProof) => {
-            let _ = writeln!(
+        GroupDisposition::Rejected(GroupRejection::NoProof(gap)) => {
+            let _ = write!(
                 report,
                 "outcome=not_admitted; reason=NoProof; detail=kein Nachweis"
             );
+            if let NativeGeometryGap::UnmeasuredGrace { source } = gap {
+                let _ = write!(
+                    report,
+                    "; unmeasured_neighbor=GraceNote; neighbor_source={source}"
+                );
+            }
+            let _ = writeln!(report);
         }
         GroupDisposition::Rejected(reason) => {
             let _ = writeln!(report, "outcome=not_admitted; reason={reason:?}");
@@ -725,32 +727,47 @@ pub(super) fn admitted_presentation(
         report,
         "WrittenRoleAdmissionPolicy: baseline=r2034; new_group_geometry=unavailable"
     );
-    // Scope: the r2034 baseline can keep its original bindings. New
-    // graph groups remain open until their layout envelope is known.
-    admitted_presentation_with(input, key, report, |input, group| {
-        !slur_paint
+    // Historical r2034 bindings have their existing proof. New groups
+    // require a native envelope for the actual engraving.
+    let neighbors = std::cell::OnceCell::new();
+    let mut open_measures = BTreeSet::new();
+    let selected = admitted_presentation_with(input, key, report, |group, report| {
+        if !slur_paint
             && group.baseline_orientation
             && super::interior_rest_band::unique_for_group(input, group, key)
-    })
+        {
+            Ok(())
+        } else {
+            let neighbors = neighbors.get_or_init(|| EarlyRestNeighbors::bind(input));
+            open_measures.extend(neighbors.report_alignment_input(group, report));
+            Err(neighbors.gap(group))
+        }
+    })?;
+    // These are the written terms that actually reach the first emission.
+    // Resolve the shared baseline voice assignment before recording them.
+    if let Some(neighbors) = neighbors.get() {
+        neighbors.report_selected_seed_input(&open_measures, &selected.1, report);
+    }
+    Ok(selected)
 }
 
-pub(super) fn admitted_presentation_with(
+fn admitted_presentation_with(
     input: &MidiSeedRhythmicCourses,
     key: Option<super::MidiKeySignature>,
     report: &mut String,
-    has_geometry_proof: impl Fn(&MidiSeedRhythmicCourses, &PlannedRole) -> bool,
+    mut geometry_proof: impl FnMut(&PlannedRole, &mut String) -> Result<(), NativeGeometryGap>,
 ) -> anyhow::Result<(Vec<PlannedRole>, BTreeMap<usize, usize>)> {
     let mut groups = role_plan(input, report);
-    groups.retain(|group| {
-        let proven = has_geometry_proof(input, group);
-        if !proven {
+    groups.retain(|group| match geometry_proof(group, report) {
+        Ok(()) => true,
+        Err(gap) => {
             group.report(
                 input,
-                GroupDisposition::Rejected(GroupRejection::NoProof),
+                GroupDisposition::Rejected(GroupRejection::NoProof(gap)),
                 report,
             );
+            false
         }
-        proven
     });
     groups.retain_mut(|group| match accompanying_cursor_voices(input, group) {
         Some(voices) => {

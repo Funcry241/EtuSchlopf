@@ -1790,13 +1790,23 @@ fn authority_retirement_scope_paths(text: &str, path: &str) -> Result<BTreeSet<S
     Ok(out)
 }
 
-fn selector_or_multiplicity_relation_changed(current: &str, incoming: &str) -> bool {
+fn selector_or_multiplicity_relation_changed(
+    current: &str,
+    incoming: &str,
+    certified_removed_dispatch: &[&str],
+) -> Result<bool, String> {
     let added = added_lines(current, incoming);
-    let removed = removed_lines(current, incoming);
-    added_lines_are_selector_sensitive(&added)
+    let mut removed = removed_lines(current, incoming);
+    for &dispatch in certified_removed_dispatch {
+        let index = removed.iter().position(|line| line.trim() == dispatch).ok_or_else(|| {
+            format!("AUTHORITY-RETIREMENT KODEX: certified removed dispatch is missing: {dispatch}")
+        })?;
+        removed.remove(index);
+    }
+    Ok(added_lines_are_selector_sensitive(&added)
         || added_lines_are_multiplicity_sensitive(&added)
         || added_lines_are_selector_sensitive(&removed)
-        || added_lines_are_multiplicity_sensitive(&removed)
+        || added_lines_are_multiplicity_sensitive(&removed))
 }
 
 fn validate_authority_retirement_contract_text(text: &str, path: &str) -> Result<(), String> {
@@ -1954,10 +1964,14 @@ fn validate_authority_retirement_governance(
         if let Some(context) = &ssc_context {
             verify_ssc_retirement_erasure_in_path(context, source_path, &current, &incoming)?;
         }
-        if selector_or_multiplicity_relation_changed(&current, &incoming) && !ssc_erasure {
-            return Err(format!(
-                "Take-Change-Control AUTHORITY-RETIREMENT KODEX: {source_path} changes selector/candidate/multiplicity decision semantics. Retirement may remove write authority only; causal_class_first_v1 and candidate_duplication_v1 remain fully binding."
-            ));
+        if !ssc_erasure {
+            let dispatch = ssc_evidence_proof_shadow_permit_kodex::k2::checkpoint_prepare::
+                initial_render_retirement_dispatch_lines(current_root, source_root, source_path, contract_path)?;
+            if selector_or_multiplicity_relation_changed(&current, &incoming, dispatch)? {
+                return Err(format!(
+                    "Take-Change-Control AUTHORITY-RETIREMENT KODEX: {source_path} changes selector/candidate/multiplicity decision semantics. Retirement may remove write authority only; causal_class_first_v1 and candidate_duplication_v1 remain fully binding."
+                ));
+            }
         }
     }
 
@@ -4012,6 +4026,19 @@ NonCausalContextExcluded: witness_specific_layout_context\n"
         let _ = fs::remove_dir_all(incoming);
     }
 
+
+    #[test]
+    fn certified_dispatch_loss_accounts_for_each_occurrence_and_preserves_selector_checks() {
+        let dispatch = "if let Some(candidate) = candidate.as_deref() {";
+        let selector = "if candidate.is_eligible() {";
+        let current = format!("{dispatch}\n{dispatch}\n{selector}\n");
+        assert!(!selector_or_multiplicity_relation_changed(&current, selector, &[dispatch, dispatch]).unwrap());
+        assert!(selector_or_multiplicity_relation_changed(&current, selector, &[dispatch]).unwrap());
+        assert!(selector_or_multiplicity_relation_changed(&current, "", &[dispatch, dispatch]).unwrap());
+        let new_selector = format!("{selector}\nif candidate.is_preferred() {{\n");
+        assert!(selector_or_multiplicity_relation_changed(&current, &new_selector, &[dispatch, dispatch]).unwrap());
+        assert!(selector_or_multiplicity_relation_changed(&current, selector, &[dispatch, dispatch, dispatch]).is_err());
+    }
 
     fn retirement_contract_text(scope: &str, surface: &str) -> String {
         format!(

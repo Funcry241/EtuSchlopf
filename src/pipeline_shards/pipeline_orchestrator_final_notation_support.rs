@@ -108,7 +108,18 @@ fn run_final_render_notation_authority_stage(
         final_notation_receipts.push_block(crossing_receipt, &crossing_rest_closed_render_xml);
         render_final_chord_structural_plan.continue_rest_bridge_extensions(
             &final_clef_course_source_xml, &crossing_rest_closed_render_xml)?;
-        let final_chord_structural_plan = &*render_final_chord_structural_plan;
+        let local_voice_plan = interior_roles
+            .filter(|roles| roles.has_local_voice_rest_groups())
+            .and_then(|roles| final_notation_receipts.interior_role_epoch_after(
+                roles, &final_clef_course_source_xml, &crossing_rest_closed_render_xml,
+                "FinalChord local voice input",
+            ).ok())
+            .map(|roles| {
+                let mut plan = render_final_chord_structural_plan.clone();
+                plan.bind_written_interior_roles(Some(roles));
+                plan
+            });
+        let final_chord_structural_plan = local_voice_plan.as_ref().unwrap_or(render_final_chord_structural_plan);
         let frozen_serialized_voice_plan =
             &frozen_sounding_temporal_lane_plan.frozen_serialized_voice_plan;
         let output_alpha =

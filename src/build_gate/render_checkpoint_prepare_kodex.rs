@@ -3,6 +3,14 @@
 use std::path::Path;
 #[path = "c3_initial_stage_admission.rs"]
 mod c3_stage;
+#[path = "checkpoint58_rest_retirement_admission.rs"]
+mod rest_retirement;
+#[path = "checkpoint58_edge_rest_custody_admission.rs"]
+mod edge_rest_custody;
+#[path = "checkpoint58_binding_report_ir9_admission.rs"]
+mod binding_report_ir9;
+#[path = "checkpoint58_bprime_admission.rs"]
+mod bprime;
 const MARKER: &str = "docs/final_notation_checkpoint_preparation_r1460.md";
 const SUCCESSORS: &[(&str, &str)] = &[
     ("docs/final_notation_checkpoint_preparation_r1460.md", "40ca4fee8cd6ed4fecdd9c1eacc96122123a716db8a0a399d6008780eff9eb47"),
@@ -31,6 +39,7 @@ pub(crate) fn stage_successor(bytes: &[u8]) -> bool {
     let digest = crate::sha256::hex(bytes);
     digest == "72a4088ddbdde09c7961e9be6d9026658ae117685a632f3fd3dff6379523801c"
         || digest == INNER_ROLE_STAGE.1 || digest == REST_WRITER_STAGE.1 || c3_stage::accepts(bytes)
+        || rest_retirement::classify(Some(&digest)).is_some()
 }
 fn installed(root: &Path) -> bool {
     root.join(MARKER).exists() || std::fs::read(root.join("src/structural_write_authority/master_adoption/render_adopted_state.rs")).is_ok_and(|bytes| render_successor(&bytes))
@@ -91,38 +100,51 @@ fn required_product_tuple_matches(observed: &[(&str,Option<&str>)]) -> bool {
         && observed.iter().any(|(p,d)|p==path && *d==Some(*digest)))
 }
 fn required_product_state(root: &Path) -> Result<bool, String> {
+    let stage = writer_image(root, REST_WRITER_STAGE.0)?;
+    let boundary_retention = edge_rest_custody::admits_stage(stage.as_deref());
+    if boundary_retention {
+        rest_retirement::validate_companion(root, stage.as_deref())?;
+    }
     let observed = REQUIRED_PRODUCT_IMAGES.iter().map(|(path,_)|
         writer_image(root,path).map(|digest|(*path,digest))).collect::<Result<Vec<_>,_>>()?;
-    let signalled = observed.iter().zip(REQUIRED_PRODUCT_IMAGES).any(|((path,actual),(_,expected))|
+    let signalled = boundary_retention || observed.iter().zip(REQUIRED_PRODUCT_IMAGES).any(|((path,actual),(_,expected))|
         actual.as_deref()==Some(*expected) || (*path==REQUIRED_PRODUCT_IMAGES[1].0 && actual.is_some()));
     if !signalled { return Ok(false); }
     let refs=observed.iter().map(|(p,d)|(*p,d.as_deref())).collect::<Vec<_>>();
     let sister_feedback_retired = installed_sister_feedback_retirement(root)?;
     let exact_retired_product = sister_feedback_retired.is_some()
         && REQUIRED_PRODUCT_IMAGES.iter().all(|(path, digest)| {
+            let expected = edge_rest_custody::expected_companion(path, digest, stage.as_deref());
             observed.iter().any(|(actual_path, actual_digest)| path == actual_path
-                && actual_digest.as_deref().is_some_and(|actual| actual == *digest
+                && actual_digest.as_deref().is_some_and(|actual| actual == expected
                     || (*path == REQUIRED_PRODUCT_IMAGES[0].0
                         && sister_feedback_retirement_bound_image(path, actual, sister_feedback_retired))))
         });
-    if !required_product_tuple_matches(&refs) && !exact_retired_product {
+    if !(!boundary_retention && required_product_tuple_matches(&refs) || exact_retired_product) {
         return Err("RequiredRenderProduct requires its complete exact source-bound implementation; partial or drifted images are forbidden".into());
     }
     Ok(true)
 }
 fn required_product_bound_image(root: &Path, path: &str, digest: &str) -> Result<bool,String> {
+    if bprime::bound_image(root, path, digest)? {
+        return Ok(true);
+    }
     if (path, digest) == INNER_ROLE_STAGE {
         let render = writer_image(root, INNER_ROLE_IMAGES[0].0)?;
         return interior_role_images(root, render.as_deref());
     }
-    if REST_WRITER_IMAGES.contains(&(path, digest)) {
+    if REST_WRITER_IMAGES.contains(&(path, digest))
+        || (path == REST_WRITER_STAGE.0 && rest_retirement::classify(Some(digest)).is_some()) {
         let render = writer_image(root, INNER_ROLE_IMAGES[0].0)?;
         return rest_writer_images_match(render.as_deref(), |p| writer_image(root, p));
     }
     if path == "src/pipeline_shards/pipeline_orchestrator_initial_render_stage.rs" && c3_stage::accepts(&read(root,path)?) {
         return Ok(true);
     }
-    Ok(REQUIRED_PRODUCT_IMAGES.iter().any(|(p,d)|*p==path && *d==digest) && required_product_state(root)?)
+    let stage = writer_image(root, REST_WRITER_STAGE.0)?;
+    Ok(REQUIRED_PRODUCT_IMAGES.iter().any(|(p,d)| *p == path
+        && edge_rest_custody::expected_companion(p, d, stage.as_deref()) == digest)
+        && required_product_state(root)?)
 }
 fn required_product_transition(parent: &Path, child: &Path, class: &str) -> Result<(),String> {
     let before=required_product_state(parent)?;
@@ -164,7 +186,19 @@ pub(crate) fn validate_tree(root: &Path) -> Result<(), String> {
 pub(crate) fn applies(parent: &Path, child: &Path) -> bool {
     installed(parent) || installed(child)
 }
+pub(crate) fn initial_render_retirement_dispatch_lines(
+    parent: &Path,
+    child: &Path,
+    source_path: &str,
+    contract_path: &str,
+) -> Result<&'static [&'static str], String> {
+    rest_retirement::removed_adoption_controls(parent, child, source_path, contract_path)
+}
 pub(crate) fn validate_transition(parent: &Path, child: &Path, class: &str) -> Result<(), String> {
+    rest_retirement::validate_transition(parent, child, class)?;
+    edge_rest_custody::validate_transition(parent, child, class)?;
+    binding_report_ir9::validate_transition(parent, child, class)?;
+    bprime::validate_transition(parent, child, class)?;
     required_product_transition(parent,child,class)?;
     writer_retirement_transition(parent,child,class)?;
     let sister_feedback_before = sister_feedback_retirement_images_match(parent)?;
@@ -380,6 +414,22 @@ fn rest_writer_images_match(
     if !render.is_some_and(|&(_, digest)| Some(digest) == render_digest) {
         return Ok(false);
     }
+    let stage = observed(REST_WRITER_STAGE.0)?;
+    if stage.as_deref() != Some(REST_WRITER_STAGE.1)
+        && rest_retirement::classify(stage.as_deref()).is_none() {
+        return Ok(false);
+    }
+    let bprime = bprime::complete_runtime(stage.as_deref(), &mut observed)?;
+    let binding_report = if bprime {
+        true
+    } else if edge_rest_custody::admits_ir14_successor(stage.as_deref()) {
+        let Some(report) = binding_report_ir9::binding_report_readers(&mut observed)? else {
+            return Ok(false);
+        };
+        report
+    } else {
+        false
+    };
     let unchanged_roles = INNER_ROLE_IMAGES.iter().copied()
         .filter(|(path, _)| !REST_WRITER_IMAGES.iter().any(|(changed, _)| changed == path))
         .map(|(path, historical)| {
@@ -388,15 +438,36 @@ fn rest_writer_images_match(
             (path, digest)
         });
     for (path, digest) in REST_WRITER_IMAGES.iter().copied().chain(unchanged_roles) {
-        if path != render_path && observed(path)?.as_deref() != Some(digest) {
+        if path == render_path || path == REST_WRITER_STAGE.0 {
+            continue;
+        }
+        let actual = observed(path)?;
+        let expected = if bprime {
+            bprime::expected_stable_image(path, actual.as_deref())
+        } else if binding_report {
+            binding_report_ir9::report_reader_image(path)
+        } else {
+            None
+        }.unwrap_or_else(|| edge_rest_custody::expected_companion(path, digest, stage.as_deref()));
+        if actual.as_deref() != Some(expected) {
             return Ok(false);
         }
+    }
+    if let Some((path, digest)) = edge_rest_custody::release_exit_image(stage.as_deref())
+        && observed(path)?.as_deref() != Some(digest) {
+        return Ok(false);
+    }
+    if edge_rest_custody::admits_stage(stage.as_deref())
+        && !rest_retirement::ir14_companions_match(stage.as_deref(), observed)? {
+        return Ok(false);
     }
     Ok(true)
 }
 
 fn validate_rest_writer_images(root: &Path) -> Result<(), String> {
-    let mut signalled = false;
+    let stage = writer_image(root, REST_WRITER_STAGE.0)?;
+    rest_retirement::validate_companion(root, stage.as_deref())?;
+    let mut signalled = rest_retirement::classify(stage.as_deref()).is_some();
     for (path, digest) in REST_WRITER_IMAGES {
         signalled |= writer_image(root, path)?.as_deref() == Some(*digest);
     }
@@ -1021,7 +1092,12 @@ fn copy_interior_role_fixture(parent: &Path, root: &Path) {
     }
     let with_writer = rest_writer_images_match(render.as_deref(), |p| writer_image(parent, p)).unwrap();
     let writers = REST_WRITER_IMAGES.iter().filter(|_| with_writer);
-    for &(path, _) in INNER_ROLE_IMAGES.iter().chain(writers) {
+    let stage = writer_image(parent, REST_WRITER_STAGE.0).unwrap();
+    let boundary_companions = edge_rest_custody::release_exit_image(stage.as_deref()).into_iter()
+        .map(|(path, _)| path)
+        .flat_map(|path| std::iter::once(path).chain(rest_retirement::IR14_COMPANION_PATHS))
+        .filter(|path| with_writer && parent.join(path).is_file());
+    for path in INNER_ROLE_IMAGES.iter().chain(writers).map(|&(path, _)| path).chain(boundary_companions) {
         let destination = root.join(path);
         std::fs::create_dir_all(destination.parent().unwrap()).unwrap();
         std::fs::copy(parent.join(path), destination).unwrap();

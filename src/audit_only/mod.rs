@@ -46,6 +46,7 @@ pub mod wav_observation_legacy_oracle;
 mod wav_signal_decode;
 pub(crate) use wav_signal_decode::ReportWav;
 pub(crate) mod wav_midi_performance_alignment;
+mod midi_tick_grid;
 
 pub mod wav_attack_pulse_metric;
 

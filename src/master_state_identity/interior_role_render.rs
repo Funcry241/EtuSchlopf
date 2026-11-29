@@ -51,6 +51,16 @@ impl RenderTransitionReceipts {
         let Some(state) = state else {
             return Ok(crate::arrangement::InteriorRestReadSet::default());
         };
+        self.interior_role_epoch_after(state, before, after, label)?.rest_read_set(after)
+    }
+
+    pub(crate) fn interior_role_epoch_after(
+        &self,
+        state: &InteriorRoleEpoch,
+        before: &str,
+        after: &str,
+        label: &str,
+    ) -> anyhow::Result<InteriorRoleEpoch> {
         let continued = continue_interior_roles(state, before, after, &self.steps, label)
             .map_err(anyhow::Error::msg)?;
         anyhow::ensure!(
@@ -58,7 +68,7 @@ impl RenderTransitionReceipts {
             "{label}: {}",
             continued.first_open().unwrap_or_default()
         );
-        continued.rest_read_set(after)
+        Ok(continued)
     }
 }
 
@@ -132,7 +142,18 @@ fn carry_role_step(
                 .into_iter()
                 .map(|(start, end, value)| (offset + start..offset + end, value))
                 .collect::<Vec<_>>();
-            state.carry_operations(before, after, &edits, label)
+            if matches!(step.placement, StepPlacement::Document)
+                && receipt.descriptor == &FINAL_CHORD_ENCODING_EXACT
+                && let Some(Ok(capture)) = receipt.final_chord_capture()
+            {
+                state.carry_boundary_final_chord(before, after, &edits, receipt, capture, label)
+            } else if matches!(step.placement, StepPlacement::Document)
+                && receipt.descriptor == &RENDER_ROW_30_EXACT
+            {
+                state.carry_boundary_rest_display(before, after, &edits, receipt, label)
+            } else {
+                state.carry_operations(before, after, &edits, label)
+            }
         }
         (StepPlacement::Document, TransformationReceipt::Block(receipt))
             if step.original_beam.is_some() =>
@@ -152,6 +173,11 @@ fn carry_role_step(
                 .ok_or_else(|| anyhow::anyhow!("Missing original E007 layout and phrase copies"))?;
             anyhow::ensure!(course.documents() == (before, after), "Foreign E007 role predecessor or output");
             state.carry_final_layout(course, label)
+        }
+        (StepPlacement::Document, TransformationReceipt::Block(receipt))
+            if receipt.descriptor == &RENDER_ROW_66_BLOCK && state.has_local_voice_rest_groups() =>
+        {
+            state.carry_local_respelling(before, after, receipt, label)
         }
         (StepPlacement::Document, TransformationReceipt::Block(_))
         | (StepPlacement::Document, TransformationReceipt::Preserving(_)) => {
@@ -176,6 +202,13 @@ fn carry_role_step(
                 journal.recorded_documents()? == (before, after),
                 "Foreign role journal"
             );
+            let stem_write = match &step.receipt {
+                TransformationReceipt::Preserving(receipt)
+                    if receipt.descriptor == &NOTATION_POLISH_PRESERVING
+                        && journal.interior_role_steps().len() == 1
+                        && state.has_local_voice_rest_groups() => Some(receipt),
+                _ => None,
+            };
             for recorded in journal.interior_role_steps() {
                 let (from, to) = recorded.original_documents();
                 let edits: Vec<(Range<usize>, &str)> = recorded
@@ -183,7 +216,11 @@ fn carry_role_step(
                     .iter()
                     .map(|(span, value)| (span.clone(), value.as_str()))
                     .collect();
-                state.carry_operations(from, to, &edits, label)?;
+                if let Some(receipt) = stem_write {
+                    state.carry_local_stem_directions(from, to, &edits, receipt, label)?;
+                } else {
+                    state.carry_operations(from, to, &edits, label)?;
+                }
             }
             Ok(())
         }

@@ -24,7 +24,7 @@ CausalFeature: stable native score and style inputs bind both exports before sta
 CausalFeature: a stroke needs geometric correspondence in both forms with a unique PDF owner; ambiguous or drifting evidence cannot certify the export
 NonCausalContextExcluded: work identity, measure identity, pitch pattern, findings in other works and aggregate counts of unrelated strokes
 
-r2008 erprobt die Bindung zwischen einer nativen Partitur, der SVG-Vorschau und einem getrennten PDF-Export. Das Produktions-PDF behält seine bestehende Quelle und seine Freigabeprüfung. Im normalen Kollisionsaudit durchläuft eine Kopie des unveränderten nativen Imports den Beleg. Eine synthetische Partitur prüft zusätzlich einen veränderten sichtbaren Notenhals.
+r2008 erprobt die Bindung zwischen einer nativen Partitur, der SVG-Vorschau und einem getrennten PDF-Export. Das Produktions-PDF behält seine bestehende Quelle und seine Freigabeprüfung. Im ausdrücklich angeforderten Kollisionsaudit durchläuft eine Kopie des unveränderten nativen Imports den Beleg. Der Launcher vererbt die Anforderung `ETUSCHLOPF_ENGRAVING_COLLISION_AUDIT=1` beim Start des Programms. Eine synthetische Partitur prüft zusätzlich einen veränderten sichtbaren Notenhals.
 
 Die geprüfte Vorschau und das Prüf-PDF verwenden dieselbe MSCX-Datei mit derselben vorhandenen Stil-Datei und dem bereits gebundenen Konverterprofil. Der Beleg vergleicht die Eingaben vor und nach beiden Konvertierungen bytegenau. Er bindet Prüfsummen der Partitur, des vorhandenen Stils, der Vorschauseiten und des erzeugten Prüf-PDFs. Der PDF-Zielpfad muss vor der Konvertierung frei sein.
 

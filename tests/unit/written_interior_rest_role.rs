@@ -15,10 +15,14 @@ impl Drop for Input {
 }
 
 fn emitted(attacks: &[Attack]) -> (String, MidiSeedRhythmicCourses) {
-    emitted_in_meter(attacks, 4)
+    let (xml, stats) = emitted_in_meter(attacks, 4);
+    (xml, stats.rhythmic_courses)
 }
 
-fn emitted_in_meter(attacks: &[Attack], beats: u8) -> (String, MidiSeedRhythmicCourses) {
+pub(crate) fn emitted_in_meter(
+    attacks: &[Attack],
+    meter: impl std::fmt::Display,
+) -> (String, crate::midi_seed::MidiSeedStats) {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     let temp = Input(std::env::temp_dir().join(format!(
         "written-rest-role-{}-{}",
@@ -31,10 +35,13 @@ fn emitted_in_meter(attacks: &[Attack], beats: u8) -> (String, MidiSeedRhythmicC
     let mut map = Vec::new();
     for (id, &(pitch, start, duration)) in attacks.iter().enumerate() {
         track.extend([1, 144, pitch, 88, 1, 128, pitch, 0]);
-        map.push(format!(
-            "{}\tv2 note {id} 0 {pitch} {start} {duration}",
-            2 * id + 1
-        ));
+        let tick = 2 * id + 1;
+        if duration == 0 {
+            let host = start;
+            map.push(format!("{tick}\tv2 grace {id} 0 {pitch} {host}"));
+        } else {
+            map.push(format!("{tick}\tv2 note {id} 0 {pitch} {start} {duration}"));
+        }
     }
     track.extend([0, 255, 47, 0]);
     let mut midi = b"MThd\0\0\0\x06\0\0\0\x01\0\x60MTrk".to_vec();
@@ -44,7 +51,7 @@ fn emitted_in_meter(attacks: &[Attack], beats: u8) -> (String, MidiSeedRhythmicC
     std::fs::write(
         path.with_extension("notation-time"),
         format!(
-            "ETUSCHLOPF-NOTATION-TIME-V1\nmidi-sha256 {}\nkey midi\n0\tv2 meter {beats} pickup 0\n{}\n",
+            "ETUSCHLOPF-NOTATION-TIME-V1\nmidi-sha256 {}\nkey midi\n0\tv2 meter {meter} pickup 0\n{}\n",
             crate::sha256::hex(&midi),
             map.join("\n")
         ),
@@ -57,7 +64,7 @@ fn emitted_in_meter(attacks: &[Attack], beats: u8) -> (String, MidiSeedRhythmicC
         None,
     )
     .unwrap();
-    (xml, stats.rhythmic_courses)
+    (xml, stats)
 }
 
 const MOTIF: [Attack; 3] = [(35, 0, 144), (45, 0, 48), (47, 72, 72)];
@@ -78,7 +85,14 @@ pub(crate) fn printable_interior_role_fixture() -> (
     crate::arrangement::InteriorRoleEpoch,
     Range<usize>,
 ) {
-    let (xml, seed) = emitted_in_meter(&PRINTABLE, 2);
+    interior_role_fixture_for_attacks(&PRINTABLE)
+}
+
+pub(crate) fn interior_role_fixture_for_attacks(
+    attacks: &[(u8, i64, i64)],
+) -> (String, crate::arrangement::InteriorRoleEpoch, Range<usize>) {
+    let (xml, stats) = emitted_in_meter(attacks, 2);
+    let seed = stats.rhythmic_courses;
     let root = seed.interior_roles[0].flanks_and_rest[0][1];
     let span = seed.occurrences.iter().find(|row| row.creation == root).unwrap().bytes.clone();
     let note = roxmltree::Document::parse(&xml[span.clone()]).unwrap().root_element().range();
@@ -243,7 +257,8 @@ fn role_roots_follow_the_selected_master_and_the_original_render_fork() {
 
     let mut attacks = PRINTABLE.to_vec();
     attacks.push((52, 240, 48));
-    let (xml, seed) = emitted_in_meter(&attacks, 2);
+    let (xml, stats) = emitted_in_meter(&attacks, 2);
+    let seed = stats.rhythmic_courses;
     let expected = &seed.interior_roles[0].flanks_and_rest;
     let owned = OwnedRhythmicContinuation::receive_test_seed(&seed, &xml).unwrap();
     let mut master = MasterAdoptedState::adopt_genesis_state(
@@ -301,7 +316,8 @@ fn role_roots_follow_the_selected_master_and_the_original_render_fork() {
         committed.first_open()
     );
 
-    let (second_xml, second_seed) = emitted_in_meter(&attacks, 2);
+    let (second_xml, stats) = emitted_in_meter(&attacks, 2);
+    let second_seed = stats.rhythmic_courses;
     assert_eq!(xml, second_xml);
     assert_ne!(&second_seed.interior_roles[0].flanks_and_rest, expected);
 }
@@ -309,7 +325,8 @@ fn role_roots_follow_the_selected_master_and_the_original_render_fork() {
 #[test]
 fn an_executed_identical_splice_opens_the_group_and_remains_open() {
     use crate::arrangement::OwnedRhythmicContinuation;
-    let (xml, seed) = emitted_in_meter(&PRINTABLE, 2);
+    let (xml, stats) = emitted_in_meter(&PRINTABLE, 2);
+    let seed = stats.rhythmic_courses;
     let root = seed.interior_roles[0].flanks_and_rest[0][1];
     let emitted = seed
         .occurrences
@@ -391,7 +408,8 @@ fn duplication_preserves_each_group_and_a_disconnected_crossing_is_local() {
 #[test]
 fn removal_and_identical_recreation_leave_the_original_group_open() {
     use crate::arrangement::OwnedRhythmicContinuation;
-    let (xml, seed) = emitted_in_meter(&PRINTABLE, 2);
+    let (xml, stats) = emitted_in_meter(&PRINTABLE, 2);
+    let seed = stats.rhythmic_courses;
     let rest = seed.interior_roles[0].flanks_and_rest[0][1];
     let span = seed
         .occurrences
@@ -423,7 +441,8 @@ fn ir16_reads_the_original_rest_and_a_row30_display_write_opens_it() {
     use crate::master_state_identity::ssc_exact_edit_spans;
     use crate::structural_write_authority::apply_final_rest_glyph_height_authorized;
 
-    let (xml, seed) = emitted_in_meter(&PRINTABLE, 2);
+    let (xml, stats) = emitted_in_meter(&PRINTABLE, 2);
+    let seed = stats.rhythmic_courses;
     let owned = OwnedRhythmicContinuation::receive_test_seed(&seed, &xml).unwrap();
     let mut epoch = owned.interior_role_epoch(&xml).unwrap();
     let [left, pause, right] = seed.interior_roles[0].flanks_and_rest[0].map(|root| {
@@ -655,8 +674,10 @@ fn a_group_without_a_geometry_proof_gets_one_outcome_and_no_voice_change() {
     let (_, seed) = emitted(&attacks);
     let mut report = String::new();
     let (bound, presentation) =
-        admitted_presentation_with(&seed, None, &mut report, |input, group| {
-            input.planned[group.pauses[0][1]].interval.start >= 384
+        admitted_presentation_with(&seed, None, &mut report, |group, _| {
+            (seed.planned[group.pauses[0][1]].interval.start >= 384)
+                .then_some(())
+                .ok_or(NativeGeometryGap::NativeEngravingUnbound)
         })
         .unwrap();
 
@@ -698,7 +719,8 @@ fn seed_retains_the_baseline_binding_class_and_leaves_new_proposals_unchanged() 
     assert_eq!(planned_signatures(&held).len(), 1);
     assert!(held.interior_roles.is_empty());
     assert!(held.presentation_voices.is_empty());
-    let (_, printable) = emitted_in_meter(&PRINTABLE, 2);
+    let (_, stats) = emitted_in_meter(&PRINTABLE, 2);
+    let printable = stats.rhythmic_courses;
     let first = signatures(&printable.interior_roles);
     assert_eq!(first.len(), 1);
     assert_eq!(first[0].1, 96..120);
@@ -706,7 +728,8 @@ fn seed_retains_the_baseline_binding_class_and_leaves_new_proposals_unchanged() 
     assert_eq!(first[0].4, 2);
     let mut twice = PRINTABLE.to_vec();
     twice.extend(PRINTABLE.map(|(pitch, start, len)| (pitch, start + 192, len)));
-    let (_, doubled) = emitted_in_meter(&twice, 2);
+    let (_, stats) = emitted_in_meter(&twice, 2);
+    let doubled = stats.rhythmic_courses;
     let rows = signatures(&doubled.interior_roles);
     assert_eq!(rows.len(), 2);
     assert_eq!(rows[0], first[0]);
@@ -716,7 +739,8 @@ fn seed_retains_the_baseline_binding_class_and_leaves_new_proposals_unchanged() 
 
 #[test]
 fn a_rest_linked_isolated_note_preserves_the_baseline_binding() {
-    let (_, mut seed) = emitted_in_meter(&PRINTABLE, 2);
+    let (_, stats) = emitted_in_meter(&PRINTABLE, 2);
+    let mut seed = stats.rhythmic_courses;
     let original = plan(&seed).remove(0);
     let pause_slot = original.pauses[0][1];
     let counter_slot = original
@@ -775,7 +799,8 @@ fn a_rest_linked_isolated_note_preserves_the_baseline_binding() {
 
 #[test]
 fn seed_ownership_accepts_a_rest_with_a_display_pitch() {
-    let (mut xml, mut seed) = emitted_in_meter(&PRINTABLE, 2);
+    let (mut xml, stats) = emitted_in_meter(&PRINTABLE, 2);
+    let mut seed = stats.rhythmic_courses;
     let root = seed.interior_roles[0].flanks_and_rest[0][1];
     let index = seed
         .occurrences
@@ -798,4 +823,209 @@ fn seed_ownership_accepts_a_rest_with_a_display_pitch() {
     let voice = bytes.start + xml[bytes.clone()].find("<voice>2").unwrap() + "<voice>".len();
     xml.replace_range(voice..voice + 1, "4");
     assert!(seed.validate_occurrences(&xml).is_err());
+}
+
+#[test]
+fn synthetic_beat_boundary_inventory_covers_the_whole_seed_measure() {
+    let attacks = [
+        (36, 0, 384),
+        (65, 0, 96),
+        (76, 0, 96),
+        (65, 96, 96),
+        (76, 96, 96),
+        (76, 192, 96),
+        (65, 264, 24),
+        (74, 288, 48),
+        (65, 312, 24),
+        (69, 336, 48),
+    ];
+    let (xml, stats) = emitted_in_meter(&attacks, 4);
+    let seed = &stats.rhythmic_courses;
+    assert_eq!(
+        planned_signatures(seed),
+        vec![(6, 288..312, 8, WrittenRole::Lower, 3)],
+    );
+    let alignment = stats
+        .written_role_report
+        .lines()
+        .find(|line| line.starts_with("WrittenRestAlignmentInput:"))
+        .expect("the owner inspects the full measure before writing");
+    assert!(alignment.contains("staff=1; measure=1; target_ticks={288};"), "{alignment}");
+    assert!(alignment.contains("(1, 3, 288, 312)"), "{alignment}");
+    assert!(alignment.contains("(1, 3, 336, 384)"), "{alignment}");
+    assert!(alignment.contains("native_binding=unresolved"), "{alignment}");
+    let written = roxmltree::Document::parse(&xml).unwrap();
+    let actual_staff_voices: BTreeSet<(u8, usize)> = written
+        .descendants()
+        .filter(|node| node.has_tag_name("note"))
+        .map(|note| {
+            let field = |name| note.children().find(|node| node.has_tag_name(name))
+                .and_then(|node| node.text()).unwrap();
+            (field("staff").parse().unwrap(), field("voice").parse().unwrap())
+        })
+        .collect();
+    let report = &stats.written_role_report;
+    assert!(report.contains(&format!(
+        "WrittenRestSelectedSeedPart: staff_voices={actual_staff_voices:?}; native_tracks=unresolved"
+    )));
+    let measure = report.lines()
+        .find(|line| line.starts_with("WrittenRestSelectedSeedMeasure: measure=1;"))
+        .expect("the selected written plan includes both staves");
+    assert!(measure.contains("(288, 1, 3, 312, None, false)"), "{measure}");
+    assert!(measure.contains("(336, 1, 3, 384, None, false)"), "{measure}");
+    assert!(measure.contains("(0, 2, 2, 384, Some(0), false)"), "{measure}");
+    assert_eq!(stats.written_role_report.matches("reason=NoProof").count(), 1);
+    assert!(seed.interior_roles.is_empty());
+    assert!(seed.presentation_voices.is_empty());
+}
+
+fn terminal_fixture_attacks() -> Vec<Attack> {
+    // Three paired quarter notes establish a fully notated lead-in. The fourth
+    // lower attack lags its upper counterpart so its own short rest has flanks.
+    let mut attacks = Vec::new();
+    for quarter in [0, 96, 192] {
+        attacks.extend([(76, quarter, 96), (65, quarter, 96)]);
+    }
+    attacks.extend([
+        (76, 288, 24),
+        (65, 294, 18),
+        (74, 312, 48),
+        (65, 336, 24),
+        (69, 360, 24),
+    ]);
+    attacks
+}
+
+#[test]
+fn terminal_fixture_without_early_geometry_keeps_both_visible_rests_on_the_original_voice() {
+    assert_terminal_fallback(&terminal_fixture_attacks(), 9, None);
+}
+
+#[test]
+fn unmeasured_grace_at_the_counterattack_keeps_the_early_role_open() {
+    let mut attacks = terminal_fixture_attacks();
+    // The ornament immediately precedes the D5 counterattack in the MIDI.
+    // Its notation-time entry binds it to that source's written onset.
+    attacks.insert(8, (72, 9, 0));
+    assert_terminal_fallback(&attacks, 10, Some(8));
+}
+
+fn assert_terminal_fallback(attacks: &[Attack], right_source: usize, grace_source: Option<usize>) {
+    let (xml, stats) = emitted_in_meter(attacks, 4);
+    let seed = stats.rhythmic_courses;
+    assert_eq!(
+        planned_signatures(&seed),
+        vec![(7, 312..336, right_source, WrittenRole::Lower, 3)],
+    );
+    let decisions: Vec<_> = stats
+        .written_role_report
+        .lines()
+        .filter(|line| line.starts_with("WrittenRoleGroup:"))
+        .collect();
+    assert_eq!(decisions.len(), 1, "{decisions:?}");
+    assert!(decisions[0].contains("staff=1; measures={1}; rest_ticks={312};"));
+    let outcome = "outcome=not_admitted; reason=NoProof; detail=kein Nachweis";
+    if let Some(source) = grace_source {
+        assert!(decisions[0].ends_with(&format!(
+            "{outcome}; unmeasured_neighbor=GraceNote; neighbor_source={source}"
+        )));
+    } else {
+        assert!(decisions[0].ends_with(outcome));
+    }
+    assert_eq!(stats.written_role_report.matches("kein Nachweis").count(), 1);
+    assert!(seed.interior_roles.is_empty());
+    assert!(seed.presentation_voices.is_empty());
+
+    let document = roxmltree::Document::parse(&xml).unwrap();
+    let measure = document
+        .descendants()
+        .find(|node| node.has_tag_name("measure"))
+        .unwrap();
+    let mut cursor = 0;
+    let mut prior_start = 0;
+    let mut lower_tail = Vec::new();
+    let mut counterattack = None;
+    let mut target_bytes = None;
+    let mut exported_grace = None;
+    for node in measure.children().filter(|node| node.is_element()) {
+        let child = |tag| node.children().find(|n| n.has_tag_name(tag));
+        match node.tag_name().name() {
+            "backup" | "forward" => {
+                let ticks: i64 = child("duration").unwrap().text().unwrap().parse().unwrap();
+                cursor += if node.has_tag_name("backup") { -ticks } else { ticks };
+            }
+            "note" if child("grace").is_some() => {
+                assert!(exported_grace.is_none());
+                let pitch = child("pitch").unwrap();
+                let step = pitch.children().find(|n| n.has_tag_name("step")).unwrap();
+                let octave = pitch.children().find(|n| n.has_tag_name("octave")).unwrap();
+                exported_grace = Some((
+                    cursor,
+                    child("staff").and_then(|n| n.text()),
+                    child("voice").and_then(|n| n.text()),
+                    step.text(),
+                    octave.text(),
+                ));
+                assert!(child("duration").is_none());
+            }
+            "note" => {
+                let ticks: i64 = child("duration").unwrap().text().unwrap().parse().unwrap();
+                let onset = if child("chord").is_some() {
+                    prior_start
+                } else {
+                    let start = cursor;
+                    prior_start = start;
+                    cursor += ticks;
+                    start
+                };
+                let staff = child("staff").unwrap().text().unwrap();
+                let voice = child("voice").unwrap().text().unwrap();
+                let pitch = child("pitch").and_then(|p| {
+                    let step = p.children().find(|c| c.has_tag_name("step"))?.text()?;
+                    let octave = p.children().find(|c| c.has_tag_name("octave"))?.text()?;
+                    Some((step, octave))
+                });
+                if onset == 312 && (staff, voice) == ("1", "1") {
+                    counterattack = Some((onset..onset + ticks, pitch));
+                }
+                if onset >= 288 && (staff, voice) == ("1", "3") {
+                    let rest = child("rest");
+                    if let Some(rest) = rest {
+                        assert_ne!(node.attribute("print-object"), Some("no"));
+                        assert!(rest.attribute("display-step").is_none());
+                        assert!(rest.attribute("display-octave").is_none());
+                        assert!(rest.children().all(|c| !c.is_element()));
+                    }
+                    if onset == 312 {
+                        target_bytes = Some(node.range());
+                    }
+                    lower_tail.push((onset..onset + ticks, rest.is_some(), pitch));
+                }
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(counterattack, Some((312..360, Some(("D", "5")))));
+    assert_eq!(
+        exported_grace,
+        grace_source.map(|_| (312, Some("1"), Some("1"), Some("C"), Some("5"))),
+    );
+    assert_eq!(
+        lower_tail,
+        vec![
+            (288..294, true, None),
+            (294..312, false, Some(("F", "4"))),
+            (312..336, true, None),
+            (336..360, false, Some(("F", "4"))),
+            (360..384, true, None),
+        ],
+    );
+    let continued = crate::arrangement::OwnedRhythmicContinuation::receive_test_seed(&seed, &xml)
+        .unwrap();
+    let epoch = continued.interior_role_epoch(&xml).unwrap();
+    let target_bytes = target_bytes.unwrap();
+    assert!(!epoch
+        .rest_read_set(&xml)
+        .unwrap()
+        .contains_note(target_bytes.start, target_bytes.end));
 }

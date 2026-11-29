@@ -152,6 +152,7 @@ struct RenderPdfSourceSelectionStageInputs<'a> {
     render_state: &'a mut structural_write_authority::RenderSovereignState,
     source: &'a source::SourcePlan,
     render_xml_trial_path: &'a Path,
+    retained_boundary_roots: &'a BTreeSet<crate::midi_seed::RhythmicCreationIdentity>,
     master_state: &'a mut structural_write_authority::MasterAdoptedState,
     committed_pdf_source_and_renderer_oracle:
         CommittedPdfSourceAndRendererOracleOutcome,
@@ -187,6 +188,7 @@ fn run_render_pdf_source_selection_stage(
         render_state,
         source,
         render_xml_trial_path,
+        retained_boundary_roots,
         master_state,
         committed_pdf_source_and_renderer_oracle,
     } = inputs;
@@ -215,7 +217,7 @@ fn run_render_pdf_source_selection_stage(
     };
     let master_has_written_roles = pdf_render_requested
         && !render_xml_selected_for_pdf
-        && master_state.selected_interior_roles().is_ok_and(|roles| !roles.is_empty());
+        && master_state.selected_interior_roles().is_ok_and(|roles| roles.has_written_roles());
     let committed_voice_plan = final_pdf_source_commit
         .as_ref()
         .and_then(|commit| commit.committed_voice_plan().cloned());
@@ -383,6 +385,25 @@ fn run_render_pdf_source_selection_stage(
         );
     }
 
+    if !retained_boundary_roots.is_empty() {
+        let selected = if render_xml_selected_for_pdf {
+            let root = render_state.require_state_root("VisibleBoundaryRest selected render source");
+            render_state
+                .interior_roles_for_root(&root)?
+                .context("Missing continued visible boundary rests on the Render source")?
+                .rest_read_set(&selected_final_notation_xml_before_renderer)?
+        } else {
+            master_state.selected_interior_roles().map_err(anyhow::Error::msg)?
+                .rest_read_set(&selected_final_notation_xml_before_renderer)?
+        };
+        let present = selected.boundary_carriers().map(|(_, root)| root).collect::<BTreeSet<_>>();
+        anyhow::ensure!(
+            retained_boundary_roots.is_subset(&present),
+            "VisibleBoundaryRest: fehlende Fortsetzung von {} erhaltenen Pausenträgern auf der gewählten Notationsquelle",
+            retained_boundary_roots.difference(&present).count(),
+        );
+    }
+
     let horizontal_layout_plan_contract = HorizontalLayoutPlanContractProjection::capture(
         &selected_final_notation_xml_before_renderer,
         selected_final_notation_snapshot.fingerprint(),
@@ -410,10 +431,23 @@ fn run_render_pdf_source_selection_stage(
 
     if pdf_render_requested {
         let svg_source = &selected_final_notation_xml_before_renderer;
+        let observe_native_binding = |roles: &crate::arrangement::InteriorRoleEpoch, route| {
+            match roles.native_rest_binding_report(svg_source, route) {
+                Ok(report) if !report.is_empty() => eprint!("{report}"),
+                Ok(_) => {}
+                Err(reason) => eprintln!("NativeInteriorRestBinding: route={route}; binding=open; reason={reason:#}; projection_only=true"),
+            }
+        };
         let automatic_rests = if render_xml_selected_for_pdf {
             let root = render_state.require_state_root("FinalAutomaticRestClearance");
+            if let Ok(Some(roles)) = render_state.interior_roles_for_root(&root) {
+                observe_native_binding(roles, "render");
+            }
             render_state.interior_reads_for_root(&root)
         } else if master_has_written_roles {
+            if let Ok(roles) = master_state.selected_interior_roles() {
+                observe_native_binding(&roles, "master");
+            }
             rest_svg_placement::continued_master_rest_reads(master_state, svg_source)
         } else {
             Ok(Default::default())
@@ -508,14 +542,17 @@ fn run_render_pdf_source_selection_stage(
                 "PageBalance: geometric gain not retained by final consumed representation");
             eprintln!("ETUSCHLOPF: RendererFixedPageBalance: Phase=final_confirmed | SameBoundConsumer=true | PhysicalGainRetained=true");
         }
-        let engraving_collision_readback = render::engraving_collision_readback::observe(
-            &selected_final_notation_xml_before_renderer,
-            pdf_source_path,
-            &source.pdf_out,
-            &render,
-            phrase_preview.slur_paint_plan().is_some(),
-        );
-        (Some(render.message), Some(engraving_collision_readback))
+        let engraving_collision_readback =
+            (std::env::var("ETUSCHLOPF_ENGRAVING_COLLISION_AUDIT").as_deref() == Ok("1")).then(|| {
+                render::engraving_collision_readback::observe(
+                    &selected_final_notation_xml_before_renderer,
+                    pdf_source_path,
+                    &source.pdf_out,
+                    &render,
+                    phrase_preview.slur_paint_plan().is_some(),
+                )
+            });
+        (Some(render.message), engraving_collision_readback)
     } else {
         (None, None)
     };

@@ -1148,7 +1148,26 @@ pub(crate) struct FinalChordCourseRow {
     pub(crate) tied_chain: bool,
     pub(crate) auxiliary: bool,
     pub(crate) original_offset: i64,
+    pub(crate) local_voice_transfer: Option<(usize, usize)>,
+    pub(crate) written_lane_exchange: Option<std::sync::Arc<FinalChordWrittenLaneExchange>>,
 }
+
+/// Original canonical #65 input members of the strand delivered to the
+/// existing printed rest lane. The enclosing receipt authenticates these
+/// source IDs, the sibling pitched emissions, and the original rest row.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct FinalChordWrittenLaneExchange {
+    pub(crate) original_voice: usize,
+    pub(crate) other_voice: usize,
+    pub(crate) anchors: Vec<(std::ops::Range<usize>, usize)>,
+}
+
+impl FinalChordWrittenLaneExchange {
+    pub(crate) fn original_voice(&self) -> usize { self.original_voice }
+    pub(crate) fn other_voice(&self) -> usize { self.other_voice }
+    pub(crate) fn anchors(&self) -> &[(std::ops::Range<usize>, usize)] { &self.anchors }
+}
+
 impl FinalChordCourseRow {
     pub(crate) fn input(&self) -> &std::ops::Range<usize> { &self.input }
     pub(crate) fn outputs(&self) -> &[(std::ops::Range<usize>, bool)] { &self.outputs }
@@ -1156,7 +1175,16 @@ impl FinalChordCourseRow {
     pub(crate) fn source(&self) -> Option<usize> { self.source }
     pub(crate) fn tied_chain(&self) -> bool { self.tied_chain }
     pub(crate) fn auxiliary(&self) -> bool { self.auxiliary }
+    pub(crate) fn local_voice_successor(&self, original: usize) -> Option<usize> {
+        match self.local_voice_transfer {
+            Some((before, after)) => (before == original).then_some(after),
+            None => Some(original),
+        }
+    }
     pub(crate) fn original_offset(&self) -> i64 { self.original_offset }
+    pub(crate) fn written_lane_exchange(&self) -> Option<&FinalChordWrittenLaneExchange> {
+        self.written_lane_exchange.as_deref()
+    }
 }
 #[derive(Debug, Clone)]
 pub(crate) struct FinalChordCourseCapture {
@@ -3106,7 +3134,7 @@ pub(crate) mod tests;
 impl OwnerReceipts {
     /// Read-only custody census of one Master transition for stderr. Never read
     /// by the lineage commit, an owner or any later stage; failures stay text.
-    /// Returns `None` for a transition whose notes changed only in text and whose
+    /// Returns `None` for a transition whose note inventory is unchanged and whose
     /// receipts are all kinds the course continuation already carries.
     pub(crate) fn custody_census_line(&self, before: &str, after: &str, transition: &str) -> Option<String> {
         let owners = self.receipts.iter().map(|receipt| {
@@ -3121,13 +3149,13 @@ impl OwnerReceipts {
             format!("{kind}:{row}:{owner}:births={births}:staff_capture={staff}")
         }).collect::<Vec<_>>();
         let uncarried_kind = self.receipts.iter().any(|receipt| !self.census_kind_is_carried(receipt));
-        let (counts, physical_change) = match crate::arrangement::OwnedRhythmicContinuation::custody_census(before, after) {
+        let (counts, inventory_changed) = match crate::arrangement::OwnedRhythmicContinuation::custody_census(before, after) {
             Ok(c) => (format!("unchanged={}; text_only={}; staff_moved={}; disposition_changed={}; removed={}; added={}",
                 c.unchanged, c.text_only, c.staff_moved, c.disposition_changed, c.removed, c.added),
-                c.staff_moved + c.disposition_changed + c.removed + c.added > 0),
+                c.text_only + c.staff_moved + c.disposition_changed + c.removed + c.added > 0),
             Err(error) => (format!("inventory_unreadable={:?}", error.to_string()), true),
         };
-        (physical_change || uncarried_kind).then(|| format!(
+        (inventory_changed || uncarried_kind).then(|| format!(
             "ETUSCHLOPF: CustodyCensus: transition={transition:?}; receipts={}; {counts}; owners={owners:?}; projection_only=true",
             self.receipts.len()))
     }

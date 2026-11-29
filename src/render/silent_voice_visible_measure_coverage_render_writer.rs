@@ -55,7 +55,9 @@ enum FinalNotationCommitOutcome {
     Rejected,
 }
 
-type FinalRenderSourceFinish = Box<dyn FnOnce(&str) -> FinalRenderSourceSnapshot>;
+type FinalRenderSourceFinish = Box<dyn FnOnce(
+    &str, Option<&crate::arrangement::InteriorRestReadSet>,
+) -> FinalRenderSourceSnapshot>;
 
 pub(super) struct FinalRenderSourceClosure {
     pub(super) candidate_xml: Option<String>,
@@ -1932,6 +1934,7 @@ pub(super) fn materialize_silent_voice_visible_measure_coverage_for_pdf_source(
     let mut candidate_occurrence_continuation = base_candidate_occurrence_continuation;
 
     if let Some(plan) = primary_beam_voice_partition_plan {
+        let local_roles = final_chord_structural_plan.local_rest_roles_at(&source_xml);
         let base_continuation = match candidate_occurrence_continuation.as_ref() {
             Ok(continuation) => continuation,
             Err(_) => {
@@ -1950,6 +1953,23 @@ pub(super) fn materialize_silent_voice_visible_measure_coverage_for_pdf_source(
                 return rejected_pdf_preparation(receipts);
             }
         };
+        // Classify the exact predecessor with the same local rest custody as
+        // the committed readback. The beam change can leave a different
+        // lane's silence unowned, which #31 already closes in this branch.
+        let prior_rest_roles_are_closed = rebound_plan.changed_voice_elements() > 0
+            && if let Some(roles) = local_roles {
+                receipts.interior_rest_reads_after(
+                    Some(roles), &source_xml, &final_candidate, "FinalPdf before beam voice partition",
+                ).ok().is_some_and(|rests| {
+                    crate::pipeline::final_visible_shadow_bookkeeping_rows_protecting_local_lines(
+                        &final_candidate, &effective_voice_plan, Some(&rests),
+                    ).is_some_and(|rows| rows.is_empty())
+                })
+            } else {
+                crate::pipeline::final_visible_shadow_bookkeeping_regression_candidates_with_voice_binding(
+                    &final_candidate, &effective_voice_plan,
+                ) == Some(0)
+            };
         let mut atomic_voice_edits = Vec::<(usize, usize, String)>::new();
         for edit in rebound_plan.edits() {
             atomic_voice_edits.push((
@@ -1969,20 +1989,22 @@ pub(super) fn materialize_silent_voice_visible_measure_coverage_for_pdf_source(
             return rejected_pdf_preparation(receipts);
         };
 
-        // Rebinding a beamed run can leave its former lane's rest without a
-        // continuing voice. Carry that cursor interval in the same transaction.
-        let prior_rest_roles_are_closed = rebound_plan.changed_voice_elements() > 0
-            && crate::pipeline::final_visible_shadow_bookkeeping_regression_candidates_with_voice_binding(
-                &final_candidate,
-                &effective_voice_plan,
-            ) == Some(0);
         if prior_rest_roles_are_closed {
-            let Some(replacements) =
-                crate::pipeline::final_visible_shadow_bookkeeping_replacements_with_voice_binding(
-                    &rebound_xml,
-                    rebound_plan.repaired_voice_plan(),
+            let replacements = if let Some(roles) = local_roles {
+                let Ok(rests) = receipts.interior_rest_reads_after(
+                    Some(roles), &source_xml, &rebound_xml, "FinalPdf after beam voice partition",
+                ) else {
+                    return rejected_pdf_preparation(receipts);
+                };
+                crate::pipeline::final_visible_shadow_bookkeeping_replacements_protecting_roles(
+                    &rebound_xml, rebound_plan.repaired_voice_plan(), &rests,
                 )
-            else {
+            } else {
+                crate::pipeline::final_visible_shadow_bookkeeping_replacements_with_voice_binding(
+                    &rebound_xml, rebound_plan.repaired_voice_plan(),
+                )
+            };
+            let Some(replacements) = replacements else {
                 return rejected_pdf_preparation(receipts);
             };
             if !replacements.is_empty() {
@@ -2168,7 +2190,7 @@ pub(super) fn materialize_silent_voice_visible_measure_coverage_for_pdf_source(
     let prepared_candidate = final_candidate.clone();
     let final_chord_structural_plan = final_chord_structural_plan.clone();
     let render_pruned_final_chord_omissions = render_pruned_final_chord_omissions.clone();
-    let finish = Box::new(move |witnessed_post: &str| {
+    let finish = Box::new(move |witnessed_post: &str, local_rests: Option<&crate::arrangement::InteriorRestReadSet>| {
     let commit_outcome = if write_requested { FinalNotationCommitOutcome::Committed } else { FinalNotationCommitOutcome::NotRequested };
     let committed = commit_outcome == FinalNotationCommitOutcome::Committed;
 
@@ -2294,25 +2316,14 @@ pub(super) fn materialize_silent_voice_visible_measure_coverage_for_pdf_source(
                     &effective_voice_plan,
                 )
                 .unwrap_or(usize::MAX);
-            committed_shadow_rest_candidates =
-                crate::pipeline::final_visible_shadow_bookkeeping_regression_candidates_with_voice_binding(
+            let reported_shadow_rows =
+                crate::pipeline::final_visible_shadow_bookkeeping_rows_protecting_local_lines(
                     &committed_xml,
                     &effective_voice_plan,
-                )
-                .unwrap_or(usize::MAX);
-            committed_shadow_rest_rows =
-                crate::pipeline::final_visible_shadow_bookkeeping_regression_candidate_rows(
-                    &committed_xml,
-                    &effective_voice_plan,
-                )
-                .map(|rows| {
-                    if rows.is_empty() {
-                        String::new()
-                    } else {
-                        rows.join(" || ")
-                    }
-                })
-                .unwrap_or_else(|| "unavailable".to_string());
+                    local_rests,
+                );
+            committed_shadow_rest_candidates = reported_shadow_rows.as_ref().map_or(usize::MAX, Vec::len);
+            committed_shadow_rest_rows = reported_shadow_rows.map_or_else(|| "unavailable".to_string(), |rows| rows.join(" || "));
             committed_tied_tail_accent_candidates =
                 crate::pipeline::unique_confusing_tied_tail_accent_regression_candidates(
                     &committed_xml,

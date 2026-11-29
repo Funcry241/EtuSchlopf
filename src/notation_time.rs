@@ -731,6 +731,21 @@ impl NotationTimePlan {
             .ok_or_else(|| anyhow!("Notationszeit: unbekannte Quellordinalitaet {ordinal}"))
     }
 
+    pub(crate) fn exact_midi_written_interval(
+        &self,
+        ordinal: usize,
+    ) -> Option<std::ops::Range<i64>> {
+        if self.timing_authority != TimingAuthority::ExactMidi {
+            return None;
+        }
+        let written = self.event(ordinal).ok()?;
+        let original = self.written_sustain_interval(ordinal).ok()?;
+        (written.kind == NotationEventKind::Regular
+            && written.len > 0
+            && original == (written.pos..written.pos.checked_add(written.len)?))
+            .then_some(original)
+    }
+
     /// Sustains crossing written bar lines require intervals in written units.
     pub(crate) fn written_sustain_interval(&self, ordinal: usize) -> Result<std::ops::Range<i64>> {
         let (onset, length) = if self.timing_authority != TimingAuthority::ExactMidi {

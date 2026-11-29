@@ -143,6 +143,18 @@ pub(in crate::pipeline) fn finalize_pdf_source_before_renderer_authorized(
     let observed = std::fs::read_to_string(render_state.artifact_path()).ok();
     record_render_artifact_read(RenderArtifactReadPurpose::GuardAgainstWitnessedArtifact,
         observed.as_deref(), root.document(), "FinalPdfSourceCommit");
+    let local_role_plan = if primary_beam_voice_partition_plan.is_some() {
+        let roles = render_state.interior_roles_for_root(&root)
+            .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error.to_string()))?
+            .filter(|roles| roles.has_local_voice_rest_groups())
+            .map(crate::arrangement::InteriorRoleEpoch::local_voice_rest_epoch);
+        let mut plan = final_chord_structural_plan.clone();
+        plan.bind_written_interior_roles(roles);
+        Some(plan)
+    } else {
+        None
+    };
+    let final_chord_structural_plan = local_role_plan.as_ref().unwrap_or(final_chord_structural_plan);
     let closure = super::silent_voice_visible_measure_coverage_render_writer::materialize_silent_voice_visible_measure_coverage_for_pdf_source(
         input_musicxml, true, final_chord_structural_plan, frozen_serialized_voice_plan,
         render_pruned_final_chord_omissions, occurrence_continuation, primary_beam_voice_partition_plan);
@@ -155,6 +167,13 @@ pub(in crate::pipeline) fn finalize_pdf_source_before_renderer_authorized(
             return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "PDF preparation did not close"));
         }
     };
+    // The selected Live or Shadow branch may protect only local pauses whose
+    // original custody carries through this branch's actual owner receipts.
+    let local_rest_custody = render_state.interior_roles_for_root(&root).ok().flatten()
+        .filter(|roles| roles.has_local_voice_rest_groups())
+        .and_then(|roles| receipts.interior_rest_reads_after(
+            Some(roles), root.document(), &candidate, "FinalPdf committed local rest recheck",
+        ).ok());
     let a = match disposition {
         FinalPdfSourceDisposition::Shadow => {
             render_state.materialize_shadow_final_notation_checkpoint(
@@ -171,7 +190,8 @@ pub(in crate::pipeline) fn finalize_pdf_source_before_renderer_authorized(
             }
         }
     };
-    let snapshot = finish(&a);
+    let exact_rest_custody = (a == candidate).then_some(local_rest_custody.as_ref()).flatten();
+    let snapshot = finish(&a, exact_rest_custody);
     if shadow_snapshot_may_continue(disposition, &snapshot, &a) {
         let line = format!("FinalPdfSourceShadowPartialClosure: Project={:?}; Disposition=shadow; partial=true; PrimaryClefProjectionGreen nein; CommittedPrimaryClefReentryChanges {}; FailureKind=beam_or_tie_conflict; OtherClosureTerms green; Authority=plan_and_phrase_derivation_only; ReleaseEffect=none.", input_musicxml, snapshot.committed_primary_clef_reentry_changes);
         eprintln!("{line}");

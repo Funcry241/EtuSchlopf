@@ -1,0 +1,19 @@
+{
+  "revision": "r2058",
+  "version": "0.10.1839",
+  "accepted_take_sha256": "b89a52042046d3488e3293eb31d761f8cbde0de498854485cd3a1cded7ba256a",
+  "acceptance_marker_sha256": "d63bc5bc93dd4a2c84dee2410754f1d4eea48e401383f94cc8b6c030da5f23b2",
+  "native_snapshot_sha256": "67f817325caf7e6d8b5d9872509d22e85e8af5343fa3181fbf555ee7cd54b76e",
+  "cargo_lock_sha256": "a0178cc691bf26f99e83af20498711117ccb557bccc6d0827e6d5b1c204a6884",
+  "source_file_count": 2356,
+  "windows_acceptance": {
+    "scope": "single_project",
+    "project": "Schubert_D783_no15_p18_Import",
+    "assistant_export_sha256": "1133039c3db846960732bc505ff3ca46601e02a1c2ce5a07688c392342a081de",
+    "strict_tests_passed": 3345,
+    "strict_tests_ignored": 10,
+    "strict_clippy_warnings": 0
+  },
+  "inventory_sha256": "b8498587e8b9c0c89a5fd5c69a4a0c08910e396b58852ba033ad22d9b2945fc4",
+  "native_documents_sha256": "89301cf79e5cb35ec2b8282c314421f176d5d4aef86dd7b969d4a6865fe5fd7b"
+}

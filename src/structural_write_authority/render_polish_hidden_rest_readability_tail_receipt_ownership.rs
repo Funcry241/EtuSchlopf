@@ -59,7 +59,7 @@ fn apply_pianistic_rest_consolidation_with_receipts<'a>(
             occupied.iter().any(|(start, end)| span.start < *end && span.end > *start)
         });
         if overlaps || owned_rests.is_some_and(|owned| {
-            candidate.spans.iter().any(|span| owned.contains_note(span.start, span.end))
+            candidate.spans.iter().any(|span| owned.contains_rest_duty(span.start, span.end))
         }) {
             continue;
         }
@@ -654,12 +654,68 @@ fn build_lower_staff_secondary_reanchored_lane_rest_visibility_suppression_trial
     Ok((trial, candidate, receipts))
 }
 
+type PreparedStrictVisibleRestArithmetic = (
+    RenderXmlPianisticRestRepairTrial,
+    Option<String>,
+    crate::master_state_identity::RenderTransitionReceipts,
+);
+
+#[derive(Debug)]
+struct BoundaryRestConsolidationOpen;
+
+impl std::fmt::Display for BoundaryRestConsolidationOpen {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("retained boundary carriers change the IR17 consolidation inventory")
+    }
+}
+
+impl std::error::Error for BoundaryRestConsolidationOpen {}
+
+fn require_unchanged_ir17_consolidation(
+    xml: &str,
+    projection: Option<&BoundaryForwardProjection<'_>>,
+    owned: &crate::arrangement::InteriorRestReadSet,
+) -> anyhow::Result<()> {
+    let Some(projection) = projection else { return Ok(()); };
+    let actual = build_rest_consolidation_candidates(xml).into_iter().filter_map(|candidate| {
+        (!candidate.spans.iter().any(|span| owned.contains_rest_duty(span.start, span.end)))
+            .then(|| candidate.spans.into_iter().map(|span| span.start..span.end).collect::<Vec<_>>())
+    }).collect::<Vec<_>>();
+    let mut previous = Vec::new();
+    for candidate in build_rest_consolidation_candidates(&projection.selection_xml) {
+        let mut spans = Vec::with_capacity(candidate.spans.len());
+        for span in candidate.spans {
+            let actual_span = projection.actual_range(span.start..span.end)?
+                .ok_or_else(|| anyhow::anyhow!("Legacy consolidation selected a virtual forward"))?;
+            spans.push(actual_span);
+        }
+        if !spans.iter().any(|span| owned.contains_note(span.start, span.end)) {
+            previous.push(spans);
+        }
+    }
+    anyhow::ensure!(actual == previous, BoundaryRestConsolidationOpen);
+    Ok(())
+}
+
+#[cfg(test)]
 fn build_strict_visible_rest_arithmetic_materializer_trial_prepared(
     xml: &str,
     source_label: &str,
     output_path: &Path,
     interior_roles: Option<&crate::arrangement::InteriorRoleEpoch>,
-) -> anyhow::Result<(RenderXmlPianisticRestRepairTrial, Option<String>, crate::master_state_identity::RenderTransitionReceipts)> {
+) -> anyhow::Result<PreparedStrictVisibleRestArithmetic> {
+    build_strict_visible_rest_arithmetic_materializer_trial_with_retained_boundaries(
+        xml, source_label, output_path, interior_roles, &BTreeSet::new(),
+    )
+}
+
+fn build_strict_visible_rest_arithmetic_materializer_trial_with_retained_boundaries(
+    xml: &str,
+    source_label: &str,
+    output_path: &Path,
+    interior_roles: Option<&crate::arrangement::InteriorRoleEpoch>,
+    retained: &BTreeSet<crate::midi_seed::RhythmicCreationIdentity>,
+) -> anyhow::Result<PreparedStrictVisibleRestArithmetic> {
     let (before_events, before_backup_forward_ok) = collect_render_xml_note_events(xml);
     let mut trial = RenderXmlPianisticRestRepairTrial {
         source_label: source_label.to_string(),
@@ -688,11 +744,14 @@ fn build_strict_visible_rest_arithmetic_materializer_trial_prepared(
         Some(roles) => roles.rest_read_set(xml)?,
         None => Default::default(),
     };
+    let owned_rests = owned_rests.with_retained_boundaries(retained);
+    let projection = BoundaryForwardProjection::from_custody(xml, &owned_rests, retained)?;
+    require_unchanged_ir17_consolidation(xml, projection.as_ref(), &owned_rests)?;
     trial.attempted = true;
     let initial_consolidation_candidates = build_rest_consolidation_candidates(xml).len();
     let mut blocked_examples = Vec::new();
     let (_missing_probe_xml, _missing_probe_actions, missing_safe_seen, missing_rows_seen, probe_receipt) =
-        apply_pianistic_missing_rest_insert_with_receipt(xml, 0, &mut blocked_examples);
+        apply_pianistic_missing_rest_insert_in_view(xml, projection.as_ref(), 0, &mut blocked_examples)?;
     let mut probe = crate::master_state_identity::RenderTransitionReceipts::new();
     probe.push_exact(probe_receipt);
     probe.discard_unadopted(crate::master_state_identity::RenderDiscardReason::ReadOnlyProbe);
@@ -704,8 +763,25 @@ fn build_strict_visible_rest_arithmetic_materializer_trial_prepared(
     trial.consolidation_candidates_seen = trial.consolidation_candidates_seen.max(first_consolidation_count);
     trial.consolidation_attempted += actions.len();
     let mut missing_examples = Vec::new();
+    let missing = (|| {
+        let projection = if retained.is_empty() {
+            None
+        } else {
+            let owned = receipts.interior_rest_reads_after(
+                interior_roles, xml, &candidate_xml, "IR17 insertion input",
+            )?;
+            BoundaryForwardProjection::from_custody(&candidate_xml, &owned, retained)?
+        };
+        apply_pianistic_missing_rest_insert_in_view(&candidate_xml, projection.as_ref(), 64, &mut missing_examples)
+    })();
     let (after_missing_xml, missing_actions, missing_safe_count, missing_rows_seen_after_consolidation, missing_receipt) =
-        apply_pianistic_missing_rest_insert_with_receipt(&candidate_xml, 64, &mut missing_examples);
+        match missing {
+            Ok(missing) => missing,
+            Err(error) => {
+                receipts.discard_unadopted(crate::master_state_identity::RenderDiscardReason::LosingCandidate);
+                return Err(error);
+            }
+        };
     let mut missing_receipts = crate::master_state_identity::RenderTransitionReceipts::new();
     missing_receipts.push_exact(missing_receipt);
     trial.missing_candidates_seen = trial.missing_candidates_seen.max(missing_rows_seen_after_consolidation);
@@ -734,6 +810,13 @@ fn build_strict_visible_rest_arithmetic_materializer_trial_prepared(
             return Err(error);
         }
     };
+    let owned_rests = owned_rests.with_retained_boundaries(retained);
+    let consolidation = BoundaryForwardProjection::from_custody(&candidate_xml, &owned_rests, retained)
+        .and_then(|projection| require_unchanged_ir17_consolidation(&candidate_xml, projection.as_ref(), &owned_rests));
+    if let Err(error) = consolidation {
+        receipts.discard_unadopted(crate::master_state_identity::RenderDiscardReason::LosingCandidate);
+        return Err(error);
+    }
     let (candidate_xml, mut consolidation_actions, post_insertion_candidates, consolidation_receipts) =
         apply_pianistic_rest_consolidation_prepared(&candidate_xml, (usize::MAX, &owned_rests));
     trial.consolidation_candidates_seen =
@@ -741,12 +824,22 @@ fn build_strict_visible_rest_arithmetic_materializer_trial_prepared(
     trial.consolidation_attempted += consolidation_actions.len();
     actions.append(&mut consolidation_actions);
     receipts.append(consolidation_receipts);
-    if let Err(error) =
-        receipts.interior_rest_reads_after(interior_roles, xml, &candidate_xml, "IR17 output")
-    {
-        receipts.discard_unadopted(crate::master_state_identity::RenderDiscardReason::LosingCandidate);
-        return Err(error);
-    }
+    let final_probe = (|| {
+        let owned = receipts.interior_rest_reads_after(interior_roles, xml, &candidate_xml, "IR17 output")?;
+        let projection = BoundaryForwardProjection::from_custody(&candidate_xml, &owned, retained)?;
+        apply_pianistic_missing_rest_insert_in_view(&candidate_xml, projection.as_ref(), 0, &mut Vec::new())
+    })();
+    let (_final_missing_xml, _final_missing_actions, final_missing_safe, final_missing_rows, final_probe_receipt) =
+        match final_probe {
+            Ok(probe) => probe,
+            Err(error) => {
+                receipts.discard_unadopted(crate::master_state_identity::RenderDiscardReason::LosingCandidate);
+                return Err(error);
+            }
+        };
+    let mut final_probe = crate::master_state_identity::RenderTransitionReceipts::new();
+    final_probe.push_exact(final_probe_receipt);
+    final_probe.discard_unadopted(crate::master_state_identity::RenderDiscardReason::ReadOnlyProbe);
     let (after_events, after_backup_forward_ok) = collect_render_xml_note_events(&candidate_xml);
     trial.visible_pitched_after = after_events.iter().filter(|event| !event.is_hidden && event.midi.is_some()).count();
     trial.visible_rests_after = after_events.iter().filter(|event| !event.is_hidden && event.is_rest).count();
@@ -763,12 +856,6 @@ fn build_strict_visible_rest_arithmetic_materializer_trial_prepared(
         "FinalRestClosureByInvariantProof-Kandidat nach Writes",
     );
     let remaining_safe_consolidations = build_rest_consolidation_candidates(&candidate_xml).len();
-    let mut final_missing_examples = Vec::new();
-    let (_final_missing_xml, _final_missing_actions, final_missing_safe, final_missing_rows, final_probe_receipt) =
-        apply_pianistic_missing_rest_insert_with_receipt(&candidate_xml, 0, &mut final_missing_examples);
-    let mut final_probe = crate::master_state_identity::RenderTransitionReceipts::new();
-    final_probe.push_exact(final_probe_receipt);
-    final_probe.discard_unadopted(crate::master_state_identity::RenderDiscardReason::ReadOnlyProbe);
     let invariants_ok = !actions.is_empty()
         && trial.sounding_signature_stable
         && trial.visible_pitched_before == trial.visible_pitched_after

@@ -1,6 +1,8 @@
 use super::*;
 #[path = "owned_rhythmic_continuation.rs"]
 pub(crate) mod continuation;
+#[path = "owned_native_rest_scope.rs"]
+mod native_rest_scope;
 use crate::midi_seed::{MidiSeedRhythmicCourses, RhythmicCreationIdentity, SeedArrangementCourse, SeedCoursePresentation};
 use anyhow::{anyhow, ensure, Result};
 use std::ops::Range;
@@ -75,6 +77,9 @@ impl ValidatedMemo {
 #[derive(Clone)]
 pub(crate) struct ArrangementRhythmicCourses {
     pub(super) interior_roles: Vec<crate::midi_seed::interior_rest_role::BoundInteriorRole>,
+    pub(super) boundary_rests: Vec<crate::midi_seed::boundary_rest_role::BoundBoundaryRest>,
+    frozen_native_scope_available: bool,
+    pub(super) local_voice_rests: Vec<crate::midi_seed::local_voice_rest::BoundLocalVoiceRest>,
     coverage: Vec<SeedArrangementCourse>,
     roots: BTreeMap<RhythmicCreationIdentity, CourseOccurrence>,
     history: BTreeMap<RhythmicCreationIdentity, CreationEdge>,
@@ -105,6 +110,10 @@ pub(super) struct CourseMeasure {
 }
 
 impl ArrangementRhythmicCourses {
+    fn lose_frozen_native_scope(&mut self) {
+        self.frozen_native_scope_available = false;
+    }
+
     #[cfg(test)]
     pub(crate) fn same_origins_as(&self, other: &Self) -> bool {
         self.history == other.history
@@ -118,8 +127,8 @@ impl ArrangementRhythmicCourses {
     pub(crate) fn continue_representation(&self, xml: &str,
         transport: &crate::arrangement::representation_transport::RhythmicRepresentationTransport) -> Result<Self> {
         let input = collect_raw_notes(&self.snapshot);
-        let ranges = input.iter().map(|note| note.start..note.end).collect();
-        let carried = transport.carry(&self.snapshot, xml, ranges)?;
+        let ranges = input.iter().map(|note| note.start..note.end).collect::<Vec<_>>();
+        let carried = transport.carry(&self.snapshot, xml, ranges.clone())?;
         let output = collect_raw_notes(xml);
         ensure!(output.len() == self.occurrences.len(), "Representation lost or added an occurrence");
         let mut next = self.clone();
@@ -136,6 +145,11 @@ impl ArrangementRhythmicCourses {
         }
         next.snapshot = xml.to_owned();
         next.validate_binding(xml)?;
+        if self.frozen_native_scope_available
+            && !native_rest_scope::original_journal_preserves_scope(ranges, transport)
+        {
+            next.lose_frozen_native_scope();
+        }
         Ok(next)
     }
 
@@ -159,7 +173,9 @@ impl ArrangementRhythmicCourses {
         let roots = occurrences.iter().map(|o| (o.creation, o.clone())).collect();
         let history = occurrences.iter().map(|o| (o.creation, o.edge())).collect();
         let state = Self {
-            interior_roles: seed.interior_roles.clone(), coverage, roots, history, occurrences, snapshot: xml.to_owned(),
+            frozen_native_scope_available: !seed.interior_roles.is_empty(),
+            interior_roles: seed.interior_roles.clone(), boundary_rests: seed.boundary_rests.clone(),
+            local_voice_rests: seed.local_voice_rests.clone(), coverage, roots, history, occurrences, snapshot: xml.to_owned(),
             validated: ValidatedMemo::default(),
         };
         state.validate_binding(xml)?;
@@ -193,7 +209,10 @@ impl ArrangementRhythmicCourses {
             history.insert(*id, edge.clone());
         }
         let state = Self {
-            interior_roles: self.interior_roles.clone(), coverage: self.coverage.clone(), roots: self.roots.clone(),
+            frozen_native_scope_available: self.frozen_native_scope_available
+                && native_rest_scope::same_native_score_inputs(&self.snapshot, xml),
+            interior_roles: self.interior_roles.clone(), boundary_rests: self.boundary_rests.clone(),
+            local_voice_rests: self.local_voice_rests.clone(), coverage: self.coverage.clone(), roots: self.roots.clone(),
             history, occurrences, snapshot: xml.to_owned(), validated: ValidatedMemo::default(),
         };
         state.validate_binding(xml)?;

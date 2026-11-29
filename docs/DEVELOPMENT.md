@@ -1,9 +1,10 @@
 # Technische Referenz und Quellenarbeit
 
-Der öffentliche Windows-Stand ist **r1994 / 0.10.1839**. Die Abnahme
-umfasst Strict-Prüfung und PDF-Export von 15 Partituren. Die Aufrufreferenz
+Der unter Windows abgenommene Quellstand ist **r2058 / 0.10.1839**.
+Der Strict-Lauf mit Schuberts Deutschem Tanz lief ohne Clippy-Warnungen.
+Der Windows-Vollkorpus r2056 umfasst 15 Partituren. Die Aufrufreferenz
 beschreibt den Einstieg für den Windows-Launcher und das Programm.
-[Windows-Vollkorpus](evidence/r1994/README.md) · [Notenbilder](examples/README.md#notenbilder)
+[Windows-Prüfbelege](evidence/r2058/README.md) · [Notenbilder r2056](examples/README.md#notenbilder)
 
 Das Projekt hat zwei eng verbundene Gegenstände:
 

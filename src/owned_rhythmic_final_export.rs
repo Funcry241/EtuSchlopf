@@ -1,6 +1,9 @@
 //! Representation of the same received obligation after original owner #65.
 //! A forward retains the rest obligation; it is not evidence of its fulfilment.
 use super::*;
+use super::interior_role::local_voice_transport::{
+    ExchangeAnchor, LocalLaneExchange, read_local_lane_exchange,
+};
 use crate::master_state_identity::FinalChordCourseCapture;
 #[path = "owned_rhythmic_origin_image.rs"]
 mod origin_image;
@@ -39,6 +42,8 @@ pub(super) struct EncodedOccurrence {
     pub(super) received: Occurrence,
     fragments: Vec<EncodingFragment>,
     emission_count: usize,
+    retained_local_voice: Option<(usize, usize)>,
+    lane_exchange: std::result::Result<Option<LocalLaneExchange>, &'static str>,
     original_emissions: Vec<Vec<OriginalEmission>>,
 }
 
@@ -49,6 +54,33 @@ impl EncodedOccurrence {
 
     pub(super) fn note_ranges(&self) -> impl Iterator<Item = &Range<usize>> {
         self.fragments.iter().filter(|fragment| !fragment.forward).map(|fragment| &fragment.bytes)
+    }
+
+    pub(super) fn licensed_local_voice_pieces(&self, voice: usize)
+        -> Option<impl Iterator<Item = (Range<i64>, Range<usize>, usize)> + '_> {
+        let (original, current) = self.retained_local_voice?;
+        (original == voice).then(|| self.fragments.iter().map(move |fragment| {
+            (fragment.interval.clone(), fragment.bytes.clone(), current)
+        }))
+    }
+
+    pub(super) fn local_lane_exchange(&self) -> std::result::Result<Option<&LocalLaneExchange>, &'static str> {
+        self.lane_exchange.as_ref().map(Option::as_ref).map_err(|error| *error)
+    }
+
+    pub(super) fn local_lane_anchor(&self, execution: crate::master_state_identity::MintedIdentity,
+        anchor: &ExchangeAnchor) -> Option<Range<usize>> {
+        if self.received.origin.source != Some(anchor.source) {
+            return None;
+        }
+        let emission = OriginalEmission { execution: EncodingExecution::FinalChord(execution),
+            input: anchor.input, ordinal: anchor.ordinal };
+        let mut occurrences = self.fragments.iter().filter(|fragment| {
+            !fragment.forward && fragment.interval == anchor.interval
+                && fragment.original_emissions.last() == Some(&emission)
+        });
+        let note = occurrences.next()?;
+        occurrences.next().is_none().then(|| note.bytes.clone())
     }
 }
 
@@ -291,6 +323,8 @@ impl OwnedRhythmicContinuation {
         let provenance = vec![OriginalEmission { execution: EncodingExecution::VisibleCopy(original_emission),
             input: (old.bytes.start, old.bytes.end), ordinal: 0 }];
         next.encoded.push(EncodedOccurrence { received: old.clone(), emission_count: 1,
+            retained_local_voice: None,
+            lane_exchange: Ok(None),
             original_emissions: vec![provenance.clone()],
             fragments: vec![EncodingFragment { bytes: note.bytes.clone(), ordinal: 0,
                 original_emissions: provenance, interval: note.interval.clone(), correspondence,
@@ -304,15 +338,22 @@ impl OwnedRhythmicContinuation {
         ensure!(self.final_chord_execution.is_none(), "FinalChord applied twice to an encoded obligation");
         let after = capture.validate_execution(receipt, &self.snapshot)?;
         let physical = physical_inventory(after)?;
-        let before_physical = physical_inventory(&self.snapshot)?.into_iter().map(|note|
+        let before_notes = physical_inventory(&self.snapshot)?;
+        let before_physical = before_notes.iter().map(|note|
             ((note.bytes.start, note.bytes.end), note)).collect::<BTreeMap<_, _>>();
         let mut output = physical.iter().map(|note| ((note.bytes.start, note.bytes.end), note))
             .collect::<BTreeMap<_, _>>();
         let mut cursor_output = forwards(after)?;
-        let mut rows = capture.rows().iter().map(|row| ((row.input().start, row.input().end), row))
+        let rows = capture.rows().iter().map(|row| ((row.input().start, row.input().end), row))
             .collect::<BTreeMap<_, _>>();
         ensure!(rows.len() == capture.rows().len() && rows.len() == before_physical.len(),
             "Incomplete original FinalChord capture");
+        let exchange_output = if rows.values().any(|row| row.written_lane_exchange().is_some()) {
+            output.clone()
+        } else {
+            BTreeMap::new()
+        };
+        let mut used_rows = BTreeSet::new();
         let mut next = self.clone();
         next.occurrences.clear(); next.encoded.clear();
         let mut roots = Vec::new();
@@ -330,6 +371,10 @@ impl OwnedRhythmicContinuation {
         let readback = receipt.operation_readback(&self.snapshot)?;
         for (old, inputs) in roots {
             let mut fragments = Vec::new();
+            let original = inputs.first().filter(|_| inputs.len() == 1)
+                .map(|fragment| fragment.bytes.clone());
+            let mut licensed_local_successor = None;
+            let mut lane_exchange = Ok(None);
             for input in inputs {
                 if input.forward {
                     // #65 need not emit a pre-existing cursor. Its actual edit
@@ -340,8 +385,21 @@ impl OwnedRhythmicContinuation {
                     let mut carried = input; carried.bytes = bytes; carried.ordinal = fragments.len();
                     fragments.push(carried); continue;
                 }
-                let row = rows.remove(&(input.bytes.start, input.bytes.end))
+                let span = (input.bytes.start, input.bytes.end);
+                ensure!(used_rows.insert(span), "Original FinalChord occurrence was reused");
+                let row = rows.get(&span)
                     .ok_or_else(|| anyhow!("Missing original FinalChord occurrence"))?;
+                if original.as_ref() == Some(&input.bytes) {
+                    licensed_local_successor = Some(row);
+                }
+                if row.written_lane_exchange().is_some() {
+                    lane_exchange = if original.as_ref() == Some(&input.bytes) && old.origin.source.is_none() {
+                        read_local_lane_exchange(row, &rows, &before_physical, &exchange_output)
+                            .map(Some).ok_or("Invalid reciprocal #65 proof for original rest")
+                    } else {
+                        Err("Reciprocal #65 rest proof has a foreign original carrier")
+                    };
+                }
                 let source = before_physical.get(&(input.bytes.start, input.bytes.end))
                     .ok_or_else(|| anyhow!("Missing original input carrier"))?;
                 if source.text.contains("<pitch>") {
@@ -361,11 +419,20 @@ impl OwnedRhythmicContinuation {
                 }
             }
             let original_emissions = fragments.iter().map(|fragment| fragment.original_emissions.clone()).collect();
+            let retained_local_voice = if self.initial_custody.local_voice_rests.is_empty() {
+                None
+            } else {
+                original.zip(licensed_local_successor).and_then(|(span, row)| {
+                    licensed_final_chord_voice(&self.snapshot[span], after, &fragments,
+                        &old.origin.interval, row)
+                })
+            };
             next.encoded.push(EncodedOccurrence { received: old.clone(), emission_count: fragments.len(),
-                original_emissions, fragments });
+                retained_local_voice, lane_exchange, original_emissions, fragments });
         }
-        ensure!(rows.is_empty() && output.is_empty(), "Unexplained FinalChord note or source");
+        ensure!(used_rows.len() == rows.len() && output.is_empty(), "Unexplained FinalChord note or source");
         next.final_chord_execution = Some(*receipt.ssc_bound_origin().0);
+        self.require_exact_native_scope(&mut next, receipt, after);
         next.snapshot = Arc::from(after);
         next.validate_binding(after)?;
         Ok(next)
@@ -481,11 +548,44 @@ impl OwnedRhythmicContinuation {
                     same_pitch_and_disposition(before_text, after_text)
                         || (respelling && super::same_enharmonic_disposition(before_text, after_text))
                 }, "Encoded occurrence changed without its original transition");
+                if encoded.retained_local_voice.is_some_and(|(_, voice)| {
+                    i64::try_from(voice).ok() != extract_first_i64(after_text, "voice")
+                        || !is_note_block_visible(after_text)
+                }) {
+                    encoded.retained_local_voice = None;
+                }
                 fragment.bytes = bytes;
             }
         }
         Ok(())
     }
+}
+
+fn licensed_final_chord_voice(before: &str, after: &str, fragments: &[EncodingFragment],
+    supported: &Range<i64>, row: &crate::master_state_identity::FinalChordCourseRow,
+) -> Option<(usize, usize)> {
+    if row.original_offset() != 0 || !is_note_block_visible(before) || fragments.is_empty() {
+        return None;
+    }
+    if let [fragment] = fragments {
+        if fragment.interval != *supported || fragment.ordinal != 0
+            || (before.contains("<rest") && row.tied_chain())
+        {
+            return None;
+        }
+    } else if before.contains("<rest") || !row.tied_chain() {
+        return None;
+    }
+    let original = usize::try_from(extract_first_i64(before, "voice")?).ok()?;
+    let voice = row.local_voice_successor(original)?;
+    let successor = i64::try_from(voice).ok()?;
+    (voice > 0 && fragments.iter().all(|fragment| {
+        !fragment.forward && before.contains("<chord") == fragment.chord
+            && after.get(fragment.bytes.clone()).is_some_and(|after_note| {
+                extract_first_i64(after_note, "voice") == Some(successor)
+                    && is_note_block_visible(after_note)
+            })
+    })).then_some((original, voice))
 }
 
 /// Validate a complete original row before composing it with any original
@@ -498,6 +598,7 @@ fn read_original_final_chord_row(
     cursors: &mut ForwardReadback,
 ) -> Result<Vec<EncodingFragment>> {
     let old_text = &source.text;
+    let licensed_target = licensed_lane_target(row, old_text);
     let mut fragments = Vec::new();
     ensure!(row.outputs().len() == row.emission_ordinals().len(), "Missing original emission ordinals");
     ensure!(row.emission_ordinals().iter().copied().collect::<BTreeSet<_>>() ==
@@ -513,13 +614,17 @@ fn read_original_final_chord_row(
         } else {
             let note = output.remove(&(bytes.start, bytes.end))
                 .ok_or_else(|| anyhow!("FinalChord emission is not one unique full note"))?;
+            ensure!(licensed_target.is_none_or(|voice| extract_first_i64(&note.text, "voice") == Some(voice)),
+                "FinalChord left its authorized written voice");
             ensure!(note.staff == source.staff
                 && extract_first_text(old_text, "pitch") == extract_first_text(&note.text, "pitch")
                 && old_text.contains("<rest") == note.text.contains("<rest")
                 && old_text.contains("<grace") == note.text.contains("<grace"),
                 "FinalChord changed source pitch or presentation");
             if !row.tied_chain() {
-                ensure!(tie_marks(old_text) == tie_marks(&note.text), "FinalChord changed outer ties");
+                ensure!(retains_tie_marks(tie_marks(old_text), tie_marks(&note.text),
+                    licensed_target.is_some()),
+                    "FinalChord changed outer ties");
                 ensure!(old_text.contains("<chord") == note.text.contains("<chord")
                     || (row.auxiliary() && old_text.contains("<chord") && !note.text.contains("<chord")),
                     "Chord encoding lacks its original canonical decision");
@@ -552,12 +657,32 @@ fn read_original_final_chord_row(
                     expected.push(format!("{name}:Some(\"start\")"));
                 }
             }
-            let mut actual = fragment.ties.clone(); expected.sort(); actual.sort();
+            let mut actual = fragment.ties.clone();
+            expected.sort();
+            actual.sort();
             ensure!(!fragment.forward && fragment.chord == old_text.contains("<chord")
-                && actual == expected, "Tied encoding lost an inner or outer endpoint");
+                && retains_tie_marks(expected, actual, licensed_target.is_some()),
+                "Tied encoding lost an inner or outer endpoint");
         }
     }
     Ok(fragments)
+}
+
+fn licensed_lane_target(row: &crate::master_state_identity::FinalChordCourseRow, before: &str) -> Option<i64> {
+    row.source()?;
+    let original = usize::try_from(extract_first_i64(before, "voice")?).ok()?;
+    let next = row.local_voice_successor(original)?;
+    (next != original).then_some(i64::try_from(next).ok()?)
+}
+
+fn retains_tie_marks(mut expected: Vec<String>, mut actual: Vec<String>, display_cleanup: bool) -> bool {
+    if !display_cleanup {
+        return actual == expected;
+    }
+    expected.retain(|mark| !mark.starts_with("tied:") || actual.contains(mark));
+    expected.sort();
+    actual.sort();
+    actual == expected
 }
 
 #[cfg(test)]

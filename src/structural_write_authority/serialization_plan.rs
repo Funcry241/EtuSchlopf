@@ -797,6 +797,9 @@ struct FinalChordGeneratedFragmentEditProvenance {
     replacement_note_end: usize,
 }
 
+#[path = "final_chord_local_voice_rest.rs"]
+mod local_voice_rest;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum FinalChordForwardMaterializationKind {
     TiedAnchorChain,
@@ -1102,6 +1105,9 @@ pub(crate) struct FinalChordEncodingPlan {
     visible_rest_interval_projection_authorized: bool,
     original_course_bindings: Option<Result<std::sync::Arc<course_capture::OriginalCourseBindings>, String>>,
     original_respelling_input: Option<crate::master_state_identity::OriginalFunctionalRespellingChains>,
+    local_voice_transfers: std::collections::BTreeMap<(usize, usize), (usize, usize)>,
+    local_voice_rest_proposals: Vec<local_voice_rest::LocalVoiceTransfer>,
+    written_lane_exchanges: std::collections::BTreeMap<(usize, usize), std::sync::Arc<crate::master_state_identity::FinalChordWrittenLaneExchange>>,
 }
 
 impl FinalChordEncodingPlan {
@@ -1133,6 +1139,7 @@ impl PartialEq for FinalChordEncodingPlan {
         self.source_fingerprint == other.source_fingerprint && self.source_len == other.source_len
             && self.edits == other.edits && self.forward_materializations == other.forward_materializations
             && self.visible_rest_interval_projection_authorized == other.visible_rest_interval_projection_authorized
+            && self.local_voice_rest_proposals == other.local_voice_rest_proposals
     }
 }
 impl Eq for FinalChordEncodingPlan {}
@@ -1499,6 +1506,11 @@ impl Default for CanonicalFinalChordStructuralPlan {
 impl CanonicalFinalChordStructuralPlan {
     pub(crate) fn bind_written_interior_roles(&mut self, roles: Option<crate::arrangement::InteriorRoleEpoch>) {
         self.written_interior_roles = roles.filter(|epoch| epoch.has_bound_groups());
+    }
+
+    pub(crate) fn local_rest_roles_at(&self, xml: &str) -> Option<&crate::arrangement::InteriorRoleEpoch> {
+        self.written_interior_roles.as_ref()
+            .filter(|roles| roles.source() == xml && roles.has_local_voice_rest_groups())
     }
 
     pub(crate) fn bind_original_respelling_input(&mut self,
@@ -4534,6 +4546,9 @@ fn final_chord_finalize_bound_plan(
         visible_rest_interval_projection_authorized,
         original_course_bindings: None,
         original_respelling_input: None,
+        local_voice_transfers: Default::default(),
+        local_voice_rest_proposals: Vec::new(),
+        written_lane_exchanges: Default::default(),
     })
 }
 
@@ -8430,6 +8445,9 @@ fn bind_final_chord_physical_projection(
     plan.original_course_bindings = Some(course_capture::OriginalCourseBindings::from_original_bind(
         &input_bindings, canonical, &independent_rest_anchor_fragments,
     ).map(std::sync::Arc::new).map_err(|error| error.to_string()));
+    if final_output && let Some(roles) = &canonical.written_interior_roles {
+        local_voice_rest::bind_rest_relabels(&mut plan, source, &input_bindings, voice_plan, roles);
+    }
     Ok(CanonicalBoundFinalChordEncodingPlan {
         plan, input_bindings, certified_omitted_fragment_ids, independent_rest_anchor_fragments,
     })
@@ -8676,8 +8694,9 @@ fn project_final_chord_with_binding_measures(
 ) -> io::Result<(FinalChordProjectionResult, Vec<FinalChordBindingMeasure>)> {
     // Provenance consumes the exact rest edits applied by the projection owner.
     let mut visible_rest_interval_edits = Vec::new();
-    let (result, mut receipt) =
+    let (result, mut receipt, effective_plan) =
         execute_final_chord_encoding_plan(candidate_xml, plan, &mut visible_rest_interval_edits);
+    let plan = effective_plan.as_ref();
     let collected = result.and_then(|out| {
         collect_final_chord_execution(
             candidate_xml, plan, &visible_rest_interval_edits, out, parsed_source, &mut receipt,
@@ -8687,7 +8706,7 @@ fn project_final_chord_with_binding_measures(
         Ok((projection, measures)) => (Ok(projection), measures),
         Err(error) => (Err(error), Vec::new()),
     };
-    course_capture::record_render_projection(&mut receipt, candidate_xml, &projection);
+    course_capture::record_render_projection(&mut receipt, candidate_xml, plan, &projection);
     receipts.push_exact(receipt);
     projection.map(|projection| (projection, binding_measures))
 }
@@ -11343,7 +11362,9 @@ fn project_final_chord_xml(
     source_xml: &str, plan: &FinalChordEncodingPlan,
 ) -> (io::Result<String>, Option<ExactTransformationReceipt>) {
     let mut rest_edits = Vec::new();
-    let (projected, mut receipt) = execute_final_chord_encoding_plan(source_xml, plan, &mut rest_edits);
+    let (projected, mut receipt, effective_plan) =
+        execute_final_chord_encoding_plan(source_xml, plan, &mut rest_edits);
+    let plan = effective_plan.as_ref();
     if let (Some(_), Ok(out)) = (&receipt, &projected)
         && plan.original_course_bindings.is_some()
     {
@@ -11354,25 +11375,26 @@ fn project_final_chord_xml(
     (projected, receipt)
 }
 
-fn execute_final_chord_encoding_plan(
+fn execute_final_chord_encoding_plan<'plan>(
     candidate_xml: &str,
-    plan: &FinalChordEncodingPlan,
+    plan: &'plan FinalChordEncodingPlan,
     original_rest_edits: &mut Vec<FinalChordEncodingEdit>,
-) -> (io::Result<String>, Option<ExactTransformationReceipt>) {
+) -> (io::Result<String>, Option<ExactTransformationReceipt>, std::borrow::Cow<'plan, FinalChordEncodingPlan>) {
     // Two-phase owner: phase 1 applies the bound plan edits to the pre bytes,
     // phase 2 the visible-rest interval edits bound against the phase-1 state.
     // Both scripts are known at origin and composed into one pre-coordinate
     // EXACT script; no post-state diff is taken.
-    let mut phase_one_script = Vec::<(usize, usize, String)>::new();
-    let mut phase_two_script = Vec::<(usize, usize, String)>::new();
-    let projected = (|| -> io::Result<String> {
-        if candidate_xml.len() != plan.source_len || fingerprint(candidate_xml) != plan.source_fingerprint {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "final chord encoding plan is not bound to these source bytes",
-            ));
-        }
+    if candidate_xml.len() != plan.source_len || fingerprint(candidate_xml) != plan.source_fingerprint {
+        let error = io::Error::new(io::ErrorKind::InvalidData,
+            "final chord encoding plan is not bound to these source bytes");
+        return (Err(error), None, std::borrow::Cow::Borrowed(plan));
+    }
 
+    // Only this owner executes either phase. An unproved transfer remains a
+    // proposed edit and cannot enter the final XML or acquire a receipt.
+    let replay_original_final_chord_scripts = |plan: &FinalChordEncodingPlan| -> io::Result<_> {
+        let mut phase_one_script = Vec::<(usize, usize, String)>::new();
+        let mut phase_two_script = Vec::<(usize, usize, String)>::new();
         let mut out = candidate_xml.to_string();
         let mut last_start = usize::MAX;
         for edit in &plan.edits {
@@ -11394,12 +11416,12 @@ fn execute_final_chord_encoding_plan(
         }
         validate_final_chord_musicxml(&out)?;
 
+        let mut rest_edits = Vec::new();
         if plan.visible_rest_interval_projection_authorized {
             let pitched_before = final_chord_pitched_timeline_signature(&out)?;
-            let rest_edits = final_chord_plan_visible_rest_interval_edits(&out)?;
-            original_rest_edits.clone_from(&rest_edits);
+            rest_edits = final_chord_plan_visible_rest_interval_edits(&out)?;
             let mut rest_last_start = usize::MAX;
-            for edit in rest_edits {
+            for edit in &rest_edits {
                 if edit.start > edit.end || edit.end > out.len() || edit.start > rest_last_start {
                     return Err(io::Error::new(
                         io::ErrorKind::InvalidData,
@@ -11414,7 +11436,7 @@ fn execute_final_chord_encoding_plan(
                 rebuilt.push_str(&out[edit.end..]);
                 out = rebuilt;
                 rest_last_start = edit.start;
-                phase_two_script.push((edit.start, edit.end, edit.replacement));
+                phase_two_script.push((edit.start, edit.end, edit.replacement.clone()));
             }
             validate_final_chord_musicxml(&out)?;
             if pitched_before != final_chord_pitched_timeline_signature(&out)? {
@@ -11425,8 +11447,24 @@ fn execute_final_chord_encoding_plan(
             }
         }
 
-        Ok(out)
-    })();
+        Ok((out, phase_one_script, phase_two_script, rest_edits))
+    };
+    let effective_plan = if plan.local_voice_rest_proposals.is_empty() {
+        std::borrow::Cow::Borrowed(plan)
+    } else {
+        FinalChordBindingSource::parse(candidate_xml).ok().and_then(|source| {
+            local_voice_rest::select_proven_transfers(plan, &source, |trial| {
+                let (out, _, _, rest_edits) = replay_original_final_chord_scripts(trial).ok()?;
+                final_chord_collect_original_projection(&source, trial, &rest_edits, out).ok()
+            })
+        }).map_or_else(|| std::borrow::Cow::Borrowed(plan), std::borrow::Cow::Owned)
+    };
+    let (out, phase_one_script, phase_two_script, rest_edits) = match replay_original_final_chord_scripts(&effective_plan) {
+        Ok(output) => output,
+        Err(error) => return (Err(error), None, effective_plan),
+    };
+    *original_rest_edits = rest_edits;
+    let projected: io::Result<_> = Ok(out);
     let receipt = projected.as_ref().ok().and_then(|post| {
         let composed = crate::master_state_identity::compose_exact_edit_scripts(
             candidate_xml,
@@ -11449,7 +11487,7 @@ fn execute_final_chord_encoding_plan(
             candidate_xml, post,
         );
     });
-    (projected, receipt)
+    (projected, receipt, effective_plan)
 }
 
 #[cfg(test)]
@@ -12096,7 +12134,10 @@ mod tests {
             forward_materializations: Vec::new(),
             visible_rest_interval_projection_authorized: false,
             original_course_bindings: None,
-        original_respelling_input: None,
+            original_respelling_input: None,
+            local_voice_transfers: Default::default(),
+            local_voice_rest_proposals: Vec::new(),
+            written_lane_exchanges: Default::default(),
         };
         assert_eq!(
             plan.carry_surviving_source_note_start(20, 30),
@@ -12128,7 +12169,10 @@ mod tests {
             forward_materializations: Vec::new(),
             visible_rest_interval_projection_authorized: false,
             original_course_bindings: None,
-        original_respelling_input: None,
+            original_respelling_input: None,
+            local_voice_transfers: Default::default(),
+            local_voice_rest_proposals: Vec::new(),
+            written_lane_exchanges: Default::default(),
         };
         assert_eq!(
             plan.carry_surviving_source_note_start(20, 30),

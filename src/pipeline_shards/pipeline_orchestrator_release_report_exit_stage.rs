@@ -54,6 +54,7 @@ fn run_release_report_and_exit_stage(
         render_state: &mut render_state,
         source,
         render_xml_trial_path: &initial_render.render_xml_trial_path,
+        retained_boundary_roots: &initial_render.retained_boundary_roots,
         master_state: &mut best.master_state,
         committed_pdf_source_and_renderer_oracle,
     })?;
