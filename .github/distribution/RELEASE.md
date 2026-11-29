@@ -1,6 +1,6 @@
 # Windows-Download
 
-Die Windows-Vorschau r2036 enthält die portable x64-EXE, das Quellpaket, das Startbeispiel, den Build-Nachweis und die SHA-256-Prüfsummen. Die EXE benötigt für die PDF-Ausgabe eine MuseScore-Installation. [Windows-Download r2036](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2036-windows-preview)
+Die Windows-Vorschau r2058 enthält die portable x64-EXE, das Quellpaket, das Startbeispiel, den Build-Nachweis und die SHA-256-Prüfsummen. Die EXE benötigt für die PDF-Ausgabe eine MuseScore-Installation. [Windows-Download r2058](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2058-windows-preview)
 
 [Einstieg](../README.md#dein-erstes-stück) · [Notenbilder r2056](../../docs/examples/README.md#notenbilder) · [Windows-Prüfbelege für r2058 und r2056](../../docs/evidence/r2058/README.md) · [Mathematik der Nebenstimmenpausen](../../docs/MATHEMATIK.md#kapitel-6-20)
 

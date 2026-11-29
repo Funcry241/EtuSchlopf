@@ -19,7 +19,7 @@ Windows-Vollkorpus **r2056**. Beim abgenommenen Quellstand
 **r2058 / 0.10.1839** lief Strict Clippy ohne Warnungen. Der Schubert-Lauf
 ergab dieselben beiden MusicXML-Dateien und dasselbe PDF-Seitenbild wie r2056.
 
-[Windows-Download r2036](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2036-windows-preview) ·
+[Windows-Download r2058](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2058-windows-preview) ·
 [Windows-Prüfbelege für r2058 und r2056](docs/evidence/r2058/README.md) ·
 [Mathematik der Nebenstimmenpausen](docs/MATHEMATIK.md#kapitel-6-20)
 
