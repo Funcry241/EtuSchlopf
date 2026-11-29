@@ -1,6 +1,6 @@
 # Wegweiser durch die Dokumentation
 
-Der abgenommene Windows-Vollkorpus **r2036** umfasst 15 Stücke und 58 PDF-Seiten. [Notenbilder r2036](examples/README.md#notenbilder) · [Windows-Abnahme r2036](evidence/r2036/README.md)
+Der Windows-Vollkorpus **r2056** umfasst 15 Stücke und 58 PDF-Seiten. Für **r2058** liegen der Windows-Strict-Lauf ohne Clippy-Warnungen und der Vergleichslauf mit Schuberts Deutschem Tanz vor. [Notenbilder r2056](examples/README.md#notenbilder) · [Windows-Prüfbelege](evidence/r2058/README.md)
 
 | Aufgabe | Einstieg |
 | --- | --- |
@@ -12,6 +12,6 @@ Der abgenommene Windows-Vollkorpus **r2036** umfasst 15 Stücke und 58 PDF-Seite
 | Sicherheitslücke melden | [Sicherheitsrichtlinie](SECURITY.md) |
 | Umgang miteinander und Moderation | [Verhaltenskodex](CODE_OF_CONDUCT.md) |
 | Bedienhürden und bekannte Grenzen | [Barrierefreiheit](ACCESSIBILITY.md) |
-| Welche Mathematik wo genutzt wird und was das Notenbild ändert | [Mathematik in EtuSchlopf · Kapitelübersicht](MATHEMATIK.md) |
-| Aktuellen Quellstand und Windows-Abnahme prüfen | [Abnahme r2036](evidence/r2036/README.md) |
+| Welche Mathematik wo genutzt wird und was das Notenbild ändert | [Kapitelübersicht](MATHEMATIK.md) und [Nebenstimmenpausen](MATHEMATIK.md#kapitel-6-20) |
+| Quellstand, Vollkorpus und Windows-Abnahme prüfen | [Prüfbelege für r2058 und r2056](evidence/r2058/README.md) |
 | Lizenzen und Fremdkomponenten | [Fremdlizenzhinweise](THIRD_PARTY_NOTICES.md) und [Musikquellen](examples/README.md#quellen-und-rechte) |

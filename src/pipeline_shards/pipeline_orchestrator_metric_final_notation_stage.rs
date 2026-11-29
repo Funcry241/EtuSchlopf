@@ -49,6 +49,11 @@ fn run_metric_beam_and_final_notation_stage(
     // The opening-tempo contract fixes the real_main handoff. Release the
     // owned reference here after its last consumer in initial render.
     drop(reference);
+    if !initial_render.final_render_source_available {
+        eprintln!(
+            "ETUSCHLOPF: IR14UpperStaffDuplicateRest: suppressed=0; phase=skipped; projection_only=true"
+        );
+    }
     let receipt_checkpoint_metric_entry = render_state.document()
         .unwrap_or(&initial_render.pre_preview_render_xml_for_gap).to_owned();
     crate::audit_only::destructive_edit_attribution::observe_lineage_checkpoint(

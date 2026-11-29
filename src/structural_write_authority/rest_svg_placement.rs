@@ -475,7 +475,7 @@ pub(crate) fn continued_master_rest_reads(
 ) -> Result<InteriorRestReadSet> {
     let roles = master.selected_interior_roles().map_err(anyhow::Error::msg)?;
     anyhow::ensure!(
-        !roles.is_empty() && roles.first_open().is_none(),
+        roles.has_written_roles() && roles.first_open().is_none(),
         "FinalAutomaticRestClearance: missing continued Master roles"
     );
     roles.rest_read_set(source)

@@ -25,10 +25,14 @@ use std::path::Path;
 
 #[path = "midi_seed/bound_duration.rs"]
 mod bound_duration;
+#[path = "midi_seed/boundary_rest_role.rs"]
+pub(crate) mod boundary_rest_role;
 #[path = "midi_seed/interior_rest_band.rs"]
 mod interior_rest_band;
 #[path = "midi_seed/interior_rest_role.rs"]
 pub(crate) mod interior_rest_role;
+#[path = "midi_seed/local_voice_rest.rs"]
+pub(crate) mod local_voice_rest;
 
 const DIVISIONS: i64 = 96;
 #[cfg(test)]
@@ -209,6 +213,8 @@ pub(crate) struct MidiSeedRhythmicCourses {
     occurrences: Vec<SeedRhythmicOccurrence>,
     presentation_voices: BTreeMap<usize, usize>,
     pub(crate) interior_roles: Vec<interior_rest_role::BoundInteriorRole>,
+    pub(crate) boundary_rests: Vec<boundary_rest_role::BoundBoundaryRest>,
+    pub(crate) local_voice_rests: Vec<local_voice_rest::BoundLocalVoiceRest>,
     metric: MetricTimeline,
     emission_snapshot: Option<String>,
     source_voices: bool,
@@ -515,6 +521,7 @@ struct SourceVoice {
     staff: u8,
     voice: usize,
     opposite_stem: bool,
+    declared_role: crate::midi::MidiVoiceRole,
 }
 
 // Only explicit, unambiguous vocal track names establish written voices.
@@ -573,9 +580,9 @@ fn qualified_source_voices(
             let move_alto = role == Alto
                 && lower_alto.contains(&note.source_ordinal);
             let assignment = if move_alto {
-                SourceVoice { staff: 2, voice, opposite_stem: true }
+                SourceVoice { staff: 2, voice, opposite_stem: true, declared_role: role }
             } else {
-                SourceVoice { staff, voice, opposite_stem }
+                SourceVoice { staff, voice, opposite_stem, declared_role: role }
             };
             assignments.insert(note.source_ordinal, assignment);
         }
@@ -1188,7 +1195,7 @@ impl MidiSeedRhythmicCourses {
             let planned = source_voice_fragments(sources, metric, source_voices, &courses)?;
             return Ok(Self {
                 courses, sources: sources.to_vec(), planned, occurrences: Vec::new(),
-                metric: metric.clone(), emission_snapshot: None, interior_roles: Vec::new(), presentation_voices: BTreeMap::new(), source_voices: true, bound_written_sections: BTreeSet::new(), preserve_attacks,
+                metric: metric.clone(), emission_snapshot: None, interior_roles: Vec::new(), boundary_rests: Vec::new(), local_voice_rests: Vec::new(), presentation_voices: BTreeMap::new(), source_voices: true, bound_written_sections: BTreeSet::new(), preserve_attacks,
             });
         }
         if let Some(time) = bound_time {
@@ -1197,7 +1204,7 @@ impl MidiSeedRhythmicCourses {
                 .flat_map(|measure| [(measure, 1), (measure, 2)]).collect();
             return Ok(Self {
                 courses, sources: sources.to_vec(), planned, occurrences: Vec::new(),
-                metric: metric.clone(), emission_snapshot: None, interior_roles: Vec::new(), presentation_voices: BTreeMap::new(), source_voices: false,
+                metric: metric.clone(), emission_snapshot: None, interior_roles: Vec::new(), boundary_rests: Vec::new(), local_voice_rests: Vec::new(), presentation_voices: BTreeMap::new(), source_voices: false,
                 bound_written_sections, preserve_attacks,
             });
         }
@@ -1436,7 +1443,7 @@ impl MidiSeedRhythmicCourses {
         }
         Ok(Self {
             courses, sources, planned, occurrences: Vec::new(),
-            metric: metric.clone(), emission_snapshot: None, interior_roles: Vec::new(), presentation_voices: BTreeMap::new(), source_voices: false, bound_written_sections, preserve_attacks,
+            metric: metric.clone(), emission_snapshot: None, interior_roles: Vec::new(), boundary_rests: Vec::new(), local_voice_rests: Vec::new(), presentation_voices: BTreeMap::new(), source_voices: false, bound_written_sections, preserve_attacks,
         })
     }
 
@@ -1934,10 +1941,25 @@ pub fn midi_to_musicxml_seed_with_profile_and_hotspots(
     let (proposed_roles, presentation) = interior_rest_role::admitted_presentation(
         &stats.rhythmic_courses, decoded.opening_key_signature, &mut stats.written_role_report,
     )?;
+    let boundary_rests = boundary_rest_role::plan(
+        &stats.rhythmic_courses,
+        source_voices.as_ref(),
+        &stats.notation_time,
+        &mut stats.written_role_report,
+    );
     stats.rhythmic_courses.presentation_voices = presentation;
+    let local_voice_rests = local_voice_rest::plan(
+        &stats.rhythmic_courses,
+        &stats.notation_time,
+        &mut stats.written_role_report,
+    );
     let (xml, measure_raw_note_counts, serialized_source_identity_rows) =
         build_musicxml(title, &notes, measures, &mut stats.rhythmic_courses, decoded.opening_key_signature)?;
     stats.rhythmic_courses.interior_roles = interior_rest_role::bind_emitted(&stats.rhythmic_courses, proposed_roles)?;
+    stats.rhythmic_courses.boundary_rests =
+        boundary_rest_role::bind_emitted(&stats.rhythmic_courses, boundary_rests)?;
+    stats.rhythmic_courses.local_voice_rests =
+        local_voice_rest::bind_emitted(&stats.rhythmic_courses, local_voice_rests)?;
     crate::source_selection::bind_midi_seed_serialized_source_identity_plan(
         &mut stats.source_selection_full_causal,
         measure_raw_note_counts,
@@ -3980,7 +4002,7 @@ mod continuous_alto_staff_tests {
         assert_eq!(lower, BTreeSet::from([4]));
         let assignments = line.iter().map(|note| {
             let staff = if lower.contains(&note.source_ordinal) { 2 } else { 1 };
-            (note.source_ordinal, SourceVoice { staff, voice: 3, opposite_stem: true })
+            (note.source_ordinal, SourceVoice { staff, voice: 3, opposite_stem: true, declared_role: crate::midi::MidiVoiceRole::Alto })
         }).collect();
         assert_eq!(assigned_voice_staff_lifetimes(&line, &assignments, &metric, 3, 2, 864).unwrap(),
             vec![576..864]);

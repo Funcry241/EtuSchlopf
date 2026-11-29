@@ -151,6 +151,7 @@ struct InitialRenderTransaction {
     final_visible_rest_role_purge_and_vertical_placement_write_audit:
         UpperStaffShadowRestVoice1KeepWithoutShadowLaneFixAudit,
     strict_visible_rest_arithmetic_materializer_trial: RenderXmlPianisticRestRepairTrial,
+    retained_boundary_roots: BTreeSet<crate::midi_seed::RhythmicCreationIdentity>,
     external_feedback_safe_notation_write_audit:
         TieMergeAccountingAndTrueTransactionalRestCoalesceAudit,
 }
@@ -540,27 +541,23 @@ fn run_initial_render_transaction_stage(
     let render_clef_island_root = should_write_render_xml.then(|| {
         render_state.require_state_root("IR9 E051/E052 ClefIslandDecomposition")
     });
-    let render_xml_before_beam_rewrite = render_clef_island_root
-        .as_ref()
-        .map(|root| root.document().to_owned())
-        .unwrap_or_else(|| best.layout_xml().to_owned());
-    let final_render_beam_tag_rewrite = polish_musicxml(&render_xml_before_beam_rewrite)
-        .with_context(|| "LowerStaffClefIslandDecompositionRule konnte finales Render-MusicXML nicht erneut polieren")?;
-    let (final_render_clef_island_decomposition, final_render_clef_island_receipt) =
-        decompose_lower_staff_clef_islands(&final_render_beam_tag_rewrite.xml);
-    let final_render_clef_island_decomposition = final_render_clef_island_decomposition
-        .with_context(|| "LowerStaffClefIslandDecompositionRule konnte kurze untere Staff-2-Schlüsselinseln nicht zerlegen")?;
-    let mut render_clef_island_receipts =
-        crate::master_state_identity::RenderTransitionReceipts::new();
-    render_clef_island_receipts.push_preserving(
-        final_render_beam_tag_rewrite.preserving_receipt,
-        &final_render_beam_tag_rewrite.xml,
-    );
-    render_clef_island_receipts.push_preserving(
-        final_render_clef_island_receipt,
-        &final_render_clef_island_decomposition,
-    );
     if let Some(render_clef_island_root) = render_clef_island_root {
+        let final_render_beam_tag_rewrite = polish_musicxml(render_clef_island_root.document())
+            .with_context(|| "LowerStaffClefIslandDecompositionRule konnte finales Render-MusicXML nicht erneut polieren")?;
+        let (final_render_clef_island_decomposition, final_render_clef_island_receipt) =
+            decompose_lower_staff_clef_islands(&final_render_beam_tag_rewrite.xml);
+        let final_render_clef_island_decomposition = final_render_clef_island_decomposition
+            .with_context(|| "LowerStaffClefIslandDecompositionRule konnte kurze untere Staff-2-Schlüsselinseln nicht zerlegen")?;
+        let mut render_clef_island_receipts =
+            crate::master_state_identity::RenderTransitionReceipts::new();
+        render_clef_island_receipts.push_preserving(
+            final_render_beam_tag_rewrite.preserving_receipt,
+            &final_render_beam_tag_rewrite.xml,
+        );
+        render_clef_island_receipts.push_preserving(
+            final_render_clef_island_receipt,
+            &final_render_clef_island_decomposition,
+        );
         render_state
             .adopt_transition(
                 render_clef_island_root,
@@ -583,10 +580,6 @@ fn run_initial_render_transaction_stage(
                 )
             })?;
         final_render_source_available = true;
-    } else {
-        render_clef_island_receipts.discard_unadopted(
-            crate::master_state_identity::RenderDiscardReason::ReadOnlyProbe,
-        );
     }
     best.master_state.adopt_in_place_transformation("InitialRender/PartialBeatPostRestBeams", |xml| {
         let partial_beat_beams = enforce_partial_beat_post_rest_beams_in_xml(xml);
@@ -707,6 +700,7 @@ fn run_initial_render_transaction_stage(
     let mut upper_staff_final_duplicate_rest_rewrite_written = false;
     if final_render_source_available {
             let root = render_state.require_state_root("IR14 upper duplicate rest");
+            let interior = render_state.interior_reads_for_root(&root)?;
             let render_xml_before_upper_duplicate_rewrite = root.document().to_owned();
             let (before_events, before_backup_forward_ok) =
                 collect_render_xml_note_events(&render_xml_before_upper_duplicate_rewrite);
@@ -737,6 +731,7 @@ fn run_initial_render_transaction_stage(
             ), receipts) = apply_upper_staff_duplicate_visible_rest_suppression_with_receipts(
                 &render_xml_before_upper_duplicate_rewrite,
                 24,
+                &interior,
             );
             let (after_events, after_backup_forward_ok) =
                 collect_render_xml_note_events(&render_xml_after_upper_duplicate_rewrite);
@@ -783,99 +778,39 @@ fn run_initial_render_transaction_stage(
                 upper_staff_final_duplicate_rest_rewrite_written = true;
             } else { render_state.decline_transition(root, receipts); }
         }
-    let strict_staff_local_release_completeness_trial = if final_render_source_available {
-        let root = render_state.require_state_root("IR15 StrictStaff");
-        let (trial, candidate, receipts) = build_strict_staff_local_release_completeness_with_transient_wav_gate_trial_prepared(
-            root.document(), "Render-XML nach finalen Render-Notation-Writes", &render_xml_trial_path,
-        )?;
-        if let Some(candidate) = candidate.as_deref() {
-            render_state.adopt_transition(root, candidate, receipts, structural_write_authority::RenderSinkKind::StrictStaffReleaseTrial,
-                |path, pre, post| (crate::structural_write_authority::write_strict_staff_release_trial_authorized(pre, post, path), None),
-            ).with_context(|| "IR15 StrictStaff adoption")?;
-        } else { render_state.decline_transition(root, receipts); }
-        trial
-    } else {
-        StrictStaffOverfullCoverageNormalizationTrial {
-            source_label: "keine finale Render-XML-Quelle".to_string(),
-            verdict: "strict_staff_local_release_skipped_no_render_source".to_string(),
-            done_fragment: "StrictStaffOverfullCoverageNormalization: uebersprungen; keine finale Render-XML-Quelle; WriteAllowed nein; MusicMutation nein".to_string(),
-            pipeline_line: format!("StrictStaffOverfullCoverageNormalization v{}: uebersprungen; keine finale Render-XML-Quelle; CrossStaffGluingUsedAsReleaseProof 0; WriteAllowed nein; MusicMutation nein.", env!("CARGO_PKG_VERSION")),
-            wav_gate_mode: "transient_attack_only_no_sustain_energy_no_overtone_block".to_string(),
-            ..StrictStaffOverfullCoverageNormalizationTrial::default()
-        }
+    // Keep the historical implementation and its tests without invoking its writer.
+    let _ = (
+        build_strict_staff_local_release_completeness_with_transient_wav_gate_trial_prepared,
+        structural_write_authority::RenderSinkKind::StrictStaffReleaseTrial,
+        crate::structural_write_authority::write_strict_staff_release_trial_authorized,
+    );
+    let strict_staff_local_release_completeness_trial = StrictStaffOverfullCoverageNormalizationTrial {
+        source_label: "zurückgezogen".to_string(),
+        verdict: "strict_staff_local_release_retired".to_string(),
+        done_fragment: "StrictStaffOverfullCoverageNormalization: zurückgezogen; geschrieben nein".to_string(),
+        pipeline_line: format!(
+            "StrictStaffOverfullCoverageNormalization v{}: zurückgezogen; geschrieben nein; MusicMutation nein.",
+            env!("CARGO_PKG_VERSION"),
+        ),
+        ..Default::default()
     };
-    // v0.10.1786: the dedicated post-Strict ShadowRest pre-owner is retired.
-    // StrictStaff may still materialize visible rest lanes, but the immediately following
-    // atomic FinalVisibleRestRole owner classifies the full role truth with a stricter,
-    // corpus-proven predicate. The old focused upper-staff selector had broader delete
-    // authority and could pre-empt that canonical role decision.
-    let final_visible_rest_role_purge_and_vertical_placement_write_audit =
-        if final_render_source_available {
-            let root = render_state.require_state_root("IR16 visible rest role");
-            let interior = render_state.interior_reads_for_root(&root)?;
-            let (candidate, audit, receipts) = apply_final_visible_rest_role_purge_and_vertical_placement_write_with_receipts(
-                root.document(), "Render-XML nach Oberhand-Schattenpausen-Fix und StrictStaff", &interior,
-            );
-            if audit.written {
-                render_state.adopt_transition(root, &candidate, receipts,
-                    structural_write_authority::RenderSinkKind::Checkpoint(structural_write_authority::RenderCheckpointSink::VisibleRestRole),
-                    |path, _pre, post| crate::structural_write_authority::write_visible_rest_role_checkpoint_authorized(path, post),
-                ).with_context(|| "IR16 visible rest role adoption")?;
-            } else { render_state.decline_transition(root, receipts); }
-            audit
-        } else {
-            UpperStaffShadowRestVoice1KeepWithoutShadowLaneFixAudit {
-            source_label: "keine finale Render-XML-Quelle".to_string(),
-            verdict: "final_visible_rest_role_purge_and_vertical_placement_write_skipped_no_render_source".to_string(),
-            pipeline_line: format!("RestGlyphVisualEnvelopeStandardFix v{}: uebersprungen; keine finale Render-XML-Quelle; kein Write.", env!("CARGO_PKG_VERSION")),
-            done_fragment: "RestGlyphVisualEnvelopeStandardFix: uebersprungen, keine Render-XML-Quelle".to_string(),
-            ..UpperStaffShadowRestVoice1KeepWithoutShadowLaneFixAudit::default()
-        }
-        };
-    let strict_visible_rest_arithmetic_materializer_trial = if final_render_source_available {
-        let root = render_state.require_state_root("IR17 final rest closure");
-        let interior_roles = render_state.interior_roles_for_root(&root)?;
-        let (trial, candidate, receipts) = build_strict_visible_rest_arithmetic_materializer_trial_prepared(
-            root.document(), "finale Render-MusicXML vor FinalRestClosureByInvariantProof", &render_xml_trial_path,
-            interior_roles,
-        )?;
-        if let Some(candidate) = candidate.as_deref() {
-            render_state.adopt_transition(root, candidate, receipts, structural_write_authority::RenderSinkKind::StrictVisibleRestArithmeticTrial,
-                |path, pre, post| (crate::structural_write_authority::write_strict_visible_rest_arithmetic_trial_authorized(pre, post, path), None),
-            ).with_context(|| "IR17 final rest closure adoption")?;
-        } else { render_state.decline_transition(root, receipts); }
-        trial
-    } else {
-        RenderXmlPianisticRestRepairTrial {
-            source_label: "keine finale Render-XML-Quelle".to_string(),
-            verdict: "strict_visible_rest_arithmetic_materializer_skipped_no_render_source".to_string(),
-            done_fragment: "FinalRestClosureByInvariantProof: uebersprungen; keine finale Render-XML-Quelle".to_string(),
-            pipeline_line: format!("FinalRestClosureByInvariantProof v{}: uebersprungen; keine finale Render-XML-Quelle; kein Write, keine Musikmutation.", env!("CARGO_PKG_VERSION")),
-            ..RenderXmlPianisticRestRepairTrial::default()
-        }
-    };
-    let external_feedback_safe_notation_write_audit = if final_render_source_available {
-        let root = render_state.require_state_root("IR18 external feedback");
-        let (_candidate_xml, audit, candidate, receipts) = build_external_notation_feedback_safe_write_audit_prepared(
-            root.document(), "Render-XML nach FinalRestClosureByInvariantProof vor ExternalNotationFeedback-SafeWrite", &render_xml_trial_path,
-        )?;
-        if let Some(candidate) = candidate.as_deref() {
-            render_state.adopt_transition(root, candidate, receipts, structural_write_authority::RenderSinkKind::ExternalNotationFeedbackAudit,
-                |path, _pre, post| (crate::structural_write_authority::write_external_notation_feedback_audit_candidate_authorized(path, post), None),
-            ).with_context(|| "IR18 external feedback adoption")?;
-        } else { render_state.decline_transition(root, receipts); }
-        audit
-    } else {
-        TieMergeAccountingAndTrueTransactionalRestCoalesceAudit {
-            source_label: "keine finale Render-XML-Quelle".to_string(),
-            verdict: "external_feedback_safe_write_skipped_no_render_source".to_string(),
-            done_fragment: "TieMergeAccountingAndTrueTransactionalRestCoalesce: uebersprungen; keine Render-XML-Quelle".to_string(),
-            pipeline_line: format!("TieMergeAccountingAndTrueTransactionalRestCoalesce v{}: uebersprungen; keine finale Render-XML-Quelle; geschrieben nein; MusicMutation nein.", env!("CARGO_PKG_VERSION")),
-            ..TieMergeAccountingAndTrueTransactionalRestCoalesceAudit::default()
-        }
+    let _ = (
+        build_external_notation_feedback_safe_write_audit_prepared,
+        structural_write_authority::RenderSinkKind::ExternalNotationFeedbackAudit,
+        crate::structural_write_authority::write_external_notation_feedback_audit_candidate_authorized,
+    );
+    let external_feedback_safe_notation_write_audit = TieMergeAccountingAndTrueTransactionalRestCoalesceAudit {
+        source_label: "zurückgezogen".to_string(),
+        verdict: "external_feedback_safe_write_retired".to_string(),
+        done_fragment: "TieMergeAccountingAndTrueTransactionalRestCoalesce: zurückgezogen; geschrieben nein".to_string(),
+        pipeline_line: format!(
+            "GenericShadowRestAndTransactionalRest v{}: zurückgezogen; geschrieben nein; MusicMutation nein.",
+            env!("CARGO_PKG_VERSION"),
+        ),
+        ..Default::default()
     };
 
-    complete_initial_render_transaction_stage(
+    let frozen = complete_initial_render_transaction_stage(
         best,
         InitialRenderTransaction {
             render_xml_trial_path,
@@ -897,12 +832,155 @@ fn run_initial_render_transaction_stage(
             render_pruned_final_chord_omissions: std::collections::BTreeSet::new(),
             upper_staff_final_duplicate_rest_rewrite_written,
             strict_staff_local_release_completeness_trial,
-            final_visible_rest_role_purge_and_vertical_placement_write_audit,
-            strict_visible_rest_arithmetic_materializer_trial,
+            final_visible_rest_role_purge_and_vertical_placement_write_audit: Default::default(),
+            strict_visible_rest_arithmetic_materializer_trial: Default::default(),
+            retained_boundary_roots: BTreeSet::new(),
             external_feedback_safe_notation_write_audit,
         },
         render_state,
-    )
+    )?;
+    let InitialRenderTransactionStageOutcome { best, mut transaction, mut render_state } = frozen;
+
+    let final_render_source_available = transaction.final_render_source_available;
+    let render_xml_trial_path = &transaction.render_xml_trial_path;
+    // v0.10.1786: the dedicated post-Strict ShadowRest pre-owner is retired.
+    // StrictStaff may still materialize visible rest lanes, but the immediately following
+    // atomic FinalVisibleRestRole owner classifies the full role truth with a stricter,
+    // corpus-proven predicate. The old focused upper-staff selector had broader delete
+    // authority and could pre-empt that canonical role decision.
+    let final_rest_source_label = "finale Render-MusicXML vor FinalRestClosureByInvariantProof";
+    let mut prepared_boundary_arithmetic = None;
+    let (final_visible_rest_role_purge_and_vertical_placement_write_audit, retained_boundary_roots) =
+        if final_render_source_available {
+            let root = render_state.require_state_root("IR16 visible rest role");
+            // The frozen #65 owner can now project this actual IR16 input
+            // without a sink. Only local groups it can continue may withhold
+            // the existing paired writers. The real B3 receipt is still required.
+            let interior = render_state.interior_reads_for_root(&root)?;
+            let retained_local = probe_initial_local_rest_continuation(
+                render_state.interior_roles_for_root(&root)?, root.document(), &transaction,
+            );
+            let interior = interior.with_proven_local_rest_carriers(&retained_local);
+            let source_label = "Render-XML nach Oberhand-Schattenpausen-Fix und StrictStaff";
+            let mut prepared = apply_final_visible_rest_role_purge_and_vertical_placement_write_with_receipts(
+                root.document(), source_label, &interior,
+            );
+            if !prepared.3.is_empty() {
+                let plan = (|| {
+                    let input = render_state.interior_roles_for_root(&root)?
+                        .context("Missing visible boundary custody before IR16")?;
+                    let after_ir16 = prepared.2.interior_role_epoch_after(
+                        input, root.document(), &prepared.0, "IR16 before paired preparation",
+                    )?;
+                    build_strict_visible_rest_arithmetic_materializer_trial_with_retained_boundaries(
+                        &prepared.0, final_rest_source_label, render_xml_trial_path,
+                        Some(&after_ir16), &prepared.3,
+                    )
+                })();
+                match plan {
+                    Ok(arithmetic) => prepared_boundary_arithmetic = Some(arithmetic),
+                    Err(error) => {
+                        prepared.2.discard_unadopted(
+                            crate::master_state_identity::RenderDiscardReason::LosingCandidate,
+                        );
+                        if !error.is::<BoundaryRestConsolidationOpen>() {
+                            return Err(error);
+                        }
+                        eprintln!("VisibleBoundaryRest IR16/IR17: kein Nachweis ({error})");
+                        let written_only = interior.with_retained_boundaries(&BTreeSet::new());
+                        prepared = apply_final_visible_rest_role_purge_and_vertical_placement_write_with_receipts(
+                            root.document(), source_label, &written_only,
+                        );
+                    }
+                }
+            }
+            let (candidate, audit, receipts, retained_boundary_roots) = prepared;
+            if audit.written {
+                render_state.adopt_transition(root, &candidate, receipts,
+                    structural_write_authority::RenderSinkKind::Checkpoint(structural_write_authority::RenderCheckpointSink::VisibleRestRole),
+                    |path, _pre, post| crate::structural_write_authority::write_visible_rest_role_checkpoint_authorized(path, post),
+                ).with_context(|| "IR16 visible rest role adoption")?;
+            } else { render_state.decline_transition(root, receipts); }
+            (audit, retained_boundary_roots)
+        } else {
+            (UpperStaffShadowRestVoice1KeepWithoutShadowLaneFixAudit {
+            source_label: "keine finale Render-XML-Quelle".to_string(),
+            verdict: "final_visible_rest_role_purge_and_vertical_placement_write_skipped_no_render_source".to_string(),
+            pipeline_line: format!("RestGlyphVisualEnvelopeStandardFix v{}: uebersprungen; keine finale Render-XML-Quelle; kein Write.", env!("CARGO_PKG_VERSION")),
+            done_fragment: "RestGlyphVisualEnvelopeStandardFix: uebersprungen, keine Render-XML-Quelle".to_string(),
+            ..UpperStaffShadowRestVoice1KeepWithoutShadowLaneFixAudit::default()
+            }, BTreeSet::new())
+        };
+    let strict_visible_rest_arithmetic_materializer_trial = if final_render_source_available {
+        let root = render_state.require_state_root("IR17 final rest closure");
+        let interior_roles = render_state.interior_roles_for_root(&root)?;
+        let (trial, candidate, receipts) = if let Some(prepared) = prepared_boundary_arithmetic {
+            prepared
+        } else {
+            build_strict_visible_rest_arithmetic_materializer_trial_with_retained_boundaries(
+                root.document(), final_rest_source_label, render_xml_trial_path,
+                interior_roles, &retained_boundary_roots,
+            )?
+        };
+        if let Some(candidate) = candidate.as_deref() {
+            render_state.adopt_transition(root, candidate, receipts, structural_write_authority::RenderSinkKind::StrictVisibleRestArithmeticTrial,
+                |path, pre, post| (crate::structural_write_authority::write_strict_visible_rest_arithmetic_trial_authorized(pre, post, path), None),
+            ).with_context(|| "IR17 final rest closure adoption")?;
+        } else { render_state.decline_transition(root, receipts); }
+        trial
+    } else {
+        RenderXmlPianisticRestRepairTrial {
+            source_label: "keine finale Render-XML-Quelle".to_string(),
+            verdict: "strict_visible_rest_arithmetic_materializer_skipped_no_render_source".to_string(),
+            done_fragment: "FinalRestClosureByInvariantProof: uebersprungen; keine finale Render-XML-Quelle".to_string(),
+            pipeline_line: format!("FinalRestClosureByInvariantProof v{}: uebersprungen; keine finale Render-XML-Quelle; kein Write, keine Musikmutation.", env!("CARGO_PKG_VERSION")),
+            ..RenderXmlPianisticRestRepairTrial::default()
+        }
+    };
+    transaction.final_visible_rest_role_purge_and_vertical_placement_write_audit =
+        final_visible_rest_role_purge_and_vertical_placement_write_audit;
+    transaction.strict_visible_rest_arithmetic_materializer_trial =
+        strict_visible_rest_arithmetic_materializer_trial;
+    transaction.retained_boundary_roots = retained_boundary_roots;
+
+    Ok(InitialRenderTransactionStageOutcome { best, transaction, render_state })
+}
+
+fn probe_initial_local_rest_continuation(
+    roles: Option<&crate::arrangement::InteriorRoleEpoch>,
+    document: &str,
+    transaction: &InitialRenderTransaction,
+) -> BTreeSet<crate::midi_seed::RhythmicCreationIdentity> {
+    let Some(roles) = roles.filter(|roles| roles.has_local_voice_rest_groups()) else {
+        return BTreeSet::new();
+    };
+    let frozen = &transaction.frozen_sounding_temporal_lane_plan;
+    let mut canonical = frozen.final_chord_structural_plan.clone();
+    canonical.bind_written_interior_roles(Some(roles.clone()));
+    let mut receipts = crate::master_state_identity::RenderTransitionReceipts::new();
+    let projected = structural_write_authority::project_canonical_final_chord_render_occurrence_continuation_with_receipts(
+        document,
+        &canonical,
+        &frozen.frozen_serialized_voice_plan,
+        &transaction.render_pruned_final_chord_omissions,
+        &mut receipts,
+    );
+    let reads = (|| -> anyhow::Result<_> {
+        let output = projected?;
+        let continued = receipts.interior_role_epoch_after(
+            roles, document, output.xml(), "IR16 local rests in FinalChord probe",
+        )?;
+        continued.observe(output.xml(), "IR16 local rests in FinalChord probe");
+        continued.rest_read_set(output.xml())
+    })();
+    receipts.discard_unadopted(crate::master_state_identity::RenderDiscardReason::ReadOnlyProbe);
+    match reads {
+        Ok(reads) => reads.local_rest_carriers().collect(),
+        Err(error) => {
+            eprintln!("VisibleLocalVoiceRest IR16: kein Nachweis in der FinalChord-Probe ({error:#})");
+            BTreeSet::new()
+        }
+    }
 }
 
 fn complete_initial_render_transaction_stage(

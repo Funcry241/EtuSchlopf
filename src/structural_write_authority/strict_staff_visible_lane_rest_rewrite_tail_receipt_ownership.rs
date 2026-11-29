@@ -24,7 +24,39 @@ fn apply_structural_duplicate_same_pitch_exact_render_write_with_receipts(
 
 fn apply_upper_staff_duplicate_visible_rest_suppression_with_receipts(
     xml: &str,
+    edit_limit: usize,
+    owned: &crate::arrangement::InteriorRestReadSet,
+) -> (
+    (String, usize, usize, i32, String, String),
+    crate::master_state_identity::RenderTransitionReceipts,
+) {
+    let prepared =
+        prepare_upper_staff_duplicate_visible_rest_suppression_preserving_roles(xml, edit_limit, owned);
+    let ((_, _, suppression_count, _, _, _), receipts) = &prepared;
+    // The receipt proves the prepared edit batch. The caller separately adopts it.
+    let suppressed = if receipts.is_empty() { 0 } else { *suppression_count };
+    eprintln!("ETUSCHLOPF: IR14UpperStaffDuplicateRest: suppressed={suppressed}; phase=prepared; projection_only=true");
+    prepared
+}
+
+fn prepare_upper_staff_duplicate_visible_rest_suppression_with_receipts(
+    xml: &str,
     max_actions: usize,
+) -> (
+    (String, usize, usize, i32, String, String),
+    crate::master_state_identity::RenderTransitionReceipts,
+) {
+    prepare_upper_staff_duplicate_visible_rest_suppression_preserving_roles(
+        xml,
+        max_actions,
+        &crate::arrangement::InteriorRestReadSet::default(),
+    )
+}
+
+fn prepare_upper_staff_duplicate_visible_rest_suppression_preserving_roles(
+    xml: &str,
+    max_actions: usize,
+    owned: &crate::arrangement::InteriorRestReadSet,
 ) -> (
     (String, usize, usize, i32, String, String),
     crate::master_state_identity::RenderTransitionReceipts,
@@ -41,6 +73,9 @@ fn apply_upper_staff_duplicate_visible_rest_suppression_with_receipts(
     for (_score, start, end, replacement, scope, measure_start, duration, interval_proof) in candidates {
         if selected >= max_actions {
             break;
+        }
+        if owned.contains_rest_duty(start, end) {
+            continue;
         }
         if *per_measure_selected.get(&measure_start).unwrap_or(&0) >= 4 {
             continue;
@@ -239,6 +274,8 @@ fn preview_upper_rest_duration(fragment: &str, duration: i32) -> Option<String> 
 #[cfg(test)]
 mod upper_duplicate_rest_measure_budget_tests {
     use super::apply_upper_staff_duplicate_visible_rest_suppression_with_receipts;
+    use crate::arrangement::InteriorRestReadSet;
+    use crate::master_state_identity::RenderDiscardReason;
 
     #[test]
     fn repeated_measure_label_does_not_share_the_local_edit_budget() {
@@ -254,12 +291,18 @@ mod upper_duplicate_rest_measure_budget_tests {
                 measure(17), measure(second_label),
             );
             let ((after, _, selected, _, _, _), receipts) =
-                apply_upper_staff_duplicate_visible_rest_suppression_with_receipts(&xml, 8);
+                apply_upper_staff_duplicate_visible_rest_suppression_with_receipts(
+                    &xml,
+                    8,
+                    &InteriorRestReadSet::default(),
+                );
             assert_eq!(after.matches("<forward>").count(), selected);
-            receipts.discard_unadopted(crate::master_state_identity::RenderDiscardReason::ReadOnlyProbe);
+            receipts.discard_unadopted(RenderDiscardReason::ReadOnlyProbe);
             selected
         };
         assert_eq!(count(29), 8);
         assert_eq!(count(17), 8);
     }
+
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/unit/ir14_bound_rest_protection.rs"));
 }

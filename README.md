@@ -10,16 +10,18 @@ für die Weiterbearbeitung und einen Laufbericht.
 
 ## Stand der Notenausgabe
 
-Der unter Windows abgenommene Quellstand **r2036 / 0.10.1839** erzeugt
-15 Partituren mit zusammen 58 PDF-Seiten. Fehlt für eine neue Pausengruppe
-der Geometrienachweis, behält EtuSchlopf beim ersten Schreiben die bisherige
-Stimmzuordnung. In Chopin p01, Takt 8, meldet der Lauf „kein Nachweis“
-und erzeugt das PDF. Alle 15 Druckquellen sind bytegleich und alle 58
-PDF-Seiten bei 144 dpi pixelgleich mit r2034.
+EtuSchlopf erhält nachgewiesene lokale Pausen in Nebenstimmen bis zur
+Druckausgabe. In Schuberts Deutschem Tanz D. 783 Nr. 15 bleiben zwölf
+zusätzliche Viertelpausen sichtbar.
+
+Die Galerie zeigt **15 Partituren mit 58 PDF-Seiten** aus dem
+Windows-Vollkorpus **r2056**. Beim abgenommenen Quellstand
+**r2058 / 0.10.1839** lief Strict Clippy ohne Warnungen. Der Schubert-Lauf
+ergab dieselben beiden MusicXML-Dateien und dasselbe PDF-Seitenbild wie r2056.
 
 [Windows-Download r2036](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2036-windows-preview) ·
-[Windows-Abnahme r2036](docs/evidence/r2036/README.md) ·
-[Halsnachweis](docs/MATHEMATIK.md#kapitel-6-18)
+[Windows-Prüfbelege für r2058 und r2056](docs/evidence/r2058/README.md) ·
+[Mathematik der Nebenstimmenpausen](docs/MATHEMATIK.md#kapitel-6-20)
 
 <a name="dein-erstes-stück"></a>
 

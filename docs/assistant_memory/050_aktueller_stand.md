@@ -1,10 +1,18 @@
 # 050 – Aktueller Stand
 
-Stand der vorliegenden Prüfbelege vom 28. November 2026. Windows hat den
-Musik-Take r2034 nach dem Kodex-Take r2033 angenommen. Der Vollkorpus lief
-mit 15 Projekten, 58 PDF-Seiten und Exitcode 0. Der Vergleich der
-Chopin-Einspielungen belegt die früh geschriebene Bassstimme bei erhaltener
-Drucklage in Takt 7. [Windows-Abnahme r2034](../evidence/r2034/README.md)
+Stand der Windows-Prüfbelege vom 29. November 2026. Der abgenommene
+Quellstand ist **r2058 / 0.10.1839**. Beim Strict-Lauf mit Schuberts
+Deutschem Tanz D. 783 Nr. 15 bestanden 3.345 Tests, zehn waren als
+`ignored` markiert. Clippy meldete null Warnungen. Die beiden
+MusicXML-Dateien und die beiden PDF-Seitenbilder stimmen mit r2056
+überein. [Windows-Prüfbelege r2058 und r2056](../evidence/r2058/README.md)
+
+Der letzte Windows-Vollkorpus **r2056** umfasst 15 Projekte und 58 PDF-Seiten.
+Im Wiederholungslauf blieben alle MusicXML-Dateien bytegleich und bei 144 dpi
+alle Seitenbilder pixelgleich. In Schuberts Tanz bleiben gegenüber r2050
+zwölf zusätzliche Viertelpausen in lokalen Nebenstimmen sichtbar.
+[Vollkorpus r2056](../evidence/r2058/README.md#r2056-vollkorpus-unter-windows) ·
+[Mathematik der Nebenstimmenpausen](../MATHEMATIK.md#kapitel-6-20)
 
 ## Historische Einzelprüfung zu BWV 847
 
@@ -20,9 +28,11 @@ Der bestätigte r1747-Export bindet den Take an die SHA-256
 
 ## Geltungsbereich der Nachweise
 
-Die historischen BWV-847-Einzelläufe betreffen den oben aufgeführten
-Stand. Die [Mathe-Seite](../MATHEMATIK.md#kapitel-9) dokumentiert den aktuellen
-Vollkorpus und den Vergleich mit der vorigen öffentlichen Galerie.
+Die historischen BWV-847-Einzelläufe betreffen die oben aufgeführten
+Revisionen. Die früheren Windows-Abnahmen halten die damaligen Befunde
+zu Stimmzuordnung und Pausen fest.
+[Windows-Abnahme r2034](../evidence/r2034/README.md) ·
+[Windows-Abnahme r2036](../evidence/r2036/README.md)
 
 Die Schlöpfchen-Formel bleibt ein Entwurf für die Seitenfüllung.
 Ein Versuch zur Seitenverdichtung setzt begründete sichtbare Mindestabstände

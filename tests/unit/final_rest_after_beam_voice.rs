@@ -59,7 +59,7 @@ fn final_rest_placement_consumes_the_late_beam_voice_relation_once() {
             .unwrap()
             .is_empty()
     );
-    let snapshot = closure.finish.take().unwrap()(&candidate);
+    let snapshot = closure.finish.take().unwrap()(&candidate, None);
     assert!(snapshot.closed, "{}", snapshot.pipeline_line);
     assert_eq!(
         snapshot.primary_beam_voice_partition_changed_voice_elements,

@@ -47,8 +47,8 @@ fn opening_key_spells_a_held_attack_consistently() {
     let metric = MidiSeedRhythmicCourses::create_primary_presentations(&[], 3, MEASURE_DIVISIONS)
         .unwrap().metric;
     let voices = BTreeMap::from([
-        (0, SourceVoice { staff: 2, voice: 2, opposite_stem: false }),
-        (1, SourceVoice { staff: 2, voice: 2, opposite_stem: false }),
+        (0, SourceVoice { staff: 2, voice: 2, opposite_stem: false, declared_role: crate::midi::MidiVoiceRole::Bass }),
+        (1, SourceVoice { staff: 2, voice: 2, opposite_stem: false, declared_role: crate::midi::MidiVoiceRole::Bass }),
     ]);
     for (key, expected_spelling) in [
         (Some(MidiKeySignature { fifths: -5, minor: false }), ("G", -1)),
@@ -318,8 +318,8 @@ fn aligned_tied_octave_keeps_long_values_through_arrangement() {
         MidiSeedNote { source_ordinal: 1, pos: 192, len: 960, midi: 48, staff: 2 },
     ];
     let voices = BTreeMap::from([
-        (0, SourceVoice { staff: 2, voice: 2, opposite_stem: false }),
-        (1, SourceVoice { staff: 2, voice: 2, opposite_stem: false }),
+        (0, SourceVoice { staff: 2, voice: 2, opposite_stem: false, declared_role: crate::midi::MidiVoiceRole::Bass }),
+        (1, SourceVoice { staff: 2, voice: 2, opposite_stem: false, declared_role: crate::midi::MidiVoiceRole::Bass }),
     ]);
     let mut plan = MidiSeedRhythmicCourses::create_metric_presentations(&notes, &metric, Some(&voices), false)
         .unwrap();

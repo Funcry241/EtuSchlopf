@@ -42,3 +42,38 @@ fn frozen_voice_closure_keeps_the_owned_rest_and_replaces_an_independent_shadow(
     }));
     receipts.discard_unadopted(RenderDiscardReason::ReadOnlyProbe);
 }
+
+#[test]
+fn final_voice_closure_keeps_original_rests_of_a_bound_local_line() {
+    use crate::arrangement::OwnedRhythmicContinuation;
+    use crate::midi_seed::interior_rest_role::tests::emitted_in_meter;
+
+    for (meter, bar_length) in [("3", 288), ("4", 384)] {
+        let (xml, stats) = emitted_in_meter(&[(77, 0, bar_length), (65, 96, 96)], meter);
+        let seed = &stats.rhythmic_courses;
+        let [group] = seed.local_voice_rests.as_slice() else {
+            panic!("Expected one source-bound local line");
+        };
+        let secondary = group.sounding[0].written_voice.to_string();
+        let primary = parse_atomic_notes(&xml).into_iter().find_map(|note| {
+            (note.pitch.is_some() && note.voice != secondary).then_some(note.voice)
+        }).unwrap();
+        let voices = crate::structural_write_authority::
+            frozen_serialized_voice_plan_for_rest_role_replay_test(&primary, &secondary);
+        let roles = OwnedRhythmicContinuation::receive_test_seed(seed, &xml).unwrap()
+            .interior_role_epoch(&xml).unwrap();
+        let owned = roles.rest_read_set(&xml).unwrap();
+        let unprotected = final_visible_shadow_bookkeeping_replacements_with_voice_binding(&xml, &voices).unwrap();
+        let protected = super::final_visible_shadow_bookkeeping_replacements_protecting_roles(&xml, &voices, &owned).unwrap();
+        assert!(unprotected.iter().any(|(start, end, _)| owned.contains_local_line_duty(*start, *end)));
+        assert_eq!(protected, unprotected.into_iter().filter(|(start, end, _)| {
+            !owned.contains_local_line_duty(*start, *end)
+        }).collect::<Vec<_>>());
+        let raw = super::final_visible_shadow_bookkeeping_regression_candidate_rows(&xml, &voices).unwrap();
+        let committed = super::final_visible_shadow_bookkeeping_rows_protecting_local_lines(
+            &xml, &voices, Some(&owned),
+        ).unwrap();
+        assert!(raw.len() > committed.len());
+        assert_eq!(committed.len(), protected.len());
+    }
+}

@@ -16,6 +16,8 @@ use source_origins::ReceivedSourceOrigins;
 #[path = "owned_rhythmic_final_export.rs"]
 mod final_export;
 use final_export::EncodedOccurrence;
+#[path = "owned_native_scope_binding.rs"]
+mod native_scope_binding;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Origin {
@@ -413,12 +415,18 @@ impl OwnedRhythmicContinuation {
         self.validate_binding(&self.snapshot)?;
         let ranges = self.current_complete_ranges().collect::<Vec<_>>();
         let carried = transport.carry(&self.snapshot, xml, ranges.clone())?;
-        let map = ranges.into_iter().zip(carried).map(|(input, output)|
+        let map = ranges.iter().zip(carried).map(|(input, output)|
             ((input.start, input.end), output)).collect::<BTreeMap<_, _>>();
-        self.continue_operations(xml, None, None, false, |bytes| {
+        let mut next = self.continue_operations(xml, None, None, false, |bytes| {
             map.get(&(bytes.start, bytes.end)).cloned()
                 .ok_or_else(|| anyhow!("Missing original representation occurrence range"))
-        }, |_| false)
+        }, |_| false)?;
+        if next.initial_custody.frozen_native_scope_available
+            && !super::native_rest_scope::original_journal_preserves_scope(ranges, transport)
+        {
+            Arc::make_mut(&mut next.initial_custody).lose_frozen_native_scope();
+        }
+        Ok(next)
     }
 
     pub(crate) fn continue_preserving_representation(&self,
@@ -459,9 +467,11 @@ impl OwnedRhythmicContinuation {
         let endpoint_cleanup = receipt.minted_by::<crate::structural_write_authority::AllowedRangeRemovalExactMint>();
         let respelling = receipt.minted_by::<crate::pipeline::FunctionalRespellingExactMint>();
         if respelling { self.validate_original_respelling_chains(receipt)?; }
-        self.continue_operations(readback.post_document(), births, receipt.staff_transition(), respelling,
+        let mut next = self.continue_operations(readback.post_document(), births, receipt.staff_transition(), respelling,
             |bytes| readback.carry_range(bytes),
-            |bytes| endpoint_cleanup && readback.notation_endpoint_cleanup_within(bytes))
+            |bytes| endpoint_cleanup && readback.notation_endpoint_cleanup_within(bytes))?;
+        self.require_exact_native_scope(&mut next, receipt, readback.post_document());
+        Ok(next)
     }
 
     pub(crate) fn continue_visible(&self, births: &PhysicalRhythmicBirths) -> Result<Self> {
@@ -601,6 +611,7 @@ impl OwnedRhythmicContinuation {
         }
         ensure!(output.is_empty(), "Output contains a note without actual birth/continuation evidence");
         next.occurrences.sort_by_key(|o| o.bytes.start);
+        next.require_unchanged_native_scope(&self.snapshot, after);
         next.snapshot = Arc::from(after);
         next.validate_ancestry_and_snapshot(after)?;
         // The successor checks the complete inventory read from these exact

@@ -21,7 +21,7 @@ pub(crate) fn report(midi: &DecodedMidiSource, wav_path: &Path) -> String {
         ),
         Err(reason) => format!("Zeitzuordnung offen · {reason}"),
     };
-    format!("MIDI/WAV-Diagnose · {detail}")
+    format!("MIDI/WAV-Diagnose · {detail}\nETUSCHLOPF: {}", super::midi_tick_grid::report(midi))
 }
 
 fn measure(midi: &DecodedMidiSource, wav_path: &Path) -> Result<(Alignment, usize, u32), &'static str> {

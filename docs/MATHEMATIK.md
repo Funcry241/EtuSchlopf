@@ -1,6 +1,6 @@
 # Mathematik in EtuSchlopf
 
-**Wie lange soll eine gespielte Note im Notenbild stehen?** EtuSchlopf leitet die Dauer einer frei gespielten Klaviernote aus den Einsätzen, der Artikulation und den gleichzeitig laufenden Stimmen ab. Beim Vergleich mit einer Druckvorlage lassen sich Einsatz, Tonhöhe und geschriebene Dauer einzeln prüfen. Die folgenden Formeln beschreiben diese Entscheidungen und die Grenzen der Auswertung. [Aktuelle Referenzen](examples/README.md#aktuelle-referenzen) · [Aktueller Windows-Prüfbeleg](evidence/r2036/README.md)
+**Wie lange soll eine gespielte Note im Notenbild stehen?** EtuSchlopf leitet die Dauer einer frei gespielten Klaviernote aus den Einsätzen, der Artikulation und den gleichzeitig laufenden Stimmen ab. Beim Vergleich mit einer Druckvorlage lassen sich Einsatz, Tonhöhe und geschriebene Dauer einzeln prüfen. Die folgenden Formeln beschreiben diese Entscheidungen und die Grenzen der Auswertung. [Aktuelle Referenzen](examples/README.md#aktuelle-referenzen) · [Aktueller Windows-Prüfbeleg r2056/r2058](evidence/r2058/README.md)
 
 Diese Seite bündelt die Mathematik des Projekts. Für einen Verweis genügt die Kapitelnummer, etwa [Kapitel 3.2 · Folgeeinsatz oder Akkordende](#kapitel-3-2). Bestehende Kapitel behalten ihre Nummer.
 
@@ -40,6 +40,7 @@ Diese Seite bündelt die Mathematik des Projekts. Für einen Verweis genügt die
   - [6.17 Phrasierungsbögen und Konturabstände](#kapitel-6-17)
   - [6.18 Halsanschluss und Abstände in Haltebogenketten](#kapitel-6-18)
   - [6.19 Dauer, Halsgruppe, Linie, Rolle und Spur](#kapitel-6-19)
+  - [6.20 Erhalt sichtbarer Pausen einer gebundenen Nebenlinie](#kapitel-6-20)
 - [7 Quellzeit, Pausen und Balken](#kapitel-7)
 - [8 Stimmfortsetzungen prüfen](#kapitel-8)
 - [9 Korpusprüfung und Grenzen](#kapitel-9)
@@ -65,7 +66,7 @@ Diese Seite bündelt die Mathematik des Projekts. Für einen Verweis genügt die
 | --- | --- |
 | Wie gelangt eine frei gespielte Note in den gedruckten Takt? | [Kapitel 3 · Vom Anschlag zur geschriebenen Dauer](#kapitel-3) |
 | Welche Zusammenhänge beschreibt das Modell für Stimmen, Register und Seiten? | [Kapitel 4 · Verfahrensfamilien](#kapitel-4) und [Kapitel 6 · Formeln](#kapitel-6) |
-| Was wurde mit welchen Stücken geprüft? | [Kapitel 9 · Korpusprüfung](#kapitel-9) · [Windows-Vollkorpus r2036](evidence/r2036/README.md) |
+| Was wurde mit welchen Stücken geprüft? | [Kapitel 9 · Korpusprüfung](#kapitel-9) · [Windows-Vollkorpus r2056 und Nachprüfung r2058](evidence/r2058/README.md) |
 | Woran ließe sich als Nächstes arbeiten? | [Kapitel 10 · Nächste mathematische Vorhaben](#kapitel-10) |
 
 <a name="kapitel-1"></a>
@@ -266,6 +267,16 @@ q(r)=q_a+(q_b-q_a)\frac{r-t_a}{t_b-t_a},\qquad t_a\le r\le t_b.
 ```
 
 Der Abstand zum Notenanfang liefert einen Hinweis auf die geschriebene Länge. Ein staccato gespieltes Viertel kann dieselbe Tastendauer haben wie ein gebundenes Achtel. Deshalb fließen auch die folgenden Einsätze und andere Töne desselben Akkords ein. Nach dem letzten Anschlag setzt das Modell das örtliche Tempo für die Auswertung der letzten Loslasszeiten fort. Auch die Transkriptionsarbeit *Rubato* unterscheidet die Zeit der Aufführung von der Position in der Partitur.<a name="beleg-3-1-auffuehrungszeit"></a><sup><a href="#quelle-rubato">[35]</a></sup> [Dauerherleitung](../src/free_performance_timing.rs)
+
+#### Rastertreue der ursprünglichen MIDI-Grenzen
+
+Der Audit-Befund Q1 prüft die ursprünglichen MIDI-Ticks der Einsätze und Loslassereignisse gegen die Teilungen des gebundenen Taktrasters. Sei $t$ der ursprüngliche Tick. $a$ und $p$ bezeichnen den Beginn des Taktartabschnitts und die Länge einer Zählzeit, jeweils in halben MIDI-Ticks. Der gekürzte Nenner der Position innerhalb der Zählzeit ist
+
+```math
+x=(2t-a)\bmod p,\qquad q=\frac{p}{\gcd(p,x)}.
+```
+
+Die Position passt exakt, wenn $q$ zu den für diese Taktart zugelassenen Teilungen gehört. Deckt das Raster in allen Abschnitten mit geprüften Ereignissen jede mögliche Tickposition ab, bleibt der Befund wegen der Auflösung offen. Der Bericht unterscheidet exakte Treffer von Abweichungen bis zu einem Tick und von teilweise passenden Spuren. Q1 beobachtet die Eingabe. Die Dauern bestimmt weiterhin der jeweilige Importpfad. [MIDI-Rastertreue im Programm](../src/audit_only/midi_tick_grid.rs)
 
 <a name="kapitel-3-2"></a>
 <a name="folgeeinsatz-oder-akkordende"></a>
@@ -854,6 +865,22 @@ Den Rollenbefund und die Zulassung dokumentiert der Bericht getrennt. Vor dem er
 
 **Wiederholungsmessung am Schattenpfad.** Zwei Läufe mit dem unveränderten r2020-Quellstand und derselben Einspielung lieferten am selben Checkpoint-58-Schattenpunkt bytegleiche Render-MusicXML. MuseScore 4.7.5 ordnete in beiden Schattenfassungen alle 469 sichtbaren Notenköpfe eindeutig ihren Spuren zu. Die Rücklesetabellen waren bytegleich und wiesen je Notensystem vier technische Spuren aus. Die beiden zweiseitigen Schatten-PDFs waren bei 300 dpi pixelgleich. Ihre Dateiprüfsummen unterschieden sich. Der erste Lauf erzeugte den Schattenexport und brach bei der späteren XSD-Prüfung ab. Die Wiederholung mit den Laufzeit-Schemata endete mit Exitcode 0. Der Vergleich belegt die Wiederholbarkeit des vorhandenen r2020-Schattenpfads auf derselben Verarbeitungsstufe. Die neue Halsgruppenentscheidung bleibt ein Entwurf. [Schattenpfad](../src/pipeline_shards/pipeline_orchestrator_metric_final_notation_stage.rs#L810)
 
+<a name="kapitel-6-20"></a>
+
+### 6.20 Erhalt sichtbarer Pausen einer gebundenen Nebenlinie
+
+Sei $M$ der physische Takt eines Parts und $L$ eine unabhängig gebundene musikalische Nebenlinie. Die Linie muss in $M$ für positive Dauer klingen. Ihre klingende Belegung $S_L$ umfasst die vollständigen Töne und Haltefortsetzungen, einschließlich verborgener Noten und der Träger auf anderen Notenzeilen. Eine maximale Lücke $J$ in $M\setminus S_L$ fällt unter diese Regel, wenn sie metrisch exakt schreibbar ist und ursprüngliche sichtbare Pausen derselben Linie sie lückenlos und überlappungsfrei decken.
+
+Für den belegten Nachzustand vereinigt $V$ die Intervalle der sichtbaren Pausen, die diese Pflicht in der nachgewiesenen geschriebenen Stimme von $L$ fortführen. Die Erhaltung verlangt
+
+```math
+|J\setminus V|=0,
+```
+
+wobei $|\cdot|$ die Dauer bezeichnet. Ein MusicXML-Forward kann den Cursor über dieselbe Zeit führen und trägt null zur sichtbaren Deckung bei. Bei gemeinsamer Überführung von Tönen und Pause darf sich die technische Stimmnummer ändern. Die Regel verlangt dafür die belegte Zuordnung der Originalvorkommen und denselben metrischen Verlauf. Bleiben Herkunft, klingende Belegung oder Stimmzuordnung offen, entsteht aus dieser Regel kein Schreibauftrag. [Mathematische Definition](selector_derivation_contract_bound_local_side_line_rest_retention.md) · [Fortführung im Programm](selector_derivation_contract_bound_local_side_line_rest_custody.md)
+
+**Windows-Beleg r2056.** In Schuberts Deutschem Tanz As-Dur D 783 Nr. 15 erhält die gebundene Nebenlinie zwölf bereits im Seed sichtbare Viertelpausen. In den ausgegebenen MusicXML-Dateien steigt die Anzahl sichtbarer Viertelpausen von sechs auf achtzehn. Im vorherigen Lauf r2050 hatte IR16 zwölf Pausen in Forwards umgewandelt und IR17 zwölf Pausenträger geschrieben. Im Lauf r2056 entfallen beide Eingriffe in diesem Stück. Der Schubert-Lauf von r2058 bestätigt dieselben beiden MusicXML-Dateien und dasselbe Druckbild. [Prüfbeleg](evidence/r2058/README.md) · [Notenbilder](examples/README.md#notenbilder)
+
 <a name="kapitel-7"></a>
 
 ## 7 Quellzeit, Pausen und Balken
@@ -866,7 +893,7 @@ Für das metrische Einsatzfenster $M$ einer geschriebenen Stimme sammelt EtuSchl
 M \setminus \left(V \cup \bigcup_j I_j\right).
 ```
 
-Der zuständige Planer übernimmt nur Teilintervalle, deren Anfang und Ende sich exakt im metrischen Raster schreiben lassen. Gleichzeitige Töne zählen bei der Intervallvereinigung einmal. [Planer für sichtbare Pausen](../src/pipeline_shards/composer_beat_scoped_rest_completion_planning_core.rs) · [Vertrag der exakten Pausenprojektion](written_voice_entry_rest_exact_projection.md)
+Der zuständige Planer übernimmt nur Teilintervalle, deren Anfang und Ende sich exakt im metrischen Raster schreiben lassen. Gleichzeitige Töne zählen bei der Intervallvereinigung einmal. [Planer für sichtbare Pausen](../src/pipeline_shards/composer_beat_scoped_rest_completion_planning_core.rs) · [Vertrag der exakten Pausenprojektion](written_voice_entry_rest_exact_projection.md) · [Erhalt bereits gebundener Pausen](#kapitel-6-20)
 
 Ein Balkenplan verbindet metrisch zusammengehörige Anschläge. Auf höheren Ebenen prüft die Rücklesung zusammenhängende Segmente gegen die gebundene Vorlage. Ein fehlendes Segment kann am Anfang, im Inneren oder am Ende auftreten. Eine Pause kann zwei freie Anschläge verbinden, wenn beide jeweils nur diesen passenden Nachbarn haben. Vollständige Balkengruppen behalten ihre Zugehörigkeit. [Metrische Balkenplanung](../src/pipeline_shards/composer_metric_beam_planning_core.rs) · [Rücklesung](../src/render/final_beam_observation_planning_core.rs)
 
@@ -883,6 +910,8 @@ Zwei zeitlich gebundene Noten können im selben Ausgabekanal liegen, wenn eine z
 <a name="korpusprüfung-und-grenzen"></a>
 
 ## 9 Korpusprüfung und Grenzen
+
+Der Windows-Vollkorpus r2056 umfasst 15 erfolgreich ausgeführte Projekte mit 58 PDF-Seiten. Gegenüber r2050 sind 54 Seiten bei 144 dpi pixelgleich. Der Lauf belegt die erhaltenen Pausen und das daraus entstandene Notenbild in Schuberts Deutschem Tanz. Die geschriebenen Tonereignisse bleiben im Korpus erhalten. Der separate Windows-Schubert-Lauf r2058 meldet null Strict-Clippy-Warnungen und 3.345 bestandene Tests bei zehn übersprungenen Tests. Beide MusicXML-Dateien sind bytegleich zu r2056 und beide PDF-Seiten bei 144 dpi pixelgleich. [Windows-Prüfbeleg](evidence/r2058/README.md) · [Notenbilder](examples/README.md#notenbilder)
 
 Der Windows-Vollkorpus r2036 umfasst 15 Partituren mit 58 PDF-Seiten. Alle 15 Projekte endeten mit Exitcode 0 und vollständigen Ausgabedateien. Im Testlauf bestanden 3.286 Tests, zehn wurden übersprungen. Gegenüber r2034 sind alle 15 für den Druck verwendeten MusicXML-Dateien bytegleich und alle 58 PDF-Seiten bei 144 dpi pixelgleich. [Windows-Prüfbeleg r2036](evidence/r2036/README.md) · [Notenbilder](examples/README.md#notenbilder)
 

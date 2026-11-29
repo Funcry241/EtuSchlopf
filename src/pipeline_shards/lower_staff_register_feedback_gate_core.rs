@@ -129,7 +129,7 @@ fn build_lower_staff_visible_rhythm_rest_lane_trial(
         }
 
         let ((upper_dedup_xml, upper_dup_seen, upper_dup_suppressed, upper_dup_duration, upper_dup_scopes, upper_dup_interval_proof), upper_dedup_receipts) =
-            apply_upper_staff_duplicate_visible_rest_suppression_with_receipts(&candidate_xml, 16);
+            prepare_upper_staff_duplicate_visible_rest_suppression_with_receipts(&candidate_xml, 16);
         trial.upper_visual_duplicate_rest_candidates_seen = upper_dup_seen;
         trial.upper_visual_duplicate_rest_suppressed = upper_dup_suppressed;
         trial.upper_visual_duplicate_rest_duration_to_forward = upper_dup_duration;
