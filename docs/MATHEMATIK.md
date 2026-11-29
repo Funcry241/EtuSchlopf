@@ -1010,6 +1010,8 @@ Für eine Kontur mit Extrema $c_{\min}$ und $c_{\max}$ und ein Band $[l,u]$ betr
 
 Der Vorabbericht in r2058 erfasst für zusätzliche Gruppen mit offenem Geometrienachweis die Pausen beider Seed-Notenzeilen im betroffenen Takt und die gewählten Stimmzuordnungen vor der ersten MusicXML-Ausgabe. Die nativen Importspuren und Abstände bleiben in diesem Bericht offen. [Frühe Nachbarinventur](../src/midi_seed/interior_rest_role/early_neighbors.rs)
 
+Für bereits gebundene Pausen prüft der lesende Bindungsbericht an der tatsächlich gewählten Druckquelle getrennt, ob das ursprüngliche Pausenvorkommen fortgeführt wurde und ob alle Druckeingaben des eingefrorenen Zusammenhangs über die Schreibübergaben hinweg unverändert belegt sind. [Bindungsbericht für native Innenpausen](selector_derivation_contract_native_inner_rest_binding_report.md)
+
 Für neue Bindungen fehlt noch ein Geometrienachweis, den die zuständige Regel vor dem Schreiben verwenden kann. Dazu braucht sie eine Untergrenze von 0,50 Zwischenräumen über alle erlaubten Layoutlagen. Eine einzelne Messung bestätigt nur die konkret geprüfte Fassung. [Zulassung der Stimmrolle](#kapitel-6-19)
 
 <a name="kapitel-11"></a>
