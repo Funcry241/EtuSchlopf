@@ -58,6 +58,7 @@ jobs:
     env:
       CARGO_INCREMENTAL: '1'
       CARGO_PROFILE_STRICT_BUILD_OVERRIDE_OPT_LEVEL: '1'
+      RUSTFLAGS: '-C target-feature=+crt-static'
       ETU_BUILD_ROOT: D:\etu-r2063-build
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -74,6 +75,23 @@ jobs:
           if (!(Test-Path -LiteralPath $font -PathType Leaf)) { throw 'MS Gothic font is unavailable on the p02 runner' }
           $fontHash = (Get-FileHash $font -Algorithm SHA256).Hash.ToLowerInvariant()
           "P02_FONT_SHA256=$fontHash" >> $env:GITHUB_ENV
+          # Open Font License assets, loaded through MuseScore's musical symbol font folder.
+          $musicFonts = Join-Path $env:RUNNER_TEMP 'etuschlopf-reference-music-fonts'
+          $leland = Join-Path $musicFonts 'Leland'
+          New-Item -ItemType Directory -Force -Path $leland | Out-Null
+          $fontFiles = @{
+            'Leland.otf' = 'cacca69cb750d851023d52a8e41d3373904aa82afc7247085f37d4ee6823506c'
+            'LelandText.otf' = '47f83d02ed3e89df2ee10a29e012bd6eb6b9a2fa291cfc20c640d147cf85ea94'
+            'leland_metadata.json' = '24b62d2eaf2f55447fd76eddc010997ea099ca2c694c9c3bf2be4f4698cb8ab4'
+          }
+          foreach ($name in $fontFiles.Keys) {
+            $destination = Join-Path $leland $name
+            Invoke-WebRequest "https://raw.githubusercontent.com/MuseScoreFonts/Leland/v0.77/$name" -OutFile $destination
+            if ((Get-FileHash $destination -Algorithm SHA256).Hash.ToLowerInvariant() -ne $fontFiles[$name]) {
+              throw "Leland reference asset checksum mismatch for $name"
+            }
+          }
+          "P02_MUSIC_FONTS=$musicFonts" >> $env:GITHUB_ENV
           $renderer = & ./.github/distribution/prepare-musescore.ps1 -Root "$env:RUNNER_TEMP/etuschlopf-musescore"
           "P02_RENDERER=$renderer" >> $env:GITHUB_ENV
       - name: Install the pinned PDF comparator
@@ -84,7 +102,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'PDF comparator installation failed' }
       - name: Compare the public p02 rendering before building the engine
         run: |
-          ./.github/distribution/verify-p02.ps1 -RendererOnly -Renderer $env:P02_RENDERER
+          ./.github/distribution/verify-p02.ps1 -RendererOnly -Renderer $env:P02_RENDERER -MusicFonts $env:P02_MUSIC_FONTS
+      - name: Verify the 58 public gallery pages
+        run: |
+          ./.github/distribution/verify-p02.ps1 -GalleryOnly -Renderer $env:P02_RENDERER -MusicFonts $env:P02_MUSIC_FONTS
       - name: Reconstruct and verify the accepted r2063 source
         run: |
           python .github/distribution/prepare-r2063-source.py . $env:ETU_BUILD_ROOT
@@ -118,7 +139,6 @@ jobs:
           Compress-Archive -Path "$bundle/*" -DestinationPath "$env:RUNNER_TEMP/etuschlopf-runtime.zip"
       - name: Build and test the single downloadable EXE
         env:
-          RUSTFLAGS: '-C target-feature=+crt-static'
           CARGO_INCREMENTAL: '0'
         run: |
           $env:ETUSCHLOPF_BUNDLE_ZIP = "$env:RUNNER_TEMP/etuschlopf-runtime.zip"
@@ -149,7 +169,7 @@ jobs:
         run: |
           $exe = (Resolve-Path "dist/EtuSchlopf-Windows-x64-${env:RELEASE_REVISION}.exe").Path
           $exeHash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
-          ./.github/distribution/verify-p02.ps1 -Exe $exe -Renderer $env:P02_RENDERER -Proof "$env:RUNNER_TEMP/p02-proof.json"
+          ./.github/distribution/verify-p02.ps1 -Exe $exe -Renderer $env:P02_RENDERER -MusicFonts $env:P02_MUSIC_FONTS -Proof "$env:RUNNER_TEMP/p02-proof.json"
           if ((Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant() -ne $exeHash) { throw 'Packaged EXE changed during p02 verification' }
           "VERIFIED_EXE_SHA256=$exeHash" >> $env:GITHUB_ENV
       - name: Write the compact public release proof
@@ -176,8 +196,11 @@ jobs:
               engine_profile = 'strict'
               engine_build_override_opt_level = 1
               engine_incremental = $env:CARGO_INCREMENTAL
+              engine_rustflags = $env:RUSTFLAGS
               wrapper_profile = 'release, crt-static'
               renderer = 'MuseScore Studio 4.7.5'
+              p02_leland_version = '0.77'
+              p02_leland_font_sha256 = (Get-FileHash (Join-Path $env:P02_MUSIC_FONTS 'Leland/Leland.otf') -Algorithm SHA256).Hash.ToLowerInvariant()
               ms_gothic_font_sha256 = $env:P02_FONT_SHA256
             }
             downloads_sha256 = $hashes
