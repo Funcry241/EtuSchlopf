@@ -51,6 +51,8 @@ struct KeySignatureEnharmonicSpellingRenderWriteAudit {
     diatonic_respellings: usize,
     minor_leading_respellings: usize,
     chromatic_passing_respellings: usize,
+    augmented_sixth_respellings: usize,
+    secondary_dominant_respellings: usize,
     first_visible_pitch_before: String,
     first_visible_pitch_after: String,
     last_visible_pitch_before: String,
@@ -115,6 +117,8 @@ impl Default for KeySignatureEnharmonicSpellingRenderWriteAudit {
             diatonic_respellings: 0,
             minor_leading_respellings: 0,
             chromatic_passing_respellings: 0,
+            augmented_sixth_respellings: 0,
+            secondary_dominant_respellings: 0,
             first_visible_pitch_before: "unbound".to_string(),
             first_visible_pitch_after: "unbound".to_string(),
             last_visible_pitch_before: "unbound".to_string(),
@@ -197,6 +201,35 @@ fn bound_key_diatonic_plans(
     let parts = document.root_element().children()
         .filter(|node| node.has_tag_name("part")).collect::<Vec<_>>();
     let [part] = parts.as_slice() else { return None; };
+    let (fifths, minor) = bound_single_key_signature(*part)?;
+
+    let nodes = part.descendants().filter(|node| node.has_tag_name("note"))
+        .map(|node| (node.range().start, node)).collect::<BTreeMap<_, _>>();
+    let mut plans = functional_respelling_plans_for_tonal_frame_from_measure(xml, fifths, 0, false, None)
+        .into_iter().filter(|plan| !plan.kind.bound_harmonic())
+        .map(|plan| (plan.note_start, plan)).collect::<BTreeMap<_, _>>();
+    plans.extend(bound_chromatic_passing_plans(notes, &nodes, fifths, None)
+        .into_iter().map(|plan| (plan.note_start, plan)));
+    let eligible = |plan: &FunctionalRespellingPlan| nodes.get(&plan.note_start).is_some_and(|note|
+        note.range().end == plan.note_end && !note.descendants().any(|node|
+            node.has_tag_name("accidental-mark") || (node.has_tag_name("accidental")
+                && node.attributes().len() != 0)));
+    plans.retain(|_, plan| eligible(plan));
+    let groups = if !minor {
+        insert_bound_harmonic_groups(*part, notes, &nodes, fifths, &mut plans)
+    } else {
+        Vec::new()
+    };
+    let material = material.filter(|material| material.binds(xml));
+    let original_ranges = material.map(|material|
+        material.heads().iter().map(|head| head.source_span.clone()).collect::<Vec<_>>());
+    let coherent = coherent_render_respelling_plans(
+        notes, &nodes, plans, material.zip(original_ranges.as_deref()),
+    );
+    Some((retain_complete_harmonic_groups(coherent, groups), fifths))
+}
+
+fn bound_single_key_signature(part: roxmltree::Node<'_, '_>) -> Option<(i32, bool)> {
     let first_measure = part.children().find(|node| node.has_tag_name("measure"))?;
     let keys = part.descendants().filter(|node| node.has_tag_name("key")).collect::<Vec<_>>();
     let [key] = keys.as_slice() else { return None; };
@@ -220,23 +253,357 @@ fn bound_key_diatonic_plans(
     {
         return None;
     }
+    Some((fifths, modes.first().is_some_and(|node| node.text() == Some("minor"))))
+}
 
-    let nodes = part.descendants().filter(|node| node.has_tag_name("note"))
-        .map(|node| (node.range().start, node)).collect::<BTreeMap<_, _>>();
-    let mut plans = functional_respelling_plans_for_tonal_frame_from_measure(xml, fifths, 0, false, None)
-        .into_iter().map(|plan| (plan.note_start, plan)).collect::<BTreeMap<_, _>>();
-    plans.extend(bound_chromatic_passing_plans(notes, &nodes, fifths, None)
-        .into_iter().map(|plan| (plan.note_start, plan)));
-    plans.retain(|start, plan| nodes.get(start).is_some_and(|note|
-        note.range().end == plan.note_end && !note.descendants().any(|node|
-            node.has_tag_name("accidental-mark") || (node.has_tag_name("accidental")
-                && node.attributes().len() != 0))));
-    let material = material.filter(|material| material.binds(xml));
-    let original_ranges = material.map(|material|
-        material.heads().iter().map(|head| head.source_span.clone()).collect::<Vec<_>>());
-    Some((coherent_render_respelling_plans(
-        notes, &nodes, plans, material.zip(original_ranges.as_deref()),
-    ), fifths))
+fn insert_bound_harmonic_groups(
+    part: roxmltree::Node<'_, '_>, notes: &[AtomicNote],
+    nodes: &BTreeMap<usize, roxmltree::Node<'_, '_>>, fifths: i32,
+    plans: &mut BTreeMap<usize, FunctionalRespellingPlan>,
+) -> Vec<Vec<usize>> {
+    let mut groups = Vec::new();
+    let groups_in_score = bound_harmonic_groups(part, notes, nodes, fifths);
+    for group in groups_in_score {
+        if group.iter().all(|plan| !plans.contains_key(&plan.note_start)
+            && nodes.get(&plan.note_start).is_some_and(|note| note.range().end == plan.note_end
+                && !note.descendants().any(|node| matches!(node.tag_name().name(),
+                    "tie" | "tied" | "accidental-mark" | "grace")
+                    || node.has_tag_name("accidental") && node.attributes().len() != 0)))
+        {
+            groups.push(group.iter().map(|plan| plan.note_start).collect::<Vec<_>>());
+            plans.extend(group.into_iter().map(|plan| (plan.note_start, plan)));
+        }
+    }
+    groups
+}
+
+fn retain_complete_harmonic_groups(
+    mut coherent: Vec<FunctionalRespellingPlan>, groups: Vec<Vec<usize>>,
+) -> Vec<FunctionalRespellingPlan> {
+    if groups.is_empty() { return coherent; }
+    let retained: BTreeSet<_> = coherent.iter().map(|plan| plan.note_start).collect();
+    let rejected: BTreeSet<_> = groups.into_iter()
+        .filter(|group| !group.iter().all(|start| retained.contains(start)))
+        .flatten().collect();
+    coherent.retain(|plan| !rejected.contains(&plan.note_start));
+    coherent
+}
+
+fn bound_harmonic_groups(
+    part: roxmltree::Node<'_, '_>, notes: &[AtomicNote],
+    nodes: &BTreeMap<usize, roxmltree::Node<'_, '_>>, fifths: i32,
+) -> Vec<Vec<FunctionalRespellingPlan>> {
+    let measures = part.children().filter(|node| node.has_tag_name("measure"))
+        .map(|measure| {
+            let range = measure.range();
+            let first = notes.partition_point(|note| note.note_start < range.start);
+            let last = notes.partition_point(|note| note.note_start < range.end);
+            &notes[first..last]
+        }).collect::<Vec<_>>();
+    measures.windows(2).flat_map(|pair| [
+        (fifths != 0).then(|| augmented_sixth_group(pair[0], pair[1], fifths)).flatten(),
+        bound_secondary_dominant_group(pair[0], pair[1], nodes, fifths),
+    ]).flatten().collect()
+}
+
+fn bound_secondary_dominant_group(
+    measure: &[AtomicNote], next: &[AtomicNote],
+    nodes: &BTreeMap<usize, roxmltree::Node<'_, '_>>, fifths: i32,
+) -> Option<Vec<FunctionalRespellingPlan>> {
+    const LETTERS: [&str; 7] = ["C", "D", "E", "F", "G", "A", "B"];
+    let tonic = (7 * fifths).rem_euclid(12);
+    let applied_root = (tonic + 2).rem_euclid(12);
+    let target_class = (applied_root + 4).rem_euclid(12);
+    let dominant = (tonic + 7).rem_euclid(12);
+    let (root_letter, _) = functional_key_diatonic_spelling(fifths, applied_root)?;
+    let root_index = LETTERS.iter().position(|&step| step == root_letter)?;
+    let third_letter = LETTERS[(root_index + 2) % 7];
+    let third_alter = scorewide_signature_default_alter(fifths, third_letter) + 1;
+    let (old_letter, old_alter) = functional_key_diatonic_spelling(fifths, dominant)?;
+    if third_alter > 1 || functional_key_diatonic_spelling(fifths, target_class).is_some() {
+        return None;
+    }
+    let targets = measure.iter().filter(|note| note.pitch.as_ref().is_some_and(|pitch|
+        pitch.midi.rem_euclid(12) == target_class)).collect::<Vec<_>>();
+    if targets.len() < 3 { return None; }
+
+    let attacks = measure.iter().filter(|note| note.duration > 0 && note.pitch.is_some())
+        .map(|note| note.start).collect::<BTreeSet<_>>();
+    let acoustic = |at| sounding_at(measure, at);
+    let applied_triad = pitch_mask(&[0, 4, 7]);
+    let mut initial = attacks.iter().copied().filter(|&at|
+        sounding_mask(&acoustic(at), applied_root) == applied_triad);
+    let start = initial.next()?;
+    if initial.next().is_some() { return None; }
+    let beginning = acoustic(start);
+    let (bass, _) = lowest_sounding(&beginning)?;
+    if !beginning.iter().any(|(note, pitch)| note.visible
+        && pitch.midi.rem_euclid(12) == applied_root
+        && functional_key_diatonic_spelling(fifths, pitch.midi) == Some((pitch.step.as_str(), pitch.alter)))
+        || !beginning.iter().any(|(note, pitch)| note.visible && note.staff == bass.staff
+            && note.start == start && pitch.midi.rem_euclid(12) == target_class)
+    {
+        return None;
+    }
+
+    // The first new bass function closes the applied-dominant segment. A
+    // ninth may decorate the continued harmony but cannot establish it.
+    let applied = applied_triad | pitch_mask(&[10]);
+    let allowed_applied = applied | pitch_mask(&[2]);
+    let mut transition = None;
+    let mut after_mask = 0;
+    let expected_dominant = pitch_mask(&[0, 4, 7, 10]);
+    for at in attacks.into_iter().filter(|&at| at >= start) {
+        let sounding = acoustic(at);
+        let (low, low_pitch) = lowest_sounding(&sounding)?;
+        if low.staff != bass.staff { return None; }
+        let bass_mask = pitch_mask(&[(low_pitch.midi - applied_root).rem_euclid(12)]);
+        if transition.is_none() && bass_mask & applied_triad != 0 {
+            if sounding_mask(&sounding, applied_root) & !allowed_applied != 0 { return None; }
+        } else {
+            let current = sounding_mask(&sounding, dominant);
+            if transition.is_none() {
+                let established_dominant = pitch_mask(&[0, 4, 10]);
+                if low.start != at || low_pitch.midi.rem_euclid(12) != dominant
+                    || current & established_dominant != established_dominant
+                {
+                    return None;
+                }
+                transition = Some(at);
+            }
+            if low_pitch.midi.rem_euclid(12) != dominant { return None; }
+            after_mask |= current;
+        }
+    }
+    let transition = transition?;
+    if after_mask != expected_dominant { return None; }
+    let arriving = sounding_at(next, 0);
+    let (arriving_bass, arriving_pitch) = lowest_sounding(&arriving)?;
+    let arrival_mask = sounding_mask(&arriving, tonic);
+    if arriving_bass.staff != bass.staff || arriving_bass.start != 0
+        || arriving_pitch.midi.rem_euclid(12) != tonic
+        || arrival_mask & pitch_mask(&[0, 4]) != pitch_mask(&[0, 4])
+        || arrival_mask & !applied_triad != 0
+    {
+        return None;
+    }
+
+    let first_lower = targets.iter().copied().find(|note| note.staff == bass.staff
+        && note.start == start && note.duration > 0)?;
+    let low_pitch = first_lower.pitch.as_ref()?.midi;
+    let mut low_attacks = BTreeSet::new();
+    for &note in &targets {
+        let pitch = note.pitch.as_ref()?;
+        // A grace head cannot inherit the spelling in this writer. Refuse
+        // its whole group so the ordinary notes cannot change in isolation.
+        if !note.visible || note.duration <= 0 || note.start < start || note.start >= transition
+            || note.tie_start || note.tie_stop
+            || pitch.step != old_letter || pitch.alter != old_alter - 1
+        {
+            return None;
+        }
+        if note.staff == bass.staff && (pitch.midi != low_pitch
+            || note.start.checked_add(note.duration)? > transition || !low_attacks.insert(note.start))
+        {
+            return None;
+        }
+    }
+    if low_attacks.len() < 2 { return None; }
+    for &note in &targets {
+        if note.staff == bass.staff { continue; }
+        if note.start == start || !low_attacks.contains(&note.start)
+            || note.pitch.as_ref()?.midi != low_pitch + 12
+            || !secondary_dominant_upper_host(note, measure, nodes, (tonic + 4).rem_euclid(12))
+        {
+            return None;
+        }
+    }
+    if !targets.iter().any(|note| note.staff != bass.staff) { return None; }
+
+    // Diatonic notes after the change of function keep their pitch and any
+    // explicit accidentals. Within the segment another use of either written
+    // position would compete with the group.
+    if measure.iter().any(|note| note.pitch.as_ref().is_some_and(|pitch|
+        pitch.midi.rem_euclid(12) != target_class
+            && (pitch.step == old_letter || pitch.step == third_letter)
+            && targets.iter().any(|target| target.staff == note.staff
+                && target.pitch.as_ref().is_some_and(|written| written.octave == pitch.octave))
+            && (note.start < transition || functional_key_diatonic_spelling(fifths, pitch.midi)
+                != Some((pitch.step.as_str(), pitch.alter)))))
+    {
+        return None;
+    }
+    targets.into_iter().map(|note| {
+        let pitch = note.pitch.as_ref()?;
+        let octave = functional_respelling_octave(pitch.midi, third_letter, third_alter, pitch.octave)?;
+        Some(FunctionalRespellingPlan { note_start: note.note_start, note_end: note.note_end,
+            step: third_letter, alter: third_alter, octave, kind: FunctionalRespellingKind::SecondaryDominant })
+    }).collect()
+}
+
+fn sounding_at(notes: &[AtomicNote], at: i64) -> Vec<(&AtomicNote, &Pitch)> {
+    notes.iter().filter(|note| note.duration > 0 && note.start <= at
+        && note.start.checked_add(note.duration).is_some_and(|end| at < end))
+        .filter_map(|note| note.pitch.as_ref().map(|pitch| (note, pitch))).collect()
+}
+
+fn lowest_sounding<'a>(sounding: &[(&'a AtomicNote, &'a Pitch)]) -> Option<(&'a AtomicNote, &'a Pitch)> {
+    let lowest = sounding.iter().copied().min_by_key(|(_, pitch)| pitch.midi)?;
+    (!sounding.iter().any(|(note, pitch)| pitch.midi == lowest.1.midi
+        && note.staff != lowest.0.staff)).then_some(lowest)
+}
+
+fn pitch_mask(intervals: &[i32]) -> u16 {
+    intervals.iter().fold(0, |mask, interval| mask | 1 << interval)
+}
+
+fn sounding_mask(sounding: &[(&AtomicNote, &Pitch)], root: i32) -> u16 {
+    sounding.iter().fold(0, |mask, (_, pitch)| mask | 1 << (pitch.midi - root).rem_euclid(12))
+}
+
+fn secondary_dominant_upper_host(
+    note: &AtomicNote, measure: &[AtomicNote], nodes: &BTreeMap<usize, roxmltree::Node<'_, '_>>,
+    host_class: i32,
+) -> bool {
+    let Some(node) = nodes.get(&note.note_start) else { return false; };
+    let neighbor = if note.is_chord { node.prev_sibling_element() }
+        else { node.next_sibling_element() };
+    let Some(neighbor) = neighbor.filter(|neighbor| neighbor.has_tag_name("note")) else { return false; };
+    let Ok(index) = measure.binary_search_by_key(&neighbor.range().start, |note| note.note_start)
+    else { return false; };
+    let host = &measure[index];
+    host.visible && !host.tie_stop && host.duration > 0 && host.start == note.start
+        && host.staff == note.staff && host.voice == note.voice && host.run == note.run
+        && host.pitch.as_ref().is_some_and(|pitch| pitch.midi.rem_euclid(12) == host_class)
+        && note.duration == host.duration && note.is_chord != host.is_chord
+}
+
+fn augmented_sixth_group(
+    measure: &[AtomicNote], next: &[AtomicNote], fifths: i32,
+) -> Option<Vec<FunctionalRespellingPlan>> {
+    const STEPS: [&str; 7] = ["C", "D", "E", "F", "G", "A", "B"];
+    let end = measure.iter().filter_map(|note| note.start.checked_add(note.duration)).max()?;
+    let tonic = (7 * fifths).rem_euclid(12);
+    // The French sixth resolves outward at the barline to the dominant bass
+    // of a tonic six-four. The two complete voicings bind the harmonic reading.
+    let mut boundaries = measure.chunk_by(|_, right| right.is_chord).filter_map(|chord| {
+        let close = four_attack_chord(chord)?;
+        let base = close[0].midi;
+        if chord[0].start.checked_add(chord[0].duration) != Some(end)
+            || (base + 4).rem_euclid(12) != tonic
+            || close.map(|pitch| pitch.midi - base) != [0, 4, 6, 10]
+        {
+            return None;
+        }
+        let mut resolutions = next.chunk_by(|_, right| right.is_chord).filter_map(|resolution| {
+            let open = four_attack_chord(resolution)?;
+            (resolution[0].start == 0 && resolution[0].staff == chord[0].staff
+                && resolution[0].voice == chord[0].voice
+                && open.map(|pitch| pitch.midi - base) == [-1, 4, 8, 11]
+                && open.iter().all(|pitch| functional_key_diatonic_spelling(fifths, pitch.midi)
+                    == Some((pitch.step.as_str(), pitch.alter))))
+                .then_some(open[3])
+        });
+        let destination = resolutions.next()?;
+        resolutions.next().is_none().then_some((chord, close, destination))
+    });
+    let (closing, close, destination) = boundaries.next()?;
+    if boundaries.next().is_some() { return None; }
+    let bass = &closing[0];
+    let relative_letter = STEPS.iter().position(|&step| step == close[0].step)?;
+    let raised_letter = relative_letter + 5;
+    let step = STEPS[raised_letter % 7];
+    let octave = close[0].octave.checked_add((raised_letter / 7) as i32)?;
+    let pitch = close[3].midi;
+    let alter = pitch - (octave + 1) * 12 - natural_pitch_class(step)?;
+    if alter != 1 || functional_key_diatonic_spelling(fifths, pitch).is_some() || destination.alter <= -1 {
+        return None;
+    }
+    let initial = measure.iter().filter(|note| note.start == 0 && note.duration > 0)
+        .filter_map(|note| note.pitch.as_ref().map(|pitch| (note, pitch))).collect::<Vec<_>>();
+    let root_class = (close[0].midi + 6).rem_euclid(12);
+    let initial_intervals = initial.iter().map(|(_, head)|
+        (head.midi - root_class).rem_euclid(12)).collect::<BTreeSet<_>>();
+    let (_, initial_root) = initial.iter().find(|(note, head)| note.staff == bass.staff
+        && note.visible && !note.tie_stop && head.midi.rem_euclid(12) == root_class)?;
+    let initial_letter = STEPS.iter().position(|&letter| letter == initial_root.step)?;
+    if !matches!(initial_intervals.into_iter().collect::<Vec<_>>().as_slice(),
+        [0, 4, 7] | [0, 4, 7, 10]) || STEPS[(initial_letter + 2) % 7] != step
+        || functional_key_diatonic_spelling(fifths, initial_root.midi)
+            != Some((initial_root.step.as_str(), initial_root.alter))
+        || initial.iter().any(|(_, head)| head.midi.rem_euclid(12) == root_class
+            && (head.step.as_str(), head.alter) != (initial_root.step.as_str(), initial_root.alter))
+    {
+        return None;
+    }
+
+    // Every sounding occurrence of the chromatic class must be one of the
+    // uninterrupted low attacks or a phase-aligned octave doubling above it.
+    let mut low = Vec::new();
+    let mut high = Vec::new();
+    for note in measure {
+        let Some(current) = note.pitch.as_ref() else { continue; };
+        if current.midi.rem_euclid(12) != pitch.rem_euclid(12) { continue; }
+        if !note.visible || note.duration <= 0 || note.tie_start || note.tie_stop
+            || current.step != destination.step || current.alter != destination.alter - 1
+        {
+            return None;
+        }
+        if current.midi == pitch && note.staff == bass.staff && note.voice == bass.voice {
+            low.push(note);
+        } else if current.midi == pitch + 12 && note.staff != bass.staff {
+            high.push(note);
+        } else {
+            return None;
+        }
+    }
+    low.sort_by_key(|note| note.start);
+    high.sort_by_key(|note| note.start);
+    let mut low_cursor = 0;
+    let mut phase = BTreeSet::from([low_cursor]);
+    for note in &low {
+        if note.start != low_cursor { return None; }
+        low_cursor = note.start.checked_add(note.duration)?;
+        phase.insert(low_cursor);
+    }
+    if low.len() < 2 || high.is_empty() || low_cursor != end { return None; }
+    let mut high_cursor = 0;
+    for note in &high {
+        if note.start < high_cursor || !phase.contains(&note.start) { return None; }
+        high_cursor = note.start.checked_add(note.duration)?;
+        if !phase.contains(&high_cursor) { return None; }
+    }
+
+    // Keep accidental state independent of any unedited spelling at the same
+    // written positions, regardless of which voice writes the accidental.
+    if measure.iter().any(|note| note.pitch.as_ref().is_some_and(|current|
+        current.midi.rem_euclid(12) != pitch.rem_euclid(12)
+            && (current.step == destination.step || current.step == step)
+            && (current.octave == octave || current.octave == octave + 1)))
+    {
+        return None;
+    }
+    low.into_iter().chain(high).map(|note| {
+        let current = note.pitch.as_ref()?;
+        let octave = functional_respelling_octave(current.midi, step, alter, current.octave)?;
+        Some(FunctionalRespellingPlan { note_start: note.note_start, note_end: note.note_end,
+            step, alter, octave, kind: FunctionalRespellingKind::AugmentedSixth })
+    }).collect()
+}
+
+fn four_attack_chord(chord: &[AtomicNote]) -> Option<[&Pitch; 4]> {
+    let [first, second, third, fourth] = chord else { return None; };
+    let heads = [first, second, third, fourth];
+    if first.is_chord || first.duration <= 0 || heads.iter().any(|note|
+        !note.visible || note.tie_stop || note.duration != first.duration || note.start != first.start
+            || note.staff != first.staff || note.voice != first.voice || note.run != first.run)
+    {
+        return None;
+    }
+    let mut pitches = [first.pitch.as_ref()?, second.pitch.as_ref()?, third.pitch.as_ref()?, fourth.pitch.as_ref()?];
+    if pitches.iter().any(|pitch| !(0..=127).contains(&pitch.midi)) { return None; }
+    pitches.sort_unstable_by_key(|pitch| pitch.midi);
+    Some(pitches)
 }
 
 fn coherent_render_respelling_plans(
@@ -315,24 +682,42 @@ fn coherent_render_respelling_plans(
     plans.into_values().rev().collect()
 }
 
+#[cfg(test)]
 fn key_change_render_respelling_plans(
     key_step: &crate::arrangement::representation_transport::RepresentationStep,
     material: Option<&JointReadingOwnerInput>,
     plans: Vec<FunctionalRespellingPlan>,
 ) -> Vec<FunctionalRespellingPlan> {
+    coherent_key_change_respelling(key_step, material, plans, None)
+}
+
+fn coherent_key_change_respelling(
+    key_step: &crate::arrangement::representation_transport::RepresentationStep,
+    material: Option<&JointReadingOwnerInput>,
+    plans: Vec<FunctionalRespellingPlan>,
+    harmonic_fifths: Option<i32>,
+) -> Vec<FunctionalRespellingPlan> {
     let (before, keyed) = key_step.original_documents();
     let Ok(document) = roxmltree::Document::parse(keyed) else { return Vec::new() };
     let nodes = document.descendants().filter(|note| note.has_tag_name("note"))
         .map(|note| (note.range().start, note)).collect();
+    let notes = parse_atomic_notes(keyed);
+    let parts = document.root_element().children().filter(|node| node.has_tag_name("part"))
+        .collect::<Vec<_>>();
+    let mut plans = plans.into_iter().map(|plan| (plan.note_start, plan)).collect();
+    let groups = if let (Some(fifths), [part]) = (harmonic_fifths, parts.as_slice())
+        && (fifths != 0 || bound_single_key_signature(*part) == Some((0, false)))
+    {
+        insert_bound_harmonic_groups(*part, &notes, &nodes, fifths, &mut plans)
+    } else {
+        Vec::new()
+    };
     let material = material.filter(|material| material.binds(before));
     let ranges = material.and_then(|material| key_step.carry_original_ranges(
         material.heads().iter().map(|head| head.source_span.clone()),
     ).ok());
-    coherent_render_respelling_plans(
-        &parse_atomic_notes(keyed), &nodes,
-        plans.into_iter().map(|plan| (plan.note_start, plan)).collect(),
-        material.zip(ranges.as_deref()),
-    )
+    let coherent = coherent_render_respelling_plans(&notes, &nodes, plans, material.zip(ranges.as_deref()));
+    retain_complete_harmonic_groups(coherent, groups)
 }
 
 fn render_tonal_key_respelling_plans(
@@ -349,8 +734,11 @@ fn render_tonal_key_respelling_plans(
     );
     // A new plain signature has no explicit minor mode. Its preview cannot
     // borrow the chromatic-figure permission of an existing modal signature.
-    plans.retain(|plan| plan.kind != FunctionalRespellingKind::ChromaticPassing);
-    key_change_render_respelling_plans(key_step, material, plans)
+    plans.retain(|plan| plan.kind != FunctionalRespellingKind::ChromaticPassing
+        && !plan.kind.bound_harmonic());
+    let harmonic_fifths = (tonal.scorewide_attempted && !profile.minor)
+        .then_some(profile.fifths);
+    coherent_key_change_respelling(key_step, material, plans, harmonic_fifths)
 }
 
 // The initial write scope uses one measure's unambiguous cursor geometry.
@@ -604,7 +992,11 @@ fn apply_key_signature_enharmonic_spelling_render_write(
     let written = invariant_green;
     let render_xml_write = written;
     let final_section_mode = final_section.is_some();
-    let verdict = if written && respelling_stats.chromatic_passing > 0 {
+    let verdict = if written && respelling_stats.secondary_dominant > 0 {
+        "bound_secondary_dominant_respelling_render_write_green"
+    } else if written && respelling_stats.augmented_sixth > 0 {
+        "bound_augmented_sixth_respelling_render_write_green"
+    } else if written && respelling_stats.chromatic_passing > 0 {
         "bound_key_chromatic_passing_respelling_render_write_green"
     } else if written && spelling_attempted {
         "bound_key_diatonic_respelling_render_write_green"
@@ -660,6 +1052,8 @@ fn apply_key_signature_enharmonic_spelling_render_write(
         diatonic_respellings: respelling_stats.diatonic,
         minor_leading_respellings: respelling_stats.minor_leading,
         chromatic_passing_respellings: respelling_stats.chromatic_passing,
+        augmented_sixth_respellings: respelling_stats.augmented_sixth,
+        secondary_dominant_respellings: respelling_stats.secondary_dominant,
         first_visible_pitch_before: first_pitch.clone(),
         first_visible_pitch_after: first_pitch_after,
         last_visible_pitch_before: last_pitch,
@@ -711,6 +1105,14 @@ fn append_key_signature_enharmonic_spelling_render_write_section(
     out: &mut String,
     audit: &KeySignatureEnharmonicSpellingRenderWriteAudit,
 ) {
+    if audit.augmented_sixth_respellings > 0 {
+        out.push_format_args(format_args!("BoundAugmentedSixthRespelling: {}\n",
+            audit.augmented_sixth_respellings));
+    }
+    if audit.secondary_dominant_respellings > 0 {
+        out.push_format_args(format_args!("BoundSecondaryDominantRespelling: {}\n",
+            audit.secondary_dominant_respellings));
+    }
     out.push_static_section_header_v795(
         "\nTONAL-KEY-SIGNATURE-FUNCTIONAL-RESPELLING-CANONICAL-MASTER-MIRROR",
         "------------------------------------------------------------------",
@@ -838,6 +1240,8 @@ struct FunctionalRespellingStats {
     diatonic: usize,
     minor_leading: usize,
     chromatic_passing: usize,
+    augmented_sixth: usize,
+    secondary_dominant: usize,
 }
 
 #[derive(Debug, Clone)]
@@ -855,6 +1259,14 @@ enum FunctionalRespellingKind {
     Diatonic,
     MinorLeading,
     ChromaticPassing,
+    AugmentedSixth,
+    SecondaryDominant,
+}
+
+impl FunctionalRespellingKind {
+    fn bound_harmonic(self) -> bool {
+        matches!(self, Self::AugmentedSixth | Self::SecondaryDominant)
+    }
 }
 
 #[cfg(test)]
@@ -981,6 +1393,21 @@ fn functional_respelling_plans_for_tonal_frame_from_measure(
 
     if start_measure.is_none() {
         plans.extend(bound_minor_upper_approach_plans(xml, &notes, fifths));
+        if !minor && tonic == (7 * fifths).rem_euclid(12)
+            && let Ok(document) = roxmltree::Document::parse(xml)
+        {
+            let parts = document.root_element().children().filter(|node| node.has_tag_name("part"))
+                .collect::<Vec<_>>();
+            if let [part] = parts.as_slice()
+                && (fifths != 0 || bound_single_key_signature(*part) == Some((0, false)))
+            {
+                let nodes = part.descendants().filter(|note| note.has_tag_name("note"))
+                    .map(|note| (note.range().start, note)).collect();
+                let mut projected = BTreeMap::new();
+                insert_bound_harmonic_groups(*part, &notes, &nodes, fifths, &mut projected);
+                plans.extend(projected.into_values());
+            }
+        }
     }
 
     plans.sort_by(|left, right| {
@@ -1081,6 +1508,12 @@ fn functional_enharmonic_candidate_with_edits(
             }
             FunctionalRespellingKind::ChromaticPassing => {
                 stats.chromatic_passing = stats.chromatic_passing.saturating_add(1)
+            }
+            FunctionalRespellingKind::AugmentedSixth => {
+                stats.augmented_sixth = stats.augmented_sixth.saturating_add(1)
+            }
+            FunctionalRespellingKind::SecondaryDominant => {
+                stats.secondary_dominant = stats.secondary_dominant.saturating_add(1)
             }
         }
     }
@@ -1384,31 +1817,47 @@ fn canonical_master_functional_respelling_from_render(
         let render_keys = tonal_frame.explicit_key_vector.clone();
         let master_keys = functional_explicit_key_signatures(master_xml);
 
-        let candidate = if render_fifths != 0 {
+        let fixed_zero_signature = render_fifths == 0 && render_keys.len() == 1
+            && master_keys == render_keys;
+        let candidate = if render_fifths != 0 || fixed_zero_signature {
             if functional_opening_fifths(master_xml) != Some(render_fifths) {
                 return Err("functional master mirror is not bound to the render key".to_string());
             }
             let relative_minor_tonic = (7 * render_fifths + 9).rem_euclid(12);
-            let minor = tonal_frame.scorewide_final_bass == Some(relative_minor_tonic);
+            let minor = !fixed_zero_signature
+                && tonal_frame.scorewide_final_bass == Some(relative_minor_tonic);
             let major_tonic = (7 * render_fifths).rem_euclid(12);
             let tonic = if minor { relative_minor_tonic } else { major_tonic };
-            let mut spelling_plans = functional_respelling_plans_for_tonal_frame_from_measure(
-                master_xml, render_fifths, tonic, minor, None,
-            );
+            let mut spelling_plans = if fixed_zero_signature { Vec::new() } else {
+                functional_respelling_plans_for_tonal_frame_from_measure(
+                    master_xml, render_fifths, tonic, minor, None,
+                )
+            };
+            // The prospective reading projection has no committed key vector.
+            // At this sink the same proof must be bound to Master and Render.
+            spelling_plans.retain(|plan| !plan.kind.bound_harmonic());
             if master_keys == render_keys
                 && let Some((chromatic_candidates, _)) = bound_key_diatonic_plans(
                     master_xml, &parse_atomic_notes(master_xml), None,
                 )
             {
-                spelling_plans.extend(chromatic_candidates.into_iter()
-                    .filter(|plan| plan.kind == FunctionalRespellingKind::ChromaticPassing));
+                spelling_plans.extend(chromatic_candidates.into_iter().filter(|plan|
+                    plan.kind.bound_harmonic() || !fixed_zero_signature
+                        && plan.kind == FunctionalRespellingKind::ChromaticPassing));
                 // The existing functional plan keeps precedence at a shared note.
                 spelling_plans.sort_by_key(|plan| std::cmp::Reverse(plan.note_start));
                 spelling_plans.dedup_by_key(|plan| plan.note_start);
             }
+            let harmonic_ranges = |plans: &[FunctionalRespellingPlan]| plans.iter()
+                .filter(|plan| plan.kind.bound_harmonic())
+                .map(|plan| (plan.note_start, plan.note_end)).collect::<BTreeSet<_>>();
+            let expected_harmonic_ranges = harmonic_ranges(&spelling_plans);
             let plans = original_chain_functional_respelling_plans(
                 master_xml, master_xml, &[], original_chains, spelling_plans, None,
             )?;
+            if harmonic_ranges(&plans) != expected_harmonic_ranges {
+                return Err("functional master mirror bound harmonic group changed scope".to_string());
+            }
             edit_script = Some(
                 crate::master_state_identity::exact_script_from_descending_application(
                     functional_respelling_edits_for_tonal_frame_from_measure(
@@ -3227,3 +3676,11 @@ mod original_complete_chain_tests;
 #[cfg(test)]
 #[path = "../../tests/unit/bound_key_spelling.rs"]
 mod bound_key_spelling_tests;
+
+#[cfg(test)]
+#[path = "../../tests/unit/bound_augmented_sixth_spelling.rs"]
+mod bound_augmented_sixth_spelling_tests;
+
+#[cfg(test)]
+#[path = "../../tests/unit/bound_secondary_dominant_spelling.rs"]
+mod bound_secondary_dominant_spelling_tests;

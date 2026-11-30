@@ -1,8 +1,9 @@
 schema_version=1
-change_class=RefactorOnly
+change_class=MusicMutation
 from_version=0.10.1839
 to_version=0.10.1839
-reason=Legt zwei gleich wirkende Zweige bei unveränderter Prüfungsfolge zusammen
-warning_debt_closure=closed_current_warning_debt_v1
-change=modified|ZIP_KIND.txt|fnv64:e7787e927d9047d0
-change=modified|src/owned_interior_role.rs|fnv64:4b3a06f30cd2a20b
+reason=Die Tonsatzschreiber übernehmen belegte Durterzen einer Doppeldominantkadenz als ganze Gruppe und erhalten Gruppen mit Vorschlag in der Ausgangsschreibung.
+change=modified|ZIP_KIND.txt|fnv64:ee8fd769bc5c5371
+change=added|docs/selector_derivation_contract_bound_dominant_continuation_implementation.md|fnv64:86abcd6e082bc827
+change=modified|src/pipeline_shards/key_signature_enharmonic_report_core.rs|fnv64:ddcc1d1de77c380c
+change=added|tests/unit/bound_secondary_dominant_spelling.rs|fnv64:69e238eb9072a0df

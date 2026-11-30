@@ -1,10 +1,13 @@
 # Technische Referenz und Quellenarbeit
 
-Der unter Windows abgenommene Quellstand ist **r2058 / 0.10.1839**.
-Der Strict-Lauf mit Schuberts Deutschem Tanz lief ohne Clippy-Warnungen.
-Der Windows-Vollkorpus r2056 umfasst 15 Partituren. Die Aufrufreferenz
-beschreibt den Einstieg für den Windows-Launcher und das Programm.
-[Windows-Prüfbelege](evidence/r2058/README.md) · [Notenbilder r2056](examples/README.md#notenbilder)
+Windows hat den Quellstand **r2063 / 0.10.1839** im Vollkorpus mit
+15 Partituren und 58 PDF-Seiten abgenommen. Strict Clippy lief ohne Warnungen.
+Der Wiederholungslauf verwendete den Strict-Prüfbeleg desselben Quellstands und
+lieferte bytegleiche Master- und Render-MusicXML-Dateien sowie pixelgleiche
+PDF-Seitenbilder.
+[Windows-Prüfbelege](evidence/r2063/README.md) · [Notenbilder r2063](examples/README.md#notenbilder)
+
+Die veröffentlichte Windows-EXE hat den Stand **r2058**. [Windows-Download](../.github/README.md#dein-erstes-stück) · [Windows-Prüfbelege r2058](evidence/r2058/README.md)
 
 Das Projekt hat zwei eng verbundene Gegenstände:
 

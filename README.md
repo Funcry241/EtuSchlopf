@@ -15,12 +15,18 @@ Druckausgabe. In Schuberts Deutschem Tanz D. 783 Nr. 15 bleiben zwölf
 zusätzliche Viertelpausen sichtbar.
 
 Die Galerie zeigt **15 Partituren mit 58 PDF-Seiten** aus dem
-Windows-Vollkorpus **r2056**. Beim abgenommenen Quellstand
-**r2058 / 0.10.1839** lief Strict Clippy ohne Warnungen. Der Schubert-Lauf
-ergab dieselben beiden MusicXML-Dateien und dasselbe PDF-Seitenbild wie r2056.
+Windows-Vollkorpus **r2063 / 0.10.1839**. Der Wiederholungslauf
+bestätigt alle 30 Master- und Render-MusicXML-Dateien bytegenau und alle
+58 PDF-Seiten im Satzbild.
 
-[Windows-Download r2058](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2058-windows-preview) ·
-[Windows-Prüfbelege für r2058 und r2056](docs/evidence/r2058/README.md) ·
+In Chopins Etüde op. 10 Nr. 3 zeigt Takt 7 die automatische Lage einer
+Sechzehntelpause in der oberen Bassstimme. Die Takte 9 und 17 zeigen die
+enharmonische Schreibung gebundener Akkordtöne. Die Bildpaare vergleichen
+jeweils dieselbe Einspielung. [Pausenlage in Takt 7](docs/images/forum/chopin-p02-takt7-pausenlage-r2063.png) ·
+[Schreibweise in den Takten 9 und 17](docs/images/forum/chopin-p02-takte9-17-vorher-nachher-r2063.png)
+
+[Verfügbare Windows-Vorschau r2058](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2058-windows-preview) ·
+[Windows-Prüfbelege für r2063](docs/evidence/r2063/README.md) ·
 [Mathematik der Nebenstimmenpausen](docs/MATHEMATIK.md#kapitel-6-20)
 
 <a name="dein-erstes-stück"></a>

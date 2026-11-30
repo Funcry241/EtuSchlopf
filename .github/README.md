@@ -6,26 +6,26 @@
 
 ## Dein erstes Stück
 
-1. Lade die **Windows-EXE r2058 für x64** herunter. Für die PDF-Ausgabe brauchst du MuseScore. [EtuSchlopf-Windows-x64-r2058.exe](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2058-windows-preview/EtuSchlopf-Windows-x64-r2058.exe) · [MuseScore](https://musescore.org/de/download)
+1. Lade die veröffentlichte **Windows-EXE r2058 für x64** herunter. Für die PDF-Ausgabe brauchst du MuseScore. [EtuSchlopf-Windows-x64-r2058.exe](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2058-windows-preview/EtuSchlopf-Windows-x64-r2058.exe) · [MuseScore](https://musescore.org/de/download)
 2. Lege `Mein Stück.mid` und `Mein Stück.wav` in denselben Ordner. Beide Dateien müssen zur selben Einspielung gehören. Zum Ausprobieren kannst du das fertige MIDI/WAV-Paar entpacken. [Startbeispiel r2058 als ZIP](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2058-windows-preview/EtuSchlopf-Beispiel-r2058.zip)
 3. Ziehe die MIDI-Datei auf die EXE. Du kannst die EXE auch öffnen und den Pfad zur MIDI eingeben.
 4. Öffne im neuen Laufordner unter `EtuSchlopf-Ergebnisse` das PDF. Für die Weiterbearbeitung in MuseScore öffnest du die `.render.musicxml`. Verwendet der PDF-Export direkt den Master, öffnest du die `.musicxml`.
 
-Der Ergebnisordner liegt neben der MIDI. EtuSchlopf arbeitet dort mit Kopien der Eingaben. Bei einem Fehler zeigt die Konsole die Meldung. Wenn der Lauf einen Bericht geschrieben hat, findest du ihn im Laufordner als `.result.txt`. [Version und Prüfsummen](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2058-windows-preview)
+Der Ergebnisordner liegt neben der MIDI. EtuSchlopf arbeitet dort mit Kopien der Eingaben. Bei einem Fehler zeigt die Konsole die Meldung. Wenn der Lauf einen Bericht geschrieben hat, findest du ihn im Laufordner als `.result.txt`. [Version und Prüfsummen r2058](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2058-windows-preview) · [Windows-Prüfbelege r2058](../docs/evidence/r2058/README.md)
 
 > **In English:** EtuSchlopf uses a matching MIDI and WAV pair to produce piano sheet music as PDF and MusicXML. The Windows x64 preview uses MuseScore for PDF export. Issues in English are welcome.
 
 ## Notenbilder
 
-Die Galerie enthält alle 15 PDFs aus dem abgenommenen Windows-Lauf r2056. [Alle Notenbilder r2056](../docs/examples/README.md#notenbilder) · [Musikquellen](../docs/examples/README.md#quellen-und-rechte)
+Die Galerie enthält alle 15 Partituren aus dem abgenommenen Windows-Vollkorpus r2063. [Alle Notenbilder r2063](../docs/examples/README.md#notenbilder) · [Musikquellen](../docs/examples/README.md#quellen-und-rechte)
 
 | Bach · Fuge c-Moll BWV 847 | Chopin · Etüde E-Dur op. 10 Nr. 3 | Schubert · Deutscher Tanz As-Dur D. 783 Nr. 15 |
 | --- | --- | --- |
-| [![Bach, Fuge c-Moll, r2056](../docs/images/bwv847-fuge-r2056-ausschnitt.png)](../docs/examples/bwv847-fuge-r2056.pdf) | [![Chopin, Etüde E-Dur, r2056](../docs/images/chopin-op10-no3-p01-r2056-ausschnitt.png)](../docs/examples/chopin-op10-no3-p01-r2056.pdf) | [![Schubert, Deutscher Tanz, r2056](../docs/images/schubert-d783-no15-p18-r2056-ausschnitt.png)](../docs/examples/schubert-d783-no15-p18-r2056.pdf) |
+| [![Bach, Fuge c-Moll, r2063](../docs/images/bwv847-fuge-r2063-ausschnitt.png)](../docs/examples/bwv847-fuge-r2063.pdf) | [![Chopin, Etüde E-Dur, r2063](../docs/images/chopin-op10-no3-p01-r2063-ausschnitt.png)](../docs/examples/chopin-op10-no3-p01-r2063.pdf) | [![Schubert, Deutscher Tanz, r2063](../docs/images/schubert-d783-no15-p18-r2063-ausschnitt.png)](../docs/examples/schubert-d783-no15-p18-r2063.pdf) |
 
 ## Stand auf main
 
-**r2058 / 0.10.1839** ist der abgenommene Quellstand. Strict Clippy lief ohne Warnungen. Der Windows-Test mit Schuberts Deutschem Tanz bestätigt dieselben MusicXML-Dateien und PDF-Seitenbilder wie im Vollkorpus r2056. Dort enthält der Tanz zwölf sichtbare Viertelpausen mehr als in r2050. [Windows-Prüfbelege](../docs/evidence/r2058/README.md) · [Mathematik der Nebenstimmenpausen](../docs/MATHEMATIK.md#kapitel-6-20)
+Windows hat den Quellstand **r2063 / 0.10.1839** abgenommen. Der Vollkorpus umfasst 15 Partituren und 58 PDF-Seiten. Der Wiederholungslauf lieferte dieselben MusicXML-Dateien und PDF-Seitenbilder. In Chopins Etüde op. 10 Nr. 3 schreibt r2063 in Takt 9 der Einspielung p02 drei Töne als Ais. [Windows-Prüfbelege](../docs/evidence/r2063/README.md) · [Mathematik der Nebenstimmenpausen](../docs/MATHEMATIK.md#kapitel-6-20)
 
 EtuSchlopf ist experimentell. Bleiben Einsätze oder Taktgrenzen einer frei gespielten Aufnahme mehrdeutig, kann EtuSchlopf den Lauf abbrechen. Chopins Ballade op. 38 wird separat als Stresstest geführt. [Ballade op. 38](../docs/examples/chopin-op38-p01.md)
 

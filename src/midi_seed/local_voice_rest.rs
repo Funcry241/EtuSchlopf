@@ -3,6 +3,7 @@ use super::boundary_rest_role::{BoundaryRestOccurrence, bind_emitted_occurrence}
 use super::{MidiSeedNote, MidiSeedRhythmicCourses, NotationEventKind, NotationTimePlan};
 use crate::midi::source_time::WRITTEN_NOTE_VALUES;
 use anyhow::Result;
+use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 use std::ops::Range;
@@ -20,6 +21,7 @@ pub(super) struct PlannedLocalVoiceRest {
     physical_measure: Range<i64>,
     staff: u8,
     written_voice: usize,
+    register: Ordering,
 }
 
 #[derive(Debug)]
@@ -54,11 +56,11 @@ fn exact_source(
 /// supports, apart from how the generator numbers the cursors. Each carried
 /// pitched occurrence belongs to the same connected two-line conflict. A
 /// recycled lane serving a second unrelated component cannot authorize rests.
-fn has_one_separated_line(
+fn separated_line_register(
     input: &MidiSeedRhythmicCourses,
     members: &[(usize, Range<i64>)],
     sounding: &[usize],
-) -> bool {
+) -> Option<Ordering> {
     let mut present = BTreeSet::new();
     let mut pending = vec![sounding[0]];
     while let Some(slot) = pending.pop() {
@@ -66,9 +68,7 @@ fn has_one_separated_line(
             continue;
         }
         let row = &input.planned[slot];
-        let Some((_, support)) = members.iter().find(|(index, _)| *index == slot) else {
-            return false;
-        };
+        let (_, support) = members.iter().find(|(index, _)| *index == slot)?;
         for (other, other_support) in members {
             let peer = &input.planned[*other];
             let same_line = row.source_voice == peer.source_voice;
@@ -101,7 +101,7 @@ fn has_one_separated_line(
             .copied()
             .or(input.planned[slot].source_voice)
     };
-    counter_lines.len() == 1
+    let separated = counter_lines.len() == 1
         && sounding.iter().all(|slot| present.contains(slot))
         && present.iter().all(|&slot| {
             let row = &input.planned[slot];
@@ -110,7 +110,30 @@ fn has_one_separated_line(
                     .iter()
                     .filter(|(peer, _)| !present.contains(peer))
                     .all(|(peer, _)| !overlaps(&row.interval, &input.planned[*peer].interval))
-        })
+        });
+    if !separated {
+        return None;
+    }
+
+    // The register comparison describes only the sounding overlap of this
+    // already bound group. It does not select a voice or a rest height.
+    let mut side = None;
+    for &slot in sounding {
+        let note = &input.planned[slot];
+        for &peer in &present {
+            let other = &input.planned[peer];
+            if other.source_voice == own || !overlaps(&note.interval, &other.interval) {
+                continue;
+            }
+            let comparison = note.pitch.zip(other.pitch)
+                .map_or(Ordering::Equal, |(pitch, other_pitch)| pitch.cmp(&other_pitch));
+            if comparison == Ordering::Equal || side.is_some_and(|value| value != comparison) {
+                return Some(Ordering::Equal);
+            }
+            side = Some(comparison);
+        }
+    }
+    Some(side.unwrap_or(Ordering::Equal))
 }
 
 fn authorize_measure_line(
@@ -200,16 +223,60 @@ fn authorize_measure_line(
     // The exact runtime emission validates all source fragments and cursor
     // intervals independently. This decision adds measure coverage only to
     // the complete, positively separated presentation proved above.
-    if !has_one_separated_line(input, &members, &sounding) {
-        return Err(NoProof::IndependentLine);
-    }
+    let register = separated_line_register(input, &members, &sounding)
+        .ok_or(NoProof::IndependentLine)?;
     Ok(PlannedLocalVoiceRest {
         sounding,
         rests,
         physical_measure: bar,
         staff,
         written_voice: voice,
+        register,
     })
+}
+
+fn tied_boundary_sources(
+    input: &MidiSeedRhythmicCourses,
+    group: &PlannedLocalVoiceRest,
+    staff_by_course: &BTreeMap<super::RhythmicCreationIdentity, u8>,
+) -> (BTreeSet<usize>, BTreeSet<usize>) {
+    let mut previous = BTreeSet::new();
+    let mut next = BTreeSet::new();
+    for &slot in &group.sounding {
+        let row = &input.planned[slot];
+        let Some(source) = row.source else { continue };
+        let at_start = row.tie_stop && row.interval.start == group.physical_measure.start;
+        let at_end = row.tie_start && row.interval.end == group.physical_measure.end;
+        if !at_start && !at_end {
+            continue;
+        }
+        let mut left_matches = 0;
+        let mut right_matches = 0;
+        for (other_slot, other) in input.planned.iter().enumerate() {
+            if other.source != Some(source)
+                || other.pitch != row.pitch
+                || other.interval.is_empty()
+                || staff_by_course.get(&other.course) != Some(&group.staff)
+                || input.presentation_voices.get(&other_slot).copied().or(other.source_voice)
+                    != Some(group.written_voice)
+            {
+                continue;
+            }
+            if at_start && other.tie_start && other.interval.end == row.interval.start {
+                left_matches += 1;
+            }
+            if at_end && other.tie_stop && other.interval.start == row.interval.end {
+                right_matches += 1;
+            }
+        }
+        if left_matches == 1 {
+            previous.insert(source);
+        }
+        if right_matches == 1 {
+            next.insert(source);
+        }
+    }
+    (previous, next)
 }
 
 pub(super) fn plan(
@@ -272,6 +339,16 @@ pub(super) fn plan(
                         report,
                         "LocalVoiceRestGroup: measure_ordinal={ordinal}; staff={staff}; written_voice={voice}; outcome=bound; rests={}",
                         group.rests.len()
+                    );
+                    let register = match group.register {
+                        Ordering::Less => "below",
+                        Ordering::Equal => "open",
+                        Ordering::Greater => "above",
+                    };
+                    let (prior_ties, next_ties) = tied_boundary_sources(input, &group, &staff_by_course);
+                    let _ = writeln!(
+                        report,
+                        "LocalVoiceRestRegister: measure_ordinal={ordinal}; staff={staff}; written_voice={voice}; register={register}; seed_prior_tie_sources={prior_ties:?}; seed_next_tie_sources={next_ties:?}"
                     );
                     admitted.push(group);
                 }
