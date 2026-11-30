@@ -1,0 +1,49 @@
+name: Rest height render probe
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/distribution/rest-height-probe.py'
+      - '.github/workflows/rest-height-probe.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rest-height-probe-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  rest-height:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install measurement dependency
+        run: python -m pip install --disable-pip-version-check PyMuPDF==1.26.6
+      - name: Render synthetic MusicXML with MuseScore 4.7.5
+        shell: pwsh
+        run: |
+          $msi = Join-Path $env:RUNNER_TEMP 'MuseScore-rest-height.msi'
+          $rendererRoot = Join-Path $env:RUNNER_TEMP 'MuseScore-rest-height'
+          Invoke-WebRequest 'https://github.com/musescore/MuseScore/releases/download/v4.7.5/MuseScore-Studio-4.7.5.260831071-x86_64.msi' -OutFile $msi
+          $hash = (Get-FileHash $msi -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($hash -ne '07b0f3292612e2df4c7e0632deb790add51b218f0ee33f7fecaa6111dd279ec6') {
+            throw 'MuseScore MSI checksum mismatch'
+          }
+          $extract = Start-Process msiexec.exe -ArgumentList "/a `"$msi`" /qn TARGETDIR=`"$rendererRoot`"" -Wait -PassThru
+          if ($extract.ExitCode -ne 0) { throw "MuseScore extraction failed ($($extract.ExitCode))" }
+          $renderers = @(Get-ChildItem $rendererRoot -Recurse -File | Where-Object {
+            $_.Name -in 'MuseScore4.exe', 'MuseScore.exe', 'MuseScore Studio.exe'
+          })
+          if ($renderers.Count -ne 1) { throw 'Expected one MuseScore executable' }
+          python .github/distribution/rest-height-probe.py $renderers[0].FullName rest-height-evidence
+      - name: Keep synthetic inputs, native scores, output and measurements
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Rest-height-render-evidence
+          path: rest-height-evidence
+          if-no-files-found: error
