@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/distribution/rest-height-probe.py'
       - '.github/distribution/rest-score-probe.py'
+      - '.github/distribution/rest-voice-review.py'
       - '.github/workflows/rest-height-probe.yml'
 
 permissions:
@@ -47,6 +48,8 @@ jobs:
             $stem = "$examples/chopin-op10-no3-$($case.Id)-r2056"
             python .github/distribution/rest-score-probe.py $renderers[0].FullName "${stem}.render.musicxml" "${stem}.pdf" "rest-height-evidence/$($case.Id)" --measure $case.Measure --voice $case.Voice
             if ($LASTEXITCODE -ne 0) { throw "Published score probe failed for $($case.Id)" }
+            python .github/distribution/rest-voice-review.py "rest-height-evidence/$($case.Id)" "${stem}.render.musicxml" --measure $case.Measure --voice $case.Voice
+            if ($LASTEXITCODE -ne 0) { throw "Voice swap review failed for $($case.Id)" }
           }
       - name: Keep synthetic inputs, native scores, output and measurements
         if: always()

@@ -96,7 +96,7 @@ def write_variant(options, case, variant):
     return path
 
 
-def bass_middle(page, x):
+def staff_centers(page, x):
     staves = {}
     for drawing in page.get_drawings():
         if "s" not in drawing["type"]:
@@ -116,7 +116,11 @@ def bass_middle(page, x):
             steps = [b - a for a, b in zip(lines, lines[1:])]
             if max(steps) - min(steps) < 0.02 and min(steps) > 2:
                 groups.append((lines[2], median(steps)))
-    groups = sorted(set(groups))
+    return sorted(set(groups))
+
+
+def bass_middle(page, x):
+    groups = staff_centers(page, x)
     if len(groups) < 2:
         raise ValueError(f"Unbound bass staff at x={x:.3f}, staff candidates {groups}")
     return groups[1]
