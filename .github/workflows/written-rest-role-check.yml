@@ -26,6 +26,6 @@ jobs:
       - name: Install Rust and Clippy
         run: rustup toolchain install 1.98.0 --profile minimal --component clippy
       - name: Check Rust warnings
-        run: cargo +1.98.0 clippy --locked --lib --tests -- -D warnings
+        run: cargo +1.98.0 clippy --locked --bin etuschlopf --tests -- -D warnings
       - name: Check the written rest role and neighbor report
-        run: cargo +1.98.0 test --locked --lib midi_seed::interior_rest_role::tests
+        run: cargo +1.98.0 test --locked --bin etuschlopf midi_seed::interior_rest_role::tests
