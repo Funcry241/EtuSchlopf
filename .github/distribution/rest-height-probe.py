@@ -161,6 +161,23 @@ def positions(path):
         return result
 
 
+def native_bass_rests(path):
+    root = ET.parse(path).getroot()
+    measure = root.find("./Score/Staff[@id='2']/Measure")
+    if measure is None:
+        raise ValueError(f"Missing native bass measure in {path.name}")
+    rests = []
+    for number, voice in enumerate(measure.findall("voice"), start=1):
+        for rest in voice.findall("Rest"):
+            rests.append({
+                "native_voice": number,
+                "properties": ET.tostring(rest, encoding="unicode").strip(),
+            })
+    if len(rests) < len(COLORS):
+        raise ValueError(f"Missing native rests in {path.name}")
+    return rests
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("renderer", type=Path, help="MuseScore executable")
@@ -179,6 +196,7 @@ def main():
             exits = render(exe, source, output)
             pair[label] = {kind: positions(source.with_suffix(f".{kind}")) for kind in ("svg", "pdf")}
             pair[label]["renderer_exit_by_format"] = exits
+            pair[label]["native_bass_rests"] = native_bass_rests(source.with_suffix(".mscx"))
         pair["d3_minus_automatic_in_spaces"] = {
             fmt: {
                 duration: round(
