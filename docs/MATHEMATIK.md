@@ -1,6 +1,6 @@
 # Mathematik in EtuSchlopf
 
-**Wie lange soll eine gespielte Note im Notenbild stehen?** EtuSchlopf leitet die Dauer einer frei gespielten Klaviernote aus den Einsätzen, der Artikulation und den gleichzeitig laufenden Stimmen ab. Beim Vergleich mit einer Druckvorlage lassen sich Einsatz, Tonhöhe und geschriebene Dauer einzeln prüfen. Die folgenden Formeln beschreiben diese Entscheidungen und die Grenzen der Auswertung. [Aktuelle Referenzen](examples/README.md#aktuelle-referenzen) · [Aktueller Windows-Prüfbeleg r2056/r2058](evidence/r2058/README.md)
+**Wie lange soll eine gespielte Note im Notenbild stehen?** EtuSchlopf leitet die Dauer einer frei gespielten Klaviernote aus den Einsätzen, der Artikulation und den gleichzeitig laufenden Stimmen ab. Beim Vergleich mit einer Druckvorlage lassen sich Einsatz, Tonhöhe und geschriebene Dauer einzeln prüfen. Die folgenden Formeln beschreiben diese Entscheidungen und die Grenzen der Auswertung. [Aktuelle Referenzen](examples/README.md#aktuelle-referenzen) · [Aktueller Windows-Prüfbeleg r2063](evidence/r2063/README.md)
 
 Diese Seite bündelt die Mathematik des Projekts. Für einen Verweis genügt die Kapitelnummer, etwa [Kapitel 3.2 · Folgeeinsatz oder Akkordende](#kapitel-3-2). Bestehende Kapitel behalten ihre Nummer.
 
@@ -30,6 +30,7 @@ Diese Seite bündelt die Mathematik des Projekts. Für einen Verweis genügt die
   - [6.7 Wiederholung bei anderer Tonhöhe und anderem Tempo](#kapitel-6-7)
   - [6.8 Quadratische Verteilungskosten](#kapitel-6-8)
   - [6.9 Tonartprofil und Schreibweise](#kapitel-6-9)
+    - [6.9.1 Gebundene Schreibung der Durterz](#kapitel-6-9-1)
   - [6.10 Separater Schlüsselplan und gemeinsamer Registerkurs sind verschiedene Zielfunktionen](#kapitel-6-10)
   - [6.11 Graphzeugen der Spielformel](#kapitel-6-11)
   - [6.12 Audio: Pulsanalyse und Goertzel-Rekurrenz](#kapitel-6-12)
@@ -66,7 +67,7 @@ Diese Seite bündelt die Mathematik des Projekts. Für einen Verweis genügt die
 | --- | --- |
 | Wie gelangt eine frei gespielte Note in den gedruckten Takt? | [Kapitel 3 · Vom Anschlag zur geschriebenen Dauer](#kapitel-3) |
 | Welche Zusammenhänge beschreibt das Modell für Stimmen, Register und Seiten? | [Kapitel 4 · Verfahrensfamilien](#kapitel-4) und [Kapitel 6 · Formeln](#kapitel-6) |
-| Was wurde mit welchen Stücken geprüft? | [Kapitel 9 · Korpusprüfung](#kapitel-9) · [Windows-Vollkorpus r2056 und Nachprüfung r2058](evidence/r2058/README.md) |
+| Was wurde mit welchen Stücken geprüft? | [Kapitel 9 · Korpusprüfung](#kapitel-9) · [Windows-Vollkorpus r2063 und Wiederholung](#r2063-windows-vollkorpus) |
 | Woran ließe sich als Nächstes arbeiten? | [Kapitel 10 · Nächste mathematische Vorhaben](#kapitel-10) |
 
 <a name="kapitel-1"></a>
@@ -593,6 +594,26 @@ Die Indikatoren stehen für Skalenmitgliedschaft $S_n$, Tonika $T_n$, Dominante 
 
 Dies ist eine Projekteinstellung und kein statistisch kalibrierter Tonartbeweis. Die tatsächliche Schreibweisenentscheidung verlangt zusätzliche Bedingungen zu Geltungsbereich, Stabilität, konkurrierenden Lesarten und Vorzeichenkosten. Enharmonische Umbenennung darf die klingende Tonhöhe nicht verändern. Ein Profilwert allein erteilt weder eine neue Tonhöhe noch eine neue Abschnittsgrenze. Als Vergleich untersuchen Bouquillard und Jacquemard, wie enharmonische Schreibweisen sowie lokale und globale Tonarten gemeinsam geschätzt werden können.<a name="beleg-6-9-tonart"></a><sup><a href="#quelle-bouquillard-jacquemard">[39]</a></sup>
 
+<a name="kapitel-6-9-1"></a>
+
+#### 6.9.1 Gebundene Schreibung der Durterz
+
+Für ein Tonvorkommen $n$ mit MIDI-Tonhöhe $p_n$, Einsatz $a_n$ und klingender Dauer $d_n$ sei $K_r(t)$ die Menge der zum Zeitpunkt $t$ klingenden Tonklassen relativ zum Grundton $r$. Mehrere Oktavlagen derselben Tonklasse zählen in dieser Menge einmal. Die Zuordnung zu den einzelnen Quellenereignissen bleibt erhalten.
+
+```math
+K_r(t)=\bigl\{(p_n-r)\bmod 12\;\bigm|\;d_n>0,\ a_n\le t<a_n+d_n\bigr\}.
+```
+
+Ein eindeutig gebundener Durdreiklang hat relativ zum Grundton die Klassen $\{0,4,7\}$, ein vollständiger Dominantseptakkord $\{0,4,7,10\}$. Für den Klangton bei vier Halbtönen bestimmt der Grundtonbuchstabe den Terzbuchstaben. Mit dem Buchstabenindex $i$ im Zyklus C–D–E–F–G–A–H ist das $i+2\pmod 7$. Oktave und Vorzeichen der neuen Schreibung ergeben zusammen dieselbe MIDI-Tonhöhe. Auf weitere neu angeschlagene oder oktavierte Vorkommen wird die Schreibung erst mit einem eigenen Fortsetzungsbeleg angewandt. [Fehlerklassendefinition](selector_derivation_contract_bound_chromatic_chord_third.md)
+
+**Fortsetzung in eine französische übermäßige Sexte.** In der gebundenen unteren Stimme verlangt der Satzpfad eine lückenlose Folge. Der vierstimmige Schlussklang hat relativ zu seinem Basston die Klassen $\{0,4,6,10\}$. Seine Randtöne gehen am Taktwechsel je einen Halbton nach außen und erreichen eine Oktave. Oberstimmenverdopplungen müssen an den belegten Zeitgrenzen der unteren Folge einsetzen und enden. Im Windows-Korpus schreibt dieser bereits in r2062 genutzte Pfad in Chopin op. 10 Nr. 3, Takt 17, je 15 Vorkommen als Ais in p01 und p02. In jeder Einspielung stehen sieben Ais oben und acht unten, jeweils in Master und Render. [Umsetzungsvertrag](selector_derivation_contract_bound_chromatic_chord_third_implementation.md) · [Windows-Beleg](evidence/r2063/README.md#gebundene-durterzen)
+
+**Doppeldominante zur Dominante und Tonika.** In einem gebundenen Durrahmen mit Tonikaklasse $q$ liegen die Grundtöne von Doppeldominante und Dominante bei $q+2$ und $q+7$ modulo 12. Am ersten Träger muss ein vollständiger Durdreiklang tatsächlich gemeinsam klingen. Die weiteren Angriffe müssen bis zum Wechsel mit seiner Akkordfunktion vereinbar bleiben und der Bass muss sie tragen. Beim Übergang zur Dominante müssen deren Grundton, große Terz und kleine Septime gemeinsam klingen. Vom Wechsel bis zum Taktende enthält die Vereinigung der zu den Angriffszeitpunkten klingenden Tonklassen genau die vier Töne des Dominantseptakkords. Am folgenden Taktanfang belegen Tonika im Bass und ihre große Terz den Zielklang. Jede obere Oktavverdopplung braucht ihren gleichzeitigen, zeitlich gebundenen Akkordträger. [Umsetzungsvertrag](selector_derivation_contract_bound_dominant_continuation_implementation.md)
+
+In p02, Takt 9, ergibt sich Fis-Dur über Cis, gefolgt von H7 und E-Dur. r2063 schreibt die Fis-Dur-Terz an drei Vorkommen als Ais. In beiden XML-Stufen betrifft das den unteren Ton zu Beginn und die beiden Oktavlagen am dritten Sechzehntel. In p01 bleibt die entsprechende Gruppe mit Vorschlagsnote in ihrer Ausgangsschreibung. Ein Vorschlag würde für die Freigabe zusätzlich den Nachweis des freien Vorzeichenplatzes brauchen. Takt 16 bleibt offen. Dort fehlt der vollständige Beleg für die zusammenhängenden Schreibentscheidungen. Die Beispiele prüfen die unabhängig formulierten Bedingungen. Werk, Taktnummer und Zahl der Korpustreffer geben keine Schreibfreigabe. [Windows-Beleg](evidence/r2063/README.md#gebundene-durterzen)
+
+Der Render-Schreiber übernimmt nur vollständige Gruppen und der Master-Spiegel bindet dieselbe Entscheidung an die ursprünglichen Vorkommen. Klingende Tonhöhe, Einsatz, Dauer, Stimmen, Haltebögen, Pausen und die Vorzeichnung bleiben erhalten. Ungeklärte gleichklingende Vorkommen oder konkurrierende Vorzeichenzustände halten die Gruppe offen. [Geltungsbereich und Nachweis](selector_derivation_contract_bound_chromatic_chord_third.md)
+
 <a name="kapitel-6-10"></a>
 <a name="separater-schlüsselplan-und-gemeinsamer-registerkurs-sind-verschiedene-zielfunktionen"></a>
 
@@ -911,6 +932,10 @@ Zwei zeitlich gebundene Noten können im selben Ausgabekanal liegen, wenn eine z
 
 ## 9 Korpusprüfung und Grenzen
 
+<a name="r2063-windows-vollkorpus"></a>
+
+Der Windows-Vollkorpus r2063 und seine Wiederholung umfassen jeweils **15 erfolgreiche Projekte mit 58 PDF-Seiten**. Gegenüber r2062 bleiben 28 der 30 Master- und Render-MusicXML-Dateien bytegleich. Die beiden geänderten Dateien gehören zu Chopin p02. In beiden enthalten die Unterschiede genau die drei enharmonischen Tonumschreibungen in Takt 9. Die dekomprimierten Seiteninhalte der 57 übrigen PDF-Seiten stimmen überein. Zwischen beiden r2063-Läufen sind alle 30 MusicXML-Dateien bytegleich und alle 58 dekomprimierten PDF-Seiteninhalte gleich. [Windows-Vollkorpus und Wiederholung](evidence/r2063/README.md#windows-vollkorpus) · [Gebundene Durterzen](#kapitel-6-9-1)
+
 Der Windows-Vollkorpus r2056 umfasst 15 erfolgreich ausgeführte Projekte mit 58 PDF-Seiten. Gegenüber r2050 sind 54 Seiten bei 144 dpi pixelgleich. Der Lauf belegt die erhaltenen Pausen und das daraus entstandene Notenbild in Schuberts Deutschem Tanz. Die geschriebenen Tonereignisse bleiben im Korpus erhalten. Der separate Windows-Schubert-Lauf r2058 meldet null Strict-Clippy-Warnungen und 3.345 bestandene Tests bei zehn übersprungenen Tests. Beide MusicXML-Dateien sind bytegleich zu r2056 und beide PDF-Seiten bei 144 dpi pixelgleich. [Windows-Prüfbeleg](evidence/r2058/README.md) · [Notenbilder](examples/README.md#notenbilder)
 
 Der Windows-Vollkorpus r2036 umfasst 15 Partituren mit 58 PDF-Seiten. Alle 15 Projekte endeten mit Exitcode 0 und vollständigen Ausgabedateien. Im Testlauf bestanden 3.286 Tests, zehn wurden übersprungen. Gegenüber r2034 sind alle 15 für den Druck verwendeten MusicXML-Dateien bytegleich und alle 58 PDF-Seiten bei 144 dpi pixelgleich. [Windows-Prüfbeleg r2036](evidence/r2036/README.md) · [Notenbilder](examples/README.md#notenbilder)
@@ -1013,6 +1038,10 @@ Der Vorabbericht in r2058 erfasst für zusätzliche Gruppen mit offenem Geometri
 Für bereits gebundene Pausen prüft der lesende Bindungsbericht an der tatsächlich gewählten Druckquelle getrennt, ob das ursprüngliche Pausenvorkommen fortgeführt wurde und ob alle Druckeingaben des eingefrorenen Zusammenhangs über die Schreibübergaben hinweg unverändert belegt sind. [Bindungsbericht für native Innenpausen](selector_derivation_contract_native_inner_rest_binding_report.md)
 
 Für neue Bindungen fehlt noch ein Geometrienachweis, den die zuständige Regel vor dem Schreiben verwenden kann. Dazu braucht sie eine Untergrenze von 0,50 Zwischenräumen über alle erlaubten Layoutlagen. Eine einzelne Messung bestätigt nur die konkret geprüfte Fassung. [Zulassung der Stimmrolle](#kapitel-6-19)
+
+<a name="ersatzentscheidung-a-prime"></a>
+
+**Offene Alternative A′ für Pausenträger.** Im ersten Windows-Lauf r2063 stellt die Pausenarithmetik nach einer zwischenzeitlichen Ersetzung durch neutrale Cursorzeit 58 Pausenträger wieder her. Ihre XML-Felder stimmen mit denen der jeweiligen Ausgangspause überein. Am Ende sind 21 davon mit denselben Stimmkoordinaten sichtbar belegt. Die Alternative würde geeignete Pausenträger direkt bewahren. Dafür fehlt die bis zum tatsächlichen Eingriff fortgesetzte Bindung an das ursprüngliche Vorkommen und seine Rolle im gewählten Render-Zustand. Für die Abnahme steht zudem ein direkter Windows-Vergleich aus, der dieselben späteren Entscheidungen und das gleiche finale Notenbild bestätigt. A′ ist in r2063 nicht umgesetzt. [Windows-Prüfstand](evidence/r2063/README.md#pausenträger-zwischen-ir16-und-ir17) · [Erhalt gebundener Pausen](#kapitel-6-20)
 
 <a name="kapitel-11"></a>
 <a name="herkunft-und-eigenanteil"></a>

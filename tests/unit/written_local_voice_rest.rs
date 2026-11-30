@@ -58,6 +58,9 @@ fn emits_and_binds_both_edges_of_one_measure_local_line() {
                 .written_role_report
                 .contains("LocalVoiceRestAdmission: groups=1")
         );
+        assert!(stats.written_role_report.contains(
+            "register=below; seed_prior_tie_sources={}; seed_next_tie_sources={}"
+        ), "{}", stats.written_role_report);
     }
 }
 
@@ -105,4 +108,35 @@ fn distinguishes_the_other_lines_sound_at_the_same_pitch_in_the_gap() {
     assert!(group.sounding.iter().all(|member| member.source == Some(1)));
     assert_eq!(group.rests.first().unwrap().interval.start, 0);
     assert_eq!(group.rests.last().unwrap().interval.end, 384);
+    assert!(stats.written_role_report.contains("register=open;"), "{}", stats.written_role_report);
+}
+
+#[test]
+fn boundary_report_requires_a_unique_matching_source_fragment() {
+    use super::{BTreeMap, BTreeSet, plan, tied_boundary_sources};
+
+    let (_, stats) = emitted_in_meter(&[(77, 0, 384), (65, 96, 96)], 4);
+    let mut seed = stats.rhythmic_courses;
+    let groups = plan(&seed, &stats.notation_time, &mut String::new());
+    let [group] = groups.as_slice() else { panic!("expected one authored line"); };
+    let staff_by_course = seed.courses.iter().map(|course| (course.creation, course.staff))
+        .collect::<BTreeMap<_, _>>();
+    let row = &mut seed.planned[group.sounding[0]];
+    let source = row.source.unwrap();
+    row.tie_start = true;
+    row.interval.end = group.physical_measure.end;
+    let mut continuation = row.clone();
+    continuation.interval = group.physical_measure.end..group.physical_measure.end + 96;
+    continuation.tie_stop = true;
+    continuation.tie_start = false;
+    seed.planned.push(continuation.clone());
+    assert_eq!(
+        tied_boundary_sources(&seed, group, &staff_by_course),
+        (BTreeSet::new(), BTreeSet::from([source]))
+    );
+    seed.planned.push(continuation);
+    assert_eq!(
+        tied_boundary_sources(&seed, group, &staff_by_course),
+        (BTreeSet::new(), BTreeSet::new())
+    );
 }

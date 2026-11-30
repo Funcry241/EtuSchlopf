@@ -1,10 +1,12 @@
 # Wegweiser durch die Dokumentation
 
-Der Windows-Vollkorpus **r2056** umfasst 15 Stücke und 58 PDF-Seiten. Für **r2058** liegen der Windows-Strict-Lauf ohne Clippy-Warnungen und der Vergleichslauf mit Schuberts Deutschem Tanz vor. [Notenbilder r2056](examples/README.md#notenbilder) · [Windows-Prüfbelege](evidence/r2058/README.md)
+Windows hat **r2063 / 0.10.1839** im Vollkorpus mit 15 Partituren und 58 PDF-Seiten abgenommen. Der Wiederholungslauf lieferte dieselben MusicXML-Dateien und PDF-Seitenbilder. [Notenbilder r2063](examples/README.md#notenbilder) · [Windows-Prüfbelege](evidence/r2063/README.md)
+
+Die veröffentlichte Windows-EXE zum Ausprobieren hat den Stand **r2058**. [Windows-Prüfbelege r2058](evidence/r2058/README.md)
 
 | Aufgabe | Einstieg |
 | --- | --- |
-| Windows-EXE herunterladen und erstes Stück verarbeiten | [Erster Start und Download](../.github/README.md#dein-erstes-stück) |
+| Windows-EXE r2058 herunterladen und erstes Stück verarbeiten | [Erster Start und Download](../.github/README.md#dein-erstes-stück) |
 | Noten ansehen, bevor du etwas installierst | [Alle 15 Notenbilder](examples/README.md#notenbilder) |
 | Eine falsche Note oder ein Startproblem melden | [Kurzer Fehlerbericht](https://github.com/Funcry241/EtuSchlopf/issues/new?template=01_fehler.md) |
 | Aufrufe und Optionen des Launchers und der Engine | [Aufrufreferenz](DEVELOPMENT.md#vollständige-aufrufreferenz) |
@@ -13,5 +15,5 @@ Der Windows-Vollkorpus **r2056** umfasst 15 Stücke und 58 PDF-Seiten. Für **r2
 | Umgang miteinander und Moderation | [Verhaltenskodex](CODE_OF_CONDUCT.md) |
 | Bedienhürden und bekannte Grenzen | [Barrierefreiheit](ACCESSIBILITY.md) |
 | Welche Mathematik wo genutzt wird und was das Notenbild ändert | [Kapitelübersicht](MATHEMATIK.md) und [Nebenstimmenpausen](MATHEMATIK.md#kapitel-6-20) |
-| Quellstand, Vollkorpus und Windows-Abnahme prüfen | [Prüfbelege für r2058 und r2056](evidence/r2058/README.md) |
+| Quellstand, Vollkorpus und Windows-Abnahme prüfen | [Prüfbelege für r2063](evidence/r2063/README.md) |
 | Lizenzen und Fremdkomponenten | [Fremdlizenzhinweise](THIRD_PARTY_NOTICES.md) und [Musikquellen](examples/README.md#quellen-und-rechte) |
