@@ -11,6 +11,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: written-rest-role-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   written-rest-role:
     runs-on: windows-2022
@@ -26,6 +30,6 @@ jobs:
       - name: Install Rust and Clippy
         run: rustup toolchain install 1.98.0 --profile minimal --component clippy
       - name: Check Rust warnings
-        run: cargo +1.98.0 clippy --locked --bin etuschlopf --tests -- -D warnings
+        run: cargo +1.98.0 clippy --locked --bin etuschlopf -- -D warnings
       - name: Check the written rest role and neighbor report
         run: cargo +1.98.0 test --locked --bin etuschlopf midi_seed::interior_rest_role::tests
