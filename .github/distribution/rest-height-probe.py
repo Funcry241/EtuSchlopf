@@ -70,13 +70,15 @@ def render(exe, source, output):
     for kind in ("svg", "pdf", "mscx"):
         target = output / f"{source.stem}.{kind}"
         result = subprocess.run(
-            [str(exe), "-s", "-w", "-o", str(target), str(source)],
+            [str(exe), "-o", str(target), str(source)],
             capture_output=True, timeout=100,
         )
         log = result.stdout + result.stderr
         target.with_suffix(f".{kind}.log").write_bytes(log)
         code = result.returncode & 0xFFFFFFFF
+        print(f"{target.name}: renderer exit 0x{code:08X}", flush=True)
         if code not in (0, 0xC0000005):
+            print(log[-1500:].decode(errors="replace"), flush=True)
             result.check_returncode()
         if kind == "svg" and not target.is_file():
             pages = sorted(output.glob(f"{source.stem}-*.svg"))
