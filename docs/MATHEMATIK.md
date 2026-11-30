@@ -87,7 +87,7 @@ Hochgestellte Ziffern führen von einer Aussage zu ihrer Fundstelle in [Kapitel 
 | Entscheidet | Ein bestehender fachlicher Owner kann das Ergebnis unter seinen weiteren Bedingungen für eine Auswahl oder Materialisierung verwenden. Nicht jede Auswertung wird übernommen. |
 | Misst / prüft | Liefert Beobachtungen, Gegenbeispiele oder eine Prüfung; erhält dadurch keine musikalische Schreibbefugnis. |
 | Technische Erhaltung | Verändert Aufwand oder Aufbewahrung unter einem Äquivalenznachweis, ohne eine neue musikalische Präferenz einzuführen. |
-| Entwurf | Noch keine produktive Implementierung der beschriebenen Gesamtaufgabe. |
+| Entwurf | Beschreibt die geplante Gesamtregel. Bereits umgesetzte oder geprüfte Teile sind an ihrem jeweiligen Beleg erkennbar. |
 
 `UNKNOWN`, eine unvollständige Suche und eine bewiesene Unzulässigkeit sind unterschiedliche Ergebnisse. Fehlende Information wird weder zu Nullkosten noch zu einer Erlaubnis. „Optimal“ bedeutet höchstens optimal im ausdrücklich gebundenen Modell und Suchraum.
 
@@ -122,7 +122,7 @@ Die SchlopfFormel fasst den Zulässigkeitsnachweis zusammen. SSC erfasst die Not
 
 ### 2.1a SchlopfKopfFormel für allgemeine Notationsentscheidungen
 
-**Entwurf.** Die SchlopfKopfFormel bestimmt, ob eine Fassung geändert werden soll und welcher Vorschlag fachlich begründet ist. Ihr erster Anwendungsfall sind Notenhälse.
+Die SchlopfKopfFormel beschreibt die **geplante Auswahlregel** für fachlich begründete Änderungen. Ihr erster Anwendungsfall sind Notenhälse. Für deren Vorschaufassung liegt ein [geometrischer Audit-Beleg](#kapitel-6-18) vor.
 
 **Kontext und Entsprechung.** Für eine Regel $r$ ist $\pi_r(s)$ der für die Entscheidung relevante Kontext im Notationszustand $s$. Erhält eine Bijektion $\psi$ zwischen zwei Situationen alle deklarierten Merkmale und Beziehungen, überträgt sie auch die Anweisung auf die entsprechenden Elemente.
 
@@ -215,7 +215,7 @@ Ein Ausschluss muss in jeder relevanten Fassung tragen. Er kann auf einem deklar
 
 ### 2.2 Schlöpfchen-Formel für die Seitenfüllung
 
-Der Entwurf ordnet zulässige Seitenpläne nach drei Kriterien.
+Die geplante Gesamtregel ordnet zulässige Seitenpläne nach drei Kriterien.
 
 ```math
 x^\star\in\underset{x\in\mathcal F}{\mathrm{argmin}_{\mathrm{lex}}}
@@ -226,7 +226,7 @@ $D$ bezeichnet übermäßige Dehnung, $U$ die Unausgewogenheit der Seitenfüllun
 
 $\mathcal F$ müsste die tatsächlich lesbaren und materialisierbaren Kandidaten enthalten. Lesbarkeit ist darin Voraussetzung. Horizontale Taktprofile, vertikale Systemhüllen und Seitenbelegung sind getrennte Größen; die Systemreihenfolge bleibt erhalten. Knuth und Plass bewerten Umbruchpläne für ganze Textabsätze. Renz untersucht im Notensatz, wie die Wahl der Systemumbrüche zugleich die Seitenfüllung beeinflusst.<a name="beleg-2-2-umbruch"></a><sup><a href="#quelle-knuth">[23]</a> <a href="#quelle-renz">[25]</a></sup>
 
-**Status:** Diese Gesamtformel ist nicht als vollständiger Seitenoptimierer implementiert. Die horizontale Systemplanung und der begrenzte gemeinsame Seiten- und Systemplan sind bereits implementiert. Für eine allgemeine Seitenverdichtung fehlen belegte sichtbare Mindestabstände und eine durchgängige Vergleichsgrundlage. Aus einer großen beobachteten Lücke folgt weder ein Mindestabstand noch automatisch die Erlaubnis zum Zusammenrücken.
+**Stand der Umsetzung.** Der produktive Layoutpfad umfasst die horizontale Systemplanung und eine begrenzte gemeinsame Seiten- und Systemplanung. Für die allgemeine Seitenverdichtung nach der Schlöpfchen-Formel fehlen belegte sichtbare Mindestabstände und eine durchgängige Vergleichsgrundlage. Aus einer großen beobachteten Lücke folgt weder ein Mindestabstand noch automatisch die Erlaubnis zum Zusammenrücken.
 
 [Fehlerklasse zur unnötig beibehaltenen Seite](selector_derivation_contract_redundant_page_retention.md) · [Implementierter Seiten- und Systemplan](../src/pipeline_shards/horizontal_layout_global_page_system.rs)
 
@@ -305,7 +305,7 @@ Die passenden Partner mit eigenem Folgeeinsatz müssen sich über das geschriebe
 
 #### 3.2a Ende am Folgeeinsatz derselben Linie
 
-**Entwurf für den MIDI-Zweig.** Der direkte MIDI-Pfad schreibt zunächst einen aus der Tastendauer und dem örtlichen Puls abgeleiteten Notenwert $d_0(i)$. Ein belegter Folgeeinsatz $j$ derselben Linie liefert einen früheren Endpunkt im Notenraster. Die musikalische Bindung stützt sich auf Quellanschläge, Tonhöhen und Tastenloslasszeiten. Halsgruppen, Darstellungsrollen und MusicXML-Stimmnummern liegen außerhalb dieser Entscheidung. [Direkte MIDI-Dauerableitung](../src/inferred_performance_timing.rs) · [Pfadwahl](../src/pipeline_shards/pipeline_orchestrator_project_setup_stages.rs#L355)
+Der direkte MIDI-Pfad leitet den Ausgangsnotenwert $d_0(i)$ aus der Tastendauer und dem örtlichen Puls ab. Die folgende Verkürzungsregel ist ein Modell mit synthetischen Proben. Darin liefert ein belegter Folgeeinsatz $j$ derselben Linie einen früheren Endpunkt im Notenraster. Die musikalische Bindung stützt sich auf Quellanschläge, Tonhöhen und Tastenloslasszeiten. Halsgruppen, Darstellungsrollen und MusicXML-Stimmnummern liegen außerhalb dieser Entscheidung. [Direkte MIDI-Dauerableitung](../src/inferred_performance_timing.rs) · [Pfadwahl](../src/pipeline_shards/pipeline_orchestrator_project_setup_stages.rs#L355)
 
 **A1 · Bindung des Folgeeinsatzes.** $F_+(w)$ und $F_-(w)$ sind die besten Kosten vollständiger zulässiger Pläne mit beziehungsweise ohne die Kante $i\to j$ beim Kostenprofil $w$. $W$ enthält die vorab festgelegten Variationen der Kostengewichte, einschließlich der Kosten für ein eigenes Tonende. Die Kante ist unabhängig zu binden und muss in jedem Profil den strikten Abstand einhalten.
 
@@ -396,7 +396,7 @@ Die Quellstellen nennen die jeweiligen Implementierungsstellen, nicht automatisc
 | 25 | Basic Pitch: fremdes neuronales Transkriptionsmodell und unabhängiger Sensorvergleich<a name="beleg-4-verfahren-25"></a><sup><a href="#quelle-basic">[32]</a></sup> | Separater Sensor / Audit. Keine automatische Übernahme in die kanonische musikalische Quelle. | [Sensorqualifikation](../src/audit_only/wav_pitch_sensor_qualification.rs), [Sensorbenchmark](../src/audit_only/wav_pitch_external_sensor_benchmark.rs) |
 | 26 | Horizontaler Systemumbruch: endliche Partitionen, Kapazität und lexikografische Kosten<a name="beleg-4-verfahren-26"></a><sup><a href="#quelle-hegazy">[24]</a></sup> | Entscheidet im vorhandenen Layoutpfad. Seitenumfang und echte Lesbarkeit sind damit nicht global optimiert. | [horizontal_layout_global_reflow.rs](../src/pipeline_shards/horizontal_layout_global_reflow.rs) |
 | 27 | Renderer-Geometrie: Hüllen, Rechteckschnitt, Abstände und Umbruch-Readback | Misst / prüft nur unterstützte, eindeutig zugeordnete Geometrie. Kein vollständiger automatischer Schönheitsbeweis. | [Seitenabstände](../src/audit_only/renderer_page_clearance.rs), [Systemumbrüche](../src/audit_only/renderer_system_break_readback.rs) |
-| 28 | Lexikografische Seitenpackung nach Schlöpfchen | Entwurf; von der vorhandenen Systemplanung getrennt. | [Seitenfehlerklasse](selector_derivation_contract_redundant_page_retention.md) |
+| 28 | Lexikografische Seitenpackung nach Schlöpfchen | Entwurf für die allgemeine Seitenfüllung. [Systemumbruch und begrenzte gemeinsame Planung](#kapitel-6-13) sind implementiert. | [Seitenfehlerklasse](selector_derivation_contract_redundant_page_retention.md) |
 | 29 | Präfixsummen und binäre Intervallsuche für dieselben additiven Kosten | Technische Erhaltung. Beschleunigung, keine neue musikalische Zielgröße. | [Schlüsselplanung](../src/structural_write_authority/rustig_clef_planning.rs), [Äquivalenzvertrag](selector_derivation_contract_exact_clef_passage_prefix_costs_r1652.md) |
 | 30 | Indizierte Existenzprüfung von Bogenendpunkten | Technische Erhaltung im bestehenden Owner. Kein allgemeines optimales bipartites Bogenmatching. | [Verfahrensnachweis](indexed_slur_endpoint_pairing_r1666.md) |
 | 31 | Erreichbarkeit im Aufrufgraph, Capability- und Herkunftsprüfungen | Technische Zulassungsprüfungen. Pfad- und Quelltextprüfungen bestehen daneben weiter. | [semantic_capability_diff.rs](../src/build_gate/semantic_capability_diff.rs), [take_change_control.rs](../src/take_change_control.rs) |
@@ -828,7 +828,7 @@ Der erste Term folgt aus der Ableitung der kubischen Bézierkurve und begrenzt d
 
 ### 6.19 Dauer, Halsgruppe, Linie, Rolle und Spur
 
-**Entwurf.** Für eine belegte Notationsentscheidung gilt diese Abhängigkeit.
+Die folgende Abhängigkeit gehört zum Modell für die gemeinsame Planung. Die Teilregel für eindeutig gebundene Bass-Innenpausen ist seit r2034 produktiv. Sie ordnet die Pause und ihre Flankennoten vor der ersten MusicXML-Ausgabe derselben Stimme zu. [Windows-Prüfbeleg r2034](evidence/r2034/README.md)
 
 ```math
 \text{Quellanschlag}\longrightarrow\text{geschriebene Dauer}\longrightarrow
@@ -863,7 +863,7 @@ Den Rollenbefund und die Zulassung dokumentiert der Bericht getrennt. Vor dem er
 
 **Lokaler Befund an Chopin p02.** Bei getrennter Prüfung der Stimmnummerntausche $1\leftrightarrow3$ im oberen und $2\leftrightarrow4$ im unteren System änderte MuseScore 4.7.5 unter Linux die Zuordnung zu Spuren. Oben änderten sich die Seite des Bindebogens bei Takt 5 und 6 sowie die Pausenlage in Takt 9. Unten rückten vier Pausen in den Bereich des Basssystems. Das Fähnchen am A blieb in beiden Proben sichtbar. Die Probe belegt die Spurwirkung für diese Fassungen und dieses Rendererprofil. Die gemeinsame Halsgruppe von Cis und A bleibt offen. [Render-MusicXML r2020](examples/chopin-op10-no3-p02-r2020.render.musicxml) · [PDF r2020](examples/chopin-op10-no3-p02-r2020.pdf)
 
-**Wiederholungsmessung am Schattenpfad.** Zwei Läufe mit dem unveränderten r2020-Quellstand und derselben Einspielung lieferten am selben Checkpoint-58-Schattenpunkt bytegleiche Render-MusicXML. MuseScore 4.7.5 ordnete in beiden Schattenfassungen alle 469 sichtbaren Notenköpfe eindeutig ihren Spuren zu. Die Rücklesetabellen waren bytegleich und wiesen je Notensystem vier technische Spuren aus. Die beiden zweiseitigen Schatten-PDFs waren bei 300 dpi pixelgleich. Ihre Dateiprüfsummen unterschieden sich. Der erste Lauf erzeugte den Schattenexport und brach bei der späteren XSD-Prüfung ab. Die Wiederholung mit den Laufzeit-Schemata endete mit Exitcode 0. Der Vergleich belegt die Wiederholbarkeit des vorhandenen r2020-Schattenpfads auf derselben Verarbeitungsstufe. Die neue Halsgruppenentscheidung bleibt ein Entwurf. [Schattenpfad](../src/pipeline_shards/pipeline_orchestrator_metric_final_notation_stage.rs#L810)
+**Wiederholungsmessung am Schattenpfad.** Zwei Läufe mit dem unveränderten r2020-Quellstand und derselben Einspielung lieferten am selben Checkpoint-58-Schattenpunkt bytegleiche Render-MusicXML. MuseScore 4.7.5 ordnete in beiden Schattenfassungen alle 469 sichtbaren Notenköpfe eindeutig ihren Spuren zu. Die Rücklesetabellen waren bytegleich und wiesen je Notensystem vier technische Spuren aus. Die beiden zweiseitigen Schatten-PDFs waren bei 300 dpi pixelgleich. Ihre Dateiprüfsummen unterschieden sich. Der erste Lauf erzeugte den Schattenexport und brach bei der späteren XSD-Prüfung ab. Die Wiederholung mit den Laufzeit-Schemata endete mit Exitcode 0. Der Vergleich belegt die Wiederholbarkeit des r2020-Schattenpfads auf derselben Verarbeitungsstufe. Für die gemeinsame Halsgruppenplanung steht der Nachweis zur Übernahme in die reguläre Ausgabe aus. [Schattenpfad](../src/pipeline_shards/pipeline_orchestrator_metric_final_notation_stage.rs#L810)
 
 <a name="kapitel-6-20"></a>
 
