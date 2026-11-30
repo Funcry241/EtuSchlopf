@@ -1,6 +1,7 @@
 """Fetch the Vienna 4×22 p02 inputs and check the packaged r2063 result."""
 
 import argparse
+from collections import Counter
 import hashlib
 import io
 import json
@@ -92,9 +93,46 @@ def different_pixels(width, height, actual, reference):
     return count, (left, top, right, bottom)
 
 
-def font_names(page):
-    names = sorted({font[3][:80] for font in page.get_fonts()})
-    return json.dumps(names[:16], ensure_ascii=True)
+def embedded_font_fingerprints(document, page):
+    fonts = []
+    for xref, _, _, name, *_ in sorted(page.get_fonts(), key=lambda font: font[3])[:16]:
+        embedded = document.extract_font(xref)[3]
+        fonts.append({"name": name[:80], "bytes": len(embedded), "sha256": sha256(embedded)})
+    return fonts
+
+
+def layout_delta(actual, reference):
+    return {
+        "actual_total": actual.total(),
+        "gallery_total": reference.total(),
+        "actual_only": (actual - reference).total(),
+        "gallery_only": (reference - actual).total(),
+    }
+
+
+def glyph_positions(page):
+    return Counter((span["font"], round(char[2][0], 5), round(char[2][1], 5))
+                   for span in page.get_texttrace() for char in span["chars"])
+
+
+def drawing_rectangles(page):
+    return Counter(tuple(round(value, 5) for value in drawing["rect"]) for drawing in page.get_drawings())
+
+
+def pdf_layout_diagnostics(actual, reference):
+    actual_page, reference_page = actual[0], reference[0]
+    return json.dumps({
+        "page_contents_sha256": {
+            "actual": sha256(actual_page.read_contents()),
+            "gallery": sha256(reference_page.read_contents()),
+        },
+        "embedded_fonts": {
+            "actual": embedded_font_fingerprints(actual, actual_page),
+            "gallery": embedded_font_fingerprints(reference, reference_page),
+        },
+        "glyph_origins": layout_delta(glyph_positions(actual_page), glyph_positions(reference_page)),
+        "drawing_rects": layout_delta(drawing_rectangles(actual_page), drawing_rectangles(reference_page)),
+    }, ensure_ascii=True, separators=(",", ":"))
 
 
 def verify_pdf(actual_pdf, reference_pdf):
@@ -118,7 +156,7 @@ def verify_pdf(actual_pdf, reference_pdf):
         else:
             mismatch = f"actual raster size={actual_size}; gallery raster size={reference_size}"
         raise ProbeError(f"Chopin p02 PDF differs from the gallery at {DPI} dpi. {mismatch}. "
-                         f"Actual fonts={font_names(actual[0])}; gallery fonts={font_names(reference[0])}")
+                         f"Page diagnostics={pdf_layout_diagnostics(actual, reference)}")
 
 
 def verify_run(directory, gallery, proof):
