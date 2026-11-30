@@ -65,9 +65,9 @@ def validate_pair(automatic, explicit):
         raise ValueError("Inputs differ outside the two display pitches")
 
 
-def render(exe, source, output):
+def render(exe, source, output, *, formats=("svg", "pdf", "mscx"), pages=1):
     exit_codes = {}
-    for kind in ("svg", "pdf", "mscx"):
+    for kind in formats:
         target = output / f"{source.stem}.{kind}"
         result = subprocess.run(
             [str(exe), "-o", str(target), str(source)],
@@ -81,24 +81,25 @@ def render(exe, source, output):
             print(log[-1500:].decode(errors="replace"), flush=True)
             result.check_returncode()
         if kind == "svg" and not target.is_file():
-            pages = sorted(output.glob(f"{source.stem}-*.svg"))
-            if len(pages) == 1:
-                pages[0].replace(target)
+            svg_pages = [output / f"{source.stem}-{index + 1}.svg" for index in range(pages)]
+            for page in svg_pages:
+                validate_output(page, kind)
+            svg_pages[0].replace(target)
         if not target.is_file() or not target.stat().st_size:
             raise ValueError(f"Missing renderer output {target.name}, exit 0x{code:08X}: {log[-1000:]!r}")
-        validate_output(target, kind)
+        validate_output(target, kind, pages)
         exit_codes[kind] = f"0x{code:08X}"
     return exit_codes
 
 
-def validate_output(path, kind):
+def validate_output(path, kind, pages=1):
     if kind == "pdf":
         data = path.read_bytes()
         with fitz.open(path) as document:
             if not data.startswith(b"%PDF-") or not data.rstrip().endswith(b"%%EOF"):
                 raise ValueError(f"Incomplete PDF {path.name}")
-            if document.is_repaired or document.page_count != 1:
-                raise ValueError(f"Invalid one-page PDF {path.name}")
+            if document.is_repaired or document.page_count != pages:
+                raise ValueError(f"Invalid {pages}-page PDF {path.name}")
     else:
         root = ET.parse(path).getroot()
         if kind == "svg" and root.tag != "{http://www.w3.org/2000/svg}svg":

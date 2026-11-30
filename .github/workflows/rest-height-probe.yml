@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - '.github/distribution/rest-height-probe.py'
+      - '.github/distribution/rest-score-probe.py'
       - '.github/workflows/rest-height-probe.yml'
 
 permissions:
@@ -40,6 +41,13 @@ jobs:
           })
           if ($renderers.Count -ne 1) { throw 'Expected one MuseScore executable' }
           python .github/distribution/rest-height-probe.py $renderers[0].FullName rest-height-evidence
+          if ($LASTEXITCODE -ne 0) { throw 'Synthetic rest height probe failed' }
+          $examples = 'docs/examples'
+          foreach ($case in @(@{Id='p01'; Measure=2; Voice=6}, @{Id='p02'; Measure=4; Voice=4})) {
+            $stem = "$examples/chopin-op10-no3-$($case.Id)-r2056"
+            python .github/distribution/rest-score-probe.py $renderers[0].FullName "${stem}.render.musicxml" "${stem}.pdf" "rest-height-evidence/$($case.Id)" --measure $case.Measure --voice $case.Voice
+            if ($LASTEXITCODE -ne 0) { throw "Published score probe failed for $($case.Id)" }
+          }
       - name: Keep synthetic inputs, native scores, output and measurements
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
