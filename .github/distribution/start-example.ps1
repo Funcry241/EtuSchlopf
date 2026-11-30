@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Exe, [Parameter(Mandatory)][string]$Output)
+param([Parameter(Mandatory)][string]$Exe, [Parameter(Mandatory)][string]$Output, [string]$Renderer)
 $ErrorActionPreference = 'Stop'
 $root = Join-Path $env:RUNNER_TEMP 'etuschlopf-start-example'
 New-Item -ItemType Directory -Path $root | Out-Null
@@ -16,15 +16,10 @@ $inputWav = Join-Path $input.FullName 'Beispiel.wav'
 Copy-Item -LiteralPath $midi[0].FullName -Destination $inputMidi
 Copy-Item -LiteralPath $wav -Destination $inputWav
 $before = (Get-FileHash $inputMidi,$inputWav).Hash
-$msi = Join-Path $root 'MuseScore.msi'
-Invoke-WebRequest 'https://github.com/musescore/MuseScore/releases/download/v4.7.5/MuseScore-Studio-4.7.5.260831071-x86_64.msi' -OutFile $msi
-if ((Get-FileHash $msi -Algorithm SHA256).Hash.ToLowerInvariant() -ne '07b0f3292612e2df4c7e0632deb790add51b218f0ee33f7fecaa6111dd279ec6') { throw 'MuseScore MSI checksum mismatch' }
-$rendererRoot = Join-Path $root 'renderer'
-$extract = Start-Process msiexec.exe -ArgumentList "/a `"$msi`" /qn TARGETDIR=`"$rendererRoot`"" -Wait -PassThru
-if ($extract.ExitCode -ne 0) { throw "MuseScore extraction failed ($($extract.ExitCode))" }
-$renderers = @(Get-ChildItem $rendererRoot -Recurse -File | Where-Object { $_.Name -in 'MuseScore4.exe','MuseScore.exe','MuseScore Studio.exe','MuseScore Studio 4.exe' })
-if ($renderers.Count -ne 1) { throw 'Expected one MuseScore executable' }
-$env:ETUSCHLOPF_PDF_RENDERER = $renderers[0].FullName
+if (!$Renderer) {
+    $Renderer = & (Join-Path $PSScriptRoot 'prepare-musescore.ps1') -Root (Join-Path $root 'musescore')
+}
+$env:ETUSCHLOPF_PDF_RENDERER = (Resolve-Path -LiteralPath $Renderer).Path
 try {
     & $Exe $inputMidi
     if ($LASTEXITCODE -ne 0) { throw "Windows example failed ($LASTEXITCODE)" }

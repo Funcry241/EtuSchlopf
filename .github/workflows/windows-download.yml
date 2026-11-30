@@ -64,6 +64,27 @@ jobs:
         with:
           path: public
           persist-credentials: false
+      - name: Prepare the p02 reference renderer and fonts
+        run: |
+          $font = Join-Path $env:windir 'Fonts/msgothic.ttc'
+          if (!(Test-Path -LiteralPath $font -PathType Leaf)) {
+            & dism.exe /Online /Add-Capability '/CapabilityName:Language.Fonts.Jpan~~~und-JPAN~0.0.1.0' /NoRestart
+            if ($LASTEXITCODE -ne 0) { throw 'Japanese supplemental font installation failed' }
+          }
+          if (!(Test-Path -LiteralPath $font -PathType Leaf)) { throw 'MS Gothic font is unavailable on the p02 runner' }
+          $fontHash = (Get-FileHash $font -Algorithm SHA256).Hash.ToLowerInvariant()
+          "P02_FONT_SHA256=$fontHash" >> $env:GITHUB_ENV
+          $renderer = & ./.github/distribution/prepare-musescore.ps1 -Root "$env:RUNNER_TEMP/etuschlopf-musescore"
+          "P02_RENDERER=$renderer" >> $env:GITHUB_ENV
+      - name: Install the pinned PDF comparator
+        run: |
+          $requirements = Join-Path $env:RUNNER_TEMP 'p02-pdf-requirements.txt'
+          'PyMuPDF==1.26.6 --hash=sha256:ce02ca96ed0d1acfd00331a4d41a34c98584d034155b06fd4ec0f051718de7ba' | Set-Content -Encoding ascii $requirements
+          python -m pip install --require-hashes --only-binary=:all: --no-deps -r $requirements
+          if ($LASTEXITCODE -ne 0) { throw 'PDF comparator installation failed' }
+      - name: Compare the public p02 rendering before building the engine
+        run: |
+          ./.github/distribution/verify-p02.ps1 -RendererOnly -Renderer $env:P02_RENDERER
       - name: Reconstruct and verify the accepted r2063 source
         run: |
           python .github/distribution/prepare-r2063-source.py . $env:ETU_BUILD_ROOT
@@ -123,21 +144,12 @@ jobs:
       - name: Render the existing start example
         run: |
           $exe = (Resolve-Path "dist/EtuSchlopf-Windows-x64-${env:RELEASE_REVISION}.exe").Path
-          ./.github/distribution/start-example.ps1 -Exe $exe -Output "dist/EtuSchlopf-Beispiel-${env:RELEASE_REVISION}.zip"
-      - name: Install the pinned PDF comparator
-        run: |
-          $requirements = Join-Path $env:RUNNER_TEMP 'p02-pdf-requirements.txt'
-          'PyMuPDF==1.26.6 --hash=sha256:ce02ca96ed0d1acfd00331a4d41a34c98584d034155b06fd4ec0f051718de7ba' | Set-Content -Encoding ascii $requirements
-          python -m pip install --require-hashes --only-binary=:all: --no-deps -r $requirements
-          if ($LASTEXITCODE -ne 0) { throw 'PDF comparator installation failed' }
+          ./.github/distribution/start-example.ps1 -Exe $exe -Output "dist/EtuSchlopf-Beispiel-${env:RELEASE_REVISION}.zip" -Renderer $env:P02_RENDERER
       - name: Verify Chopin p02 with the exact release EXE
         run: |
           $exe = (Resolve-Path "dist/EtuSchlopf-Windows-x64-${env:RELEASE_REVISION}.exe").Path
-          $rendererRoot = Join-Path $env:RUNNER_TEMP 'etuschlopf-start-example/renderer'
-          $renderers = @(Get-ChildItem $rendererRoot -Recurse -File | Where-Object { $_.Name -in 'MuseScore4.exe','MuseScore.exe','MuseScore Studio.exe','MuseScore Studio 4.exe' })
-          if ($renderers.Count -ne 1) { throw 'Expected one checksum-verified MuseScore executable' }
           $exeHash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
-          ./.github/distribution/verify-p02.ps1 -Exe $exe -Renderer $renderers[0].FullName -Proof "$env:RUNNER_TEMP/p02-proof.json"
+          ./.github/distribution/verify-p02.ps1 -Exe $exe -Renderer $env:P02_RENDERER -Proof "$env:RUNNER_TEMP/p02-proof.json"
           if ((Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant() -ne $exeHash) { throw 'Packaged EXE changed during p02 verification' }
           "VERIFIED_EXE_SHA256=$exeHash" >> $env:GITHUB_ENV
       - name: Write the compact public release proof
@@ -166,6 +178,7 @@ jobs:
               engine_incremental = $env:CARGO_INCREMENTAL
               wrapper_profile = 'release, crt-static'
               renderer = 'MuseScore Studio 4.7.5'
+              ms_gothic_font_sha256 = $env:P02_FONT_SHA256
             }
             downloads_sha256 = $hashes
             p02 = $p02

@@ -73,6 +73,30 @@ def prepare(directory):
     (directory / f"{STEM}.wav").write_bytes(wav)
 
 
+def different_pixels(width, height, actual, reference):
+    left, top, right, bottom = width, height, 0, 0
+    count = 0
+    stride = width * 3
+    for y in range(height):
+        start = y * stride
+        actual_row = actual[start:start + stride]
+        reference_row = reference[start:start + stride]
+        if actual_row == reference_row:
+            continue
+        for offset in range(0, stride, 3):
+            if actual_row[offset:offset + 3] != reference_row[offset:offset + 3]:
+                x = offset // 3
+                left, top = min(left, x), min(top, y)
+                right, bottom = max(right, x + 1), max(bottom, y + 1)
+                count += 1
+    return count, (left, top, right, bottom)
+
+
+def font_names(page):
+    names = sorted({font[3][:80] for font in page.get_fonts()})
+    return json.dumps(names[:16], ensure_ascii=True)
+
+
 def verify_pdf(actual_pdf, reference_pdf):
     import pymupdf
 
@@ -83,9 +107,18 @@ def verify_pdf(actual_pdf, reference_pdf):
                 "Unexpected Chopin p02 PDF renderer version")
         actual_page = actual[0].get_pixmap(dpi=DPI, colorspace=pymupdf.csRGB, alpha=False)
         reference_page = reference[0].get_pixmap(dpi=DPI, colorspace=pymupdf.csRGB, alpha=False)
-        require((actual_page.width, actual_page.height, actual_page.samples) ==
-                (reference_page.width, reference_page.height, reference_page.samples),
-                "Chopin p02 PDF differs from the gallery at 144 dpi")
+        actual_size = (actual_page.width, actual_page.height)
+        reference_size = (reference_page.width, reference_page.height)
+        actual_samples, reference_samples = actual_page.samples, reference_page.samples
+        if actual_size == reference_size and actual_samples == reference_samples:
+            return
+        if actual_size == reference_size:
+            count, bounds = different_pixels(*actual_size, actual_samples, reference_samples)
+            mismatch = f"changed pixels={count}; bounds (left, top, right exclusive, bottom exclusive)={bounds}"
+        else:
+            mismatch = f"actual raster size={actual_size}; gallery raster size={reference_size}"
+        raise ProbeError(f"Chopin p02 PDF differs from the gallery at {DPI} dpi. {mismatch}. "
+                         f"Actual fonts={font_names(actual[0])}; gallery fonts={font_names(reference[0])}")
 
 
 def verify_run(directory, gallery, proof):
@@ -127,12 +160,18 @@ def main():
     verify.add_argument("directory", type=Path)
     verify.add_argument("gallery", type=Path)
     verify.add_argument("proof", type=Path)
+    pdf = commands.add_parser("pdf", help="compare one p02 PDF page without downloading or running the EXE")
+    pdf.add_argument("actual", type=Path)
+    pdf.add_argument("reference", type=Path)
     args = parser.parse_args()
     try:
         if args.command == "prepare":
             prepare(args.directory)
-        else:
+        elif args.command == "verify":
             verify_run(args.directory, args.gallery, args.proof)
+        else:
+            verify_pdf(args.actual, args.reference)
+            print(f"Chopin p02 PDF is pixel-identical to the gallery at {DPI} dpi")
     except ProbeError as error:
         parser.exit(1, f"Chopin p02 probe failed: {error}\n")
     except (OSError, ValueError, ImportError, RuntimeError, zipfile.BadZipFile, zlib.error) as error:
