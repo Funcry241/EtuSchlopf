@@ -21,6 +21,15 @@ RENDER_SHA256 = "b5bf8d8d49a75abe8bb3c0a73c58aa2a014cdaebce019c7c50543e97b133e84
 PDF_SHA256 = "4c3c776deef5457e0a19bddd40190518161b565cece53d35bb2ea14ef2fb1249"
 RENDERER_CREATOR = "MuseScore Studio Version: 4.7.5"
 DPI = 144
+GALLERY_PAGES = 58
+GALLERY_SCORES = {
+    *(f"etude-{number}-r2063.pdf" for number in range(1, 11)),
+    "bwv847-fuge-r2063.pdf",
+    "chopin-op10-no3-p01-r2063.pdf",
+    "chopin-op10-no3-p02-r2063.pdf",
+    "mozart-k331-p01-r2063.pdf",
+    "schubert-d783-no15-p18-r2063.pdf",
+}
 
 
 class ProbeError(Exception):
@@ -119,44 +128,68 @@ def drawing_rectangles(page):
     return Counter(tuple(round(value, 5) for value in drawing["rect"]) for drawing in page.get_drawings())
 
 
-def pdf_layout_diagnostics(actual, reference):
-    actual_page, reference_page = actual[0], reference[0]
+def pdf_layout_diagnostics(actual_page, reference_page):
     return json.dumps({
         "page_contents_sha256": {
             "actual": sha256(actual_page.read_contents()),
             "gallery": sha256(reference_page.read_contents()),
         },
         "embedded_fonts": {
-            "actual": embedded_font_fingerprints(actual, actual_page),
-            "gallery": embedded_font_fingerprints(reference, reference_page),
+            "actual": embedded_font_fingerprints(actual_page.parent, actual_page),
+            "gallery": embedded_font_fingerprints(reference_page.parent, reference_page),
         },
         "glyph_origins": layout_delta(glyph_positions(actual_page), glyph_positions(reference_page)),
         "drawing_rects": layout_delta(drawing_rectangles(actual_page), drawing_rectangles(reference_page)),
     }, ensure_ascii=True, separators=(",", ":"))
 
 
-def verify_pdf(actual_pdf, reference_pdf):
+def verify_page(actual, reference, label):
+    import pymupdf
+
+    actual_image = actual.get_pixmap(dpi=DPI, colorspace=pymupdf.csRGB, alpha=False)
+    reference_image = reference.get_pixmap(dpi=DPI, colorspace=pymupdf.csRGB, alpha=False)
+    actual_size = (actual_image.width, actual_image.height)
+    reference_size = (reference_image.width, reference_image.height)
+    actual_samples, reference_samples = actual_image.samples, reference_image.samples
+    if actual_size == reference_size and actual_samples == reference_samples:
+        return
+    if actual_size == reference_size:
+        count, bounds = different_pixels(*actual_size, actual_samples, reference_samples)
+        mismatch = f"changed pixels={count}; bounds (left, top, right exclusive, bottom exclusive)={bounds}"
+    else:
+        mismatch = f"actual raster size={actual_size}; gallery raster size={reference_size}"
+    raise ProbeError(f"{label} differs from the gallery at {DPI} dpi. {mismatch}. "
+                     f"Page diagnostics={pdf_layout_diagnostics(actual, reference)}")
+
+
+def verify_pdf(actual_pdf, reference_pdf, *, single_page=True):
     import pymupdf
 
     require(pymupdf.VersionBind == "1.26.6", "Unexpected PDF rasterizer version")
+    label = "Chopin p02 PDF" if single_page else reference_pdf.name
     with pymupdf.open(actual_pdf) as actual, pymupdf.open(reference_pdf) as reference:
-        require(actual.page_count == reference.page_count == 1, "Expected one Chopin p02 PDF page")
-        require(actual.metadata.get("creator") == reference.metadata.get("creator") == RENDERER_CREATOR,
-                "Unexpected Chopin p02 PDF renderer version")
-        actual_page = actual[0].get_pixmap(dpi=DPI, colorspace=pymupdf.csRGB, alpha=False)
-        reference_page = reference[0].get_pixmap(dpi=DPI, colorspace=pymupdf.csRGB, alpha=False)
-        actual_size = (actual_page.width, actual_page.height)
-        reference_size = (reference_page.width, reference_page.height)
-        actual_samples, reference_samples = actual_page.samples, reference_page.samples
-        if actual_size == reference_size and actual_samples == reference_samples:
-            return
-        if actual_size == reference_size:
-            count, bounds = different_pixels(*actual_size, actual_samples, reference_samples)
-            mismatch = f"changed pixels={count}; bounds (left, top, right exclusive, bottom exclusive)={bounds}"
+        if single_page:
+            require(actual.page_count == reference.page_count == 1, "Expected one Chopin p02 PDF page")
         else:
-            mismatch = f"actual raster size={actual_size}; gallery raster size={reference_size}"
-        raise ProbeError(f"Chopin p02 PDF differs from the gallery at {DPI} dpi. {mismatch}. "
-                         f"Page diagnostics={pdf_layout_diagnostics(actual, reference)}")
+            require(actual.page_count == reference.page_count > 0,
+                    f"{label}: expected {reference.page_count} PDF pages, found {actual.page_count}")
+        require(actual.metadata.get("creator") == reference.metadata.get("creator") == RENDERER_CREATOR,
+                f"Unexpected {label} renderer version")
+        for index in range(reference.page_count):
+            page_label = label if single_page else f"{label} page {index + 1}"
+            verify_page(actual[index], reference[index], page_label)
+        return reference.page_count
+
+
+def verify_gallery(generated, gallery):
+    for label, directory in (("Gallery", gallery), ("Generated", generated)):
+        names = {path.name for path in directory.glob("*-r2063.pdf") if path.is_file()}
+        require(names == GALLERY_SCORES,
+                f"{label} r2063 PDFs differ from the expected 15 scores "
+                f"(missing={len(GALLERY_SCORES - names)}, extra={len(names - GALLERY_SCORES)})")
+    pages = sum(verify_pdf(generated / name, gallery / name, single_page=False) for name in sorted(GALLERY_SCORES))
+    require(pages == GALLERY_PAGES, f"Expected {GALLERY_PAGES} gallery pages, checked {pages}")
+    return {"passed": True, "scores": len(GALLERY_SCORES), "pages": pages, "dpi": DPI}
 
 
 def verify_run(directory, gallery, proof):
@@ -201,19 +234,25 @@ def main():
     pdf = commands.add_parser("pdf", help="compare one p02 PDF page without downloading or running the EXE")
     pdf.add_argument("actual", type=Path)
     pdf.add_argument("reference", type=Path)
+    gallery = commands.add_parser("gallery", help="compare the 15 public r2063 PDFs at 144 dpi")
+    gallery.add_argument("generated", type=Path)
+    gallery.add_argument("reference", type=Path)
     args = parser.parse_args()
+    probe = "r2063 gallery comparison" if args.command == "gallery" else "Chopin p02 probe"
     try:
         if args.command == "prepare":
             prepare(args.directory)
         elif args.command == "verify":
             verify_run(args.directory, args.gallery, args.proof)
-        else:
+        elif args.command == "pdf":
             verify_pdf(args.actual, args.reference)
             print(f"Chopin p02 PDF is pixel-identical to the gallery at {DPI} dpi")
+        else:
+            print(json.dumps(verify_gallery(args.generated, args.reference), separators=(",", ":")))
     except ProbeError as error:
-        parser.exit(1, f"Chopin p02 probe failed: {error}\n")
+        parser.exit(1, f"{probe} failed: {error}\n")
     except (OSError, ValueError, ImportError, RuntimeError, zipfile.BadZipFile, zlib.error) as error:
-        parser.exit(1, f"Chopin p02 probe could not complete ({type(error).__name__})\n")
+        parser.exit(1, f"{probe} could not complete ({type(error).__name__})\n")
 
 
 if __name__ == "__main__":
