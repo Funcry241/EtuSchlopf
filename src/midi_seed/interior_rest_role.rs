@@ -745,8 +745,11 @@ pub(super) fn admitted_presentation(
     })?;
     // These are the written terms that actually reach the first emission.
     // Resolve the shared baseline voice assignment before recording them.
-    if let Some(neighbors) = neighbors.get() {
-        neighbors.report_selected_seed_input(&open_measures, &selected.1, report);
+    if let Some(neighbors) = neighbors.get()
+        && !open_measures.is_empty()
+    {
+        let opening_moves = opening_staff_transfers(input, key, &selected.1);
+        neighbors.report_selected_seed_input(&open_measures, &selected.1, &opening_moves, report);
     }
     Ok(selected)
 }

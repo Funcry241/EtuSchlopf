@@ -94,11 +94,9 @@ impl<'a> EarlyRestNeighbors<'a> {
         &self,
         measures: &BTreeSet<usize>,
         selected_voices: &BTreeMap<usize, usize>,
+        opening_moves: &BTreeSet<usize>,
         report: &mut String,
     ) {
-        if measures.is_empty() {
-            return;
-        }
         let written_voice = |staff, neighbor: &Neighbor<'_>| {
             selected_voices
                 .get(&neighbor.slot)
@@ -118,25 +116,36 @@ impl<'a> EarlyRestNeighbors<'a> {
                 continue;
             };
             let mut rows = Vec::new();
+            let mut transfers = Vec::new();
             for (&staff, notes) in &self.by_staff {
                 let start = notes.partition_point(|item| item.row.interval.start < bar.start);
                 let end = notes.partition_point(|item| item.row.interval.start < bar.end);
-                rows.extend(notes[start..end].iter().map(|note| {
+                for note in &notes[start..end] {
                     let row = note.row;
-                    (
+                    let voice = written_voice(staff, note);
+                    rows.push((
                         row.interval.start,
                         staff,
-                        written_voice(staff, note),
+                        voice,
                         row.interval.end,
                         row.source,
                         row.chord,
-                    )
-                }));
+                    ));
+                    if opening_moves.contains(&note.slot) {
+                        transfers.push((row.interval.start, voice, row.interval.end, row.source));
+                    }
+                }
             }
             rows.sort_unstable();
             let _ = writeln!(
                 report,
                 "WrittenRestSelectedSeedMeasure: measure={}; order=onset; fields=tick,staff,voice,end,source,chord; rows={rows:?}",
+                measure + 1,
+            );
+            transfers.sort_unstable();
+            let _ = writeln!(
+                report,
+                "WrittenRestOpeningStaffTransferInput: measure={}; from_staff=1; to_staff=2; fields=tick,voice,end,source; predicted={transfers:?}; native_binding=unresolved",
                 measure + 1,
             );
         }
