@@ -2,11 +2,11 @@
 
 Windows hat **r2063 / 0.10.1839** im Vollkorpus mit 15 Partituren und 58 PDF-Seiten abgenommen. Der Wiederholungslauf lieferte dieselben MusicXML-Dateien und PDF-Seitenbilder. [Notenbilder r2063](examples/README.md#notenbilder) · [Windows-Prüfbelege](evidence/r2063/README.md)
 
-Die veröffentlichte Windows-EXE zum Ausprobieren hat den Stand **r2058**. [Windows-Prüfbelege r2058](evidence/r2058/README.md)
+Die veröffentlichte Windows-EXE zum Ausprobieren hat den Stand **r2063**. [Windows-Prüfbelege r2063](evidence/r2063/README.md)
 
 | Aufgabe | Einstieg |
 | --- | --- |
-| Windows-EXE r2058 herunterladen und erstes Stück verarbeiten | [Erster Start und Download](../.github/README.md#dein-erstes-stück) |
+| Windows-EXE r2063 herunterladen und erstes Stück verarbeiten | [Erster Start und Download](../.github/README.md#dein-erstes-stück) |
 | Noten ansehen, bevor du etwas installierst | [Alle 15 Notenbilder](examples/README.md#notenbilder) |
 | Eine falsche Note oder ein Startproblem melden | [Kurzer Fehlerbericht](https://github.com/Funcry241/EtuSchlopf/issues/new?template=01_fehler.md) |
 | Aufrufe und Optionen des Launchers und der Engine | [Aufrufreferenz](DEVELOPMENT.md#vollständige-aufrufreferenz) |
