@@ -1,0 +1,143 @@
+"""Fetch the Vienna 4×22 p02 inputs and check the packaged r2063 result."""
+
+import argparse
+import hashlib
+import io
+import json
+from pathlib import Path
+import urllib.request
+import zipfile
+import zlib
+
+
+STEM = "Chopin_op10_no3_p02"
+ARCHIVE_ROOT = "https://repo.mdw.ac.at/projects/IWK/the_vienna_4x22_piano_corpus/data"
+MIDI_ARCHIVE_SHA256 = "104adc24bc5bccc133fa174ff0055d88cd7a237005d233df52787bdc15d8e6af"
+MIDI_SHA256 = "cb10989cb0fd534ba9cbee5473e321e9b68d3e6464356625c080e67fb3391d47"
+WAV_SHA256 = "4171005671699df29f58a2a29ea9685b56956e20b270d91a4e22f9aa28eedcba"
+MASTER_SHA256 = "7de6379c93d1190547734888a320566a1d0a6849b5605b64e69a13fcf42d524d"
+RENDER_SHA256 = "b5bf8d8d49a75abe8bb3c0a73c58aa2a014cdaebce019c7c50543e97b133e84b"
+PDF_SHA256 = "4c3c776deef5457e0a19bddd40190518161b565cece53d35bb2ea14ef2fb1249"
+RENDERER_CREATOR = "MuseScore Studio Version: 4.7.5"
+DPI = 144
+
+
+class ProbeError(Exception):
+    pass
+
+
+def require(condition, message):
+    if not condition:
+        raise ProbeError(message)
+
+
+def sha256(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def fetch(name, length, *, byte_range=None, archive_length=None):
+    headers = {"Accept-Encoding": "identity"}
+    if byte_range is not None:
+        headers["Range"] = f"bytes={byte_range}"
+    request = urllib.request.Request(f"{ARCHIVE_ROOT}/{name}", headers=headers)
+    with urllib.request.urlopen(request, timeout=60) as response:
+        if byte_range is not None:
+            expected = f"bytes {byte_range}/{archive_length}"
+            require(response.status == 206 and response.headers.get("Content-Range") == expected,
+                    "Official audio ZIP did not return the pinned byte range")
+        else:
+            require(response.status == 200, "Official MIDI ZIP download failed")
+        data = response.read(length + 1)
+        require(len(data) == length, "Official corpus download has an unexpected length")
+        return data
+
+
+def prepare(directory):
+    # Werner Goebl, The Vienna 4×22 Piano Corpus (mdw, 2017), CC BY 4.0.
+    # Archive references and attribution are in docs/THIRD_PARTY_NOTICES.md.
+    midi_zip = fetch("midi.zip", 875165)
+    require(sha256(midi_zip) == MIDI_ARCHIVE_SHA256, "Official MIDI ZIP checksum mismatch")
+    with zipfile.ZipFile(io.BytesIO(midi_zip)) as archive:
+        midi = archive.read(f"midi/{STEM}.mid")
+    # The published audio ZIP is 1.3 GB. Fetch only the exact deflate payload
+    # of audio/Chopin_Etude/Chopin_op10_no3_p02.wav in that archive version.
+    wav_zip_member = fetch("audio.zip", 11201208, byte_range="614302904-625504111",
+                           archive_length=1295130820)
+    inflater = zlib.decompressobj(wbits=-zlib.MAX_WBITS)
+    wav = inflater.decompress(wav_zip_member, 13293809)
+    require(len(wav) == 13293808 and inflater.eof and not inflater.unused_data,
+            "Official WAV did not decode as the pinned ZIP member")
+    require(sha256(midi) == MIDI_SHA256, "Original Chopin p02 MIDI checksum mismatch")
+    require(sha256(wav) == WAV_SHA256, "Original Chopin p02 WAV checksum mismatch")
+    (directory / f"{STEM}.mid").write_bytes(midi)
+    (directory / f"{STEM}.wav").write_bytes(wav)
+
+
+def verify_pdf(actual_pdf, reference_pdf):
+    import pymupdf
+
+    require(pymupdf.VersionBind == "1.26.6", "Unexpected PDF rasterizer version")
+    with pymupdf.open(actual_pdf) as actual, pymupdf.open(reference_pdf) as reference:
+        require(actual.page_count == reference.page_count == 1, "Expected one Chopin p02 PDF page")
+        require(actual.metadata.get("creator") == reference.metadata.get("creator") == RENDERER_CREATOR,
+                "Unexpected Chopin p02 PDF renderer version")
+        actual_page = actual[0].get_pixmap(dpi=DPI, colorspace=pymupdf.csRGB, alpha=False)
+        reference_page = reference[0].get_pixmap(dpi=DPI, colorspace=pymupdf.csRGB, alpha=False)
+        require((actual_page.width, actual_page.height, actual_page.samples) ==
+                (reference_page.width, reference_page.height, reference_page.samples),
+                "Chopin p02 PDF differs from the gallery at 144 dpi")
+
+
+def verify_run(directory, gallery, proof):
+    require(sha256((directory / f"{STEM}.mid").read_bytes()) == MIDI_SHA256,
+            "Original Chopin p02 MIDI changed during the packaged run")
+    require(sha256((directory / f"{STEM}.wav").read_bytes()) == WAV_SHA256,
+            "Original Chopin p02 WAV changed during the packaged run")
+    runs = [p for p in (directory / "EtuSchlopf-Ergebnisse").glob("Lauf-*") if p.is_dir()]
+    require(len(runs) == 1, "Expected exactly one fresh result directory from the packaged EXE")
+    actual = runs[0] / STEM
+    reference = gallery / "chopin-op10-no3-p02-r2063"
+    require(sha256(actual.with_suffix(".musicxml").read_bytes()) == MASTER_SHA256,
+            "Chopin p02 Master MusicXML differs from the Windows acceptance run")
+    reference_render = reference.with_suffix(".render.musicxml").read_bytes()
+    require(sha256(reference_render) == RENDER_SHA256, "Gallery Render MusicXML reference changed")
+    require(actual.with_suffix(".render.musicxml").read_bytes() == reference_render,
+            "Chopin p02 Render MusicXML differs from the gallery")
+    reference_pdf = reference.with_suffix(".pdf")
+    require(sha256(reference_pdf.read_bytes()) == PDF_SHA256, "Gallery PDF reference changed")
+    verify_pdf(actual.with_suffix(".pdf"), reference_pdf)
+    with proof.open("x", encoding="utf-8", newline="\n") as output:
+        json.dump({
+            "project": STEM,
+            "passed": True,
+            "master_matches_acceptance": True,
+            "render_matches_gallery": True,
+            "pdf_pixels_match_gallery": True,
+            "pdf_dpi": DPI,
+            "pdf_pages": 1,
+        }, output, indent=2)
+        output.write("\n")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("prepare").add_argument("directory", type=Path)
+    verify = commands.add_parser("verify")
+    verify.add_argument("directory", type=Path)
+    verify.add_argument("gallery", type=Path)
+    verify.add_argument("proof", type=Path)
+    args = parser.parse_args()
+    try:
+        if args.command == "prepare":
+            prepare(args.directory)
+        else:
+            verify_run(args.directory, args.gallery, args.proof)
+    except ProbeError as error:
+        parser.exit(1, f"Chopin p02 probe failed: {error}\n")
+    except (OSError, ValueError, ImportError, RuntimeError, zipfile.BadZipFile, zlib.error) as error:
+        parser.exit(1, f"Chopin p02 probe could not complete ({type(error).__name__})\n")
+
+
+if __name__ == "__main__":
+    main()

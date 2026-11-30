@@ -13,6 +13,7 @@ on:
       - 'docs/THIRD_PARTY_NOTICES.md'
       - 'docs/licenses/**'
       - 'docs/normative_sources/musicxml/**'
+      - 'docs/examples/chopin-op10-no3-p02-r2063.*'
       - 'docs/evidence/r2058/**'
       - '.gitattributes'
       - '.github/distribution/**'
@@ -24,25 +25,23 @@ concurrency:
   group: windows-download-${{ github.ref }}
   cancel-in-progress: false
 env:
-  RELEASE_REVISION: r2058
-  RELEASE_TAG: v0.10.1839-r2058-windows-preview
+  RELEASE_REVISION: r2063
+  RELEASE_TAG: v0.10.1839-r2063-windows-preview
+  SOURCE_SHA256: 6ef80034b7d752d28648f300cfddd82f48d827b61e4991be1c80292935238ca4
 jobs:
-  # A push to main only needs the ten-minute Windows build while the preview
-  # release is still missing. Manual runs always build.
   release-check:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       build: ${{ steps.check.outputs.build }}
     steps:
-      - name: Check whether the Windows preview is already published
+      - name: Check whether r2063 is already published
         id: check
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if [ "$GITHUB_EVENT_NAME" = push ] && gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Release $RELEASE_TAG already exists. The push run skips the Windows build." | tee -a "$GITHUB_STEP_SUMMARY"
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo 'build=false' >> "$GITHUB_OUTPUT"
           else
             echo 'build=true' >> "$GITHUB_OUTPUT"
@@ -57,57 +56,49 @@ jobs:
         shell: pwsh
         working-directory: public
     env:
-      RUSTFLAGS: '-C target-feature=+crt-static'
-      CARGO_INCREMENTAL: '0'
-      ETU_BUILD_ROOT: D:\etu-r2058-build
+      CARGO_INCREMENTAL: '1'
+      CARGO_PROFILE_STRICT_BUILD_OVERRIDE_OPT_LEVEL: '1'
+      ETU_BUILD_ROOT: D:\etu-r2063-build
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: public
           persist-credentials: false
-      - name: Verify and reconstruct the accepted source
+      - name: Reconstruct and verify the accepted r2063 source
         run: |
-          python .github/distribution/prepare-accepted-source.py . $env:ETU_BUILD_ROOT "$env:RUNNER_TEMP/etuschlopf-source" --revision $env:RELEASE_REVISION
-          if ($LASTEXITCODE -ne 0) { throw 'Native source preparation failed' }
+          python .github/distribution/prepare-r2063-source.py . $env:ETU_BUILD_ROOT
+          if ($LASTEXITCODE -ne 0) { throw 'Accepted source verification failed' }
       - name: Install Rust toolchain
         run: |
           rustup toolchain install 1.98.0 --profile minimal
           if ($LASTEXITCODE -ne 0) { throw 'Rust toolchain installation failed' }
-      # The engine comes only from the checksum-verified accepted inventory, so its
-      # binary is keyed on that inventory, the preparation script and the toolchain.
-      - name: Restore accepted engine from cache
-        id: engine-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: D:\etu-r2058-build\target\strict\etuschlopf.exe
-          key: etu-r2058-engine-v1-${{ runner.os }}-${{ runner.arch }}-rust1.98.0-strict-crtstatic-${{ hashFiles('public/docs/evidence/r2058/accepted-release.json', 'public/docs/evidence/r2058/accepted-source.tsv', 'public/docs/evidence/r2058/native-documents.zip', 'public/.github/distribution/prepare-accepted-source.py') }}
+          $compiler = & rustc +1.98.0 -vV
+          if ($LASTEXITCODE -ne 0 -or
+              'commit-hash: 88d9e12ae178fab0fb5cc050a94da85685d449ea' -notin $compiler -or
+              'host: x86_64-pc-windows-msvc' -notin $compiler) {
+            throw 'Rust compiler differs from the accepted r2063 toolchain'
+          }
       - name: Build accepted engine
-        if: steps.engine-cache.outputs.cache-hit != 'true'
-        working-directory: D:\etu-r2058-build
+        working-directory: D:\etu-r2063-build
         run: |
           $jobs = [Environment]::ProcessorCount
           cargo +1.98.0 build --locked --profile strict --bin etuschlopf --jobs $jobs --color never
           if ($LASTEXITCODE -ne 0) { throw 'Accepted engine build failed' }
-      - name: Save accepted engine for later runs
-        if: steps.engine-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: D:\etu-r2058-build\target\strict\etuschlopf.exe
-          key: ${{ steps.engine-cache.outputs.cache-primary-key }}
       - name: Bundle runtime data and licences
         run: |
           $ErrorActionPreference = 'Stop'
           $bundle = Join-Path $env:RUNNER_TEMP 'etuschlopf-runtime'
           New-Item -ItemType Directory -Force "$bundle/docs/normative_sources", "$bundle/docs/licenses", 'dist' | Out-Null
-          Copy-Item "$env:RUNNER_TEMP/etuschlopf-source/*.zip" dist/
           Copy-Item "$env:ETU_BUILD_ROOT/target/strict/etuschlopf.exe" "$bundle/etuschlopf_engine.exe"
           Copy-Item -Recurse "$env:ETU_BUILD_ROOT/docs/normative_sources/musicxml" "$bundle/docs/normative_sources/"
           Copy-Item -Recurse docs/licenses/* "$bundle/docs/licenses/"
           Copy-Item docs/THIRD_PARTY_NOTICES.md "$bundle/docs/"
           Copy-Item LICENSE "$bundle/"
           Compress-Archive -Path "$bundle/*" -DestinationPath "$env:RUNNER_TEMP/etuschlopf-runtime.zip"
-      - name: Build and test single downloadable EXE
-        id: package
+      - name: Build and test the single downloadable EXE
+        env:
+          RUSTFLAGS: '-C target-feature=+crt-static'
+          CARGO_INCREMENTAL: '0'
         run: |
           $env:ETUSCHLOPF_BUNDLE_ZIP = "$env:RUNNER_TEMP/etuschlopf-runtime.zip"
           cargo +1.98.0 test --locked --manifest-path .github/distribution/Cargo.toml --release
@@ -122,38 +113,83 @@ jobs:
           try {
             $env:PATH = "$env:windir\System32;$env:windir"
             $version = & $exe --version
-            if ($LASTEXITCODE -ne 0 -or "$version" -notmatch '\b0\.10\.1839\b') { throw "Standalone version probe failed: $version" }
-            Write-Output $version
+            if ($LASTEXITCODE -ne 0 -or "$version" -notmatch '\b0\.10\.1839\b') { throw "Standalone version probe failed" }
             & $exe --help
             if ($LASTEXITCODE -ne 0) { throw 'Standalone help probe failed' }
           } finally { $env:PATH = $originalPath }
       - name: Verify isolated runtime and safe rejection
         run: |
           ./.github/distribution/smoke.ps1 -Exe (Resolve-Path "dist/EtuSchlopf-Windows-x64-${env:RELEASE_REVISION}.exe").Path
-      - name: Render the start example with the packaged EXE
+      - name: Render the existing start example
         run: |
           $exe = (Resolve-Path "dist/EtuSchlopf-Windows-x64-${env:RELEASE_REVISION}.exe").Path
           ./.github/distribution/start-example.ps1 -Exe $exe -Output "dist/EtuSchlopf-Beispiel-${env:RELEASE_REVISION}.zip"
-      - name: Hash Windows downloads
-        env:
-          ENGINE_CACHE_HIT: ${{ steps.engine-cache.outputs.cache-hit == 'true' }}
+      - name: Install the pinned PDF comparator
         run: |
-          $accepted = Get-Content -Raw "docs/evidence/$env:RELEASE_REVISION/accepted-release.json" | ConvertFrom-Json
-          @("revision=$($accepted.revision)", "public_commit=$env:GITHUB_SHA", "workflow=$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID", "accepted_take_sha256=$($accepted.accepted_take_sha256)", "native_snapshot_sha256=$($accepted.native_snapshot_sha256)", "inventory_sha256=$($accepted.inventory_sha256)", "engine_cache_hit=$env:ENGINE_CACHE_HIT") | Set-Content -Encoding ascii dist/runtime-provenance.txt
-          $sums = foreach ($name in @("EtuSchlopf-Windows-x64-${env:RELEASE_REVISION}.exe", "EtuSchlopf-${env:RELEASE_REVISION}-source.zip", "EtuSchlopf-Beispiel-${env:RELEASE_REVISION}.zip", 'runtime-provenance.txt')) {
+          $requirements = Join-Path $env:RUNNER_TEMP 'p02-pdf-requirements.txt'
+          'PyMuPDF==1.26.6 --hash=sha256:ce02ca96ed0d1acfd00331a4d41a34c98584d034155b06fd4ec0f051718de7ba' | Set-Content -Encoding ascii $requirements
+          python -m pip install --require-hashes --only-binary=:all: --no-deps -r $requirements
+          if ($LASTEXITCODE -ne 0) { throw 'PDF comparator installation failed' }
+      - name: Verify Chopin p02 with the exact release EXE
+        run: |
+          $exe = (Resolve-Path "dist/EtuSchlopf-Windows-x64-${env:RELEASE_REVISION}.exe").Path
+          $rendererRoot = Join-Path $env:RUNNER_TEMP 'etuschlopf-start-example/renderer'
+          $renderers = @(Get-ChildItem $rendererRoot -Recurse -File | Where-Object { $_.Name -in 'MuseScore4.exe','MuseScore.exe','MuseScore Studio.exe','MuseScore Studio 4.exe' })
+          if ($renderers.Count -ne 1) { throw 'Expected one checksum-verified MuseScore executable' }
+          $exeHash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          ./.github/distribution/verify-p02.ps1 -Exe $exe -Renderer $renderers[0].FullName -Proof "$env:RUNNER_TEMP/p02-proof.json"
+          if ((Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant() -ne $exeHash) { throw 'Packaged EXE changed during p02 verification' }
+          "VERIFIED_EXE_SHA256=$exeHash" >> $env:GITHUB_ENV
+      - name: Write the compact public release proof
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $p02 = Get-Content -Raw "$env:RUNNER_TEMP/p02-proof.json" | ConvertFrom-Json
+          $compiler = & rustc +1.98.0 -vV
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to record the compiler version' }
+          $exe = "EtuSchlopf-Windows-x64-${env:RELEASE_REVISION}.exe"
+          $example = "EtuSchlopf-Beispiel-${env:RELEASE_REVISION}.zip"
+          $hashes = [ordered]@{}
+          foreach ($name in @($exe, $example)) {
+            $hashes[$name] = (Get-FileHash -Algorithm SHA256 "dist/$name").Hash.ToLowerInvariant()
+          }
+          if ($hashes[$exe] -ne $env:VERIFIED_EXE_SHA256) { throw 'Release EXE does not match the probe' }
+          $proof = [ordered]@{
+            revision = $env:RELEASE_REVISION
+            source_sha256 = $env:SOURCE_SHA256
+            build_environment = [ordered]@{
+              compiler = $compiler
+              runner = 'windows-2022'
+              image_version = $env:ImageVersion
+              architecture = $env:RUNNER_ARCH
+              engine_profile = 'strict'
+              engine_build_override_opt_level = 1
+              engine_incremental = $env:CARGO_INCREMENTAL
+              wrapper_profile = 'release, crt-static'
+              renderer = 'MuseScore Studio 4.7.5'
+            }
+            downloads_sha256 = $hashes
+            p02 = $p02
+            full_corpus_evidence = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/blob/$env:GITHUB_SHA/docs/evidence/$env:RELEASE_REVISION/README.md"
+          }
+          $proof | ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8 dist/Windows-Pruefnachweis-r2063.json
+          $sums = foreach ($name in @($exe, $example, 'Windows-Pruefnachweis-r2063.json')) {
             $hash = (Get-FileHash -Algorithm SHA256 "dist/$name").Hash.ToLowerInvariant()
             "$hash  $name"
           }
           $sums | Set-Content -Encoding ascii dist/SHA256SUMS.txt
-      - name: Keep checked Windows package
+      - name: Keep only the checked public files
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: EtuSchlopf-Windows-x64
-          path: public/dist/*
-          retention-days: 30
+          name: EtuSchlopf-Windows-x64-r2063
+          path: |
+            public/dist/EtuSchlopf-Windows-x64-r2063.exe
+            public/dist/EtuSchlopf-Beispiel-r2063.zip
+            public/dist/Windows-Pruefnachweis-r2063.json
+            public/dist/SHA256SUMS.txt
+          retention-days: 7
           if-no-files-found: error
   publish:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    if: github.repository == 'Funcry241/EtuSchlopf' && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -165,14 +201,44 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag="$RELEASE_TAG"
-          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Release $tag already exists."
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $RELEASE_TAG already exists."
             exit 0
           fi
-          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name EtuSchlopf-Windows-x64 --dir dist
-          (cd dist && sha256sum --check SHA256SUMS.txt)
-          notes="Die portable x64-EXE enthält EtuSchlopf 0.10.1839 $RELEASE_REVISION. Die Windows-Abnahme dieser Revision umfasst einen Schubert-Einzellauf, 3.345 bestandene Strict-Tests und Strict-Clippy mit null Warnungen. Der Windows-Vollkorpus mit 15 Partituren und 58 PDF-Seiten gehört zu r2056. Das Startbeispiel enthält MIDI, WAV und das mit dieser EXE erzeugte PDF. Das Quellarchiv enthält die geprüfte Cargo.lock. Die PDF-Ausgabe verwendet MuseScore. Die EXE ist unsigniert. [Mathe-Seite]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/MATHEMATIK.md) · [Windows-Abnahme $RELEASE_REVISION]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/evidence/$RELEASE_REVISION/README.md) · [Windows-Build]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"
-          gh release create "$tag" "dist/EtuSchlopf-Windows-x64-$RELEASE_REVISION.exe" "dist/EtuSchlopf-$RELEASE_REVISION-source.zip" "dist/EtuSchlopf-Beispiel-$RELEASE_REVISION.zip" dist/runtime-provenance.txt dist/SHA256SUMS.txt \
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name EtuSchlopf-Windows-x64-r2063 --dir dist
+          (
+            cd dist
+            sha256sum --check SHA256SUMS.txt
+            python - <<'PY'
+          from hashlib import file_digest
+          import json
+          import os
+          from pathlib import Path
+
+          with Path("Windows-Pruefnachweis-r2063.json").open() as stream:
+              proof = json.load(stream)
+          if proof["revision"] != os.environ["RELEASE_REVISION"] or proof["source_sha256"] != os.environ["SOURCE_SHA256"]:
+              raise SystemExit("Unexpected release proof identity")
+          if proof["p02"] != {
+              "project": "Chopin_op10_no3_p02",
+              "passed": True,
+              "master_matches_acceptance": True,
+              "render_matches_gallery": True,
+              "pdf_pixels_match_gallery": True,
+              "pdf_dpi": 144,
+              "pdf_pages": 1,
+          }:
+              raise SystemExit("Missing successful Chopin p02 probe")
+          artifacts = {"EtuSchlopf-Windows-x64-r2063.exe", "EtuSchlopf-Beispiel-r2063.zip"}
+          if set(proof["downloads_sha256"]) != artifacts:
+              raise SystemExit("Unexpected release download list")
+          for name, expected in proof["downloads_sha256"].items():
+              with Path(name).open("rb") as stream:
+                  if file_digest(stream, "sha256").hexdigest() != expected:
+                      raise SystemExit("Download differs from the checked release")
+          PY
+          )
+          notes="Portable Windows-x64-EXE für EtuSchlopf 0.10.1839 r2063. Der paketierte Download hat die Chopin-p02-Startprobe bestanden. Das Startbeispiel enthält MIDI, WAV und das mit der EXE erzeugte PDF. Die PDF-Ausgabe verwendet MuseScore. Die EXE ist unsigniert. [Vollkorpusbeleg r2063]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/evidence/r2063/README.md)"
+          gh release create "$RELEASE_TAG" dist/EtuSchlopf-Windows-x64-r2063.exe dist/EtuSchlopf-Beispiel-r2063.zip dist/Windows-Pruefnachweis-r2063.json dist/SHA256SUMS.txt \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
-            --title "EtuSchlopf $RELEASE_REVISION Windows x64" --notes "$notes"
+            --title "EtuSchlopf r2063 Windows x64" --notes "$notes"
