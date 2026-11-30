@@ -17,7 +17,16 @@ SVG = "http://www.w3.org/2000/svg"
 ET.register_namespace("", SVG)
 ET.register_namespace("xlink", "http://www.w3.org/1999/xlink")
 ZOOM = 12
-CONTEXT_CLASSES = ("Note", "Stem", "Beam", "Tie", "Slur", "Hook", "LedgerLine", "Rest")
+CONTEXT_CLASSES = {
+    "Note": {"Note"},
+    "Stem": {"Stem"},
+    "Beam": {"Beam"},
+    "Tie": {"Tie", "TieSegment"},
+    "Slur": {"Slur", "SlurSegment"},
+    "Hook": {"Hook"},
+    "LedgerLine": {"LedgerLine", "LedgerLines"},
+    "Rest": {"Rest"},
+}
 
 
 def score_probe():
@@ -60,11 +69,15 @@ def svg_document(root):
 
 def pixels(page, clip):
     raster = page.get_pixmap(matrix=fitz.Matrix(ZOOM, ZOOM), clip=clip, alpha=True)
-    alpha = raster.samples[3::4]
+    samples = raster.samples
     rows = {}
     for row in range(raster.height):
-        values = alpha[row * raster.width:(row + 1) * raster.width]
-        xs = [x + raster.x for x, value in enumerate(values) if value > 127]
+        line = samples[row * raster.stride:(row + 1) * raster.stride]
+        xs = []
+        for x, (red, green, blue, alpha) in enumerate(zip(line[::4], line[1::4], line[2::4], line[3::4])):
+            # MuPDF supplies premultiplied RGBA. White paper has R=G=B=A.
+            if alpha > 127 and min(red, green, blue) < alpha * 0.95:
+                xs.append(x + raster.x)
         if xs:
             rows[row + raster.y] = xs
     return rows
@@ -90,6 +103,18 @@ def closest_pixels(own, foreign):
 def marker(node, colour):
     fill = node.get("fill", "").lower()
     return "Rest" in class_name(node) and fill == colour
+
+
+def contact_classes(root, pixel):
+    x, y = pixel
+    clip = fitz.Rect((x - 1) / ZOOM, (y - 1) / ZOOM, (x + 2) / ZOOM, (y + 2) / ZOOM)
+    names = []
+    for kind, aliases in CONTEXT_CLASSES.items():
+        filtered = isolate(root, lambda n: aliases.intersection(class_name(n)) or n.tag == f"{{{SVG}}}defs")
+        with svg_document(filtered) as doc:
+            if x in pixels(doc[0], clip).get(y, []):
+                names.append(kind)
+    return names
 
 
 def measure_rests(svg_path):
@@ -131,6 +156,7 @@ def measure_rests(svg_path):
                 "staff_mid_y": round(middle, 4),
                 "first_system_end_y": round(cutoff, 4),
                 "nearest_sample_xy_points": [[round(i / ZOOM, 3) for i in xy] for xy in pair] if pair else None,
+                "nearest_svg_classes": contact_classes(foreign, pair[1]) if pair else [],
             }
         return result
 
@@ -138,8 +164,8 @@ def measure_rests(svg_path):
 def class_geometry(path, cutoff):
     root = ET.parse(path).getroot()
     result = {}
-    for kind in CONTEXT_CLASSES:
-        filtered = isolate(root, lambda n: kind in class_name(n) or n.tag == f"{{{SVG}}}defs")
+    for kind, aliases in CONTEXT_CLASSES.items():
+        filtered = isolate(root, lambda n: aliases.intersection(class_name(n)) or n.tag == f"{{{SVG}}}defs")
         with svg_document(filtered) as doc:
             result[kind] = Counter(
                 repr((d["type"], d["items"])) for d in doc[0].get_drawings()
@@ -200,6 +226,10 @@ def main():
         "written_scope": written_scope(args.musicxml, args.measure, args.voice),
         "native_scope": native_scope(before.with_suffix(".mscx"), after.with_suffix(".mscx"), args.measure),
         "sampled_svg_clearance": {"baseline": base, "swapped": changed},
+        "svg_classes": sorted({
+            value for path in (before, after) for n in ET.parse(path).getroot().iter()
+            for value in class_name(n)
+        }),
         "first_system_svg_geometry": {
             kind: {"before": a[kind].total(), "after": b[kind].total(),
                    "unchanged": (a[kind] & b[kind]).total()}
