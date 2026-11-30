@@ -66,21 +66,43 @@ def validate_pair(automatic, explicit):
 
 
 def render(exe, source, output):
+    exit_codes = {}
     for kind in ("svg", "pdf", "mscx"):
         target = output / f"{source.stem}.{kind}"
         result = subprocess.run(
-            [str(exe), "-o", str(target), str(source)],
+            [str(exe), "-s", "-w", "-o", str(target), str(source)],
             capture_output=True, timeout=100,
         )
         log = result.stdout + result.stderr
         target.with_suffix(f".{kind}.log").write_bytes(log)
-        result.check_returncode()
+        code = result.returncode & 0xFFFFFFFF
+        if code not in (0, 0xC0000005):
+            result.check_returncode()
         if kind == "svg" and not target.is_file():
             pages = sorted(output.glob(f"{source.stem}-*.svg"))
             if len(pages) == 1:
                 pages[0].replace(target)
         if not target.is_file() or not target.stat().st_size:
-            raise ValueError(f"Missing renderer output {target.name}")
+            raise ValueError(f"Missing renderer output {target.name}, exit 0x{code:08X}: {log[-1000:]!r}")
+        validate_output(target, kind)
+        exit_codes[kind] = f"0x{code:08X}"
+    return exit_codes
+
+
+def validate_output(path, kind):
+    if kind == "pdf":
+        data = path.read_bytes()
+        with fitz.open(path) as document:
+            if not data.startswith(b"%PDF-") or not data.rstrip().endswith(b"%%EOF"):
+                raise ValueError(f"Incomplete PDF {path.name}")
+            if document.is_repaired or document.page_count != 1:
+                raise ValueError(f"Invalid one-page PDF {path.name}")
+    else:
+        root = ET.parse(path).getroot()
+        if kind == "svg" and root.tag != "{http://www.w3.org/2000/svg}svg":
+            raise ValueError(f"Invalid SVG {path.name}")
+        if kind == "mscx" and (root.tag != "museScore" or root.find("Score") is None):
+            raise ValueError(f"Invalid native score {path.name}")
 
 
 def bass_staff_lines(page):
@@ -152,8 +174,9 @@ def main():
         for label, xml in (("automatic", automatic), ("d3", explicit)):
             source = output / f"{texture}-{label}.musicxml"
             source.write_text(xml, encoding="utf-8", newline="\n")
-            render(exe, source, output)
+            exits = render(exe, source, output)
             pair[label] = {kind: positions(source.with_suffix(f".{kind}")) for kind in ("svg", "pdf")}
+            pair[label]["renderer_exit_by_format"] = exits
         pair["d3_minus_automatic_in_spaces"] = {
             fmt: {
                 duration: round(
