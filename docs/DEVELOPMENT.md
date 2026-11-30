@@ -7,7 +7,7 @@ lieferte bytegleiche Master- und Render-MusicXML-Dateien sowie pixelgleiche
 PDF-Seitenbilder.
 [Windows-Prüfbelege](evidence/r2063/README.md) · [Notenbilder r2063](examples/README.md#notenbilder)
 
-Die veröffentlichte Windows-EXE hat den Stand **r2058**. [Windows-Download](../.github/README.md#dein-erstes-stück) · [Windows-Prüfbelege r2058](evidence/r2058/README.md)
+Die veröffentlichte Windows-EXE hat den Stand **r2063**. [Windows-Download](../.github/README.md#dein-erstes-stück) · [Prüfnachweis des Downloadpakets](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2063-windows-preview/Windows-Pruefnachweis-r2063.json)
 
 Das Projekt hat zwei eng verbundene Gegenstände:
 

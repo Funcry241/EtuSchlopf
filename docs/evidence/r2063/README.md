@@ -18,7 +18,9 @@ Im Windows-Annahmelauf ließen sich 58 vorübergehende Übergänge von einer Pau
 
 ## Geprüfter Quellstand
 
-Der installierte Windows-Quellsnapshot umfasst 2.362 Dateien einschließlich `Cargo.lock`. Annahme- und Wiederholungslauf weisen denselben Snapshot aus. Der Quellstand und die Galerie im Repository gehören zu r2063. Die veröffentlichte portable Windows-Vorschau steht bei r2058. [Quellstand im Repository](../../../ZIP_KIND.txt) · [Windows-Download r2058](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2058-windows-preview)
+Der Download-Prüfnachweis nennt die aggregierte SHA-256-Prüfsumme der rekonstruierten Quelldateien. Die folgende Tabelle nennt den SHA-256-Wert des Windows-Snapshot-ZIPs.
+
+Der installierte Windows-Quellsnapshot umfasst 2.362 Dateien einschließlich `Cargo.lock`. Annahme- und Wiederholungslauf weisen denselben Snapshot aus. Der Quellstand und die Galerie im Repository gehören zu r2063. Die veröffentlichte Windows-x64-Vorschau r2063 hat die Chopin-p02-Startprobe bestanden. Das Downloadpaket liefert bytegleiche Master- und Render-MusicXML und eine pixelgleiche PDF-Seite bei 144 dpi. [Quellstand im Repository](../../../ZIP_KIND.txt) · [Windows-Download r2063](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2063-windows-preview) · [Prüfnachweis des Downloadpakets](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2063-windows-preview/Windows-Pruefnachweis-r2063.json)
 
 | Beleg | SHA-256 |
 | --- | --- |
