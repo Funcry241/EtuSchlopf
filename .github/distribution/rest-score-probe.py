@@ -21,6 +21,11 @@ def load_renderer():
 render_probe = load_renderer()
 GLYPHS = {"quarter": 0xE4E5, "16th": 0xE4E7}
 COLORS = {kind: bytes.fromhex(color[1:]) for kind, color in render_probe.COLORS.items()}
+NEIGHBOR_ONSETS = {
+    "neighbor-first-up": (0,),
+    "neighbor-up": (96,),
+    "neighbors-up": (0, 96),
+}
 
 
 def rgb(values):
@@ -78,13 +83,13 @@ def write_variant(options, case, variant):
         if variant == "automatic":
             rest.remove(rest.find("display-step"))
             rest.remove(rest.find("display-octave"))
-    if variant == "neighbor-up":
+    for onset in NEIGHBOR_ONSETS.get(variant, ()):
         matches = [
-            n for tick, n in bass if tick == 96
+            n for tick, n in bass if tick == onset
             and n.findtext("voice") != options.voice and n.find("pitch/octave") is not None
         ]
         if len(matches) != 1:
-            raise ValueError("Expected one competing pitched onset at the second rest")
+            raise ValueError(f"Expected one competing pitched onset at tick {onset}")
         octave = matches[0].find("pitch/octave")
         octave.text = str(int(octave.text) + 1)
     tree.write(path, encoding="utf-8", xml_declaration=True)
@@ -200,7 +205,7 @@ def native_readback(path, measure_number):
 def native_variant(source, output, variant, ordinal):
     tree = ET.parse(source)
     measure, targets = native_targets(tree, ordinal)
-    if variant == "alignment-off":
+    if variant.startswith("alignment-off"):
         for _, rest in targets.values():
             setting = rest.find("alignWithOtherRests")
             if setting is None:
@@ -209,9 +214,11 @@ def native_variant(source, output, variant, ordinal):
     if variant == "swap-native-voices":
         voices = measure.findall("voice")
         indices = {index for index, _ in targets.values()}
-        if len(voices) != 2 or indices != {2}:
+        if len(indices) != 1 or 1 in indices or voices[0].find("Chord") is None:
             return None
-        measure[:] = [voices[1] if x is voices[0] else voices[0] if x is voices[1] else x for x in measure]
+        current = voices[indices.pop() - 1]
+        first = voices[0]
+        measure[:] = [current if child is first else first if child is current else child for child in measure]
     tree.write(output, encoding="utf-8", xml_declaration=True)
     return output
 
@@ -229,7 +236,7 @@ def main():
     with fitz.open(options.published_pdf) as pdf:
         pages = pdf.page_count
     report = {}
-    for variant in ("original", "marked", "automatic", "neighbor-up"):
+    for variant in ("original", "marked", "automatic", *NEIGHBOR_ONSETS):
         source = write_variant(options, output, variant)
         formats = ("pdf",) if variant == "original" else ("pdf", "svg", "mscx")
         exits = render_probe.render(options.renderer, source, output, formats=formats, pages=pages)
@@ -243,10 +250,16 @@ def main():
     marks = report["marked"]["pdf"]
     report["original"]["pdf"] = pdf_marks(output / "original.pdf", marks)
     report["published_pdf"] = pdf_marks(options.published_pdf, marks)
-    for variant in ("native-baseline", "alignment-off", "swap-native-voices"):
-        case = native_variant(output / "marked.mscx", output / f"{variant}.mscx", variant, options.measure)
+    native_sources = {
+        "native-baseline": "marked",
+        "alignment-off": "marked",
+        "alignment-off-with-second-up": "neighbor-up",
+        "swap-native-voices": "marked",
+    }
+    for variant, native_source in native_sources.items():
+        case = native_variant(output / f"{native_source}.mscx", output / f"{variant}.mscx", variant, options.measure)
         if case is None:
-            report[variant] = {"status": "target is not the second of exactly two native voices"}
+            report[variant] = {"status": "no separate first sounding voice and shared rest voice"}
             continue
         exits = render_probe.render(options.renderer, case, output, formats=("pdf", "svg"), pages=pages)
         report[variant] = dict(
