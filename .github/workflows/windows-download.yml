@@ -49,7 +49,7 @@ jobs:
   build:
     needs: release-check
     if: needs.release-check.outputs.build == 'true'
-    runs-on: windows-2022
+    runs-on: windows-2025
     timeout-minutes: 45
     defaults:
       run:
@@ -170,7 +170,7 @@ jobs:
             source_sha256 = $env:SOURCE_SHA256
             build_environment = [ordered]@{
               compiler = $compiler
-              runner = 'windows-2022'
+              runner = 'windows-2025'
               image_version = $env:ImageVersion
               architecture = $env:RUNNER_ARCH
               engine_profile = 'strict'
