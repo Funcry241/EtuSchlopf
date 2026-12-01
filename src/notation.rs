@@ -11,6 +11,7 @@ mod final_stem_direction;
     use anyhow::Context;
     use crate::arrangement::representation_transport::{RepresentationCapture, RepresentationStep, RhythmicRepresentationTransport};
     use crate::master_state_identity::PreservingTransformationReceipt;
+    use std::borrow::Cow;
     use std::collections::{BTreeMap, BTreeSet};
     
     #[derive(Debug, Clone, Default)]
@@ -67,10 +68,10 @@ mod final_stem_direction;
     }
     
     #[derive(Debug, Clone)]
-    struct RawNote {
+    struct RawNote<'xml> {
         start: usize,
         end: usize,
-        text: String,
+        text: &'xml str,
     }
     
     #[derive(Debug, Clone)]
@@ -576,18 +577,18 @@ mod final_stem_direction;
             let note = raw.text;
             let hidden = note.contains("print-object=\"no\"")
                 || note.contains("print-object='no'");
-            let lower = extract_first_text(&note, "staff").as_deref() == Some("2");
+            let lower = extract_first_text(note, "staff").as_deref() == Some("2");
             let lower_pitch = !hidden && lower && !note.contains("<rest") && note.contains("<pitch>");
-            let relation = chord.observe(gap, raw.start, &note, lower_pitch);
+            let relation = chord.observe(gap, raw.start, note, lower_pitch);
             if !lower_pitch {
                 continue;
             }
             if relation.counted() {
                 attacks = attacks.saturating_add(1);
                 attack_duration = attack_duration
-                    .saturating_add(extract_first_i64(&note, "duration")?.max(0));
+                    .saturating_add(extract_first_i64(note, "duration")?.max(0));
             }
-            let pitch = observe_pitch(&note)?.shifted(octave_display_shift);
+            let pitch = observe_pitch(note)?.shifted(octave_display_shift);
             let current_ledgers = current_clef.ledger_lines(pitch);
             let wanted_ledgers = wanted_clef.ledger_lines(pitch);
             if wanted_ledgers > current_ledgers {
@@ -1155,7 +1156,7 @@ mod final_stem_direction;
             .then_some(first.voice.as_str())
     }
 
-    fn lower_group_stem(clef: PianoClef, raw: &[RawNote], group: &[usize]) -> Option<&'static str> {
+    fn lower_group_stem(clef: PianoClef, raw: &[RawNote<'_>], group: &[usize]) -> Option<&'static str> {
         let (mut low, mut high) = (0, 0);
         for index in group {
             let position = raw.binary_search_by_key(index, |note| note.start).ok()?;
@@ -1318,13 +1319,13 @@ mod final_stem_direction;
         let mut last = 0_usize;
         for note in &raw_notes {
             let mut replacement = if final_directions.is_some() {
-                note.text.clone()
+                Cow::Borrowed(note.text)
             } else if let Some(states) = beam_state_by_note.get(&note.start) {
-                stats.removed_beams += count_beam_tags(&note.text);
-                insert_beam_tags(&strip_beam_tags(&note.text), states)
+                stats.removed_beams += count_beam_tags(note.text);
+                Cow::Owned(insert_beam_tags(&strip_beam_tags(note.text), states))
             } else {
                 let (retained, removed) = retain_only_structurally_bound_external_beams(
-                    &note.text,
+                    note.text,
                     note.start,
                     &structurally_bound_external_levels,
                 );
@@ -1338,15 +1339,15 @@ mod final_stem_direction;
                 stem_by_note.get(&note.start)
             };
             if let Some(&direction) = direction {
-                replacement = replacement.replace("<stem>up</stem>", direction)
-                    .replace("<stem>down</stem>", direction);
+                replacement = Cow::Owned(replacement.replace("<stem>up</stem>", direction)
+                    .replace("<stem>down</stem>", direction));
             }
             // Emit and journal the writer's actual changed notes. All intervening
             // material, including untouched rests, travels on the copy path.
             if replacement == note.text { continue; }
             rebuilt.push_str(&text[last..note.start]);
             rebuilt.push_str(&replacement);
-            edits.push((note.start..note.end, replacement));
+            edits.push((note.start..note.end, replacement.into_owned()));
             last = note.end;
         }
         rebuilt.push_str(&text[last..]);
@@ -1359,7 +1360,7 @@ mod final_stem_direction;
         })
     }
     
-    fn collect_raw_notes(text: &str) -> Vec<RawNote> {
+    fn collect_raw_notes(text: &str) -> Vec<RawNote<'_>> {
         let mut notes = Vec::new();
         let mut search_from = 0_usize;
     
@@ -1374,7 +1375,7 @@ mod final_stem_direction;
                 notes.push(RawNote {
                     start,
                     end,
-                    text: text[start..end].to_string(),
+                    text: &text[start..end],
                 });
                 search_from = end;
                 continue;
@@ -1388,7 +1389,7 @@ mod final_stem_direction;
             notes.push(RawNote {
                 start,
                 end,
-                text: text[start..end].to_string(),
+                text: &text[start..end],
             });
             search_from = end;
         }
@@ -1396,7 +1397,7 @@ mod final_stem_direction;
         notes
     }
     
-    fn collect_note_infos(measure_text: &str, raw_notes: &[RawNote]) -> Vec<NoteInfo> {
+    fn collect_note_infos(measure_text: &str, raw_notes: &[RawNote<'_>]) -> Vec<NoteInfo> {
         let mut infos = Vec::new();
         let mut cursor = 0_i64;
         let mut last_non_chord_start = 0_i64;
@@ -1437,14 +1438,14 @@ mod final_stem_direction;
                 "note" => {
                     let Some(raw) = raw_notes.get(note_pos) else { break; };
                     note_pos += 1;
-                    let duration = extract_first_i64(&raw.text, "duration").unwrap_or(0).max(0);
+                    let duration = extract_first_i64(raw.text, "duration").unwrap_or(0).max(0);
                     let is_chord = raw.text.contains("<chord") || raw.text.contains("<chord/");
                     let is_rest = raw.text.contains("<rest") || raw.text.contains("<rest/");
                     let is_hidden = raw.text.contains("print-object=\"no\"");
                     let start = if is_chord { last_non_chord_start } else { cursor };
-                    let staff = extract_first_text(&raw.text, "staff").unwrap_or_else(|| "1".to_string());
-                    let voice = extract_first_text(&raw.text, "voice").unwrap_or_else(|| "1".to_string());
-                    let note_type = extract_first_text(&raw.text, "type").unwrap_or_default();
+                    let staff = extract_first_text(raw.text, "staff").unwrap_or_else(|| "1".to_string());
+                    let voice = extract_first_text(raw.text, "voice").unwrap_or_else(|| "1".to_string());
+                    let note_type = extract_first_text(raw.text, "type").unwrap_or_default();
     
                     infos.push(NoteInfo {
                         index: raw.start,
@@ -1723,9 +1724,9 @@ mod final_stem_direction;
                     !note.text.contains("print-object=\"no\"")
                         && !note.text.contains("print-object='no'")
                         && !note.text.contains("<rest")
-                        && extract_first_text(&note.text, "staff").as_deref() == Some("2")
+                        && extract_first_text(note.text, "staff").as_deref() == Some("2")
                 })
-                .filter_map(|note| note_text_midi(&note.text))
+                .filter_map(|note| note_text_midi(note.text))
                 .collect::<Vec<_>>();
             measures.push(RegisterPressureMeasureSummary {
                 start: span.start,
@@ -2070,7 +2071,7 @@ mod final_stem_direction;
 
     fn structurally_complete_external_beam_levels(
         note_infos: &[NoteInfo],
-        raw_notes: &[RawNote],
+        raw_notes: &[RawNote<'_>],
         divisions: i64,
         lower_staff_clef_boundaries: &[i64],
     ) -> BTreeSet<(usize, usize)> {
@@ -2099,7 +2100,7 @@ mod final_stem_direction;
                     let state = raw_notes
                         .iter()
                         .find(|raw| raw.start == info.index)
-                        .and_then(|raw| observed_beam_state(&raw.text, level));
+                        .and_then(|raw| observed_beam_state(raw.text, level));
                     if state.is_some() && beam_level(info) < level {
                         open.clear();
                         continue;
@@ -2222,11 +2223,14 @@ mod final_stem_direction;
         Some(1)
     }
 
-    fn retain_only_structurally_bound_external_beams(
-        note_text: &str,
+    fn retain_only_structurally_bound_external_beams<'note>(
+        note_text: &'note str,
         note_index: usize,
         valid_levels: &BTreeSet<(usize, usize)>,
-    ) -> (String, usize) {
+    ) -> (Cow<'note, str>, usize) {
+        if !note_text.contains("<beam") {
+            return (Cow::Borrowed(note_text), 0);
+        }
         let mut out = String::with_capacity(note_text.len());
         let mut removed = 0_usize;
         let mut scan = 0_usize;
@@ -2235,12 +2239,12 @@ mod final_stem_direction;
             out.push_str(&note_text[scan..start]);
             let Some(open_end_relative) = note_text[start..].find('>') else {
                 out.push_str(&note_text[start..]);
-                return (out, removed);
+                return (Cow::Owned(out), removed);
             };
             let open_end = start + open_end_relative;
             let Some(close_relative) = note_text[open_end + 1..].find("</beam>") else {
                 out.push_str(&note_text[start..]);
-                return (out, removed);
+                return (Cow::Owned(out), removed);
             };
             let close = open_end + 1 + close_relative;
             let end = close + "</beam>".len();
@@ -2259,7 +2263,7 @@ mod final_stem_direction;
             scan = end;
         }
         out.push_str(&note_text[scan..]);
-        (out, removed)
+        (Cow::Owned(out), removed)
     }
 
     fn count_beam_tags(text: &str) -> usize {

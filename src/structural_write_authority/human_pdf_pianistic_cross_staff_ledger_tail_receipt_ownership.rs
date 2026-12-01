@@ -137,12 +137,12 @@ fn apply_pianistic_missing_rest_insert_in_view(
         occupied.push((candidate.forward_start, candidate.forward_end));
         selected.push((candidate, actual));
     }
-    let metric_by_scope = render_scope_metric_expected_and_beat_map(selection_xml);
+    let mut metric_by_scope = std::iter::once(selection_xml).map(render_scope_metric_expected_and_beat_map).peekable();
     let mut replacements = Vec::<(usize, usize, String)>::new();
     let mut actions = Vec::new();
     for (candidate, actual) in selected {
         let Some(actual) = actual else { continue; };
-        let Some((expected, beat_unit)) = metric_by_scope.get(&candidate.scope).copied() else {
+        let Some((expected, beat_unit)) = metric_by_scope.peek().and_then(|metrics| metrics.get(&candidate.scope)).copied() else {
             continue;
         };
         let Some(rest_note) = missing_rest_visible_sequence_template(

@@ -13,8 +13,8 @@ on:
       - 'docs/THIRD_PARTY_NOTICES.md'
       - 'docs/licenses/**'
       - 'docs/normative_sources/musicxml/**'
-      - 'docs/examples/chopin-op10-no3-p02-r2063.*'
-      - 'docs/evidence/r2058/**'
+      - 'docs/examples/*-r2067.*'
+      - 'docs/evidence/r2067/**'
       - '.gitattributes'
       - '.github/distribution/**'
       - '!.github/distribution/RELEASE.md'
@@ -25,9 +25,9 @@ concurrency:
   group: windows-download-${{ github.ref }}
   cancel-in-progress: false
 env:
-  RELEASE_REVISION: r2063
-  RELEASE_TAG: v0.10.1839-r2063-windows-preview
-  SOURCE_SHA256: 6ef80034b7d752d28648f300cfddd82f48d827b61e4991be1c80292935238ca4
+  RELEASE_REVISION: r2067
+  RELEASE_TAG: v0.10.1839-r2067-windows-preview
+  SOURCE_SHA256: a91ea841a652bb2687f0c72188f013520d23c42d48b2f40267db3053ae977905
 jobs:
   release-check:
     runs-on: ubuntu-latest
@@ -35,7 +35,7 @@ jobs:
     outputs:
       build: ${{ steps.check.outputs.build }}
     steps:
-      - name: Check whether r2063 is already published
+      - name: Check whether r2067 is already published
         id: check
         env:
           GH_TOKEN: ${{ github.token }}
@@ -59,7 +59,7 @@ jobs:
       CARGO_INCREMENTAL: '1'
       CARGO_PROFILE_STRICT_BUILD_OVERRIDE_OPT_LEVEL: '1'
       RUSTFLAGS: '-C target-feature=+crt-static'
-      ETU_BUILD_ROOT: D:\etu-r2063-build
+      ETU_BUILD_ROOT: D:\etu-r2067-build
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -106,9 +106,14 @@ jobs:
       - name: Verify the 58 public gallery pages
         run: |
           ./.github/distribution/verify-p02.ps1 -GalleryOnly -Renderer $env:P02_RENDERER -MusicFonts $env:P02_MUSIC_FONTS
-      - name: Reconstruct and verify the accepted r2063 source
+      - name: Reconstruct and verify the accepted r2067 source
         run: |
-          python .github/distribution/prepare-r2063-source.py . $env:ETU_BUILD_ROOT
+          $inventory = "docs/evidence/$env:RELEASE_REVISION/accepted-source.tsv"
+          if ((Get-FileHash -LiteralPath $inventory -Algorithm SHA256).Hash.ToLowerInvariant() -ne $env:SOURCE_SHA256) {
+            throw 'Accepted source inventory differs from the release checksum'
+          }
+          $sourceArchive = Join-Path $env:RUNNER_TEMP "etuschlopf-accepted-$env:RELEASE_REVISION"
+          python .github/distribution/prepare-accepted-source.py . $env:ETU_BUILD_ROOT $sourceArchive --revision $env:RELEASE_REVISION
           if ($LASTEXITCODE -ne 0) { throw 'Accepted source verification failed' }
       - name: Install Rust toolchain
         run: |
@@ -118,10 +123,10 @@ jobs:
           if ($LASTEXITCODE -ne 0 -or
               'commit-hash: 88d9e12ae178fab0fb5cc050a94da85685d449ea' -notin $compiler -or
               'host: x86_64-pc-windows-msvc' -notin $compiler) {
-            throw 'Rust compiler differs from the accepted r2063 toolchain'
+            throw 'Rust compiler differs from the accepted r2067 toolchain'
           }
       - name: Build accepted engine
-        working-directory: D:\etu-r2063-build
+        working-directory: D:\etu-r2067-build
         run: |
           $jobs = [Environment]::ProcessorCount
           cargo +1.98.0 build --locked --profile strict --bin etuschlopf --jobs $jobs --color never
@@ -207,8 +212,8 @@ jobs:
             p02 = $p02
             full_corpus_evidence = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/blob/$env:GITHUB_SHA/docs/evidence/$env:RELEASE_REVISION/README.md"
           }
-          $proof | ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8 dist/Windows-Pruefnachweis-r2063.json
-          $sums = foreach ($name in @($exe, $example, 'Windows-Pruefnachweis-r2063.json')) {
+          $proof | ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8 dist/Windows-Pruefnachweis-r2067.json
+          $sums = foreach ($name in @($exe, $example, 'Windows-Pruefnachweis-r2067.json')) {
             $hash = (Get-FileHash -Algorithm SHA256 "dist/$name").Hash.ToLowerInvariant()
             "$hash  $name"
           }
@@ -216,11 +221,11 @@ jobs:
       - name: Keep only the checked public files
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: EtuSchlopf-Windows-x64-r2063
+          name: EtuSchlopf-Windows-x64-r2067
           path: |
-            public/dist/EtuSchlopf-Windows-x64-r2063.exe
-            public/dist/EtuSchlopf-Beispiel-r2063.zip
-            public/dist/Windows-Pruefnachweis-r2063.json
+            public/dist/EtuSchlopf-Windows-x64-r2067.exe
+            public/dist/EtuSchlopf-Beispiel-r2067.zip
+            public/dist/Windows-Pruefnachweis-r2067.json
             public/dist/SHA256SUMS.txt
           retention-days: 7
           if-no-files-found: error
@@ -241,7 +246,7 @@ jobs:
             echo "Release $RELEASE_TAG already exists."
             exit 0
           fi
-          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name EtuSchlopf-Windows-x64-r2063 --dir dist
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name EtuSchlopf-Windows-x64-r2067 --dir dist
           (
             cd dist
             sha256sum --check SHA256SUMS.txt
@@ -251,7 +256,7 @@ jobs:
           import os
           from pathlib import Path
 
-          with Path("Windows-Pruefnachweis-r2063.json").open() as stream:
+          with Path("Windows-Pruefnachweis-r2067.json").open() as stream:
               proof = json.load(stream)
           if proof["revision"] != os.environ["RELEASE_REVISION"] or proof["source_sha256"] != os.environ["SOURCE_SHA256"]:
               raise SystemExit("Unexpected release proof identity")
@@ -265,7 +270,7 @@ jobs:
               "pdf_pages": 1,
           }:
               raise SystemExit("Missing successful Chopin p02 probe")
-          artifacts = {"EtuSchlopf-Windows-x64-r2063.exe", "EtuSchlopf-Beispiel-r2063.zip"}
+          artifacts = {"EtuSchlopf-Windows-x64-r2067.exe", "EtuSchlopf-Beispiel-r2067.zip"}
           if set(proof["downloads_sha256"]) != artifacts:
               raise SystemExit("Unexpected release download list")
           for name, expected in proof["downloads_sha256"].items():
@@ -274,7 +279,7 @@ jobs:
                       raise SystemExit("Download differs from the checked release")
           PY
           )
-          notes="Portable Windows-x64-EXE für EtuSchlopf 0.10.1839 r2063. Der paketierte Download hat die Chopin-p02-Startprobe bestanden. Das Startbeispiel enthält MIDI, WAV und das mit der EXE erzeugte PDF. Die PDF-Ausgabe verwendet MuseScore. Die EXE ist unsigniert. [Vollkorpusbeleg r2063]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/evidence/r2063/README.md)"
-          gh release create "$RELEASE_TAG" dist/EtuSchlopf-Windows-x64-r2063.exe dist/EtuSchlopf-Beispiel-r2063.zip dist/Windows-Pruefnachweis-r2063.json dist/SHA256SUMS.txt \
+          notes="Portable Windows-x64-EXE für EtuSchlopf 0.10.1839 r2067. Der paketierte Download hat die Chopin-p02-Startprobe bestanden. Das Startbeispiel enthält MIDI, WAV und das mit der EXE erzeugte PDF. Die PDF-Ausgabe verwendet MuseScore. Die EXE ist unsigniert. [Vollkorpusbeleg r2067]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/evidence/r2067/README.md)"
+          gh release create "$RELEASE_TAG" dist/EtuSchlopf-Windows-x64-r2067.exe dist/EtuSchlopf-Beispiel-r2067.zip dist/Windows-Pruefnachweis-r2067.json dist/SHA256SUMS.txt \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
-            --title "EtuSchlopf r2063 Windows x64" --notes "$notes"
+            --title "EtuSchlopf r2067 Windows x64" --notes "$notes"

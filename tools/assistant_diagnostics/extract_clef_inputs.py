@@ -13,7 +13,7 @@ HEX = "ClefPlannerInputHex: "
 END = "ClefPlannerInputEnd: InputSha256="
 HEADER = re.compile(
     r"Schema=1; InputFnv64=([0-9a-f]{16}); InputBytes=([0-9]+); "
-    r"InputSha256=([0-9a-f]{64}); Encoding=zlib_hex; CompressedBytes=([0-9]+); "
+    r"InputSha256=([0-9a-f]{64}); Encoding=(zlib_hex|omitted); CompressedBytes=([0-9]+); "
     r"SourceRole=actual_function_entry; WriterCommit=not_observed; Authority=none"
 )
 
@@ -48,9 +48,14 @@ def extract(log: str) -> list[dict]:
                     raise ValueError("Short non-final compressed hex row")
                 chunks.append(chunk)
             elif line.startswith(END):
-                fnv, size_text, sha, compressed_size = header.groups()
+                fnv, size_text, sha, encoding, compressed_size = header.groups()
                 if line.removeprefix(END) != sha:
                     raise ValueError("Clef input footer identity mismatch")
+                if encoding == "omitted":
+                    if chunks or int(compressed_size) != 0:
+                        raise ValueError("Unexpected payload in clef input summary")
+                    header = None
+                    continue
                 compressed = bytes.fromhex("".join(chunks))
                 if len(compressed) != int(compressed_size):
                     raise ValueError("Compressed byte count mismatch")
@@ -77,7 +82,7 @@ def extract(log: str) -> list[dict]:
     if header is not None:
         raise ValueError("Truncated clef input frame")
     if not rows:
-        raise ValueError("No exact clef input captures observed")
+        raise ValueError("No exact clef input captures observed; rerun with --writer-trace")
     return rows
 
 

@@ -1,6 +1,6 @@
 # Mathematik in EtuSchlopf
 
-**Wie lange soll eine gespielte Note im Notenbild stehen?** EtuSchlopf leitet die Dauer einer frei gespielten Klaviernote aus den Einsätzen, der Artikulation und den gleichzeitig laufenden Stimmen ab. Beim Vergleich mit einer Druckvorlage lassen sich Einsatz, Tonhöhe und geschriebene Dauer einzeln prüfen. Die folgenden Formeln beschreiben diese Entscheidungen und die Grenzen der Auswertung. [Aktuelle Referenzen](examples/README.md#aktuelle-referenzen) · [Aktueller Windows-Prüfbeleg r2063](evidence/r2063/README.md)
+**Wie lange soll eine gespielte Note im Notenbild stehen?** EtuSchlopf leitet die Dauer einer frei gespielten Klaviernote aus den Einsätzen, der Artikulation und den gleichzeitig laufenden Stimmen ab. Beim Vergleich mit einer Druckvorlage lassen sich Einsatz, Tonhöhe und geschriebene Dauer einzeln prüfen. Die folgenden Formeln beschreiben diese Entscheidungen und die Grenzen der Auswertung. [Aktuelle Referenzen](examples/README.md#aktuelle-referenzen) · [Aktueller Windows-Prüfbeleg r2067](evidence/r2067/README.md)
 
 Diese Seite bündelt die Mathematik des Projekts. Für einen Verweis genügt die Kapitelnummer, etwa [Kapitel 3.2 · Folgeeinsatz oder Akkordende](#kapitel-3-2). Bestehende Kapitel behalten ihre Nummer.
 
@@ -67,7 +67,7 @@ Diese Seite bündelt die Mathematik des Projekts. Für einen Verweis genügt die
 | --- | --- |
 | Wie gelangt eine frei gespielte Note in den gedruckten Takt? | [Kapitel 3 · Vom Anschlag zur geschriebenen Dauer](#kapitel-3) |
 | Welche Zusammenhänge beschreibt das Modell für Stimmen, Register und Seiten? | [Kapitel 4 · Verfahrensfamilien](#kapitel-4) und [Kapitel 6 · Formeln](#kapitel-6) |
-| Was wurde mit welchen Stücken geprüft? | [Kapitel 9 · Korpusprüfung](#kapitel-9) · [Windows-Vollkorpus r2063 und Wiederholung](#r2063-windows-vollkorpus) |
+| Was wurde mit welchen Stücken geprüft? | [Kapitel 9 · Korpusprüfung](#kapitel-9) · [Windows-Vollkorpus r2067](#r2067-windows-vollkorpus) |
 | Woran ließe sich als Nächstes arbeiten? | [Kapitel 10 · Nächste mathematische Vorhaben](#kapitel-10) |
 
 <a name="kapitel-1"></a>
@@ -754,6 +754,8 @@ Bei der Metrumsuche berechnet EtuSchlopf feste Sprungkosten einmal pro Phasenmod
 
 **Zeitanalyse für Schlüssel- und Oktavkurse.** Seit r2022 verwenden die Notenprüfung und die beiden Grenzplanungen dieselbe erfolgreiche Zeitanalyse für den bytegleichen Part. Der aus einem Kandidaten erzeugte Part erhält eine eigene Analyse. Beide Kurse verwenden ihre jeweiligen Grenzmengen und dieselbe Kostenordnung wie zuvor. Für einen Akkordkopf $h$ ergibt sich das sichtbare Ende als $\max_{n\in S(h)} t_{\mathrm{Ende}}(n)$ über seine sichtbaren Noten $S(h)$. EtuSchlopf berechnet dieses Maximum einmal je Kopf und ruft es bei der Überlappungsprüfung an seiner Quellposition ab. [Vertrag zur Zeitanalyse](selector_derivation_contract_reuse_bound_temporal_clef_observations_r1655.md#r2022-clef-and-octave-course-evaluation) · [Korpusvergleich r2022](#kapitel-9)
 
+**Weniger Arbeit bei identischer Ausgabe.** Seit r2065 baut die abschließende Pausenprüfung die Metrikkarte bei der ersten tatsächlich benötigten Einfügung auf. Bei einer leeren Änderungsliste bleiben die Beobachtung und die Ergebnisquittung erhalten. Die XML-Politur liest seit r2067 unveränderte Notenfragmente aus ihren Originalspannen und erzeugt neue Zeichenketten beim Bearbeiten. Ein isolierter Vergleich von 28 Aufrufen mit Originaleingaben aus r2064 ergab bytegleiche XML-Ausgaben und Operationsjournale. In der Summe wurden 39.349 Allokationen und 14.048.779 angeforderte Byte eingespart. Die Messgröße erfasst die Summe der Byteanforderungen über die Aufrufe. [Messbedingungen und Vollkorpusprüfung](evidence/r2067/README.md#aufwand-im-export)
+
 <a name="kapitel-6-15"></a>
 <a name="speicherplanung-für-den-korpus"></a>
 
@@ -932,6 +934,10 @@ Zwei zeitlich gebundene Noten können im selben Ausgabekanal liegen, wenn eine z
 
 ## 9 Korpusprüfung und Grenzen
 
+<a name="r2067-windows-vollkorpus"></a>
+
+Der Windows-Vollkorpus r2067 umfasst **15 erfolgreiche Projekte mit 58 PDF-Seiten**. Gegenüber r2064 sind alle 30 Master- und Render-MusicXML-Dateien bytegleich. Die 58 dekomprimierten PDF-Seiteninhalte und die gerasterten Seitenbilder bei 144 dpi stimmen überein. Im Vergleich zur öffentlichen r2063-Galerie ist 1 von 58 gerasterten Seiten verändert. Sie enthält die in r2064 neu platzierte Basspause. [Windows-Vollkorpus r2067](evidence/r2067/README.md#windows-vollkorpus) · [Pausenhöhe und Seitenlage](#kapitel-10-5)
+
 <a name="r2063-windows-vollkorpus"></a>
 
 Der Windows-Vollkorpus r2063 und seine Wiederholung umfassen jeweils **15 erfolgreiche Projekte mit 58 PDF-Seiten**. Gegenüber r2062 bleiben 28 der 30 Master- und Render-MusicXML-Dateien bytegleich. Die beiden geänderten Dateien gehören zu Chopin p02. In beiden enthalten die Unterschiede genau die drei enharmonischen Tonumschreibungen in Takt 9. Die dekomprimierten Seiteninhalte der 57 übrigen PDF-Seiten stimmen überein. Zwischen beiden r2063-Läufen sind alle 30 MusicXML-Dateien bytegleich und alle 58 dekomprimierten PDF-Seiteninhalte gleich. [Windows-Vollkorpus und Wiederholung](evidence/r2063/README.md#windows-vollkorpus) · [Gebundene Durterzen](#kapitel-6-9-1)
@@ -1021,6 +1027,8 @@ Die Nachbarzeichen schließen weitere Pausen ein. Notenlinien dienen als Führun
 
 Im Windows-Vollkorpus änderten sich zwölf Pausenpositionen in drei Partituren. Alle Master-MusicXML-Dateien sind bytegleich. Im Vergleich mit r2002 blieben 55 von 59 PDF-Seiten bei 144 dpi pixelgleich. Die gemeinsame Wahl von seitlichen Positionen und Zielhöhen bei unterschiedlich hohen Nachbarn bleibt offen. [Windows-Prüfbeleg](evidence/r2005/README.md) · [Platzierungsregel](../src/structural_write_authority/rest_svg_placement.rs) · [Abstandsmessung](../src/structural_write_authority/rest_svg_geometry.rs)
 
+**Konturabstand seit r2064.** Überlappende Begrenzungsrechtecke können bei gekrümmten Glyphen einen freien Zwischenraum überdecken. Für die verankerte Basspause kann nach einem zu kleinen Rechteckabstand der Konturtest die geforderten 0,50 Notenlinienabstände bestätigen. Er setzt voraus, dass die Pause mit ausreichender Reserve im System ihrer Flankennoten und innerhalb der horizontalen Notenzeilengrenzen liegt. Der Test berücksichtigt die gezeichneten Nachbarzeichen einschließlich Hilfslinien sowie die Reserven für Rundung und Konturannäherung. EtuSchlopf verwendet den Konturtest für unterstützte SVG-Pfade. In Chopin p02 erlaubt dieser Nachweis, die Sechzehntelpause in Takt 12 näher an ihre Zielhöhe bei den flankierenden Bassnoten zu rücken. [Implementierung](../src/structural_write_authority/rest_svg_geometry.rs) · [Prüfbefund zu Takt 12](evidence/r2067/README.md#chopin-p02-takt-12)
+
 #### Automatische Pausen und zulässige Layoutlagen
 
 Für bereits gebundene automatische Pausen beobachtet r2036 die endgültige Druckquelle. Der Prüfer ordnet die Pause in einer markierten und einer unmarkierten Vorschau eindeutig zu und gleicht deren Geometrie ab. Der lokale Notenlinienabstand liefert den Maßstab für die geforderten 0,50 Zwischenräume. Eine Untergrenze von mindestens 0,50 bestätigt die Freiheit. Eine kleinere Untergrenze lässt offen, ob der wirkliche Abstand genügt. Die Messung protokolliert diesen Befund. [Schlussmessung](../src/structural_write_authority/rest_svg_owned_clearance.rs) · [Abstandsberechnung](../src/structural_write_authority/rest_svg_geometry.rs)
@@ -1041,7 +1049,7 @@ Für neue Bindungen fehlt noch ein Geometrienachweis, den die zuständige Regel 
 
 <a name="ersatzentscheidung-a-prime"></a>
 
-**Offene Alternative A′ für Pausenträger.** Im ersten Windows-Lauf r2063 stellt die Pausenarithmetik nach einer zwischenzeitlichen Ersetzung durch neutrale Cursorzeit 58 Pausenträger wieder her. Ihre XML-Felder stimmen mit denen der jeweiligen Ausgangspause überein. Am Ende sind 21 davon mit denselben Stimmkoordinaten sichtbar belegt. Die Alternative würde geeignete Pausenträger direkt bewahren. Dafür fehlt die bis zum tatsächlichen Eingriff fortgesetzte Bindung an das ursprüngliche Vorkommen und seine Rolle im gewählten Render-Zustand. Für die Abnahme steht zudem ein direkter Windows-Vergleich aus, der dieselben späteren Entscheidungen und das gleiche finale Notenbild bestätigt. A′ ist in r2063 nicht umgesetzt. [Windows-Prüfstand](evidence/r2063/README.md#pausenträger-zwischen-ir16-und-ir17) · [Erhalt gebundener Pausen](#kapitel-6-20)
+**Offene Alternative A′ für Pausenträger.** Im ersten Windows-Lauf r2063 stellt die Pausenarithmetik nach einer zwischenzeitlichen Ersetzung durch neutrale Cursorzeit 58 Pausenträger wieder her. Ihre XML-Felder stimmen mit denen der jeweiligen Ausgangspause überein. Am Ende sind 21 davon mit denselben Stimmkoordinaten sichtbar belegt. Die Alternative würde geeignete Pausenträger direkt bewahren. Dafür fehlt die bis zum tatsächlichen Eingriff fortgesetzte Bindung an das ursprüngliche Vorkommen und seine Rolle im gewählten Render-Zustand. Für die Abnahme steht zudem ein direkter Windows-Vergleich aus, der dieselben späteren Entscheidungen und das gleiche finale Notenbild bestätigt. A′ bleibt auch in r2067 offen. [Windows-Prüfstand](evidence/r2063/README.md#pausenträger-zwischen-ir16-und-ir17) · [Erhalt gebundener Pausen](#kapitel-6-20)
 
 <a name="kapitel-11"></a>
 <a name="herkunft-und-eigenanteil"></a>

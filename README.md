@@ -15,18 +15,22 @@ Druckausgabe. In Schuberts Deutschem Tanz D. 783 Nr. 15 bleiben zwölf
 zusätzliche Viertelpausen sichtbar.
 
 Die Galerie zeigt **15 Partituren mit 58 PDF-Seiten** aus dem
-Windows-Vollkorpus **r2063 / 0.10.1839**. Der Wiederholungslauf
-bestätigt alle 30 Master- und Render-MusicXML-Dateien bytegenau und alle
-58 PDF-Seiten im Satzbild.
+Windows-Vollkorpus **r2067 / 0.10.1839**. Gegenüber r2064 sind alle
+30 Master- und Render-MusicXML-Dateien bytegleich und alle 58 PDF-Seiten
+bei 144 dpi pixelgleich.
 
-In Chopins Etüde op. 10 Nr. 3 zeigt Takt 7 die automatische Lage einer
+In Chopins Etüde op. 10 Nr. 3 (p02) liegt eine Sechzehntelpause in Takt 12
+seit r2064 im Basssystem bei den flankierenden Notenköpfen.
+[Notenausschnitt mit Takt 12](docs/images/forum/chopin-p02-takt12-r2067.png)
+
+Die früheren Vergleichsbilder zeigen in Takt 7 die automatische Lage einer
 Sechzehntelpause in der oberen Bassstimme. Die Takte 9 und 17 zeigen die
 enharmonische Schreibung gebundener Akkordtöne. Die Bildpaare vergleichen
 jeweils dieselbe Einspielung. [Pausenlage in Takt 7](docs/images/forum/chopin-p02-takt7-pausenlage-r2063.png) ·
 [Schreibweise in den Takten 9 und 17](docs/images/forum/chopin-p02-takte9-17-vorher-nachher-r2063.png)
 
 [Verfügbare Windows-Vorschau r2063](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2063-windows-preview) ·
-[Windows-Prüfbelege für r2063](docs/evidence/r2063/README.md) ·
+[Windows-Prüfbelege für r2067](docs/evidence/r2067/README.md) ·
 [Mathematik der Nebenstimmenpausen](docs/MATHEMATIK.md#kapitel-6-20)
 
 <a name="dein-erstes-stück"></a>
