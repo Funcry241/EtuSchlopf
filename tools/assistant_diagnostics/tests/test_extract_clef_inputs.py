@@ -24,6 +24,19 @@ def frame(data: bytes) -> str:
 
 
 class ExactClefInputTests(unittest.TestCase):
+    def test_summaries_do_not_create_captures_or_accept_payload(self):
+        full = frame(b"<score/>")
+        header, payload, footer = full.splitlines(keepends=True)
+        summary_header = re.sub(r"Encoding=zlib_hex; CompressedBytes=[0-9]+;",
+                                "Encoding=omitted; CompressedBytes=0;", header)
+        summary = summary_header + footer
+        self.assertEqual(MOD.extract(summary + full)[0]["data"], b"<score/>")
+        self.assertEqual(MOD.extract(summary + full)[0]["line_start"], 3)
+        with self.assertRaisesRegex(ValueError, "--writer-trace"):
+            MOD.extract(summary)
+        with self.assertRaisesRegex(ValueError, "Unexpected payload"):
+            MOD.extract(summary_header + payload + footer + full)
+
     def test_empty_unicode_crlf_and_long_roundtrip(self):
         for data in [b"", "<score>\r\n<!-- ö𝄞 -->\n</score>".encode(), b"<note/>" * 10000]:
             with self.subTest(length=len(data)):

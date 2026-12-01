@@ -1,4 +1,4 @@
-"""Fetch the Vienna 4×22 p02 inputs and check the packaged r2063 result."""
+"""Fetch the Vienna 4×22 p02 inputs and check the packaged r2067 result."""
 
 import argparse
 from collections import Counter
@@ -17,18 +17,18 @@ MIDI_ARCHIVE_SHA256 = "104adc24bc5bccc133fa174ff0055d88cd7a237005d233df52787bdc1
 MIDI_SHA256 = "cb10989cb0fd534ba9cbee5473e321e9b68d3e6464356625c080e67fb3391d47"
 WAV_SHA256 = "4171005671699df29f58a2a29ea9685b56956e20b270d91a4e22f9aa28eedcba"
 MASTER_SHA256 = "7de6379c93d1190547734888a320566a1d0a6849b5605b64e69a13fcf42d524d"
-RENDER_SHA256 = "b5bf8d8d49a75abe8bb3c0a73c58aa2a014cdaebce019c7c50543e97b133e84b"
-PDF_SHA256 = "4c3c776deef5457e0a19bddd40190518161b565cece53d35bb2ea14ef2fb1249"
+RENDER_SHA256 = "720355be9dee029786487f3824182dc18c6f5cf52426afcae59266a4a45eab96"
+PDF_SHA256 = "2ebca670456551df8acec5e850f79ac052081820adeba660bee0b0007a06662a"
 RENDERER_CREATOR = "MuseScore Studio Version: 4.7.5"
 DPI = 144
 GALLERY_PAGES = 58
 GALLERY_SCORES = {
-    *(f"etude-{number}-r2063.pdf" for number in range(1, 11)),
-    "bwv847-fuge-r2063.pdf",
-    "chopin-op10-no3-p01-r2063.pdf",
-    "chopin-op10-no3-p02-r2063.pdf",
-    "mozart-k331-p01-r2063.pdf",
-    "schubert-d783-no15-p18-r2063.pdf",
+    *(f"etude-{number}-r2067.pdf" for number in range(1, 11)),
+    "bwv847-fuge-r2067.pdf",
+    "chopin-op10-no3-p01-r2067.pdf",
+    "chopin-op10-no3-p02-r2067.pdf",
+    "mozart-k331-p01-r2067.pdf",
+    "schubert-d783-no15-p18-r2067.pdf",
 }
 
 
@@ -183,9 +183,9 @@ def verify_pdf(actual_pdf, reference_pdf, *, single_page=True):
 
 def verify_gallery(generated, gallery):
     for label, directory in (("Gallery", gallery), ("Generated", generated)):
-        names = {path.name for path in directory.glob("*-r2063.pdf") if path.is_file()}
+        names = {path.name for path in directory.glob("*-r2067.pdf") if path.is_file()}
         require(names == GALLERY_SCORES,
-                f"{label} r2063 PDFs differ from the expected 15 scores "
+                f"{label} r2067 PDFs differ from the expected 15 scores "
                 f"(missing={len(GALLERY_SCORES - names)}, extra={len(names - GALLERY_SCORES)})")
     pages = sum(verify_pdf(generated / name, gallery / name, single_page=False) for name in sorted(GALLERY_SCORES))
     require(pages == GALLERY_PAGES, f"Expected {GALLERY_PAGES} gallery pages, checked {pages}")
@@ -200,7 +200,7 @@ def verify_run(directory, gallery, proof):
     runs = [p for p in (directory / "EtuSchlopf-Ergebnisse").glob("Lauf-*") if p.is_dir()]
     require(len(runs) == 1, "Expected exactly one fresh result directory from the packaged EXE")
     actual = runs[0] / STEM
-    reference = gallery / "chopin-op10-no3-p02-r2063"
+    reference = gallery / "chopin-op10-no3-p02-r2067"
     require(sha256(actual.with_suffix(".musicxml").read_bytes()) == MASTER_SHA256,
             "Chopin p02 Master MusicXML differs from the Windows acceptance run")
     reference_render = reference.with_suffix(".render.musicxml").read_bytes()
@@ -234,11 +234,11 @@ def main():
     pdf = commands.add_parser("pdf", help="compare one p02 PDF page without downloading or running the EXE")
     pdf.add_argument("actual", type=Path)
     pdf.add_argument("reference", type=Path)
-    gallery = commands.add_parser("gallery", help="compare the 15 public r2063 PDFs at 144 dpi")
+    gallery = commands.add_parser("gallery", help="compare the 15 public r2067 PDFs at 144 dpi")
     gallery.add_argument("generated", type=Path)
     gallery.add_argument("reference", type=Path)
     args = parser.parse_args()
-    probe = "r2063 gallery comparison" if args.command == "gallery" else "Chopin p02 probe"
+    probe = "r2067 gallery comparison" if args.command == "gallery" else "Chopin p02 probe"
     try:
         if args.command == "prepare":
             prepare(args.directory)

@@ -497,6 +497,9 @@ pub fn apply_bound_missing_rest_batch_authorized(
     let attribution = DestructiveEditBatchAttribution::begin_destructive_edit_batch_attribution(
         edits.len(),
     );
+    if edits.is_empty() {
+        return (Some(source.to_owned()), None);
+    }
     let Some(capability) = RenderEditBatchCapability::issue(
         source, edits, RenderEditEffect::MissingRest, attribution,
     ) else { return (None, None); };

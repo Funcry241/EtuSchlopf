@@ -1,6 +1,6 @@
 # Wegweiser durch die Dokumentation
 
-Windows hat **r2063 / 0.10.1839** im Vollkorpus mit 15 Partituren und 58 PDF-Seiten abgenommen. Der Wiederholungslauf lieferte dieselben MusicXML-Dateien und PDF-Seitenbilder. [Notenbilder r2063](examples/README.md#notenbilder) · [Windows-Prüfbelege](evidence/r2063/README.md)
+Unter Windows wurde **r2067 / 0.10.1839** im Vollkorpus mit 15 Partituren und 58 PDF-Seiten abgenommen. Gegenüber r2064 sind alle 30 MusicXML-Dateien bytegleich und alle 58 PDF-Seiten bei 144 dpi pixelgleich. [Notenbilder r2067](examples/README.md#notenbilder) · [Windows-Prüfbelege](evidence/r2067/README.md)
 
 Die veröffentlichte Windows-EXE zum Ausprobieren hat den Stand **r2063**. [Windows-Prüfbelege r2063](evidence/r2063/README.md)
 
@@ -15,5 +15,5 @@ Die veröffentlichte Windows-EXE zum Ausprobieren hat den Stand **r2063**. [Wind
 | Umgang miteinander und Moderation | [Verhaltenskodex](CODE_OF_CONDUCT.md) |
 | Bedienhürden und bekannte Grenzen | [Barrierefreiheit](ACCESSIBILITY.md) |
 | Welche Mathematik wo genutzt wird und was das Notenbild ändert | [Kapitelübersicht](MATHEMATIK.md) und [Nebenstimmenpausen](MATHEMATIK.md#kapitel-6-20) |
-| Quellstand, Vollkorpus und Windows-Abnahme prüfen | [Prüfbelege für r2063](evidence/r2063/README.md) |
+| Quellstand, Vollkorpus und Windows-Abnahme prüfen | [Prüfbelege für r2067](evidence/r2067/README.md) |
 | Lizenzen und Fremdkomponenten | [Fremdlizenzhinweise](THIRD_PARTY_NOTICES.md) und [Musikquellen](examples/README.md#quellen-und-rechte) |

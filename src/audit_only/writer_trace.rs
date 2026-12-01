@@ -543,7 +543,7 @@ fn primary_beam_pitch_label(node: roxmltree::Node<'_, '_>) -> String {
     format!("{step}:{alter}:{octave}")
 }
 
-fn trace_is_active() -> bool {
+pub(super) fn trace_is_active() -> bool {
     WRITER_TRACE_STATE.with(|slot| slot.borrow().is_some())
 }
 

@@ -19,6 +19,7 @@ pub(crate) struct Reading {
     pub space: f64,
     location: Locator,
     heads: [Locator; 2],
+    within_flank_system: bool,
 }
 
 impl Scene {
@@ -111,17 +112,44 @@ impl Scene {
         {
             return None;
         }
+        // The contour proof needs the full glyph in its flank system. The
+        // original rest can be outside it, so keep its reading for comparison.
+        let boundary_reserve = 2.0 * PREVIEW_RESERVE;
+        let system_at = |y| bounds.partition_point(|edge| *edge < y);
+        let within_flank_system = [a, r, b].iter().all(|shape| {
+            system_at(shape.bounds.top - boundary_reserve) == system
+                && system_at(shape.bounds.bottom + boundary_reserve) == system
+        }) && bottom_staff.iter().all(|(start, end)| {
+            r.bounds.left >= start.x + boundary_reserve && r.bounds.right <= end.x - boundary_reserve
+        });
         Some(Reading {
             height: middle_y(r.bounds),
             goal,
             space,
             location,
             heads: [left, right],
+            within_flank_system,
         })
     }
 
     pub fn clearance(&self, reading: &Reading) -> f64 {
-        self.clearance_at(reading.location, reading.space)
+        let box_clearance = self.clearance_at(reading.location, reading.space);
+        let required = required_rest_clearance_in_staff_spaces();
+        if box_clearance >= required || !reading.within_flank_system {
+            return box_clearance;
+        }
+        // The outer staff lines define four spaces with uncertain endpoints.
+        // possible_contact already accounts for one preview reserve and the
+        // contour approximation. Add the other reserve for the second glyph.
+        let space = reading.space + PREVIEW_RESERVE / 2.0;
+        let minimum = required * space + PREVIEW_RESERVE;
+        if supported_contour_ink(&self.pages[reading.location.0])
+            && self.contours_are_clear(reading.location, minimum)
+        {
+            required
+        } else {
+            box_clearance
+        }
     }
 
     fn clearance_at(&self, (page, index): Locator, space: f64) -> f64 {
@@ -135,6 +163,15 @@ impl Scene {
             .fold(f64::INFINITY, f64::min);
         // Both enclosing boxes may shift by the renderer's rounding reserve.
         (gap - 2.0 * PREVIEW_RESERVE).max(0.0) / space
+    }
+
+    fn contours_are_clear(&self, (page, index): Locator, minimum: f64) -> bool {
+        let shapes = &self.pages[page].shapes;
+        shapes.iter().enumerate().all(|(i, other)| {
+            i == index
+                || matches!(other.class.as_str(), "" | "StaffLines")
+                || !possible_contact(&shapes[index], other, minimum)
+        })
     }
 
     pub(crate) fn automatic_rest_clearance(&self, tag: &str, staff: usize) -> Option<f64> {
@@ -179,11 +216,7 @@ impl Scene {
         // A bounding box can cover white space between two curved glyphs.
         // If boxes alone cannot certify clearance, compare the rendered ink.
         let contour_clear = box_clearance < required_clearance
-            && page.shapes.iter().enumerate().all(|(index, other)| {
-                index == shape_index
-                    || matches!(other.class.as_str(), "" | "StaffLines")
-                    || !possible_contact(shape, other, minimum_ink_clearance)
-            });
+            && self.contours_are_clear(location, minimum_ink_clearance);
         Some(if contour_clear {
             required_clearance
         } else {
@@ -226,6 +259,24 @@ impl Scene {
                         )
                 })
     }
+}
+
+fn supported_contour_ink(page: &Page) -> bool {
+    // The parser reads paint on individual shapes, not inherited root paint.
+    page.format.iter().all(|(name, _)| {
+        matches!(name.as_str(), "width" | "height" | "viewBox" | "version" | "baseProfile")
+    }) && page.shapes.iter().all(|shape| {
+        let fill = shape.paint.iter().find_map(|(name, value)| {
+            (name == "fill").then_some(value.as_str())
+        });
+        if shape.class.is_empty() {
+            // MuseScore's unclassified white page background is not notation.
+            return fill == Some("#ffffff") && shape.stroke_scale == [0.0, 0.0];
+        }
+        // A polyline with an implicit fill can enclose ink the parser does
+        // not model. Two endpoints have no fill area.
+        shape.filled || shape.commands.len() <= 2 || fill == Some("none")
+    })
 }
 
 pub(crate) fn improves(before: &Reading, after: &Reading) -> bool {
@@ -326,6 +377,120 @@ mod tests {
         scene
             .reading(&[start, start + 1, start + 2].map(|tag| format!("#a2{tag:04x}")))
             .expect("one rest and two noteheads")
+    }
+
+    const CLEAR_CONTOUR_NEIGHBOR: &str =
+        r#"<path class="Note" d="M60.5,124.5 L60.5,134.5 L50.5,134.5 L60.5,124.5"/>"#;
+
+    fn contour_scene(
+        (x, y): (f64, f64),
+        staff_left: f64,
+        obstacle: &str,
+        root_attributes: &str,
+    ) -> Scene {
+        let mut svg = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" {root_attributes}>"#);
+        for start in [10, 110, 240, 340] {
+            for y in (start..=start + 40).step_by(10) {
+                svg.push_str(&format!(
+                    r##"<polyline class="StaffLines" fill="none" stroke="#000000" stroke-width="1" points="{staff_left},{y} 200,{y}"/>"##
+                ));
+            }
+        }
+        svg.push_str(&shape("Note", 28, 123, "#a20000"));
+        svg.push_str(&format!(
+            r##"<path class="Rest" fill="#a20001" d="M{x},{y} L{right},{y} L{x},{bottom} L{x},{y}"/>"##,
+            right = x + 10.0,
+            bottom = y + 10.0,
+        ));
+        svg.push_str(&shape("Note", 65, 123, "#a20002"));
+        svg.push_str(obstacle);
+        svg.push_str("</svg>");
+        Scene::read(&[svg]).expect("synthetic SVG")
+    }
+
+    #[test]
+    fn anchored_contours_allow_clear_ink_only_with_both_rounding_reserves() {
+        let before = contour_scene((45.0, 190.0), 0.0, CLEAR_CONTOUR_NEIGHBOR, "");
+        let clear = contour_scene((45.0, 120.0), 0.0, CLEAR_CONTOUR_NEIGHBOR, "");
+        let old = reading(&before, 0);
+        let new = reading(&clear, 0);
+        let required = required_rest_clearance_in_staff_spaces();
+        assert!(clear.clearance_at(new.location, new.space) < required);
+        assert!(clear.verifies_move(&old, &new));
+        assert!(clear.verifies_neighborhood(&before, &[&old]));
+
+        let near = contour_scene(
+            (45.0, 120.0),
+            0.0,
+            r#"<path class="Note" d="M59,123.55 L59,133.55 L49,133.55 L59,123.55"/>"#,
+            "",
+        );
+        // The contour gap is 7.55 / sqrt(2). It would qualify if the proof
+        // omitted the rounding reserve for one glyph.
+        assert!(near.clearance(&reading(&near, 0)) < required);
+        assert!(near.automatic_rest_clearance("#a20001", 2).unwrap() >= required);
+    }
+
+    #[test]
+    fn anchored_contours_require_supported_ink_within_the_flank_system_and_staff_span() {
+        let cases = [
+            (
+                (45.0, 190.0),
+                0.0,
+                r#"<path class="Note" d="M60.5,194.5 L60.5,204.5 L50.5,204.5 L60.5,194.5"/>"#,
+                "",
+            ),
+            (
+                (30.1, 135.0),
+                30.0,
+                r#"<path class="Note" d="M45.6,139.5 L45.6,149.5 L35.6,149.5 L45.6,139.5"/>"#,
+                "",
+            ),
+            (
+                (45.0, 120.0),
+                0.0,
+                r#"<polyline class="Note" points="10,80 200,80 200,170 10,170"/>"#,
+                "",
+            ),
+            (
+                (45.0, 120.0),
+                0.0,
+                CLEAR_CONTOUR_NEIGHBOR,
+                r#"stroke="black" stroke-width="50""#,
+            ),
+        ];
+        for (position, staff_left, obstacle, root_attributes) in cases {
+            let scene = contour_scene(position, staff_left, obstacle, root_attributes);
+            let reading = reading(&scene, 0);
+            assert!(scene.contours_are_clear(reading.location, 5.2));
+            assert!(scene.clearance(&reading) < required_rest_clearance_in_staff_spaces());
+        }
+    }
+
+    #[test]
+    fn anchored_contours_check_ledger_ink_and_reject_unmodelled_paths() {
+        let ledger = contour_scene(
+            (45.0, 120.0),
+            0.0,
+            r#"<polyline class="LedgerLine" fill="none" stroke="black" stroke-width="1" points="45,125 55,125"/>"#,
+            "",
+        );
+        let rest = reading(&ledger, 0);
+        assert!(supported_contour_ink(&ledger.pages[0]));
+        assert!(!ledger.contours_are_clear(rest.location, 5.2));
+        assert!(ledger.clearance(&rest) < required_rest_clearance_in_staff_spaces());
+
+        let unknown = r#"<svg xmlns="http://www.w3.org/2000/svg"><path class="Note" d="M0,0 Q2,3 5,0"/></svg>"#;
+        assert!(Scene::read(&[unknown.to_owned()]).is_none());
+
+        use super::super::{Point, flatten};
+        let curve = [
+            Point { x: 0.0, y: 0.0 },
+            Point { x: 0.0, y: 2.0 },
+            Point { x: 2.0, y: 2.0 },
+            Point { x: 2.0, y: 0.0 },
+        ];
+        assert!(flatten(&mut Vec::new(), curve, 18).is_none());
     }
 
     #[test]

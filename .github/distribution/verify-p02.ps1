@@ -20,7 +20,7 @@ $ErrorActionPreference = 'Stop'
 $rendererPath = (Resolve-Path -LiteralPath $Renderer).Path
 $gallery = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../../docs/examples')).Path
 $verifier = Join-Path $PSScriptRoot 'verify-p02.py'
-$root = Join-Path ([IO.Path]::GetTempPath()) ('etuschlopf-r2063-p02-' + [Guid]::NewGuid().ToString('N'))
+$root = Join-Path ([IO.Path]::GetTempPath()) ('etuschlopf-r2067-p02-' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $root | Out-Null
 $settingsFile = $null
 $savedSettings = $null
@@ -66,16 +66,16 @@ try {
             [Environment]::SetEnvironmentVariable($name, $rendererEnvironment[$name], 'Process')
         }
         if ($RendererOnly) {
-            $renderXml = Join-Path $gallery 'chopin-op10-no3-p02-r2063.render.musicxml'
+            $renderXml = Join-Path $gallery 'chopin-op10-no3-p02-r2067.render.musicxml'
             $candidatePdf = Join-Path $root 'p02-renderer-check.pdf'
             Export-ReferencePdf -Xml $renderXml -Pdf $candidatePdf
         } elseif ($GalleryOnly) {
-            $sources = Join-Path $PSScriptRoot '../../docs/evidence/r2063/score-source.tsv'
+            $sources = Join-Path $PSScriptRoot '../../docs/evidence/r2067/score-source.tsv'
             $rows = @(Import-Csv -LiteralPath $sources -Delimiter "`t")
-            if ($rows.Count -ne 15) { throw 'Expected 15 r2063 gallery sources' }
+            if ($rows.Count -ne 15) { throw 'Expected 15 r2067 gallery sources' }
             foreach ($row in $rows) {
                 $name = $row.Galeriedatei
-                if ($name -notmatch '^[a-z0-9-]+-r2063(?:\.render)?\.musicxml$') { throw 'Unexpected gallery source name' }
+                if ($name -notmatch '^[a-z0-9-]+-r2067(?:\.render)?\.musicxml$') { throw 'Unexpected gallery source name' }
                 $renderXml = Join-Path $gallery $name
                 if ((Get-FileHash $renderXml -Algorithm SHA256).Hash.ToLowerInvariant() -ne $row.'SHA-256') {
                     throw "Gallery source checksum mismatch for $name"
@@ -94,7 +94,7 @@ try {
     }
 
     if ($RendererOnly) {
-        python $verifier pdf $candidatePdf (Join-Path $gallery 'chopin-op10-no3-p02-r2063.pdf')
+        python $verifier pdf $candidatePdf (Join-Path $gallery 'chopin-op10-no3-p02-r2067.pdf')
     } elseif ($GalleryOnly) {
         python $verifier gallery $root $gallery
     } else {
