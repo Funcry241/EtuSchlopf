@@ -1,13 +1,12 @@
 # Technische Referenz und Quellenarbeit
 
-Windows hat den Quellstand **r2063 / 0.10.1839** im Vollkorpus mit
+Unter Windows wurde **r2067 / 0.10.1839** im Vollkorpus mit
 15 Partituren und 58 PDF-Seiten abgenommen. Strict Clippy lief ohne Warnungen.
-Der Wiederholungslauf verwendete den Strict-Prüfbeleg desselben Quellstands und
-lieferte bytegleiche Master- und Render-MusicXML-Dateien sowie pixelgleiche
-PDF-Seitenbilder.
-[Windows-Prüfbelege](evidence/r2063/README.md) · [Notenbilder r2063](examples/README.md#notenbilder)
+Gegenüber r2064 sind alle 30 Master- und Render-MusicXML-Dateien bytegleich
+und alle 58 PDF-Seiten bei 144 dpi pixelgleich.
+[Windows-Prüfbelege](evidence/r2067/README.md) · [Notenbilder r2067](examples/README.md#notenbilder)
 
-Die veröffentlichte Windows-EXE hat den Stand **r2063**. [Windows-Download](../.github/README.md#dein-erstes-stück) · [Prüfnachweis des Downloadpakets](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2063-windows-preview/Windows-Pruefnachweis-r2063.json)
+Die veröffentlichte Windows-EXE hat den Stand **r2067**. [Windows-Download](../.github/README.md#dein-erstes-stück) · [Prüfnachweis des Downloadpakets](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2067-windows-preview/Windows-Pruefnachweis-r2067.json)
 
 Das Projekt hat zwei eng verbundene Gegenstände:
 

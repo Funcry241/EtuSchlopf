@@ -16,6 +16,10 @@ Die Sechzehntelpause in Stimme 4 liegt seit r2064 im Basssystem bei den flankier
 - **r2066.** Der Standardlauf protokolliert für Eingaben des Schlüsselplaners die Größe und SHA-256. Die ausführliche Eingabespur lässt sich mit `--writer-trace` einschalten. Gegenüber r2064 sank die Größe des Standard-Fehlerausgabestroms im Windows-Vollkorpus von 9.557.216 auf 5.915.497 Byte (38,1 Prozent). Die Größen und Prüfsummen aller 69 Eingaben stimmen überein.
 - **r2067.** Die XML-Politur liest unveränderte Notenfragmente aus dem ursprünglichen Text. In einem isolierten Linux-Vergleich mit 15 Master- und 13 Render-Eingaben aus r2064 waren die XML-Ausgaben und Operationsjournale bytegleich. Drei Wiederholungen ergaben jeweils 39.349 weniger Allokationen und 14.048.779 weniger kumuliert angeforderte Byte. Die Zeitmessungen der Vergleichsläufe streuten. [Einordnung der Ablaufoptimierungen](../../MATHEMATIK.md#kapitel-6-14)
 
+## Windows-Download r2067
+
+Die Windows-x64-Vorschau hat die Chopin-p02-Startprobe bestanden. Die EXE erzeugte das Master-MusicXML bytegleich zum angenommenen Lauf und das Render-MusicXML bytegleich zur Galerie. Die PDF-Seite ist bei 144 dpi pixelgleich. Der Prüfhash der EXE stimmt mit dem veröffentlichten Download überein. [Windows-Download r2067](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2067-windows-preview) · [Prüfnachweis des Downloadpakets](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2067-windows-preview/Windows-Pruefnachweis-r2067.json)
+
 ## Geprüfter Quellstand
 
 Der angenommene Windows-Quellstand umfasst 2.362 Dateien einschließlich `Cargo.lock`. Die sortierte Liste der Pfade und Datei-Prüfsummen ergibt den aggregierten SHA-256-Wert `a91ea841a652bb2687f0c72188f013520d23c42d48b2f40267db3053ae977905`. [Quellstand im Repository](../../../ZIP_KIND.txt)
