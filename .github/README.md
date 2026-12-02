@@ -17,15 +17,15 @@ Der Ergebnisordner liegt neben der MIDI. EtuSchlopf arbeitet dort mit Kopien der
 
 ## Notenbilder
 
-Die Galerie enthält alle 15 Partituren aus dem abgenommenen Windows-Vollkorpus r2067. [Alle Notenbilder r2067](../docs/examples/README.md#notenbilder) · [Musikquellen](../docs/examples/README.md#quellen-und-rechte)
+Die Galerie enthält alle 15 Partituren aus dem abgenommenen Windows-Vollkorpus r2067. Für Chopins Einspielung p02 gibt es zusätzlich die Windows-Einzelprobe r2070 mit PDF und editierbarer MuseScore-Partitur. [Alle Notenbilder r2067](../docs/examples/README.md#notenbilder) · [Chopin p02 r2070](../docs/examples/README.md#chopin-p02-unter-windows-r2070) · [Musikquellen](../docs/examples/README.md#quellen-und-rechte)
 
 | Bach · Fuge c-Moll BWV 847 | Chopin · Etüde E-Dur op. 10 Nr. 3 | Schubert · Deutscher Tanz As-Dur D. 783 Nr. 15 |
 | --- | --- | --- |
-| [![Bach, Fuge c-Moll, r2067](../docs/images/bwv847-fuge-r2067-ausschnitt.png)](../docs/examples/bwv847-fuge-r2067.pdf) | [![Chopin, Etüde E-Dur, r2067](../docs/images/chopin-op10-no3-p01-r2067-ausschnitt.png)](../docs/examples/chopin-op10-no3-p01-r2067.pdf) | [![Schubert, Deutscher Tanz, r2067](../docs/images/schubert-d783-no15-p18-r2067-ausschnitt.png)](../docs/examples/schubert-d783-no15-p18-r2067.pdf) |
+| [![Bach, Fuge c-Moll, r2067](../docs/images/bwv847-fuge-r2067-ausschnitt.png)](../docs/examples/bwv847-fuge-r2067.pdf) | [![Chopin, Etüde E-Dur, p02, r2070](../docs/images/chopin-op10-no3-p02-r2070-ausschnitt.png)](../docs/examples/chopin-op10-no3-p02-r2070.pdf) | [![Schubert, Deutscher Tanz, r2067](../docs/images/schubert-d783-no15-p18-r2067-ausschnitt.png)](../docs/examples/schubert-d783-no15-p18-r2067.pdf) |
 
 ## Stand auf main
 
-Unter Windows wurde **r2067 / 0.10.1839** mit 15 Partituren und 58 PDF-Seiten abgenommen. Seit r2064 liegt in Chopins Etüde op. 10 Nr. 3 (p02) eine Sechzehntelpause in Takt 12 im Basssystem bei den flankierenden Notenköpfen. Der Vergleich r2067 gegen r2064 bestätigt alle 30 Master- und Render-MusicXML-Dateien und alle 58 Seitenbilder. [Windows-Prüfbelege](../docs/evidence/r2067/README.md) · [Mathematik der Nebenstimmenpausen](../docs/MATHEMATIK.md#kapitel-6-20)
+Der Windows-Einzellauf **r2070 / 0.10.1839** bestätigt die Lage von neun korrigierten Pausen in Chopins Etüde op. 10 Nr. 3 (p02). Der vollständige Windows-Korpus mit 15 Partituren und 58 Seiten ist für r2067 dokumentiert. [Einzelbeleg r2070](../docs/evidence/r2070/README.md) · [Vollkorpus r2067](../docs/evidence/r2067/README.md) · [Mathematik der nativen Pausenlage](../docs/MATHEMATIK.md#native-pausenlage-r2070)
 
 EtuSchlopf ist experimentell. Bleiben Einsätze oder Taktgrenzen einer frei gespielten Aufnahme mehrdeutig, kann EtuSchlopf den Lauf abbrechen. Chopins Ballade op. 38 wird separat als Stresstest geführt. [Ballade op. 38](../docs/examples/chopin-op38-p01.md)
 

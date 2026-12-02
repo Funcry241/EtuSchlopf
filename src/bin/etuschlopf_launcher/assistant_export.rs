@@ -2200,6 +2200,14 @@ fn create_normal_run_assistant_export_bundle(
             omitted.push(format!("{} | missing_current_single_project_output", relative.display()));
         }
     }
+    let native_binding = if final_exit == 0 {
+        stage_bound_native_mscx(
+            &result_path, &project_root.join(resolve_pdf_file(project)), &latest_dir,
+            project, version, &mut included,
+        )?
+    } else {
+        None
+    };
 
     let renderer_context =
         assistant_context_renderer_state_from_runtime(project_root, project, version);
@@ -2212,6 +2220,9 @@ fn create_normal_run_assistant_export_bundle(
             version,
             &renderer_context,
         )?;
+        if let Some(binding) = native_binding {
+            binding.append_to_summary(&summary_dest)?;
+        }
         included.push(file_name_string(&summary_dest));
         omitted.push(format!(
             "{} | full_project_result_local_assistant_summary_exported",
@@ -3066,6 +3077,14 @@ fn create_visual_preflight_assistant_export_bundle(
                 copy_export_file(&pdf, &dest, &mut included)?;
             } else {
                 omitted.push(format!("{} | pdf_needed_but_missing", pdf.display()));
+            }
+            if ledger.exit_code == 0 && ledger.fresh
+                && let Some(binding) = stage_bound_native_mscx(
+                    &ledger.result_file, &project_root.join(&pdf), &latest_dir,
+                    &ledger.project, version, &mut included,
+                )?
+            {
+                binding.append_to_summary(&latest_dir.join(project_result_summary_file_name(&ledger.project)))?;
             }
         }
     }
@@ -4161,7 +4180,69 @@ fn copy_manifest_bound_corpus_score_artifacts(
             }
         }
     }
+    if project.pipeline_exit_code == Some(0) && project.outputs_complete && project.result_version == manifest.version {
+        let report_file = corpus_run_manifest::file_evidence(copied_destination)?;
+        if report_file.fnv64 == project.result_fnv64 && report_file.bytes == project.result_bytes {
+            stage_bound_native_mscx(
+                copied_destination, &project_root.join(resolve_pdf_file(&project.project)), export_dir,
+                &project.project, &project.result_version, included,
+            )?;
+        }
+    }
     Ok(())
+}
+
+struct NativeMscxExportBinding {
+    file_name: String,
+    sha256: String,
+    pdf_sha256: String,
+}
+
+impl NativeMscxExportBinding {
+    fn append_to_summary(&self, summary: &Path) -> AppResult<()> {
+        let mut file = OpenOptions::new().append(true).open(summary)?;
+        writeln!(file, "NativeMscxFile: {}", self.file_name)?;
+        writeln!(file, "NativeMscxFileSha256 {}", self.sha256)?;
+        writeln!(file, "PdfFileSha256 {}", self.pdf_sha256)?;
+        Ok(())
+    }
+}
+
+fn stage_bound_native_mscx(
+    report_path: &Path,
+    source_pdf: &Path,
+    export_dir: &Path,
+    project: &str,
+    version: &str,
+    included: &mut Vec<String>,
+) -> AppResult<Option<NativeMscxExportBinding>> {
+    if !report_path.is_file() {
+        return Ok(None);
+    }
+    let report = fs::read_to_string(report_path)?;
+    let Some(native_hash) = public_artifact_recovery::native_mscx_release_hash(&report)
+        .map_err(|error| anyhow!(error))?
+    else {
+        return Ok(None);
+    };
+    let staged_pdf = export_dir.join(file_name_string(source_pdf));
+    let pdf_bytes = fs::read(&staged_pdf)?;
+    let native_path = source_pdf.with_extension("mscx");
+    let native_bytes = public_artifact_recovery::read_bound_native_mscx(
+        &report, &pdf_bytes, &native_path, project, version,
+    )
+    .map_err(|error| anyhow!(error))?
+    .ok_or_else(|| anyhow!("assistant export: MSCX-Freigabebeleg ging beim Prüfen verloren"))?;
+    let file_name = file_name_string(&native_path);
+    fs::write(export_dir.join(&file_name), native_bytes)?;
+    if !included.contains(&file_name) {
+        included.push(file_name.clone());
+    }
+    Ok(Some(NativeMscxExportBinding {
+        file_name,
+        sha256: native_hash.to_string(),
+        pdf_sha256: sha256::hex(&pdf_bytes),
+    }))
 }
 
 fn write_renderer_process_lifecycle_assistant_audit(
@@ -5580,6 +5661,50 @@ mod assistant_handoff_tests {
             std::process::id(),
             nonce
         ))
+    }
+
+    #[test]
+    fn stages_only_the_native_bytes_bound_to_the_actual_exported_pdf() {
+        let project = "Synthetic Native Score";
+        let version = "0.10.1839";
+        let root = unique_handoff_test_root("native_score_binding");
+        let export = root.join("staging");
+        fs::create_dir_all(&export).unwrap();
+        let report_path = root.join(resolve_result_file(project));
+        let source_pdf = root.join(resolve_pdf_file(project));
+        let native = b"<museScore version=\"4.7\"/>";
+        let pdf = b"%PDF-1.5\n";
+        let pdf_hash = sha256::hex(pdf);
+        let mscx_hash = sha256::hex(native);
+        let native_path = source_pdf.with_extension("mscx");
+        let staged_pdf = export.join(file_name_string(&source_pdf));
+        let staged_mscx = export.join(file_name_string(&native_path));
+        fs::write(&native_path, native).unwrap();
+        fs::write(&staged_pdf, pdf).unwrap();
+        let report = format!(
+            "ETUSCHLOPF-ERGEBNIS\nWerkzeug: etuschlopf {version}\nPartitur: {project}\nErgebnis: OK\nBlocker: 0 | Warnungen: 0 | Hinweise: 0\nPDF-Datei-Fingerprint: PdfFileSha256 {pdf_hash}; PdfBytes {};\n",
+            pdf.len(),
+        );
+        fs::write(&report_path, &report).unwrap();
+        let mut included = Vec::new();
+        assert!(stage_bound_native_mscx(&report_path, &source_pdf, &export, project, version, &mut included).unwrap().is_none());
+        assert!(!staged_mscx.exists());
+
+        let receipt = format!("NativeMscxFileSha256 {mscx_hash}\n");
+        fs::write(&report_path, format!("{report}{receipt}{receipt}")).unwrap();
+        assert!(stage_bound_native_mscx(&report_path, &source_pdf, &export, project, version, &mut included).is_err());
+        fs::write(&report_path, format!("{report}{receipt}")).unwrap();
+        fs::write(&staged_pdf, b"%PDF-stale").unwrap();
+        assert!(stage_bound_native_mscx(&report_path, &source_pdf, &export, project, version, &mut included).is_err());
+        assert!(!staged_mscx.exists());
+
+        fs::write(&staged_pdf, pdf).unwrap();
+        let binding = stage_bound_native_mscx(&report_path, &source_pdf, &export, project, version, &mut included).unwrap().unwrap();
+        assert_eq!(binding.sha256, mscx_hash);
+        assert_eq!(binding.pdf_sha256, pdf_hash);
+        assert_eq!(included, [file_name_string(&native_path)]);
+        assert_eq!(fs::read(&staged_mscx).unwrap(), native);
+        fs::remove_dir_all(root).unwrap();
     }
 
     fn seed_handoff_projection_root(root: &Path, latest: &Path) {

@@ -39,6 +39,18 @@ Die 15 Partituren mit zusammen 58 Seiten stammen aus dem unter Windows abgenomme
 
 Für Chopins Einspielung p02 gibt es aus r2063 zwei [Vorher-Nachher-Vergleiche mit Quellenangaben](../images/forum/README.md). Sie zeigen die [Pausenlage in Takt 7](../images/forum/chopin-p02-takt7-pausenlage-r2063.png) und die [enharmonische Schreibung in den Takten 9 und 17](../images/forum/chopin-p02-takte9-17-vorher-nachher-r2063.png). Die Bilder zählen den Auftakt als Takt 1. Seit r2064 liegt außerdem die Sechzehntelpause in Takt 12 im Basssystem bei den flankierenden Notenköpfen. [Aktueller Ausschnitt mit Takt 12](../images/forum/chopin-p02-takt12-r2067.png) · [Prüfbefund zu Takt 12](../evidence/r2067/README.md#chopin-p02-takt-12)
 
+### Chopin p02 unter Windows r2070
+
+Der Einzellauf aus derselben Einspielung bestätigt **neun korrigierte Pausen**
+in den Takten 4, 13, 16, 21 und 22 sowie die Lage eines zugehörigen
+Punkts. Die MSCX-Datei ist die editierbare Quelle des beiliegenden PDFs.
+[PDF r2070](chopin-op10-no3-p02-r2070.pdf) ·
+[MuseScore-Partitur r2070](chopin-op10-no3-p02-r2070.mscx) ·
+[Vorher-Nachher-Vergleich](../images/forum/chopin-p02-pausenvergleich-r2070.png) ·
+[Windows-Prüfbeleg](../evidence/r2070/README.md)
+
+[![Chopin p02 r2070, Ausschnitt aus dem ersten System](../images/chopin-op10-no3-p02-r2070-ausschnitt.png)](chopin-op10-no3-p02-r2070.pdf)
+
 ### Ältere Stände
 
 In Schuberts Deutschem Tanz zeigt r2056 zwölf zusätzliche Viertelpausen in lokalen Nebenstimmen. Der erneute r2056-Vollkorpus ergab dieselben Master- und Render-MusicXML-Dateien und bei 144 dpi dieselben Seitenbilder. Der nachfolgende Windows-Einzellauf mit r2058 bestätigte diesen Befund für Schubert.
@@ -67,7 +79,7 @@ In Schuberts Deutschem Tanz zeigt r2056 zwölf zusätzliche Viertelpausen in lok
 
 Die unveränderte Aufnahme und das Performance-MIDI dieser Einspielung stammen ebenfalls von Werner Goebl aus dem Vienna 4×22 Piano Corpus. [EtuSchlopf-PDF r2056](chopin-op10-no3-p02-r2056.pdf) · [Datensatz](https://doi.org/10.21939/4X22) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). [Dateinamen, Namensnennung und Originalarchive](../THIRD_PARTY_NOTICES.md#chopin-etüde-e-dur-op-10-nr-3-aufführung-p02)
 
-[EtuSchlopf-PDF r2067](chopin-op10-no3-p02-r2067.pdf) · [Quelle und Bearbeitung der Vergleichsbilder](../images/forum/README.md)
+[EtuSchlopf-PDF r2067](chopin-op10-no3-p02-r2067.pdf) · [Windows-Einzellauf r2070 mit PDF und MSCX](#chopin-p02-unter-windows-r2070) · [Quelle und Bearbeitung der Vergleichsbilder](../images/forum/README.md)
 
 ### Mozart · Klaviersonate A-Dur KV 331, Andante grazioso, Einspielung p01
 

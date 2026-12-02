@@ -1,6 +1,6 @@
 # Mathematik in EtuSchlopf
 
-**Wie lange soll eine gespielte Note im Notenbild stehen?** EtuSchlopf leitet die Dauer einer frei gespielten Klaviernote aus den Einsätzen, der Artikulation und den gleichzeitig laufenden Stimmen ab. Beim Vergleich mit einer Druckvorlage lassen sich Einsatz, Tonhöhe und geschriebene Dauer einzeln prüfen. Die folgenden Formeln beschreiben diese Entscheidungen und die Grenzen der Auswertung. [Aktuelle Referenzen](examples/README.md#aktuelle-referenzen) · [Aktueller Windows-Prüfbeleg r2067](evidence/r2067/README.md)
+**Wie lange soll eine gespielte Note im Notenbild stehen?** EtuSchlopf leitet die Dauer einer frei gespielten Klaviernote aus den Einsätzen, der Artikulation und den gleichzeitig laufenden Stimmen ab. Beim Vergleich mit einer Druckvorlage lassen sich Einsatz, Tonhöhe und geschriebene Dauer einzeln prüfen. Die folgenden Formeln beschreiben diese Entscheidungen und die Grenzen der Auswertung. [Aktuelle Referenzen](examples/README.md#aktuelle-referenzen) · [Windows-Einzelbeleg r2070](evidence/r2070/README.md) · [Windows-Vollkorpus r2067](evidence/r2067/README.md)
 
 Diese Seite bündelt die Mathematik des Projekts. Für einen Verweis genügt die Kapitelnummer, etwa [Kapitel 3.2 · Folgeeinsatz oder Akkordende](#kapitel-3-2). Bestehende Kapitel behalten ihre Nummer.
 
@@ -52,6 +52,7 @@ Diese Seite bündelt die Mathematik des Projekts. Für einen Verweis genügt die
   - [10.3 Lesbare Seitenfüllung](#kapitel-10-3)
   - [10.4 Rechenzeit im gemeinsamen Registerplan](#kapitel-10-4)
   - [10.5 Pausenhöhe und Seitenlage](#kapitel-10-5)
+    - [Native Pausenlage mit MuseScore 4.7.5](#native-pausenlage-r2070)
 - [11 Herkunft und Eigenanteil](#kapitel-11)
 - [12 Quellen](#kapitel-12)
   - [12.1 Mathematische und algorithmische Grundlagen](#kapitel-12-1)
@@ -67,7 +68,7 @@ Diese Seite bündelt die Mathematik des Projekts. Für einen Verweis genügt die
 | --- | --- |
 | Wie gelangt eine frei gespielte Note in den gedruckten Takt? | [Kapitel 3 · Vom Anschlag zur geschriebenen Dauer](#kapitel-3) |
 | Welche Zusammenhänge beschreibt das Modell für Stimmen, Register und Seiten? | [Kapitel 4 · Verfahrensfamilien](#kapitel-4) und [Kapitel 6 · Formeln](#kapitel-6) |
-| Was wurde mit welchen Stücken geprüft? | [Kapitel 9 · Korpusprüfung](#kapitel-9) · [Windows-Vollkorpus r2067](#r2067-windows-vollkorpus) |
+| Was wurde mit welchen Stücken geprüft? | [Kapitel 9 · Korpusprüfung](#kapitel-9) · [Windows-Vollkorpus r2067](#r2067-windows-vollkorpus) · [Chopin p02 r2070](evidence/r2070/README.md) |
 | Woran ließe sich als Nächstes arbeiten? | [Kapitel 10 · Nächste mathematische Vorhaben](#kapitel-10) |
 
 <a name="kapitel-1"></a>
@@ -1028,6 +1029,32 @@ Die Nachbarzeichen schließen weitere Pausen ein. Notenlinien dienen als Führun
 Im Windows-Vollkorpus änderten sich zwölf Pausenpositionen in drei Partituren. Alle Master-MusicXML-Dateien sind bytegleich. Im Vergleich mit r2002 blieben 55 von 59 PDF-Seiten bei 144 dpi pixelgleich. Die gemeinsame Wahl von seitlichen Positionen und Zielhöhen bei unterschiedlich hohen Nachbarn bleibt offen. [Windows-Prüfbeleg](evidence/r2005/README.md) · [Platzierungsregel](../src/structural_write_authority/rest_svg_placement.rs) · [Abstandsmessung](../src/structural_write_authority/rest_svg_geometry.rs)
 
 **Konturabstand seit r2064.** Überlappende Begrenzungsrechtecke können bei gekrümmten Glyphen einen freien Zwischenraum überdecken. Für die verankerte Basspause kann nach einem zu kleinen Rechteckabstand der Konturtest die geforderten 0,50 Notenlinienabstände bestätigen. Er setzt voraus, dass die Pause mit ausreichender Reserve im System ihrer Flankennoten und innerhalb der horizontalen Notenzeilengrenzen liegt. Der Test berücksichtigt die gezeichneten Nachbarzeichen einschließlich Hilfslinien sowie die Reserven für Rundung und Konturannäherung. EtuSchlopf verwendet den Konturtest für unterstützte SVG-Pfade. In Chopin p02 erlaubt dieser Nachweis, die Sechzehntelpause in Takt 12 näher an ihre Zielhöhe bei den flankierenden Bassnoten zu rücken. [Implementierung](../src/structural_write_authority/rest_svg_geometry.rs) · [Prüfbefund zu Takt 12](evidence/r2067/README.md#chopin-p02-takt-12)
+
+<a name="native-pausenlage-r2070"></a>
+
+#### Native Pausenlage mit MuseScore 4.7.5
+
+**Implementiert in r2070.** Bei sichtbaren, automatisch ausgerichteten
+Viertel-, Achtel- und Sechzehntelpausen ohne vorgegebenen manuellen Versatz
+bindet EtuSchlopf das gedruckte Zeichen an Notenzeile, Nebenstimme, notierte
+Dauer und Einsatz. Für die fünf Linien bei $y_1<dots<y_5$ und den lokalen
+Linienabstand $s$ ist das Prüfband $B=[y_1-s,y_5+s]$. Die Einsatzposition
+und die benachbarten Einsätze begrenzen das waagerechte Feld $X$.
+
+Sei $P$ der vollständige gezeichnete Umriss der Pause einschließlich eines
+sichtbaren Punkts. Bei belegtem Überstand prüft EtuSchlopf Verschiebungen $v$
+innerhalb von $X	imes B$. Mit einer Messreserve muss $P+v$ vollständig in
+diesem Feld liegen. Der nachgewiesene Abstand von der verschobenen Kontur
+zu relevanten fremden Zeichen muss mindestens $0{,}50,s$ betragen. Der
+gemeinsame erneute Druck aus der MSCX prüft auch Geometrie, Überdeckung und
+Abstände der übrigen Zeichen.
+[Fehlerklasse](selector_derivation_contract_native_own_staff_rest_contour.md) ·
+[Implementierungsvertrag](selector_derivation_contract_native_own_staff_rest_contour_implementation.md)
+
+Der Windows-Einzellauf zu Chopin p02 bestätigt neun korrigierte Pausen und
+die Lage eines zugehörigen Punkts in den Takten 4, 13, 16, 21 und 22.
+[Windows-Prüfbeleg r2070](evidence/r2070/README.md) ·
+[PDF, MSCX und Bildvergleich](examples/README.md#chopin-p02-unter-windows-r2070)
 
 #### Automatische Pausen und zulässige Layoutlagen
 

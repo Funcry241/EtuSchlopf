@@ -17,13 +17,11 @@ pub const PUBLIC_ARTIFACT_TRANSACTION_ROOT_RELATIVE_PATH: &str =
     "target/etuschlopf_public_artifact_transactions";
 
 const JOURNAL_SCHEMA_VERSION: u32 = 2;
-const JOURNAL_PENDING_FILE: &str = "journal.v2.pending";
-const JOURNAL_RESTORING_FILE: &str = "journal.v2.restoring";
-const JOURNAL_RESTORED_FILE: &str = "journal.v2.restored";
-const JOURNAL_COMMITTED_FILE: &str = "journal.v2.committed";
-const JOURNAL_TEMP_FILE: &str = "journal.v2.tmp";
+const NATIVE_JOURNAL_SCHEMA_VERSION: u32 = 3;
+const JOURNAL_SCHEMA_VERSIONS: [u32; 2] = [JOURNAL_SCHEMA_VERSION, NATIVE_JOURNAL_SCHEMA_VERSION];
 const JOURNAL_MAX_BYTES: u64 = 64 * 1024;
 const ARTIFACT_COUNT: usize = 4;
+const NATIVE_ARTIFACT_COUNT: usize = ARTIFACT_COUNT + 1;
 const MAX_PUBLIC_ARTIFACT_BYTES: u64 = 256 * 1024 * 1024;
 
 pub type RecoveryResult<T> = Result<T, String>;
@@ -60,6 +58,8 @@ enum JournalState {
 }
 
 impl JournalState {
+    const ALL: [Self; 4] = [Self::Pending, Self::Restoring, Self::Restored, Self::Committed];
+
     fn parse(value: &str) -> RecoveryResult<Self> {
         match value {
             "pending" => Ok(Self::Pending),
@@ -81,13 +81,8 @@ impl JournalState {
         }
     }
 
-    const fn file_name(self) -> &'static str {
-        match self {
-            Self::Pending => JOURNAL_PENDING_FILE,
-            Self::Restoring => JOURNAL_RESTORING_FILE,
-            Self::Restored => JOURNAL_RESTORED_FILE,
-            Self::Committed => JOURNAL_COMMITTED_FILE,
-        }
+    fn file_name(self, schema_version: u32) -> String {
+        format!("journal.v{schema_version}.{}", self.as_str())
     }
 }
 
@@ -222,8 +217,8 @@ pub fn begin_public_artifact_transaction(
     let canonical_backup_root =
         canonical_directory(&backup_root, "Public-Artifact-Backupwurzel")?;
 
-    let targets = public_artifact_paths(&canonical_project_root, project_name);
-    let mut artifacts = Vec::with_capacity(ARTIFACT_COUNT);
+    let targets = journal_artifact_paths(&canonical_project_root, project_name, NATIVE_ARTIFACT_COUNT);
+    let mut artifacts = Vec::with_capacity(targets.len());
     for (index, target_path) in targets.into_iter().enumerate() {
         match fs::symlink_metadata(&target_path) {
             Ok(metadata) => {
@@ -285,7 +280,7 @@ pub fn begin_public_artifact_transaction(
     }
 
     let journal = PublicArtifactJournal {
-        schema_version: JOURNAL_SCHEMA_VERSION,
+        schema_version: NATIVE_JOURNAL_SCHEMA_VERSION,
         transaction_id,
         state: JournalState::Pending,
         project_root: canonical_project_root,
@@ -296,7 +291,7 @@ pub fn begin_public_artifact_transaction(
     validate_journal_binding(&journal, &journal.project_root, &canonical_transaction_root)?;
     validate_all_restore_inputs_before_mutation(&journal, &canonical_transaction_root)?;
     persist_state_journal(&canonical_transaction_root, &journal)?;
-    let parsed = parse_journal_file(&canonical_transaction_root.join(JOURNAL_PENDING_FILE))?;
+    let parsed = parse_journal_file(&canonical_transaction_root.join(journal.state.file_name(journal.schema_version)))?;
     if parsed != journal {
         return Err(
             "Public-Artifact-Recovery: Pending-Journal-Readback ist nicht exakt".to_string(),
@@ -327,7 +322,7 @@ pub fn commit_public_artifact_transaction(
     let readback = parse_journal_file(
         &transaction
             .transaction_root
-            .join(JOURNAL_COMMITTED_FILE),
+            .join(committed.state.file_name(committed.schema_version)),
     )?;
     if readback != committed {
         return Err(
@@ -402,6 +397,22 @@ fn public_artifact_paths(project_root: &Path, project_name: &str) -> [PathBuf; A
         project_root.join(format!("{project_name}.pdf")),
         project_root.join(format!("{project_name}.result.txt")),
     ]
+}
+
+fn journal_artifact_count(schema_version: u32) -> RecoveryResult<usize> {
+    match schema_version {
+        JOURNAL_SCHEMA_VERSION => Ok(ARTIFACT_COUNT),
+        NATIVE_JOURNAL_SCHEMA_VERSION => Ok(NATIVE_ARTIFACT_COUNT),
+        _ => Err(format!("Public-Artifact-Recovery: unbekanntes Journalschema {schema_version}; fail-closed")),
+    }
+}
+
+fn journal_artifact_paths(project_root: &Path, project_name: &str, count: usize) -> Vec<PathBuf> {
+    let mut paths = Vec::from(public_artifact_paths(project_root, project_name));
+    if count == NATIVE_ARTIFACT_COUNT {
+        paths.push(paths[2].with_extension("mscx"));
+    }
+    paths
 }
 
 fn validate_project_name(value: &str) -> RecoveryResult<()> {
@@ -486,7 +497,69 @@ fn validate_new_public_set(
                 .to_string(),
         );
     }
+    if journal.schema_version == NATIVE_JOURNAL_SCHEMA_VERSION {
+        let native_path = targets[2].with_extension("mscx");
+        let native_record = &journal.artifacts[ARTIFACT_COUNT];
+        if read_bound_native_mscx(&report, &pdf, &native_path, &journal.project_name, expected_version)?.is_none() {
+            match fs::symlink_metadata(&native_path) {
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Ok(_) if native_record.existed_before => {
+                    reject_symlink_or_non_file(&native_path, "ungeliefertes MSCX-Ziel")?;
+                    let bytes = read_small_file(&native_path, MAX_PUBLIC_ARTIFACT_BYTES, "ungeliefertes MSCX-Ziel")?;
+                    verify_bytes_against_record(&bytes, native_record, "MSCX ohne Freigabebeleg")?;
+                }
+                Ok(_) => return Err("Public-Artifact-Recovery: MSCX neu erzeugt, aber ohne Freigabebeleg".to_string()),
+                Err(error) => return Err(format!("Public-Artifact-Recovery: MSCX-Ziel nicht prüfbar: {error}")),
+            }
+        }
+    }
     Ok(())
+}
+
+pub(crate) fn native_mscx_release_hash(report: &str) -> RecoveryResult<Option<&str>> {
+    const KEY: &str = "NativeMscxFileSha256";
+    let mut lines = report.lines().filter(|line| line.trim_start().starts_with(KEY));
+    let Some(line) = lines.next() else { return Ok(None) };
+    let hash = line.strip_prefix(KEY).and_then(|value| value.strip_prefix(' '));
+    if lines.next().is_some() || !hash.is_some_and(is_sha256) {
+        return Err("Public-Artifact-Recovery: genau ein kanonischer NativeMscxFileSha256-Beleg erwartet".to_string());
+    }
+    Ok(hash)
+}
+
+pub(crate) fn read_bound_native_mscx(
+    report: &str,
+    pdf: &[u8],
+    native_path: &Path,
+    project: &str,
+    version: &str,
+) -> RecoveryResult<Option<Vec<u8>>> {
+    let Some(native_hash) = native_mscx_release_hash(report)? else { return Ok(None) };
+    let header = report.lines().take(24);
+    if !report.starts_with("ETUSCHLOPF-ERGEBNIS\n")
+        || !header.clone().any(|line| line == format!("Werkzeug: etuschlopf {version}"))
+        || !header.clone().any(|line| line == format!("Partitur: {project}"))
+        || !formal_green_contract::report_header_is_formally_green(report)
+    {
+        return Err("Public-Artifact-Recovery: MSCX-Beleg gehört nicht zu diesem grünen Projektlauf".to_string());
+    }
+    const PDF_PREFIX: &str = "PDF-Datei-Fingerprint: PdfFileSha256 ";
+    let mut pdf_fingerprints = report.lines().filter_map(|line| line.strip_prefix(PDF_PREFIX));
+    let pdf_hash = sha256::hex(pdf);
+    if !pdf.starts_with(b"%PDF-")
+        || pdf_fingerprints.next().and_then(|line| line.split_once(';').map(|(hash, _)| hash)) != Some(pdf_hash.as_str())
+        || pdf_fingerprints.next().is_some()
+    {
+        return Err("Public-Artifact-Recovery: MSCX-Beleg und veröffentlichte PDF-Datei sind nicht am selben Bericht gebunden".to_string());
+    }
+    reject_symlink_or_non_file(native_path, "editierbare MSCX-Satzquelle")?;
+    let native = read_small_utf8_file(native_path, MAX_PUBLIC_ARTIFACT_BYTES, "editierbare MSCX-Satzquelle")?;
+    let root = roxmltree::Document::parse(&native)
+        .map_err(|error| format!("Public-Artifact-Recovery: MSCX ist ungültiges XML: {error}"))?;
+    if root.root_element().tag_name().name() != "museScore" || sha256::hex(native.as_bytes()) != native_hash {
+        return Err("Public-Artifact-Recovery: MSCX-Datei entspricht dem MSCX-Freigabebeleg nicht".to_string());
+    }
+    Ok(Some(native.into_bytes()))
 }
 
 fn read_and_validate_marker(
@@ -526,53 +599,44 @@ fn read_and_validate_marker(
 }
 
 fn discard_interrupted_temp_journal_if_safe(transaction_root: &Path) -> RecoveryResult<()> {
-    let temp = transaction_root.join(JOURNAL_TEMP_FILE);
-    if !temp.exists() {
-        return Ok(());
+    for version in JOURNAL_SCHEMA_VERSIONS {
+        let temp = transaction_root.join(format!("journal.v{version}.tmp"));
+        if !temp.exists() {
+            continue;
+        }
+        reject_symlink_or_non_file(&temp, "temporäres Public-Artifact-Journal")?;
+        if !JournalState::ALL.iter().any(|state| transaction_root.join(state.file_name(version)).is_file()) {
+            return Err(format!(
+                "Public-Artifact-Recovery: temporäres Journal ohne stabiles Journal gefunden {}; fail-closed",
+                temp.display()
+            ));
+        }
+        fs::remove_file(&temp).map_err(|error| {
+            format!(
+                "Public-Artifact-Recovery: unterbrochenes temporäres Journal konnte nicht entfernt werden {}: {error}",
+                temp.display()
+            )
+        })?;
     }
-    reject_symlink_or_non_file(&temp, "temporäres Public-Artifact-Journal")?;
-    let stable_exists = [
-        JOURNAL_PENDING_FILE,
-        JOURNAL_RESTORING_FILE,
-        JOURNAL_RESTORED_FILE,
-        JOURNAL_COMMITTED_FILE,
-    ]
-    .iter()
-    .any(|name| transaction_root.join(name).is_file());
-    if !stable_exists {
-        return Err(format!(
-            "Public-Artifact-Recovery: temporäres Journal ohne stabiles Journal gefunden {}; fail-closed",
-            temp.display()
-        ));
-    }
-    fs::remove_file(&temp).map_err(|error| {
-        format!(
-            "Public-Artifact-Recovery: unterbrochenes temporäres Journal konnte nicht entfernt werden {}: {error}",
-            temp.display()
-        )
-    })
+    Ok(())
 }
 
 fn load_effective_journal(transaction_root: &Path) -> RecoveryResult<PublicArtifactJournal> {
     let mut journals = Vec::new();
-    for state in [
-        JournalState::Pending,
-        JournalState::Restoring,
-        JournalState::Restored,
-        JournalState::Committed,
-    ] {
-        let path = transaction_root.join(state.file_name());
-        if path.exists() {
-            reject_symlink_or_non_file(&path, "Public-Artifact-Journal")?;
-            let parsed = parse_journal_file(&path)?;
-            if parsed.state != state {
-                return Err(format!(
-                    "Public-Artifact-Recovery: Journaldatei {} trägt Zustand {}; fail-closed",
-                    path.display(),
-                    parsed.state.as_str()
-                ));
+    for version in JOURNAL_SCHEMA_VERSIONS {
+        for state in JournalState::ALL {
+            let path = transaction_root.join(state.file_name(version));
+            if path.exists() {
+                reject_symlink_or_non_file(&path, "Public-Artifact-Journal")?;
+                let parsed = parse_journal_file(&path)?;
+                if parsed.state != state || parsed.schema_version != version {
+                    return Err(format!(
+                        "Public-Artifact-Recovery: Journaldatei {} trägt Zustand {}, Schema {}; fail-closed",
+                        path.display(), parsed.state.as_str(), parsed.schema_version
+                    ));
+                }
+                journals.push(parsed);
             }
-            journals.push(parsed);
         }
     }
     if journals.is_empty() {
@@ -618,7 +682,11 @@ fn parse_journal(text: &str) -> RecoveryResult<PublicArtifactJournal> {
             ));
         }
     }
-    let expected = expected_field_names();
+    let schema_version = required(&fields, "schema_version")?
+        .parse::<u32>()
+        .map_err(|error| format!("Public-Artifact-Recovery: schema_version ungültig: {error}"))?;
+    let artifact_count = journal_artifact_count(schema_version)?;
+    let expected = expected_field_names(artifact_count);
     let actual = fields.keys().cloned().collect::<Vec<_>>();
     if actual != expected {
         return Err(
@@ -626,14 +694,6 @@ fn parse_journal(text: &str) -> RecoveryResult<PublicArtifactJournal> {
         );
     }
 
-    let schema_version = required(&fields, "schema_version")?
-        .parse::<u32>()
-        .map_err(|error| format!("Public-Artifact-Recovery: schema_version ungültig: {error}"))?;
-    if schema_version != JOURNAL_SCHEMA_VERSION {
-        return Err(format!(
-            "Public-Artifact-Recovery: Journalschema {schema_version} statt {JOURNAL_SCHEMA_VERSION}; fail-closed"
-        ));
-    }
     let transaction_id = required(&fields, "transaction_id")?.to_string();
     validate_transaction_id(&transaction_id)?;
     let state = JournalState::parse(required(&fields, "state")?)?;
@@ -648,8 +708,8 @@ fn parse_journal(text: &str) -> RecoveryResult<PublicArtifactJournal> {
     validate_project_name(&project_name)?;
     let producer_version = required(&fields, "producer_version")?.to_string();
     validate_producer_version(&producer_version)?;
-    let mut artifacts = Vec::with_capacity(ARTIFACT_COUNT);
-    for index in 0..ARTIFACT_COUNT {
+    let mut artifacts = Vec::with_capacity(artifact_count);
+    for index in 0..artifact_count {
         let existed_before = parse_bool(required(
             &fields,
             &format!("artifact.{index}.existed_before"),
@@ -695,7 +755,7 @@ fn parse_journal(text: &str) -> RecoveryResult<PublicArtifactJournal> {
     })
 }
 
-fn expected_field_names() -> Vec<String> {
+fn expected_field_names(artifact_count: usize) -> Vec<String> {
     let mut out = vec![
         "producer_version".to_string(),
         "project_name_hex".to_string(),
@@ -704,7 +764,7 @@ fn expected_field_names() -> Vec<String> {
         "state".to_string(),
         "transaction_id".to_string(),
     ];
-    for index in 0..ARTIFACT_COUNT {
+    for index in 0..artifact_count {
         out.push(format!("artifact.{index}.backup_bytes"));
         out.push(format!("artifact.{index}.backup_sha256"));
         out.push(format!("artifact.{index}.existed_before"));
@@ -746,7 +806,7 @@ fn validate_journal_binding(
             journal.transaction_id, dir_name
         ));
     }
-    if journal.artifacts.len() != ARTIFACT_COUNT
+    if journal.artifacts.len() != journal_artifact_count(journal.schema_version)?
         || journal
             .artifacts
             .iter()
@@ -804,7 +864,7 @@ fn restore_public_set(
     journal: &PublicArtifactJournal,
     transaction_root: &Path,
 ) -> RecoveryResult<()> {
-    let targets = public_artifact_paths(&journal.project_root, &journal.project_name);
+    let targets = journal_artifact_paths(&journal.project_root, &journal.project_name, journal.artifacts.len());
     for (artifact, target) in journal.artifacts.iter().zip(targets.iter()) {
         if artifact.existed_before {
             let backup_path = transaction_root
@@ -853,7 +913,7 @@ fn verify_restored_public_set(
     journal: &PublicArtifactJournal,
     transaction_root: &Path,
 ) -> RecoveryResult<()> {
-    let targets = public_artifact_paths(&journal.project_root, &journal.project_name);
+    let targets = journal_artifact_paths(&journal.project_root, &journal.project_name, journal.artifacts.len());
     for (artifact, target) in journal.artifacts.iter().zip(targets.iter()) {
         if artifact.existed_before {
             reject_symlink_or_non_file(target, "wiederhergestelltes Public-Artefakt")?;
@@ -920,7 +980,7 @@ fn persist_state_journal(
     transaction_root: &Path,
     journal: &PublicArtifactJournal,
 ) -> RecoveryResult<()> {
-    let temp = transaction_root.join(JOURNAL_TEMP_FILE);
+    let temp = transaction_root.join(format!("journal.v{}.tmp", journal.schema_version));
     remove_regular_file_if_exists(&temp, "Public-Artifact-Journal-Tempdatei")?;
     let serialized = serialize_journal(journal)?;
     write_new_synced_file(&temp, serialized.as_bytes(), "Public-Artifact-Journal-Tempdatei")?;
@@ -930,7 +990,7 @@ fn persist_state_journal(
             "Public-Artifact-Recovery: Journal-Temp-Readback ist nicht exakt".to_string(),
         );
     }
-    let target = transaction_root.join(journal.state.file_name());
+    let target = transaction_root.join(journal.state.file_name(journal.schema_version));
     remove_regular_file_if_exists(&target, "altes Public-Artifact-Zustandsjournal")?;
     fs::rename(&temp, &target).map_err(|error| {
         format!(
@@ -1228,6 +1288,37 @@ fn read_small_utf8_file(path: &Path, max_bytes: u64, label: &str) -> RecoveryRes
         )
     })
 }
+fn read_small_file(path: &Path, max_bytes: u64, label: &str) -> RecoveryResult<Vec<u8>> {
+    let metadata = fs::metadata(path).map_err(|error| {
+        format!(
+            "Public-Artifact-Recovery: {label} Metadaten nicht lesbar {}: {error}",
+            path.display()
+        )
+    })?;
+    if metadata.len() > max_bytes {
+        return Err(format!(
+            "Public-Artifact-Recovery: {label} ist mit {} Bytes größer als {max_bytes}; fail-closed",
+            metadata.len()
+        ));
+    }
+    let file = File::open(path).map_err(|error| {
+        format!(
+            "Public-Artifact-Recovery: {label} nicht öffnbar {}: {error}",
+            path.display()
+        )
+    })?;
+    let mut bytes = Vec::with_capacity(metadata.len() as usize);
+    file.take(max_bytes + 1).read_to_end(&mut bytes).map_err(|error| {
+        format!(
+            "Public-Artifact-Recovery: {label} nicht lesbar {}: {error}",
+            path.display()
+        )
+    })?;
+    if bytes.len() as u64 > max_bytes {
+        return Err(format!("Public-Artifact-Recovery: {label} überschreitet {max_bytes} Bytes; fail-closed"));
+    }
+    Ok(bytes)
+}
 
 fn single_protocol_line<'a>(raw: &'a str, label: &str) -> RecoveryResult<&'a str> {
     let without_newline = raw
@@ -1250,6 +1341,29 @@ fn single_protocol_line<'a>(raw: &'a str, label: &str) -> RecoveryResult<&'a str
 mod tests {
     use super::*;
 
+    fn native_fixture_root(test: &str) -> PathBuf {
+        let epoch = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let root = std::env::temp_dir().join(format!("public-artifact-{test}-{}-{epoch}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        root
+    }
+
+    fn write_green_fixture(root: &Path, pdf: &[u8], native: Option<&[u8]>) {
+        let [master, render, output, report] = public_artifact_paths(root, "Score");
+        for document in [master, render] {
+            fs::write(document, b"<software>etuschlopf v0.10.1839</software>").unwrap();
+        }
+        fs::write(output, pdf).unwrap();
+        let mut text = format!(
+            "ETUSCHLOPF-ERGEBNIS\nWerkzeug: etuschlopf 0.10.1839\nPartitur: Score\nErgebnis: OK\nBlocker: 0 | Warnungen: 0 | Hinweise: 0\nPDF-Datei-Fingerprint: PdfFileSha256 {}; PdfBytes {};\n",
+            sha256::hex(pdf), pdf.len(),
+        );
+        if let Some(native) = native {
+            writeln!(text, "NativeMscxFileSha256 {}", sha256::hex(native)).unwrap();
+        }
+        fs::write(report, text).unwrap();
+    }
+
     #[test]
     fn artifact_names_are_derived_only_from_project_stem() {
         let root = Path::new("C:/project");
@@ -1258,6 +1372,60 @@ mod tests {
         assert_eq!(paths[1], root.join("Synthetic Score.render.musicxml"));
         assert_eq!(paths[2], root.join("Synthetic Score.pdf"));
         assert_eq!(paths[3], root.join("Synthetic Score.result.txt"));
+        assert_eq!(journal_artifact_paths(root, "Synthetic Score", NATIVE_ARTIFACT_COUNT)[4], root.join("Synthetic Score.mscx"));
+    }
+
+    #[test]
+    fn first_native_file_is_removed_on_rollback_and_unbound_new_file_cannot_commit() {
+        let root = native_fixture_root("first-native");
+        let transaction = begin_public_artifact_transaction(&root, "Score", "0.10.1839").unwrap();
+        let native_path = root.join("Score.mscx");
+        fs::write(&native_path, b"<museScore version=\"4.7\"/>").unwrap();
+        write_green_fixture(&root, b"%PDF-1.5\n", None);
+        assert!(commit_public_artifact_transaction(&transaction, "0.10.1839").unwrap_err().contains("ohne Freigabebeleg"));
+        restore_public_artifact_transaction(&transaction).unwrap();
+        assert!(!native_path.exists());
+        assert!(!root.join("Score.pdf").exists());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn native_commit_and_rollback_bind_all_five_artifacts() {
+        let root = native_fixture_root("native-bound");
+        let pdf = b"%PDF-1.5\n";
+        let native = b"<museScore version=\"4.7\"/>";
+        let native_path = root.join("Score.mscx");
+        let transaction = begin_public_artifact_transaction(&root, "Score", "0.10.1839").unwrap();
+        write_green_fixture(&root, pdf, Some(native));
+        fs::write(&native_path, native).unwrap();
+        commit_public_artifact_transaction(&transaction, "0.10.1839").unwrap();
+        let next = begin_public_artifact_transaction(&root, "Score", "0.10.1839").unwrap();
+        fs::write(&native_path, b"<museScore/>").unwrap();
+        assert!(commit_public_artifact_transaction(&next, "0.10.1839").is_err());
+        restore_public_artifact_transaction(&next).unwrap();
+        assert_eq!(fs::read(&native_path).unwrap(), native);
+        assert_eq!(fs::read(root.join("Score.pdf")).unwrap(), pdf);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn legacy_journal_restores_its_four_roles_only() {
+        let root = native_fixture_root("legacy");
+        let master = root.join("Score.musicxml");
+        let native = root.join("Score.mscx");
+        fs::write(&master, b"old MusicXML").unwrap();
+        let transaction = begin_public_artifact_transaction(&root, "Score", "0.10.1839").unwrap();
+        let mut legacy = transaction.journal.clone();
+        legacy.schema_version = JOURNAL_SCHEMA_VERSION;
+        legacy.artifacts.truncate(ARTIFACT_COUNT);
+        persist_state_journal(&transaction.transaction_root, &legacy).unwrap();
+        fs::remove_file(transaction.transaction_root.join("journal.v3.pending")).unwrap();
+        fs::write(&master, b"new MusicXML").unwrap();
+        fs::write(&native, b"user file").unwrap();
+        restore_public_artifact_transaction(&transaction).unwrap();
+        assert_eq!(fs::read(&master).unwrap(), b"old MusicXML");
+        assert_eq!(fs::read(&native).unwrap(), b"user file");
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

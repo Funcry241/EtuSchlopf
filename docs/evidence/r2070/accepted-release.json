@@ -1,0 +1,34 @@
+{
+  "revision": "r2070",
+  "version": "0.10.1839",
+  "accepted_take_sha256": "ec4bfd920866727a43b8d94f2f0b029d5dd78734262ce701457d87b8bf213957",
+  "acceptance_marker_sha256": "97cb543edf0c440f725160a218bec1573e101ea433df3f4a3850253139dc2374",
+  "native_snapshot_sha256": "726f720d3da422019f87e307db6351a18e0e833b6135e8cddeb19540db7025d3",
+  "cargo_lock_sha256": "a0178cc691bf26f99e83af20498711117ccb557bccc6d0827e6d5b1c204a6884",
+  "source_file_count": 2372,
+  "windows_acceptance": {
+    "scope": "single_project",
+    "project": "Chopin_op10_no3_p02",
+    "date_berlin": "2026-12-01",
+    "platform": "x86_64-pc-windows-msvc",
+    "rustc": "1.98.0",
+    "musescore": "4.7.5",
+    "strict_tests_passed": 3366,
+    "strict_tests_failed": 0,
+    "strict_tests_ignored": 10,
+    "strict_clippy_warnings": 0,
+    "project_exit": 0,
+    "project_blockers": 0,
+    "project_warnings": 0,
+    "source_notes": 450,
+    "retained_notes": 450,
+    "artifacts_sha256": {
+      "musicxml": "7de6379c93d1190547734888a320566a1d0a6849b5605b64e69a13fcf42d524d",
+      "render.musicxml": "720355be9dee029786487f3824182dc18c6f5cf52426afcae59266a4a45eab96",
+      "pdf": "c006c4633a2c4733171a8170fc22123f05161c00c4d7b21984fa509b4954403a",
+      "mscx": "1be58677a4ceda2e6a73a2fc055dda793aea986508ac2bce97f205a9bae853c4"
+    }
+  },
+  "inventory_sha256": "b97f01be614cc8cc36135831bf19cbb1bcbdfe6e7aecf884839461e9ccb6bd6e",
+  "native_documents_sha256": "84815c732a5deb4d9e2663aed6cfd3a2ffa517ab0af87182f7093bc09a47a718"
+}

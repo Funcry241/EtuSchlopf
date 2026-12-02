@@ -94,8 +94,15 @@ fn run(args: &[String]) -> Result<i32> {
     if args.get(1).is_some_and(|s| s == "--no-pdf") { child.arg("--no-pdf"); }
     let status = child.status()?.code().unwrap_or(1);
     println!("\nErgebnisordner: {}", output.display());
-    if status == 0 { println!("Fertig. Oeffne die PDF oder die Datei mit der Endung .render.musicxml in MuseScore."); }
-    else { eprintln!("Der Lauf ist fehlgeschlagen. Die Meldung oben beschreibt die Ursache; fruehere Ergebnisse bleiben erhalten."); }
+    if status == 0 {
+        if output.join(format!("{stem}.mscx")).is_file() {
+            println!("Fertig. Die PDF ist zum Lesen da. Oeffne die .mscx zum Bearbeiten in MuseScore.");
+        } else {
+            println!("Fertig. Oeffne die PDF oder die Datei mit der Endung .render.musicxml in MuseScore.");
+        }
+    } else {
+        eprintln!("Der Lauf ist fehlgeschlagen. Die Meldung oben beschreibt die Ursache. Fruehere Ergebnisse bleiben erhalten.");
+    }
     Ok(status)
 }
 

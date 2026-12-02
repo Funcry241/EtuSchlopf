@@ -522,3 +522,10 @@ mod tests {
         assert!(!both.verifies_neighborhood(&before, &[&a]));
     }
 }
+
+#[path = "native_mscx/observe.rs"]
+pub(crate) mod native_observe;
+#[path = "native_mscx/placement.rs"]
+pub(crate) mod native_placement;
+#[path = "native_mscx/score_layout_cells.rs"]
+pub(crate) mod native_cells;

@@ -179,6 +179,14 @@ impl SourcePlan {
     pub fn output_paths(&self) -> [PathBuf; 4] {
         [self.musicxml_out.clone(), self.render_musicxml_out.clone(), self.pdf_out.clone(), self.report_out.clone()]
     }
+
+    pub(crate) fn checked_native_score_output(&self) -> anyhow::Result<PathBuf> {
+        let native = self.pdf_out.with_extension("mscx");
+        let mut outputs = self.output_paths().to_vec();
+        outputs.push(native.clone());
+        validate_file_targets(&[self.expected_midi.clone(), self.expected_wav.clone()], &outputs)?;
+        Ok(native)
+    }
 }
 
 /// Read-only admission of filesystem targets. No output is opened for writing.

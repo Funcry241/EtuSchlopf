@@ -28,6 +28,7 @@ pub(crate) mod tied_stem_ink_roster;
 #[cfg(test)]
 pub(crate) mod tied_stem_pair_decision;
 pub(crate) mod engraving_native_export_proof;
+pub(crate) mod native_staff_brace;
 pub mod phrase_boundary_evidence;
 pub(crate) mod source_event_causal_ledger;
 pub(crate) mod source_selection_full_causal_audit_shadow_plan;
