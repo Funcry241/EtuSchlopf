@@ -4,6 +4,8 @@
 
 **EtuSchlopf macht Klaviernoten aus deiner Einspielung.** Aus der MIDI-Datei und der zugehörigen WAV-Aufnahme erstellt EtuSchlopf ein Noten-PDF und MusicXML für die Weiterbearbeitung in MuseScore. Bei frei gespielten Aufnahmen leitet es Takt und Notenwerte aus der Einspielung ab.
 
+[Mathematik-Seite](../docs/MATHEMATIK.md)
+
 ## Dein erstes Stück
 
 1. Lade die veröffentlichte **Windows-EXE r2070 für x64** herunter. Für die PDF-Ausgabe brauchst du MuseScore. [EtuSchlopf-Windows-x64-r2070.exe](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2070-windows-preview/EtuSchlopf-Windows-x64-r2070.exe) · [MuseScore](https://musescore.org/de/download)

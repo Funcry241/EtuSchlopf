@@ -52,7 +52,7 @@ Diese Seite bündelt die Mathematik des Projekts. Für einen Verweis genügt die
   - [10.3 Lesbare Seitenfüllung](#kapitel-10-3)
   - [10.4 Rechenzeit im gemeinsamen Registerplan](#kapitel-10-4)
   - [10.5 Pausenhöhe und Seitenlage](#kapitel-10-5)
-    - [Native Pausenlage mit MuseScore 4.7.5](#native-pausenlage-r2070)
+    - [Pausenlage auf der eigenen Notenzeile](#native-pausenlage-r2070)
 - [11 Herkunft und Eigenanteil](#kapitel-11)
 - [12 Quellen](#kapitel-12)
   - [12.1 Mathematische und algorithmische Grundlagen](#kapitel-12-1)
@@ -800,7 +800,7 @@ Hashes sind davon getrennt: Sie binden Bytes unter ihren jeweiligen Kollisionsan
 
 ### 6.17 Phrasierungsbögen und Konturabstände
 
-MuseScore zeichnet einen Bogen bei einem Systemumbruch in mehreren Segmenten. EtuSchlopf ordnet die Segmente in einer SVG-Vorschau demselben MusicXML-Bogen zu. Es zerlegt die Bézierkurven für den Vergleich in kurze Strecken und berücksichtigt die Strichbreite. Die Prüfung zählt Kontakte mit musikalischen Zeichen wie Balken, Hälsen oder Notenköpfen über alle Segmente.
+Bei einem Systemumbruch ordnet EtuSchlopf die sichtbaren Segmente in der SVG-Vorschau demselben MusicXML-Bogen zu. Für den Konturvergleich nähert es die Bézierkurven durch kurze Strecken an und berücksichtigt die Strichbreite. Die Prüfung zählt über alle Segmente die Kontakte mit Balken, Hälsen, Notenköpfen und weiteren musikalischen Zeichen.
 
 Sei $K_\varepsilon(l)$ die Zahl der Kontakte in der Lage $l$ bei einem Toleranzabstand $\varepsilon$ für Kurvenapproximation und Rundung. Die Gegenlage kommt für eine Übernahme infrage, wenn
 
@@ -846,7 +846,7 @@ Für eine Gruppe $G$ verlangt die Probe für die geprüften Fremdpaare $L(A,B)\g
 
 Der erste Term folgt aus der Ableitung der kubischen Bézierkurve und begrenzt die Höhenabweichung im Parameterintervall. Die Probe verlangt einen Taktstrich mit mehr als $0{,}030\,\mathrm{pt}$ Breite und zwei disjunkte Höhenintervalle im Inneren seines vertikalen Bereichs. Damit liegt ein Stück gefüllter Bogenfläche im Inneren des Strichs. Diese Ausnahme gilt für denselben eindeutig gebundenen Taktstrich zwischen den beiden Quellköpfen benachbarter Takte und bei belegter Kreuzung in beiden Fassungen. Für weitere Taktstriche gilt die Fremdabstandsprüfung.
 
-**Belegter Anwendungsfall.** In Schuberts Deutschem Tanz As-Dur D 783 Nr. 15 bestehen alle sieben vorgeschlagenen Gruppen die Prüfung einzeln und im gemeinsamen Render. Der gemeinsame Beleg erfasst 14 geänderte Halsrichtungen und sieben zugehörige Haltebögen. Die betroffenen Hälse tragen je einen Kopf. Benachbarte Akkordhälse, Balken und Fähnchen gehen als fremde Tinte in die Prüfung ein. Der Windows-Einzellauf hat den Audit-Take r2020 angenommen. Der geometrische Beleg gilt für die aus Windows exportierte Render-MusicXML samt ihrer unter Linux mit demselben MuseScore gerenderten Ausgangs- und Vorschaufassung. Die Freigabe der regulären Ausgabe verlangt den Schlussbeleg mit der dort gebundenen Quelle und dem dort verwendeten Renderer. [Übernahmebedingungen](#kapitel-2-1a)
+**Belegter Anwendungsfall.** In Schuberts Deutschem Tanz As-Dur D 783 Nr. 15 bestehen alle sieben vorgeschlagenen Gruppen die Prüfung einzeln und im gemeinsamen Render. Der gemeinsame Beleg erfasst 14 geänderte Halsrichtungen und sieben zugehörige Haltebögen. Die betroffenen Hälse tragen je einen Kopf. Benachbarte Akkordhälse, Balken und Fähnchen gehen als fremde Tinte in die Prüfung ein. Der Windows-Einzellauf hat den Audit-Take r2020 angenommen. Der geometrische Beleg gilt für die dort exportierte Render-MusicXML und das gemeinsame Satzprofil der unter Linux erzeugten Ausgangs- und Vorschaufassung. Die reguläre Ausgabe braucht ihren eigenen Schlussbeleg für die tatsächlich verwendete Quelle und das Satzprofil. [Übernahmebedingungen](#kapitel-2-1a)
 
 <a name="kapitel-6-19"></a>
 
@@ -885,9 +885,9 @@ Den Rollenbefund und die Zulassung dokumentiert der Bericht getrennt. Vor dem er
 
 **Gegenproben.** Ein strikter Mitlauf lässt weiterhin einen Plan mit getrennten Hälsen zu. Ein einzelner abweichender Notenwert kann die Rangfolge zweier vorgeschlagener Gruppen umkehren. Ein Gleichstand lässt den Befund offen. Die vierte Probe prüft die Dauer vor der Gruppenbildung bei gleichem Tastenüberhang und unterschiedlicher Linienbindung. [Vier synthetische Modellproben](../tests/rollenplan_mathe.rs) · [Gleicher Überhang und andere Linie](#kapitel-3-2a)
 
-**Lokaler Befund an Chopin p02.** Bei getrennter Prüfung der Stimmnummerntausche $1\leftrightarrow3$ im oberen und $2\leftrightarrow4$ im unteren System änderte MuseScore 4.7.5 unter Linux die Zuordnung zu Spuren. Oben änderten sich die Seite des Bindebogens bei Takt 5 und 6 sowie die Pausenlage in Takt 9. Unten rückten vier Pausen in den Bereich des Basssystems. Das Fähnchen am A blieb in beiden Proben sichtbar. Die Probe belegt die Spurwirkung für diese Fassungen und dieses Rendererprofil. Die gemeinsame Halsgruppe von Cis und A bleibt offen. [Render-MusicXML r2020](examples/chopin-op10-no3-p02-r2020.render.musicxml) · [PDF r2020](examples/chopin-op10-no3-p02-r2020.pdf)
+**Spurwirkung in Chopin p02.** Die Probe variiert die Stimmnummern im oberen System mit $1\leftrightarrow3$ und im unteren System mit $2\leftrightarrow4$ getrennt. Sie vergleicht die technische Spurzuordnung und die Lage der gedruckten Zeichen. Oben wechselte die Seite des Bindebogens bei Takt 5 und 6, und die Pause in Takt 9 änderte ihre Lage. Unten rückten vier Pausen in den Bereich des Basssystems. Das Fähnchen am A war in beiden Proben sichtbar. Der Befund gilt für die geprüften Fassungen und ihr Satzprofil. Die gemeinsame Halsgruppe von Cis und A bleibt offen. [Render-MusicXML r2020](examples/chopin-op10-no3-p02-r2020.render.musicxml) · [PDF r2020](examples/chopin-op10-no3-p02-r2020.pdf)
 
-**Wiederholungsmessung am Schattenpfad.** Zwei Läufe mit dem unveränderten r2020-Quellstand und derselben Einspielung lieferten am selben Checkpoint-58-Schattenpunkt bytegleiche Render-MusicXML. MuseScore 4.7.5 ordnete in beiden Schattenfassungen alle 469 sichtbaren Notenköpfe eindeutig ihren Spuren zu. Die Rücklesetabellen waren bytegleich und wiesen je Notensystem vier technische Spuren aus. Die beiden zweiseitigen Schatten-PDFs waren bei 300 dpi pixelgleich. Ihre Dateiprüfsummen unterschieden sich. Der erste Lauf erzeugte den Schattenexport und brach bei der späteren XSD-Prüfung ab. Die Wiederholung mit den Laufzeit-Schemata endete mit Exitcode 0. Der Vergleich belegt die Wiederholbarkeit des r2020-Schattenpfads auf derselben Verarbeitungsstufe. Für die gemeinsame Halsgruppenplanung steht der Nachweis zur Übernahme in die reguläre Ausgabe aus. [Schattenpfad](../src/pipeline_shards/pipeline_orchestrator_metric_final_notation_stage.rs#L810)
+**Wiederholungsmessung am Schattenpfad.** Zwei Läufe mit r2020 und derselben Einspielung lieferten am selben Beobachtungspunkt bytegleiche Render-MusicXML und bytegleiche Spurzuordnungen. Die Messung ordnete alle 469 sichtbaren Notenköpfe eindeutig zu und ermittelte je Notensystem vier technische Spuren. Beide zweiseitigen PDFs waren bei 300 dpi pixelgleich. Ihre Dateiprüfsummen unterschieden sich. Der Vergleich belegt die Wiederholbarkeit auf dieser Verarbeitungsstufe. Der erste Lauf brach bei der späteren XSD-Prüfung ab, die Wiederholung endete mit Exitcode 0. Für die gemeinsame Halsgruppenplanung steht der Nachweis zur Übernahme in die reguläre Ausgabe aus. [Schattenpfad](../src/pipeline_shards/pipeline_orchestrator_metric_final_notation_stage.rs#L810)
 
 <a name="kapitel-6-20"></a>
 
@@ -1032,22 +1032,22 @@ Im Windows-Vollkorpus änderten sich zwölf Pausenpositionen in drei Partituren.
 
 <a name="native-pausenlage-r2070"></a>
 
-#### Native Pausenlage mit MuseScore 4.7.5
+#### Pausenlage auf der eigenen Notenzeile
 
 **Implementiert in r2070.** Bei sichtbaren, automatisch ausgerichteten
 Viertel-, Achtel- und Sechzehntelpausen ohne vorgegebenen manuellen Versatz
 bindet EtuSchlopf das gedruckte Zeichen an Notenzeile, Nebenstimme, notierte
-Dauer und Einsatz. Für die fünf Linien bei $y_1<dots<y_5$ und den lokalen
+Dauer und Einsatz. Für die fünf Linien bei $y_1<\dots<y_5$ und den lokalen
 Linienabstand $s$ ist das Prüfband $B=[y_1-s,y_5+s]$. Die Einsatzposition
 und die benachbarten Einsätze begrenzen das waagerechte Feld $X$.
 
 Sei $P$ der vollständige gezeichnete Umriss der Pause einschließlich eines
-sichtbaren Punkts. Bei belegtem Überstand prüft EtuSchlopf Verschiebungen $v$
-innerhalb von $X	imes B$. Mit einer Messreserve muss $P+v$ vollständig in
-diesem Feld liegen. Der nachgewiesene Abstand von der verschobenen Kontur
-zu relevanten fremden Zeichen muss mindestens $0{,}50,s$ betragen. Der
-gemeinsame erneute Druck aus der MSCX prüft auch Geometrie, Überdeckung und
-Abstände der übrigen Zeichen.
+sichtbaren Punkts. Bei belegtem Überstand prüft EtuSchlopf Verschiebungen $v$.
+Die verschobene Kontur $P+v$ muss auch mit Messreserve in $X\times B$ liegen.
+Die nachgewiesene Untergrenze $d_{\min}(v)$ für den Abstand zu relevanten
+fremden Zeichen muss $d_{\min}(v)/s\ge 0{,}50$ erfüllen. EtuSchlopf prüft alle
+gewählten Lagen gemeinsam in der Ausgabe und bestätigt dabei auch Geometrie,
+Überdeckung und Abstände der übrigen Zeichen.
 [Fehlerklasse](selector_derivation_contract_native_own_staff_rest_contour.md) ·
 [Implementierungsvertrag](selector_derivation_contract_native_own_staff_rest_contour_implementation.md)
 
