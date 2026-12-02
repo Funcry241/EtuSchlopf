@@ -39,7 +39,7 @@ enharmonische Schreibung gebundener Akkordtöne. Die Bildpaare vergleichen
 jeweils dieselbe Einspielung. [Pausenlage in Takt 7](docs/images/forum/chopin-p02-takt7-pausenlage-r2063.png) ·
 [Schreibweise in den Takten 9 und 17](docs/images/forum/chopin-p02-takte9-17-vorher-nachher-r2063.png)
 
-[Verfügbare Windows-Vorschau r2067](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2067-windows-preview) ·
+[Windows-Vorschau r2070](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2070-windows-preview) ·
 [Windows-Vollkorpus r2067](docs/evidence/r2067/README.md) ·
 [Mathematik der Nebenstimmenpausen](docs/MATHEMATIK.md#kapitel-6-20)
 
