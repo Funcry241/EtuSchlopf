@@ -8,13 +8,13 @@ Partituren, 58 PDF-Seiten und vier gebundene MuseScore-Druckquellen.
 
 Der Windows-Einzellauf **r2070 / 0.10.1839** bestätigt neun korrigierte Pausen in Chopins Etüde E-Dur op. 10 Nr. 3, Einspielung p02. Die Galerie bietet das Windows-PDF, die zugehörige MuseScore-Partitur und den Vergleich mit r2067. [Chopin p02 r2070](examples/README.md#chopin-p02-unter-windows-r2070) · [Windows-Prüfbeleg r2070](evidence/r2070/README.md)
 
-Unter Windows wurde **r2067 / 0.10.1839** im Vollkorpus mit 15 Partituren und 58 PDF-Seiten abgenommen. Gegenüber r2064 sind alle 30 MusicXML-Dateien bytegleich und alle 58 PDF-Seiten bei 144 dpi pixelgleich. [Notenbilder r2067](examples/README.md#notenbilder) · [Windows-Prüfbelege](evidence/r2067/README.md)
+Unter Windows wurde **r2067 / 0.10.1839** im Vollkorpus mit 15 Partituren und 58 PDF-Seiten abgenommen. Gegenüber r2064 sind alle 30 MusicXML-Dateien bytegleich und alle 58 PDF-Seiten bei 144 dpi pixelgleich. [Notenbilder r2067](examples/README.md#galerie-r2067) · [Windows-Prüfbelege](evidence/r2067/README.md)
 
-Quellstand und Notenbeispiele haben den Stand **r2076**. Die veröffentlichte Windows-EXE zum Ausprobieren hat den Stand **r2070**. [Prüfnachweis zur Windows-EXE](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2070-windows-preview/Windows-Pruefnachweis-r2070.json)
+Quellstand, Notenbeispiele und veröffentlichter Windows-Download haben den Stand **r2076**. [Prüfnachweis zur Windows-EXE](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2076-windows-preview/Windows-Pruefnachweis-r2076.json)
 
 | Aufgabe | Einstieg |
 | --- | --- |
-| Windows-EXE r2070 herunterladen und erstes Stück verarbeiten | [Erster Start und Download](../.github/README.md#dein-erstes-stück) |
+| Windows-EXE r2076 herunterladen und erstes Stück verarbeiten | [Erster Start und Download](../.github/README.md#dein-erstes-stück) |
 | Noten ansehen, bevor du etwas installierst | [Alle 15 Notenbilder aus r2076](examples/README.md#notenbilder) · [Chopin p02 r2070](examples/README.md#chopin-p02-unter-windows-r2070) |
 | Eine falsche Note oder ein Startproblem melden | [Kurzer Fehlerbericht](https://github.com/Funcry241/EtuSchlopf/issues/new?template=01_fehler.md) |
 | Aufrufe und Optionen des Launchers und der Engine | [Aufrufreferenz](DEVELOPMENT.md#vollständige-aufrufreferenz) |

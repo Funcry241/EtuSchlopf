@@ -152,7 +152,72 @@
     }
   },
   "windows_download": {
-    "exe_sha256": null
+    "tag": "v0.10.1839-r2076-windows-preview",
+    "published_at": "2026-12-02T22:49:32Z",
+    "release_url": "https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2076-windows-preview",
+    "tested_commit": "47ee278aee28bfe17848fa43f71e69ce13e4664c",
+    "workflow_run_url": "https://github.com/Funcry241/EtuSchlopf/actions/runs/46986351948",
+    "workflow_run_attempt": 1,
+    "source_inventory_sha256": "488ec584ee0c3dc9d14c7a10b6c9d2d8245438c0373c17378e3e147309856fb5",
+    "build_environment": {
+      "compiler": [
+        "rustc 1.98.0 (88d9e12ae 2026-08-18)",
+        "binary: rustc",
+        "commit-hash: 88d9e12ae178fab0fb5cc050a94da85685d449ea",
+        "commit-date: 2026-08-18",
+        "host: x86_64-pc-windows-msvc",
+        "release: 1.98.0",
+        "LLVM version: 22.1.8"
+      ],
+      "runner": "windows-2025",
+      "image_version": "20261123.321.1",
+      "architecture": "X64",
+      "engine_profile": "strict",
+      "engine_build_override_opt_level": 1,
+      "engine_incremental": "1",
+      "engine_rustflags": "-C target-feature=+crt-static",
+      "wrapper_profile": "release, crt-static",
+      "renderer": "MuseScore Studio 4.7.5",
+      "p02_leland_version": "0.77",
+      "p02_leland_font_sha256": "cacca69cb750d851023d52a8e41d3373904aa82afc7247085f37d4ee6823506c",
+      "ms_gothic_font_sha256": "4bde3e6392b96910fb59094c6c1a4dbfae18fee78d0bf13dc30616837c4f95db"
+    },
+    "assets_sha256": {
+      "EtuSchlopf-Beispiel-r2076.zip": "fd0bdb01d9b52957d2d4f61786dbfd275171bbe458644e944d84f03e587bbbad",
+      "EtuSchlopf-Windows-x64-r2076.exe": "0c59e81f64a145999c018f29d2cdaf9555c2632f3f217640542f4f1c89889cd5",
+      "SHA256SUMS.txt": "e8a2ad6aeb55967cc580e1b625e30c1aa183988475a97f426b059ad8420eaaf1",
+      "Windows-Pruefnachweis-r2076.json": "c0a4e626a3b481cba6852ab2a8d7ade7b050ddc7acd2a782f5d028f05b86a835"
+    },
+    "exe_sha256": "0c59e81f64a145999c018f29d2cdaf9555c2632f3f217640542f4f1c89889cd5",
+    "engine_recheck": {
+      "scope": "public_fixture_subset",
+      "projects": [
+        "Chopin_op10_no3_p02",
+        "Chopin_op10_no3_p01",
+        "Mozart_K331_1st-mov_p01"
+      ],
+      "master_render_files_compared": 6,
+      "additional_xml_results": [
+        {
+          "project": "Chopin_op10_no3_p01",
+          "master_matches_acceptance": true,
+          "render_matches_acceptance": true
+        },
+        {
+          "project": "Mozart_K331_1st-mov_p01",
+          "master_matches_acceptance": true,
+          "render_matches_acceptance": true
+        }
+      ],
+      "projects_in_accepted_windows_corpus": 15,
+      "basis_for_remaining_projects": "Same accepted source inventory and pinned Rust and MuseScore versions. See the separate Windows full-corpus evidence."
+    },
+    "gallery_reopen": {
+      "passed": true,
+      "scores": 15,
+      "pages": 58,
+      "dpi": 144
+    }
   },
   "source_inventory_projection": {
     "base_revision": "r2070",

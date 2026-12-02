@@ -78,8 +78,21 @@ unten ausgewiesenen r2076-Inventarprüfsumme entsprechen.
 | Installierter Windows-Quellsnapshot | `e4a838ef08bce083ec7830a866a9c186996e9feadc580a634ef8bf417396b23b` |
 | Sortiertes Quellinventar | `488ec584ee0c3dc9d14c7a10b6c9d2d8245438c0373c17378e3e147309856fb5` |
 
-Der geprüfte Windows-Export liefert die Quell- und Partiturbelege. Der
-Windows-Download braucht zusätzlich eine zugeordnete EXE, ihren
-SHA-256-Wert und die Startprobe des konkreten Downloadpakets.
-[Abnahmedaten und SHA-256-Werte](accepted-release.json) ·
-[Bisheriger Windows-Download und seine Abnahme](../r2070/README.md)
+## Prüfung des veröffentlichten Windows-Pakets
+
+Der [geprüfte Paketlauf](https://github.com/Funcry241/EtuSchlopf/actions/runs/46986351948) baute den
+[getesteten Commit](https://github.com/Funcry241/EtuSchlopf/commit/47ee278aee28bfe17848fa43f71e69ce13e4664c) auf
+Windows 2025 mit Rust 1.98.0 für x64. Die verpackte EXE erzeugte aus
+den drei öffentlich bezogenen Originalpaaren Chopin p01, Chopin p02
+und Mozart KV 331 p01 sechs bytegleiche Master- und Render-MusicXML.
+Für p02 bestätigte sie zusätzlich die zehn nativen Pausenpositionen
+und das PDF aus der erneut geöffneten MSCX. MuseScore 4.7.5 öffnete
+separat alle 15 veröffentlichten Druckquellen erneut. Die 58 PDF-Seiten
+waren bei 144 dpi pixelgleich zu den Ausgaben der Abnahme.
+
+Der oben dokumentierte Windows-Vollkorpuslauf bleibt der Beleg für
+die Erzeugung aller 15 Stücke mit dem angenommenen Quellstand.
+[Windows-Download r2076](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2076-windows-preview) ·
+[Prüfnachweis zur EXE](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2076-windows-preview/Windows-Pruefnachweis-r2076.json) ·
+[SHA-256-Prüfsummen der Downloads](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2076-windows-preview/SHA256SUMS.txt) ·
+[Abnahmedaten und SHA-256-Werte](accepted-release.json)
