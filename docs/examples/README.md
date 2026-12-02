@@ -15,7 +15,7 @@ Der Windows-Vollkorpus enthält auch Mozarts KV 331. Chopins Ballade op. 38 ist 
 
 ## Notenbilder
 
-Die 15 Partituren mit zusammen 58 Seiten stammen aus dem Windows-Vollkorpus **EtuSchlopf 0.10.1839 r2076**. Galerie und belegter Quellstand beziehen sich auf r2076. Der [veröffentlichte Windows-Download](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2070-windows-preview) gehört zur Revision r2070.
+Die 15 Partituren mit zusammen 58 Seiten stammen aus dem Windows-Vollkorpus **EtuSchlopf 0.10.1839 r2076**. Galerie, belegter Quellstand und [veröffentlichter Windows-Download](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2076-windows-preview) haben den Stand r2076.
 
 Zu jedem PDF gibt es einen Ausschnitt aus dem ersten Notensystem und die tatsächlich verwendete Druckquelle. Bei den vier nativen Partituren lässt sich diese Quelle in MuseScore bearbeiten.
 

@@ -6,7 +6,9 @@
 - Etüde 2 erhält bei weiterhin fünf Seiten eine neue Systemaufteilung. Der Vergleich prüft Dichte und Kollisionsbefunde.
 - Der Windows-Vollkorpus umfasst 15 Partituren und 58 PDF-Seiten. Für Chopin p01 und p02, Mozart KV 331 und Schubert D 783 Nr. 15 bindet der Lauf das PDF an die zugehörige MuseScore-Partitur.
 
-[Windows-Prüfbeleg und Abnahmekette bis r2076](docs/evidence/r2076/README.md) · [Partituren und Druckquellen](docs/examples/README.md#notenbilder)
+- Die Windows-Vorschau r2076 enthält die geprüfte x64-EXE und das Startbeispiel. Der Paketlauf bestätigt sechs MusicXML-Dateien aus drei öffentlichen Eingabepaaren. MuseScore öffnet separat die 15 Druckquellen der Galerie erneut.
+
+[Windows-Download und Prüfsummen](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2076-windows-preview) · [Windows-Prüfbeleg und Abnahmekette bis r2076](docs/evidence/r2076/README.md) · [Partituren und Druckquellen](docs/examples/README.md#notenbilder)
 
 ## Vorangegangene Änderungen bis r2075
 
