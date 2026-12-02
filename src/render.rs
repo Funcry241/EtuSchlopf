@@ -347,6 +347,8 @@ pub(super) mod final_pdf_source_commit;
 
 #[path = "audit_only/engraving_collision_readback.rs"]
 pub(in crate::pipeline) mod engraving_collision_readback;
+#[path = "structural_write_authority/native_score_release.rs"]
+pub(super) mod native_mscx;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RenderStatus {
     Written,
@@ -366,8 +368,20 @@ pub struct RenderResult {
 pub(super) struct RendererProbeIdentity {
     executable: String,
     command: String,
+    native: Option<native_mscx::PublishedNative>,
 }
 impl RendererProbeIdentity {
+    fn command_at_bound_paths(&self, input: &Path, output: &Path) -> Option<&'static str> {
+        let (input, output) = match &self.native {
+            Some(published) => published.consumed_paths(input, output)?,
+            None => (absolute_path(input), absolute_path(output)),
+        };
+        render_command_variants(&input, &output)
+            .into_iter()
+            .find(|variant| format_command(&self.executable, &variant.args) == self.command)
+            .map(|variant| variant.label)
+    }
+
     /// Compare actual successful invocations after rebinding only the explicitly
     /// declared input/output operands. Exact oracle equality remains unchanged.
     pub(super) fn same_consumer_for_bound_paths(
@@ -379,11 +393,9 @@ impl RendererProbeIdentity {
         actual_output: &Path,
     ) -> bool {
         if self.executable != actual.executable { return false; }
-        let original_variants = render_command_variants(&absolute_path(original_input), &absolute_path(original_output));
-        let actual_variants = render_command_variants(&absolute_path(actual_input), &absolute_path(actual_output));
-        let original = original_variants.iter().find(|variant| format_command(&self.executable, &variant.args) == self.command);
-        let current = actual_variants.iter().find(|variant| format_command(&actual.executable, &variant.args) == actual.command);
-        matches!((original, current), (Some(a), Some(b)) if a.label == b.label)
+        let original = self.command_at_bound_paths(original_input, original_output);
+        let current = actual.command_at_bound_paths(actual_input, actual_output);
+        original.is_some() && original == current
     }
 }
 impl std::fmt::Debug for RendererProbeIdentity {
@@ -625,9 +637,7 @@ impl PhraseSvgPreview {
         renderer_executable_identity(executable) == *identity
             && render.probe_identity.as_ref().is_some_and(|actual| {
                 actual.executable == *executable
-                    && render_command_variants(&absolute_path(input), &absolute_path(output)).iter().any(|variant| {
-                        variant.label == command && format_command(executable, &variant.args) == actual.command
-                    })
+                    && actual.command_at_bound_paths(input, output) == Some(command)
             })
     }
 }
@@ -649,6 +659,7 @@ pub(super) fn render_pdf_if_possible(
     output_pdf: &Path,
     final_commit: &final_pdf_source_commit::FinalPdfSourceCommit,
     slur_plan: Option<&SlurPaintPlan>,
+    project: Option<(&crate::source::SourcePlan, &PhraseSvgPreview)>,
 ) -> RenderResult {
     let shadow_partial_renderable = final_commit.permits_shadow_renderer(input_musicxml)
         && super::persisted_schema_validation::shadow_renderer_paths_outside_products(input_musicxml, output_pdf);
@@ -699,7 +710,37 @@ pub(super) fn render_pdf_if_possible(
             probe_identity: None,
         };
     }
-    let mut rendered = render_finalized_pdf_if_possible(input_musicxml, output_pdf, slur_plan);
+    let mut rendered = match (project, before_renderer.as_deref()) {
+        (Some((source, preview)), Some(bytes))
+            if persisted_schema_gate_line.is_some() && slur_plan.is_none() =>
+        {
+            let previous_native = native_mscx::owned_previous_native(source);
+            match native_mscx::render_native(
+                input_musicxml,
+                bytes,
+                source,
+                preview,
+                previous_native.as_deref(),
+            ) {
+                Ok(Some(native)) => native,
+                attempt => {
+                    let mut legacy = render_finalized_pdf_if_possible(input_musicxml, output_pdf, slur_plan);
+                    if legacy.status == RenderStatus::Written
+                        && let Some(previous_hash) = previous_native
+                        && let Err(error) = native_mscx::withdraw_previous_native(source, &previous_hash)
+                    {
+                        legacy.status = RenderStatus::RendererFailed;
+                        legacy.message = format!("{}\nFrühere native Satzquelle konnte nicht zurückgezogen werden: {error}", legacy.message);
+                    }
+                    if let Err(error) = attempt {
+                        legacy.message = format!("{}\nNative Satzquelle: Gruppenbeleg offen; {error:#}", legacy.message);
+                    }
+                    legacy
+                }
+            }
+        }
+        _ => render_finalized_pdf_if_possible(input_musicxml, output_pdf, slur_plan),
+    };
     let after_renderer = load_musicxml_bytes_for_renderer_guard(input_musicxml);
     let renderer_musicxml_unchanged =
         before_renderer.is_some() && before_renderer == after_renderer;
@@ -783,6 +824,7 @@ fn render_finalized_pdf_if_possible(
                     .map_or_else(|| "none".to_string(), |value| value.to_string());
                 let probe_identity = Some(RendererProbeIdentity {
                     executable: executable.clone(), command: command_text.clone(),
+                    native: None,
                 });
                 return RenderResult {
                     probe_identity,

@@ -1,7 +1,7 @@
 //! Evidence limited to the native score bytes and visible staff/stem strokes.
 //! The proof cannot select a variant or authorize any product write.
 
-use super::renderer_system_break_readback::extract_pdf_vector_geometry;
+use super::renderer_system_break_readback::{PdfStrokeSegment, extract_pdf_vector_geometry};
 use crate::pipeline::svg_notation_geometry::Page;
 use roxmltree::{Document, Node};
 
@@ -167,6 +167,89 @@ fn matching_strokes(expected: &[[f64; 5]], printed: &[[f64; 5]]) -> bool {
     true
 }
 
+fn ordered_stroke(stroke: &PdfStrokeSegment) -> [f64; 5] {
+    let start = (stroke.x1, stroke.y1_top);
+    let end = (stroke.x2, stroke.y2_top);
+    let (a, b) = if start <= end { (start, end) } else { (end, start) };
+    [a.0, a.1, b.0, b.1, stroke.width]
+}
+
+fn exact_staff_rows(page: &Page, printed: &[[f64; 5]]) -> Option<Vec<[f64; 5]>> {
+    let mut anchors = page
+        .native_export_stroke_anchors()?
+        .into_iter()
+        .filter(|line| line[1] == line[3])
+        .collect::<Vec<_>>();
+    if anchors.len() != page.system_count(2)?.checked_mul(10)? {
+        return None;
+    }
+    anchors.sort_unstable_by(|a, b| a[1].total_cmp(&b[1]));
+    let mut used = vec![false; printed.len()];
+    let mut centerlines = Vec::with_capacity(anchors.len());
+    for anchor in anchors {
+        let support = staff_segments(&anchor, printed)?;
+        let center = printed[*support.first()?][1];
+        if !center.is_finite()
+            || support.into_iter().any(|index| {
+                let stroke = printed[index];
+                stroke[1] != center
+                    || stroke[3] != center
+                    || std::mem::replace(&mut used[index], true)
+            })
+        {
+            return None;
+        }
+        centerlines.push(center);
+    }
+    if centerlines.windows(2).any(|lines| lines[0] >= lines[1]) {
+        return None;
+    }
+    Some(centerlines.as_chunks::<5>().0.to_vec())
+}
+
+/// Observes the exact PDF line centers for the already-bound SVG staff rows.
+/// Tuple fields are zero-based page, zero-based page-local system, one-based
+/// staff, and the gap from that staff's bottom line to the next top line, in
+/// spatium. No gap crosses a page break. This readback grants no write authority.
+pub(crate) fn native_fixed_gap_offsets_from_pdf(
+    raw_pdf: &[u8],
+    baseline_svg: &[String],
+) -> Option<Vec<(usize, usize, usize, f64)>> {
+    let (strokes, _) = extract_pdf_vector_geometry(raw_pdf).ok()?;
+    if strokes.iter().map(|line| line.page_index).max()? != baseline_svg.len() {
+        return None;
+    }
+
+    let mut gaps = Vec::new();
+    for (page_index, svg) in baseline_svg.iter().enumerate() {
+        let page = Page::read(svg)?;
+        let printed = strokes
+            .iter()
+            .filter(|line| line.page_index == page_index + 1)
+            .map(ordered_stroke)
+            .collect::<Vec<_>>();
+        let rows = exact_staff_rows(&page, &printed)?;
+        let first = rows.first()?;
+        let spatium = (first[4] - first[0]) / 4.0;
+        if spatium <= 0.0
+            || rows.iter().any(|row| {
+                row.windows(2)
+                    .any(|lines| !near(lines[1] - lines[0], spatium))
+            })
+        {
+            return None;
+        }
+        for (row, adjacent) in rows.windows(2).enumerate() {
+            let gap = (adjacent[1][0] - adjacent[0][4]) / spatium;
+            if !gap.is_finite() || gap <= 0.0 {
+                return None;
+            }
+            gaps.push((page_index, row / 2, row % 2 + 1, gap));
+        }
+    }
+    Some(gaps)
+}
+
 pub(crate) fn verify_strokes(previews: &[String], pdf: &[u8]) -> Result<usize, &'static str> {
     let (strokes, _) = extract_pdf_vector_geometry(pdf).map_err(|_| "pdf_strokes_unavailable")?;
     if strokes.iter().map(|stroke| stroke.page_index).max() != Some(previews.len()) {
@@ -185,15 +268,7 @@ pub(crate) fn verify_strokes(previews: &[String], pdf: &[u8]) -> Result<usize, &
         let printed = strokes
             .iter()
             .filter(|s| s.page_index == index + 1)
-            .map(|s| {
-                let (start, end) = ((s.x1, s.y1_top), (s.x2, s.y2_top));
-                let (a, b) = if start <= end {
-                    (start, end)
-                } else {
-                    (end, start)
-                };
-                [a.0, a.1, b.0, b.1, s.width]
-            })
+            .map(ordered_stroke)
             .collect::<Vec<_>>();
         if !matching_strokes(&expected, &printed) {
             return Err("svg_pdf_stroke_mismatch");

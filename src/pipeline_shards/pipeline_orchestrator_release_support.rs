@@ -519,6 +519,7 @@ fn run_render_pdf_source_selection_stage(
             &source.pdf_out,
             final_pdf_source_commit,
             phrase_preview.slur_paint_plan(),
+            Some((source, &phrase_preview)),
         );
         anyhow::ensure!(
             phrase_preview.slur_paint_plan().is_none() || matches!(render.status, RenderStatus::Written),

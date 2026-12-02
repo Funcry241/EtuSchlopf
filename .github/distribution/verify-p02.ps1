@@ -9,9 +9,9 @@ param(
 )
 
 function Export-ReferencePdf {
-    param([string]$Xml, [string]$Pdf)
+    param([string]$Source, [string]$Pdf)
 
-    $arguments = '-o', ('"' + $Pdf + '"'), ('"' + $Xml + '"')
+    $arguments = '-o', ('"' + $Pdf + '"'), ('"' + $Source + '"')
     $process = Start-Process -FilePath $rendererPath -ArgumentList $arguments -WorkingDirectory $root -Wait -PassThru
     if ($process.ExitCode -ne 0) { throw "MuseScore reference render failed ($($process.ExitCode))" }
 }
@@ -20,7 +20,7 @@ $ErrorActionPreference = 'Stop'
 $rendererPath = (Resolve-Path -LiteralPath $Renderer).Path
 $gallery = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../../docs/examples')).Path
 $verifier = Join-Path $PSScriptRoot 'verify-p02.py'
-$root = Join-Path ([IO.Path]::GetTempPath()) ('etuschlopf-r2067-p02-' + [Guid]::NewGuid().ToString('N'))
+$root = Join-Path ([IO.Path]::GetTempPath()) ('etuschlopf-p02-' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $root | Out-Null
 $settingsFile = $null
 $savedSettings = $null
@@ -67,8 +67,11 @@ try {
         }
         if ($RendererOnly) {
             $renderXml = Join-Path $gallery 'chopin-op10-no3-p02-r2067.render.musicxml'
-            $candidatePdf = Join-Path $root 'p02-renderer-check.pdf'
-            Export-ReferencePdf -Xml $renderXml -Pdf $candidatePdf
+            $candidatePdf = Join-Path $root 'p02-r2067-renderer-check.pdf'
+            Export-ReferencePdf -Source $renderXml -Pdf $candidatePdf
+            $referenceNative = Join-Path $gallery 'chopin-op10-no3-p02-r2070.mscx'
+            $nativeReferencePdf = Join-Path $root 'p02-r2070-renderer-check.pdf'
+            Export-ReferencePdf -Source $referenceNative -Pdf $nativeReferencePdf
         } elseif ($GalleryOnly) {
             $sources = Join-Path $PSScriptRoot '../../docs/evidence/r2067/score-source.tsv'
             $rows = @(Import-Csv -LiteralPath $sources -Delimiter "`t")
@@ -81,11 +84,17 @@ try {
                     throw "Gallery source checksum mismatch for $name"
                 }
                 $candidatePdf = Join-Path $root ($name -replace '(?:\.render)?\.musicxml$', '.pdf')
-                Export-ReferencePdf -Xml $renderXml -Pdf $candidatePdf
+                Export-ReferencePdf -Source $renderXml -Pdf $candidatePdf
             }
         } else {
             & $exePath (Join-Path $root 'Chopin_op10_no3_p02.mid') *> (Join-Path $root 'p02-run.log')
             if ($LASTEXITCODE -ne 0) { throw "Packaged EXE failed the Chopin p02 start probe ($LASTEXITCODE)" }
+            $runs = @(Get-ChildItem -LiteralPath (Join-Path $root 'EtuSchlopf-Ergebnisse') -Directory -Filter 'Lauf-*')
+            if ($runs.Count -ne 1) { throw 'Expected one new Chopin p02 result directory' }
+            $native = Join-Path $runs[0].FullName 'Chopin_op10_no3_p02.mscx'
+            $null = Get-Item -LiteralPath $native
+            $reopenedPdf = Join-Path $root 'p02-reopened-mscx.pdf'
+            Export-ReferencePdf -Source $native -Pdf $reopenedPdf
         }
     } finally {
         foreach ($name in $originalEnvironment.Keys) {
@@ -95,10 +104,12 @@ try {
 
     if ($RendererOnly) {
         python $verifier pdf $candidatePdf (Join-Path $gallery 'chopin-op10-no3-p02-r2067.pdf')
+        if ($LASTEXITCODE -ne 0) { throw 'r2067 renderer reference verification failed' }
+        python $verifier pdf $nativeReferencePdf (Join-Path $gallery 'chopin-op10-no3-p02-r2070.pdf')
     } elseif ($GalleryOnly) {
         python $verifier gallery $root $gallery
     } else {
-        python $verifier verify $root $gallery $proofPath
+        python $verifier verify $root $gallery $proofPath $reopenedPdf
     }
     if ($LASTEXITCODE -ne 0) { throw 'Chopin p02 result verification failed' }
 } finally {

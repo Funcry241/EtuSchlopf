@@ -1400,6 +1400,20 @@ fn pdf_readback_child_text(node: roxmltree::Node<'_, '_>, tag: &str) -> Option<S
         .map(ToOwned::to_owned)
 }
 
+/// Page-ordered PDF drawing operands for the native staff-brace observation.
+pub(super) fn decoded_pdf_page_contents(bytes: &[u8]) -> Option<Vec<Vec<u8>>> {
+    let objects = parse_pdf_objects(bytes).ok()?;
+    page_ids_in_order(&objects)
+        .ok()?
+        .into_iter()
+        .map(|id| {
+            let page = objects.get(&id)?;
+            let content = parse_single_ref_after(page.dictionary_text(), "/Contents")?;
+            objects.get(&content)?.decoded_stream(&objects).ok()?
+        })
+        .collect()
+}
+
 pub(super) fn extract_pdf_vector_geometry(
     bytes: &[u8],
 ) -> anyhow::Result<(Vec<PdfStrokeSegment>, Vec<PdfFilledPolygon>)> {

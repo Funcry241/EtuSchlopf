@@ -4020,6 +4020,9 @@ fn normalize_final_export_xml(
     )), receipt)
 }
 fn purge_previous_report_outputs(source: &source::SourcePlan) -> anyhow::Result<()> {
+    if let Some(previous_native) = render::native_mscx::owned_previous_native(source) {
+        render::native_mscx::withdraw_previous_native(source, &previous_native)?;
+    }
     let outputs: Vec<PathBuf> = vec![
         source.musicxml_out.clone(),
         source.render_musicxml_out.clone(),

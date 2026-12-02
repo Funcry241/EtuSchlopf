@@ -1,14 +1,16 @@
-"""Fetch the Vienna 4×22 p02 inputs and check the packaged r2067 result."""
+"""Fetch the Vienna 4×22 p02 inputs and check the packaged r2070 result."""
 
 import argparse
 from collections import Counter
 import hashlib
 import io
 import json
+import math
 from pathlib import Path
 import urllib.request
 import zipfile
 import zlib
+from xml.etree import ElementTree
 
 
 STEM = "Chopin_op10_no3_p02"
@@ -18,7 +20,9 @@ MIDI_SHA256 = "cb10989cb0fd534ba9cbee5473e321e9b68d3e6464356625c080e67fb3391d47"
 WAV_SHA256 = "4171005671699df29f58a2a29ea9685b56956e20b270d91a4e22f9aa28eedcba"
 MASTER_SHA256 = "7de6379c93d1190547734888a320566a1d0a6849b5605b64e69a13fcf42d524d"
 RENDER_SHA256 = "720355be9dee029786487f3824182dc18c6f5cf52426afcae59266a4a45eab96"
-PDF_SHA256 = "2ebca670456551df8acec5e850f79ac052081820adeba660bee0b0007a06662a"
+PDF_SHA256 = "c006c4633a2c4733171a8170fc22123f05161c00c4d7b21984fa509b4954403a"
+MSCX_SHA256 = "1be58677a4ceda2e6a73a2fc055dda793aea986508ac2bce97f205a9bae853c4"
+EXPECTED_POSITIONED_RESTS = 9
 RENDERER_CREATOR = "MuseScore Studio Version: 4.7.5"
 DPI = 144
 GALLERY_PAGES = 58
@@ -192,31 +196,91 @@ def verify_gallery(generated, gallery):
     return {"passed": True, "scores": len(GALLERY_SCORES), "pages": pages, "dpi": DPI}
 
 
-def verify_run(directory, gallery, proof):
+def result_stem(directory):
+    runs = [p for p in (directory / "EtuSchlopf-Ergebnisse").glob("Lauf-*") if p.is_dir()]
+    require(len(runs) == 1, "Expected exactly one fresh result directory from the packaged EXE")
+    return runs[0] / STEM
+
+
+def positioned_rests(path):
+    root = ElementTree.parse(path).getroot()
+    require(root.tag == "museScore" and root.findtext("programVersion") == "4.7.5",
+            "Chopin p02 MSCX must come from MuseScore Studio 4.7.5")
+    positions = {}
+    for staff in root.findall("./Score/Staff"):
+        for measure_index, measure in enumerate(staff.findall("Measure"), 1):
+            for voice_index, voice in enumerate(measure.findall("voice"), 1):
+                for rest_index, rest in enumerate(voice.findall("Rest"), 1):
+                    autoplace = rest.findtext("autoplace")
+                    alignment = rest.findtext("alignWithOtherRests")
+                    if autoplace != "0" and alignment != "0":
+                        continue
+                    offset = rest.find("offset")
+                    require(autoplace == alignment == "0" and offset is not None,
+                            "Chopin p02 MSCX has an incomplete rest placement")
+                    key = (staff.get("id"), measure_index, voice_index, rest_index,
+                           rest.findtext("durationType"), rest.findtext("dots", "0"))
+                    require(key not in positions, "Chopin p02 MSCX repeats a rest occurrence")
+                    positions[key] = (float(offset.attrib["x"]), float(offset.attrib["y"]))
+    return positions
+
+
+def verify_native_score(actual, reference):
+    require(sha256(reference.read_bytes()) == MSCX_SHA256, "Accepted MSCX reference changed")
+    expected = positioned_rests(reference)
+    observed = positioned_rests(actual)
+    require(len(expected) == EXPECTED_POSITIONED_RESTS and expected.keys() == observed.keys(),
+            "Chopin p02 MSCX has different manually positioned rests")
+    require(all(math.isclose(a, b, rel_tol=0.0, abs_tol=1e-6)
+                for key in expected for a, b in zip(observed[key], expected[key])),
+            "Chopin p02 MSCX has different rest offsets")
+    return len(observed)
+
+
+def verify_native_receipts(report, native, pdf):
+    receipts = report.read_text(encoding="utf-8-sig").splitlines()
+    require([line for line in receipts if line.startswith("Ergebnis: ")] == ["Ergebnis: OK"],
+            "Fresh Chopin p02 result report does not record success")
+    native_hash = sha256(native.read_bytes())
+    pdf_hash = sha256(pdf.read_bytes())
+    native_field = "NativeMscxFileSha256 "
+    pdf_field = "PDF-Datei-Fingerprint: PdfFileSha256 "
+    require([line for line in receipts if line.startswith(native_field)] == [native_field + native_hash],
+            "Chopin p02 report does not bind the generated MSCX")
+    pdf_receipts = [line for line in receipts if line.startswith(pdf_field)]
+    require(len(pdf_receipts) == 1 and pdf_receipts[0].startswith(pdf_field + pdf_hash + ";"),
+            "Chopin p02 report does not bind the generated PDF")
+
+
+def verify_run(directory, gallery, proof, reopened_pdf):
     require(sha256((directory / f"{STEM}.mid").read_bytes()) == MIDI_SHA256,
             "Original Chopin p02 MIDI changed during the packaged run")
     require(sha256((directory / f"{STEM}.wav").read_bytes()) == WAV_SHA256,
             "Original Chopin p02 WAV changed during the packaged run")
-    runs = [p for p in (directory / "EtuSchlopf-Ergebnisse").glob("Lauf-*") if p.is_dir()]
-    require(len(runs) == 1, "Expected exactly one fresh result directory from the packaged EXE")
-    actual = runs[0] / STEM
-    reference = gallery / "chopin-op10-no3-p02-r2067"
+    actual = result_stem(directory)
     require(sha256(actual.with_suffix(".musicxml").read_bytes()) == MASTER_SHA256,
             "Chopin p02 Master MusicXML differs from the Windows acceptance run")
-    reference_render = reference.with_suffix(".render.musicxml").read_bytes()
-    require(sha256(reference_render) == RENDER_SHA256, "Gallery Render MusicXML reference changed")
-    require(actual.with_suffix(".render.musicxml").read_bytes() == reference_render,
-            "Chopin p02 Render MusicXML differs from the gallery")
+    require(sha256(actual.with_suffix(".render.musicxml").read_bytes()) == RENDER_SHA256,
+            "Chopin p02 Render MusicXML differs from the Windows acceptance run")
+    reference = gallery / "chopin-op10-no3-p02-r2070"
     reference_pdf = reference.with_suffix(".pdf")
-    require(sha256(reference_pdf.read_bytes()) == PDF_SHA256, "Gallery PDF reference changed")
-    verify_pdf(actual.with_suffix(".pdf"), reference_pdf)
+    require(sha256(reference_pdf.read_bytes()) == PDF_SHA256, "Accepted PDF reference changed")
+    actual_pdf = actual.with_suffix(".pdf")
+    native_score = actual.with_suffix(".mscx")
+    rest_count = verify_native_score(native_score, reference.with_suffix(".mscx"))
+    verify_native_receipts(actual.with_suffix(".result.txt"), native_score, actual_pdf)
+    verify_pdf(actual_pdf, reference_pdf)
+    verify_pdf(reopened_pdf, actual_pdf)
     with proof.open("x", encoding="utf-8", newline="\n") as output:
         json.dump({
             "project": STEM,
             "passed": True,
             "master_matches_acceptance": True,
-            "render_matches_gallery": True,
-            "pdf_pixels_match_gallery": True,
+            "render_matches_acceptance": True,
+            "pdf_pixels_match_acceptance": True,
+            "native_output_receipts_match": True,
+            "native_positioned_rests": rest_count,
+            "reopened_native_pdf_pixels_match": True,
             "pdf_dpi": DPI,
             "pdf_pages": 1,
         }, output, indent=2)
@@ -231,6 +295,7 @@ def main():
     verify.add_argument("directory", type=Path)
     verify.add_argument("gallery", type=Path)
     verify.add_argument("proof", type=Path)
+    verify.add_argument("reopened_pdf", type=Path)
     pdf = commands.add_parser("pdf", help="compare one p02 PDF page without downloading or running the EXE")
     pdf.add_argument("actual", type=Path)
     pdf.add_argument("reference", type=Path)
@@ -243,7 +308,7 @@ def main():
         if args.command == "prepare":
             prepare(args.directory)
         elif args.command == "verify":
-            verify_run(args.directory, args.gallery, args.proof)
+            verify_run(args.directory, args.gallery, args.proof, args.reopened_pdf)
         elif args.command == "pdf":
             verify_pdf(args.actual, args.reference)
             print(f"Chopin p02 PDF is pixel-identical to the gallery at {DPI} dpi")
@@ -251,7 +316,8 @@ def main():
             print(json.dumps(verify_gallery(args.generated, args.reference), separators=(",", ":")))
     except ProbeError as error:
         parser.exit(1, f"{probe} failed: {error}\n")
-    except (OSError, ValueError, ImportError, RuntimeError, zipfile.BadZipFile, zlib.error) as error:
+    except (OSError, ValueError, KeyError, ImportError, RuntimeError, ElementTree.ParseError,
+            zipfile.BadZipFile, zlib.error) as error:
         parser.exit(1, f"{probe} could not complete ({type(error).__name__})\n")
 
 

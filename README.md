@@ -2,13 +2,23 @@
 
 EtuSchlopf macht Klaviernoten aus einer Einspielung. Aus einer passenden
 MIDI-Datei und WAV-Aufnahme erzeugt das Rust-Programm ein Noten-PDF, MusicXML
-für die Weiterbearbeitung und einen Laufbericht.
+für die Weiterbearbeitung und einen Laufbericht. Bei nachgewiesenen
+Pausenkorrekturen kann die PDF-Ausgabe aus einer mitgelieferten, editierbaren
+MuseScore-Partitur entstehen.
 
 [Erster Start mit der Windows-EXE](.github/README.md#dein-erstes-stück) ·
 [Notenbilder](docs/examples/README.md#notenbilder) ·
 [Mathe-Seite](docs/MATHEMATIK.md)
 
 ## Stand der Notenausgabe
+
+Der Windows-Einzellauf **r2070 / 0.10.1839** belegt die neue Pausenlage in
+Chopins Etüde op. 10 Nr. 3, Einspielung p02. In den Takten 4, 13, 16, 21 und
+22 korrigiert EtuSchlopf neun Pausen samt einem zugehörigen Punkt. MuseScore
+4.7.5 erzeugt das PDF aus der mitgelieferten MSCX-Datei.
+[PDF und editierbare Partitur](docs/examples/README.md#chopin-p02-unter-windows-r2070) ·
+[Vorher-Nachher-Vergleich](docs/images/forum/chopin-p02-pausenvergleich-r2070.png) ·
+[Windows-Prüfbeleg r2070](docs/evidence/r2070/README.md)
 
 EtuSchlopf erhält nachgewiesene lokale Pausen in Nebenstimmen bis zur
 Druckausgabe. In Schuberts Deutschem Tanz D. 783 Nr. 15 bleiben zwölf
@@ -30,7 +40,7 @@ jeweils dieselbe Einspielung. [Pausenlage in Takt 7](docs/images/forum/chopin-p0
 [Schreibweise in den Takten 9 und 17](docs/images/forum/chopin-p02-takte9-17-vorher-nachher-r2063.png)
 
 [Verfügbare Windows-Vorschau r2067](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2067-windows-preview) ·
-[Windows-Prüfbelege für r2067](docs/evidence/r2067/README.md) ·
+[Windows-Vollkorpus r2067](docs/evidence/r2067/README.md) ·
 [Mathematik der Nebenstimmenpausen](docs/MATHEMATIK.md#kapitel-6-20)
 
 <a name="dein-erstes-stück"></a>
@@ -66,6 +76,7 @@ Beispiele für Diagnoseaufrufe.
 | --- | --- |
 | `Mein Projekt.musicxml` | Musikalischer Master |
 | `Mein Projekt.render.musicxml` | Fassung für den Notensatz |
+| `Mein Projekt.mscx` | Editierbare PDF-Quelle bei nachgewiesener nativer Pausenkorrektur mit MuseScore 4.7.5 |
 | `Mein Projekt.pdf` | Mit MuseScore gesetzte Partitur |
 | `Mein Projekt.result.txt` | Laufbericht und Prüfbefunde |
 
