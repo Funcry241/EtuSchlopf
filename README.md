@@ -8,7 +8,7 @@ MuseScore-Partitur entstehen.
 
 [Erster Start mit der Windows-EXE](.github/README.md#dein-erstes-stück) ·
 [Notenbilder](docs/examples/README.md#notenbilder) ·
-[Mathe-Seite](docs/MATHEMATIK.md)
+[Mathematik-Seite](docs/MATHEMATIK.md)
 
 ## Stand der Notenausgabe
 
