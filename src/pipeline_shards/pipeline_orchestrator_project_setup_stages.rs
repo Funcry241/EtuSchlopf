@@ -74,6 +74,9 @@ fn run_project_run_preparation_stage(
     )
     .map_err(|reason| anyhow!("Writer-Trace konnte nicht initialisiert werden: {reason}"))?;
     purge_previous_report_outputs(&source)?;
+    if !cli.no_pdf {
+        render::native_mscx::check_native_output_archiveability(&source)?;
+    }
     let midi_path = source.expected_midi.clone();
     console_progress(format!(
         "ARBEITET - Projekt '{}' wird aus MIDI/WAV analysiert",

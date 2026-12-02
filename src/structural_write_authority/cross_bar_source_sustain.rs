@@ -807,12 +807,13 @@ impl FinalPdfSourceOccurrenceContinuation {
 
     pub(crate) fn with_source_sustain_inputs(&self, time: &NotationTimePlan) -> Self {
         let mut result = self.clone();
-        if time.metric.divisions == crate::source_event::CANONICAL_DIVISIONS {
+        let metric = time.written_metric();
+        if metric.divisions == crate::source_event::CANONICAL_DIVISIONS {
             let source = (0..time.events.len())
                 .map(|ordinal| time.written_sustain_interval(ordinal).ok())
                 .collect::<Vec<_>>();
             result.sustain_inputs = Some(SustainInputs {
-                metric: time.metric.clone(),
+                metric: metric.clone(),
                 source: source.into(),
             });
         }

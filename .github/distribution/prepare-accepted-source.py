@@ -4,16 +4,101 @@ from hashlib import sha256
 import json
 from pathlib import Path, PurePosixPath
 import re
+import stat
 from zipfile import ZIP_DEFLATED, ZipFile
+
+
+INVENTORY_HEADER = "sha256\tpath"
+PUBLIC_BASE_REVISION = "r2070"
+PUBLIC_BASE_SHA256 = "b97f01be614cc8cc36135831bf19cbb1bcbdfe6e7aecf884839461e9ccb6bd6e"
+R2076_ADDED_PATHS = {
+    "docs/selector_derivation_contract_bound_aligned_half_spelling_implementation.md",
+    "docs/selector_derivation_contract_native_contiguous_rest_run_implementation.md",
+    "docs/selector_derivation_contract_native_independent_rest_placement_implementation.md",
+    "docs/selector_derivation_contract_native_rest_voice_onset_binding.md",
+}
 
 
 def digest(payload):
     return sha256(payload).hexdigest()
 
 
+def source_path(name):
+    if not isinstance(name, str):
+        raise ValueError("Invalid source path type")
+    path = PurePosixPath(name)
+    if (
+        not path.parts or path.is_absolute() or name != path.as_posix()
+        or any(
+            part == ".." or part != part.rstrip(" .")
+            or re.search(r'[<>:"\\|?*\x00-\x1f]', part)
+            for part in path.parts
+        )
+    ):
+        raise ValueError(f"Invalid source path: {name}")
+    return path
+
+
+def public_file(root, name):
+    path = root / source_path(name)
+    if path.resolve(strict=True) != path or not path.is_file():
+        raise ValueError(f"Expected a regular checkout file: {name}")
+    return path
+
+
+def read_inventory(public, revision, checksum):
+    inventory = public_file(public, f"docs/evidence/{revision}/accepted-source.tsv").read_bytes()
+    if digest(inventory) != checksum:
+        raise ValueError("Unexpected accepted-source inventory checksum")
+    header, *rows = inventory.decode("utf8").splitlines()
+    if header != INVENTORY_HEADER:
+        raise ValueError("Unexpected accepted-source inventory header")
+
+    entries = {}
+    folded = set()
+    for row in rows:
+        expected, name = row.split("\t")
+        source_path(name)
+        if not re.fullmatch(r"[0-9a-f]{64}", expected) or name.casefold() in folded:
+            raise ValueError(f"Invalid or duplicate inventory entry: {name}")
+        entries[name] = expected
+        folded.add(name.casefold())
+    return entries
+
+
+def projected_names(public, revision, projection):
+    if (
+        revision != "r2076" or not isinstance(projection, dict)
+        or projection.get("base_revision") != PUBLIC_BASE_REVISION
+        or projection.get("base_inventory_sha256") != PUBLIC_BASE_SHA256
+    ):
+        raise ValueError("Unexpected public inventory projection base")
+    baseline = read_inventory(public, PUBLIC_BASE_REVISION, PUBLIC_BASE_SHA256)
+    added = projection.get("added_paths")
+    if not isinstance(added, list) or len(added) != len(R2076_ADDED_PATHS):
+        raise ValueError("Unexpected r2076 projection path count")
+    for name in added:
+        source_path(name)
+    if set(added) != R2076_ADDED_PATHS or len(baseline) != 2372:
+        raise ValueError("Unexpected r2076 public inventory projection")
+    names = sorted([*baseline, *added])
+    if len({name.casefold() for name in names}) != len(names):
+        raise ValueError("Duplicate path in the projected accepted-source inventory")
+    return names
+
+
+def inventory_bytes(hashes):
+    return (INVENTORY_HEADER + "\n" + "".join(
+        f"{checksum}\t{name}\n" for name, checksum in sorted(hashes.items())
+    )).encode("utf-8")
+
+
 def validated_files(public, revision):
-    evidence = public / "docs" / "evidence" / revision
-    metadata = json.loads((evidence / "accepted-release.json").read_bytes())
+    if not re.fullmatch(r"r[0-9]+", revision):
+        raise ValueError("Revision must have the form r<number>")
+    public = public.resolve(strict=True)
+    evidence = f"docs/evidence/{revision}"
+    metadata = json.loads(public_file(public, f"{evidence}/accepted-release.json").read_bytes())
     if metadata["version"] != "0.10.1839" or metadata["revision"] != revision:
         raise ValueError("Windows evidence targets an unexpected source revision")
     for key in (
@@ -23,44 +108,47 @@ def validated_files(public, revision):
         if not re.fullmatch(r"[0-9a-f]{64}", metadata[key]):
             raise ValueError(f"Missing or invalid accepted-source digest: {key}")
 
-    inventory = (evidence / "accepted-source.tsv").read_bytes()
-    if digest(inventory) != metadata["inventory_sha256"]:
-        raise ValueError("Unexpected accepted-source inventory checksum")
-    header, *rows = inventory.decode("utf8").splitlines()
-    if header != "sha256\tpath" or len(rows) != metadata["source_file_count"]:
+    expected = None
+    if "source_inventory_projection" in metadata:
+        names = projected_names(public, revision, metadata["source_inventory_projection"])
+    else:
+        expected = read_inventory(public, revision, metadata["inventory_sha256"])
+        names = list(expected)
+    if len(names) != metadata["source_file_count"]:
         raise ValueError("Unexpected accepted-source inventory coverage")
 
-    documents = evidence / "native-documents.zip"
+    documents = public_file(public, f"{evidence}/native-documents.zip")
     if digest(documents.read_bytes()) != metadata["native_documents_sha256"]:
         raise ValueError("Unexpected native-documents checksum")
+
     files = {}
-    folded = set()
+    observed = {}
     with ZipFile(documents) as native:
-        projected = set(native.namelist())
-        if len(projected) != len(native.namelist()):
-            raise ValueError("Duplicate path in native-documents archive")
-        for row in rows:
-            expected, name = row.split("\t")
-            path = PurePosixPath(name)
-            if (
-                not path.parts or path.is_absolute() or name != path.as_posix()
-                or any(
-                    part == ".." or part != part.rstrip(" .")
-                    or re.search(r'[<>:"\\|?*\x00-\x1f]', part)
-                    for part in path.parts
-                )
-                or name.casefold() in folded
-            ):
-                raise ValueError(f"Invalid source path: {name}")
-            payload = native.read(name) if name in projected else (public / path).read_bytes()
-            if digest(payload) != expected:
-                raise ValueError(f"Accepted-source checksum mismatch: {name}")
-            files[name] = payload
+        projected = set()
+        folded = set()
+        for member in native.infolist():
+            name = member.filename
+            source_path(name)
+            if member.is_dir() or stat.S_IFMT(member.external_attr >> 16) not in (0, stat.S_IFREG):
+                raise ValueError(f"Expected a regular native document: {name}")
+            if name.casefold() in folded:
+                raise ValueError("Duplicate path in native-documents archive")
+            projected.add(name)
             folded.add(name.casefold())
-        if not projected.issubset(files):
+        if not projected.issubset(names):
             raise ValueError("Native documents lie outside the accepted-source inventory")
 
-    if digest(files["Cargo.lock"]) != metadata["cargo_lock_sha256"]:
+        for name in names:
+            payload = native.read(name) if name in projected else public_file(public, name).read_bytes()
+            checksum = digest(payload)
+            if expected is not None and checksum != expected[name]:
+                raise ValueError(f"Accepted-source checksum mismatch: {name}")
+            files[name] = payload
+            observed[name] = checksum
+
+    if expected is None and digest(inventory_bytes(observed)) != metadata["inventory_sha256"]:
+        raise ValueError("Projected accepted-source inventory checksum mismatch")
+    if observed["Cargo.lock"] != metadata["cargo_lock_sha256"]:
         raise ValueError("Unexpected accepted Cargo.lock checksum")
     kind = dict(line.split("=", 1) for line in files["ZIP_KIND.txt"].decode().splitlines() if line)
     if kind.get("revision") != revision or kind.get("version") != metadata["version"]:
@@ -90,6 +178,4 @@ if __name__ == "__main__":
     parser.add_argument("downloads", type=Path, help="New source archive directory")
     parser.add_argument("--revision", required=True, help="Accepted source revision, for example r2020")
     args = parser.parse_args()
-    if not re.fullmatch(r"r[0-9]+", args.revision):
-        parser.error("--revision must have the form r<number>")
     prepare(args.public, args.build, args.downloads, args.revision)

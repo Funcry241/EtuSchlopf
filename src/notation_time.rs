@@ -34,7 +34,9 @@ pub(crate) struct WrittenHoldProposal {
 #[derive(Debug, Clone)]
 pub(crate) struct NotationTimePlan {
     pub(crate) source_domain: SourceTimeDomain,
+    // The original metric covers the source and the captured sounding spans.
     pub(crate) metric: MetricTimeline,
+    committed_written_metric: Option<MetricTimeline>,
     pub(crate) events: Vec<NotationEvent>,
     source_events: Vec<crate::source_event::CanonicalSourceEvent>,
     timing_authority: TimingAuthority,
@@ -240,6 +242,7 @@ impl PreparedPerformanceTiming {
         let plan = NotationTimePlan {
             source_domain: decoded.time_domain,
             metric: MetricTimeline::from_written_meter(inferred.beats, inferred.beat_type, inferred.pickup, extent)?,
+            committed_written_metric: None,
             events: inferred.events,
             source_events: originals,
             timing_authority: TimingAuthority::AudioAlignedPerformance,
@@ -320,6 +323,31 @@ impl NotationTimePlan {
         self.binds_written_intervals() || self.timing_authority == TimingAuthority::InferredPerformance
     }
 
+    /// The note envelope that generated the provisional bars, in notation
+    /// ticks. Explicit timing maps retain their own terminal frame.
+    pub(crate) fn provisional_note_end(&self) -> Option<i64> {
+        match self.timing_authority {
+            TimingAuthority::ExactMidi => {
+                let end = self.source_events.iter().try_fold(0_i64, |extent, event| {
+                    Some(extent.max(event.pos.checked_add(event.len)?))
+                })?;
+                grid(end, self.source_domain.divisions)
+            }
+            TimingAuthority::InferredPerformance => self.events.iter().try_fold(0_i64, |extent, event| {
+                Some(extent.max(event.pos.checked_add(event.len)?))
+            }),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn commit_written_metric(&mut self, metric: MetricTimeline) {
+        self.committed_written_metric = Some(metric);
+    }
+
+    pub(crate) fn written_metric(&self) -> &MetricTimeline {
+        self.committed_written_metric.as_ref().unwrap_or(&self.metric)
+    }
+
     fn from_inferred_performance(source: &DecodedMidiSource) -> Result<Self> {
         let originals = ordered_source_events(source)?;
         let inferred = inferred_performance_timing::infer(&originals)?;
@@ -327,6 +355,7 @@ impl NotationTimePlan {
         Ok(Self {
             source_domain: source.time_domain,
             metric: MetricTimeline::from_written_meter(2, 4, inferred.pickup, extent)?,
+            committed_written_metric: None,
             events: inferred.events,
             source_events: originals,
             timing_authority: TimingAuthority::InferredPerformance,
@@ -534,6 +563,7 @@ impl NotationTimePlan {
         Ok(Self {
             source_domain: source.time_domain,
             metric,
+            committed_written_metric: None,
             events: events.into_iter().flatten().collect(),
             source_events: originals,
             timing_authority: TimingAuthority::ExactMidi,
@@ -614,6 +644,7 @@ impl NotationTimePlan {
         Ok(Self {
             source_domain: source.time_domain,
             metric: MetricTimeline::from_written_meter(beats, beat_type, pickup, extent)?,
+            committed_written_metric: None,
             events,
             source_events: originals,
             timing_authority: TimingAuthority::PerformanceNotes,
@@ -658,6 +689,7 @@ impl NotationTimePlan {
         Ok(Self {
             source_domain: source.time_domain,
             metric: MetricTimeline::from_written_meter(timing.beats, 4, timing.pickup, extent)?,
+            committed_written_metric: None,
             events,
             source_events: originals,
             timing_authority: TimingAuthority::PerformanceAnchors,
@@ -668,9 +700,10 @@ impl NotationTimePlan {
     // Preserve historical genesis identities for the identity projection. New
     // temporal meaning binds the exact domain, metric and every source relation.
     pub(crate) fn bind_productive_plan(&self, source_plan_sha256: &str) -> String {
+        let metric = self.written_metric();
         let identity = self.source_domain.divisions == 96
-            && self
-                .metric
+            && self.committed_written_metric.is_none()
+            && metric
                 .segments()
                 .all(|s| s.beats == 4 && s.beat_type == 4)
             && self
@@ -688,8 +721,8 @@ impl NotationTimePlan {
         let mut bytes = b"ETUSCHLOPF_SOURCE_NOTATION_PLAN_V1\0".to_vec();
         bytes.extend_from_slice(source_plan_sha256.as_bytes());
         bytes.extend_from_slice(&self.source_domain.divisions.to_le_bytes());
-        bytes.extend_from_slice(&(self.metric.segments().count() as u64).to_le_bytes());
-        for s in self.metric.segments() {
+        bytes.extend_from_slice(&(metric.segments().count() as u64).to_le_bytes());
+        for s in metric.segments() {
             bytes.extend_from_slice(&s.start.to_le_bytes());
             bytes.extend_from_slice(&s.end.to_le_bytes());
             bytes.extend_from_slice(&s.beats.to_le_bytes());

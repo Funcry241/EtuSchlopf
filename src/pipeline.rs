@@ -39,10 +39,8 @@ pub(crate) use render::{PhraseSvgPreview, SameLaneRawSpliceExactMint};
 #[path = "persisted_schema_validation.rs"]
 mod persisted_schema_validation;
 
-// Validation-only facade over the existing canonical source resolver. It preserves the
-// SourcePlan byte-for-byte while registering only its already-structuralized final
-// artifact paths for the read-only persisted-byte XSD gate. No CLI/env identity is
-// re-read or exposed to a productive writer boundary.
+// Reuse the canonical source plan for persisted-byte validation and final output
+// presentation. Both only observe the already resolved output paths.
 mod source {
     pub(super) use crate::source::SourcePlan;
 
@@ -64,6 +62,10 @@ mod source {
             &plan.pdf_out,
         )
         .map_err(anyhow::Error::msg)?;
+        super::PROJECT_OUTPUT_FILES.set(Some(super::ProjectOutputFiles {
+            plan: plan.clone(),
+            pdf_written: false,
+        }));
         Ok(plan)
     }
 }
@@ -72,6 +74,38 @@ use etuschlopf::console_presentation_contract::{
     GlyphPreference, ProgressMode, ProgressPreference, StreamCapability, StreamDestination,
     StreamRenderPolicy, StyleMode,
 };
+
+fn released_output_files(source: &source::SourcePlan, pdf_written: bool) -> String {
+    use std::fmt::Write as _;
+
+    let mut files = String::new();
+    let pdf = pdf_written.then_some(source.pdf_out.as_path());
+    let native = pdf
+        .filter(|_| render::native_mscx::owned_previous_native(source).is_some())
+        .map(|path| path.with_extension("mscx"));
+    for (role, path) in [
+        ("Druck", pdf),
+        ("Editierbare Druckquelle", native.as_deref()),
+        ("Satzfassung für Austausch", Some(source.render_musicxml_out.as_path())),
+    ] {
+        if let Some(path) = path.filter(|path| path.is_file()) {
+            let _ = writeln!(files, "  {role}: {}", path.display());
+        }
+    }
+    let mut details = String::new();
+    for (role, path) in [("Master", &source.musicxml_out), ("Ergebnisbericht", &source.report_out)] {
+        if path.is_file() {
+            let _ = writeln!(details, "    {role}: {}", path.display());
+        }
+    }
+    if !details.is_empty() {
+        let _ = write!(files, "  Details\n{details}");
+    }
+    if files.is_empty() {
+        return files;
+    }
+    format!("Ausgabedateien für {}\n{files}", source.input_label)
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum PipelineExit {
@@ -94,6 +128,16 @@ impl PipelineExit {
             Self::Failure(code) => std::process::ExitCode::from(code),
         }
     }
+}
+
+struct ProjectOutputFiles {
+    plan: source::SourcePlan,
+    pdf_written: bool,
+}
+
+thread_local! {
+    static PROJECT_OUTPUT_FILES: std::cell::RefCell<Option<ProjectOutputFiles>> =
+        const { std::cell::RefCell::new(None) };
 }
 
 pub(super) fn run() -> std::process::ExitCode {
@@ -120,6 +164,14 @@ pub(super) fn run() -> std::process::ExitCode {
                 && let Err(error)=validate_joint_reading_final_artifacts(&master,&render) {
                 eprintln!("C3FinalReadback: FAIL; {error:#}");
                 return std::process::ExitCode::FAILURE;
+            }
+            if let Some(output) = PROJECT_OUTPUT_FILES.take()
+                && code == 0
+            {
+                use std::io::Write as _;
+                let files = released_output_files(&output.plan, output.pdf_written);
+                // The launcher logs child stderr, and the batch replays the project log.
+                let _ = std::io::stderr().lock().write_all(files.as_bytes());
             }
             PipelineExit::from_process_code(code).into_exit_code()
         }

@@ -1,4 +1,4 @@
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 struct MeasureHorizontalLayoutFacts {
     is_initial_measure_in_sequence: bool,
     note_element_count: usize,

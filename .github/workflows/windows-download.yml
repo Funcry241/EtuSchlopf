@@ -1,6 +1,13 @@
 name: Windows download
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/windows-download.yml'
+      - '.github/distribution/**'
+      - 'docs/evidence/r2076/**'
+      - 'docs/examples/*-r2076.*'
   push:
     branches: [main]
     paths:
@@ -14,9 +21,8 @@ on:
       - 'docs/licenses/**'
       - 'docs/normative_sources/musicxml/**'
       - 'docs/examples/*-r2067.*'
-      - 'docs/examples/chopin-op10-no3-p02-r2070.*'
-      - 'docs/evidence/r2067/**'
-      - 'docs/evidence/r2070/**'
+      - 'docs/examples/*-r2076.*'
+      - 'docs/evidence/r2076/**'
       - '.gitattributes'
       - '.github/distribution/**'
       - '!.github/distribution/RELEASE.md'
@@ -27,9 +33,10 @@ concurrency:
   group: windows-download-${{ github.ref }}
   cancel-in-progress: false
 env:
-  RELEASE_REVISION: r2070
-  RELEASE_TAG: v0.10.1839-r2070-windows-preview
-  SOURCE_SHA256: b97f01be614cc8cc36135831bf19cbb1bcbdfe6e7aecf884839461e9ccb6bd6e
+  RELEASE_REVISION: r2076
+  RELEASE_TAG: v0.10.1839-r2076-windows-preview
+  SOURCE_SHA256: 488ec584ee0c3dc9d14c7a10b6c9d2d8245438c0373c17378e3e147309856fb5
+  ACCEPTED_TAKE_SHA256: 5e979dc887121a6953b6af3813ce0a0488423f05cc34b641cc66899109f867dd
 jobs:
   release-check:
     runs-on: ubuntu-latest
@@ -37,7 +44,7 @@ jobs:
     outputs:
       build: ${{ steps.check.outputs.build }}
     steps:
-      - name: Check whether r2070 is already published
+      - name: Check whether r2076 is already published
         id: check
         env:
           GH_TOKEN: ${{ github.token }}
@@ -61,7 +68,7 @@ jobs:
       CARGO_INCREMENTAL: '1'
       CARGO_PROFILE_STRICT_BUILD_OVERRIDE_OPT_LEVEL: '1'
       RUSTFLAGS: '-C target-feature=+crt-static'
-      ETU_BUILD_ROOT: D:\etu-r2070-build
+      ETU_BUILD_ROOT: D:\etu-r2076-build
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -102,17 +109,20 @@ jobs:
           'PyMuPDF==1.26.6 --hash=sha256:ce02ca96ed0d1acfd00331a4d41a34c98584d034155b06fd4ec0f051718de7ba' | Set-Content -Encoding ascii $requirements
           python -m pip install --require-hashes --only-binary=:all: --no-deps -r $requirements
           if ($LASTEXITCODE -ne 0) { throw 'PDF comparator installation failed' }
-      - name: Verify r2067 MusicXML and r2070 MSCX renderer references
+      - name: Verify r2067 MusicXML and r2076 MSCX renderer references
         run: |
-          ./.github/distribution/verify-p02.ps1 -RendererOnly -Renderer $env:P02_RENDERER -MusicFonts $env:P02_MUSIC_FONTS
-      - name: Verify the 58 public r2067 gallery pages
+          ./.github/distribution/verify-p02.ps1 -RendererOnly -Revision $env:RELEASE_REVISION -Renderer $env:P02_RENDERER -MusicFonts $env:P02_MUSIC_FONTS
+      - name: Verify the 58 public r2076 gallery pages
         run: |
-          ./.github/distribution/verify-p02.ps1 -GalleryOnly -Renderer $env:P02_RENDERER -MusicFonts $env:P02_MUSIC_FONTS
-      - name: Reconstruct and verify the accepted r2070 source
+          ./.github/distribution/verify-p02.ps1 -GalleryOnly -Revision $env:RELEASE_REVISION -Renderer $env:P02_RENDERER -MusicFonts $env:P02_MUSIC_FONTS -GalleryProof "$env:RUNNER_TEMP/gallery-proof.json"
+      - name: Reconstruct and verify the accepted r2076 source
         run: |
-          $inventory = "docs/evidence/$env:RELEASE_REVISION/accepted-source.tsv"
-          if ((Get-FileHash -LiteralPath $inventory -Algorithm SHA256).Hash.ToLowerInvariant() -ne $env:SOURCE_SHA256) {
+          $acceptance = Get-Content -Raw "docs/evidence/$env:RELEASE_REVISION/accepted-release.json" | ConvertFrom-Json
+          if ($acceptance.inventory_sha256 -ne $env:SOURCE_SHA256) {
             throw 'Accepted source inventory differs from the release checksum'
+          }
+          if ($acceptance.accepted_take_sha256 -ne $env:ACCEPTED_TAKE_SHA256 -or $acceptance.windows_acceptance.final_exit -ne 0) {
+            throw 'Windows acceptance differs from the checked release take'
           }
           $sourceArchive = Join-Path $env:RUNNER_TEMP "etuschlopf-accepted-$env:RELEASE_REVISION"
           python .github/distribution/prepare-accepted-source.py . $env:ETU_BUILD_ROOT $sourceArchive --revision $env:RELEASE_REVISION
@@ -125,10 +135,10 @@ jobs:
           if ($LASTEXITCODE -ne 0 -or
               'commit-hash: 88d9e12ae178fab0fb5cc050a94da85685d449ea' -notin $compiler -or
               'host: x86_64-pc-windows-msvc' -notin $compiler) {
-            throw 'Rust compiler differs from the accepted r2070 toolchain'
+            throw 'Rust compiler differs from the accepted r2076 toolchain'
           }
       - name: Build accepted engine
-        working-directory: D:\etu-r2070-build
+        working-directory: D:\etu-r2076-build
         run: |
           $jobs = [Environment]::ProcessorCount
           cargo +1.98.0 build --locked --profile strict --bin etuschlopf --jobs $jobs --color never
@@ -172,17 +182,19 @@ jobs:
         run: |
           $exe = (Resolve-Path "dist/EtuSchlopf-Windows-x64-${env:RELEASE_REVISION}.exe").Path
           ./.github/distribution/start-example.ps1 -Exe $exe -Output "dist/EtuSchlopf-Beispiel-${env:RELEASE_REVISION}.zip" -Renderer $env:P02_RENDERER
-      - name: Verify Chopin p02 with the exact release EXE
+      - name: Verify public fixtures with the exact release EXE
         run: |
           $exe = (Resolve-Path "dist/EtuSchlopf-Windows-x64-${env:RELEASE_REVISION}.exe").Path
           $exeHash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
-          ./.github/distribution/verify-p02.ps1 -Exe $exe -Renderer $env:P02_RENDERER -MusicFonts $env:P02_MUSIC_FONTS -Proof "$env:RUNNER_TEMP/p02-proof.json"
+          ./.github/distribution/verify-p02.ps1 -Exe $exe -Revision $env:RELEASE_REVISION -Renderer $env:P02_RENDERER -MusicFonts $env:P02_MUSIC_FONTS -Proof "$env:RUNNER_TEMP/p02-proof.json" -PublicProof "$env:RUNNER_TEMP/public-xml-proof.json"
           if ((Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant() -ne $exeHash) { throw 'Packaged EXE changed during p02 verification' }
           "VERIFIED_EXE_SHA256=$exeHash" >> $env:GITHUB_ENV
       - name: Write the compact public release proof
         run: |
           $ErrorActionPreference = 'Stop'
           $p02 = Get-Content -Raw "$env:RUNNER_TEMP/p02-proof.json" | ConvertFrom-Json
+          $gallery = Get-Content -Raw "$env:RUNNER_TEMP/gallery-proof.json" | ConvertFrom-Json
+          $publicXml = @(Get-Content -Raw "$env:RUNNER_TEMP/public-xml-proof.json" | ConvertFrom-Json)
           $compiler = & rustc +1.98.0 -vV
           if ($LASTEXITCODE -ne 0) { throw 'Unable to record the compiler version' }
           $exe = "EtuSchlopf-Windows-x64-${env:RELEASE_REVISION}.exe"
@@ -194,7 +206,9 @@ jobs:
           if ($hashes[$exe] -ne $env:VERIFIED_EXE_SHA256) { throw 'Release EXE does not match the probe' }
           $proof = [ordered]@{
             revision = $env:RELEASE_REVISION
+            source_commit = $env:GITHUB_SHA
             source_sha256 = $env:SOURCE_SHA256
+            accepted_take_sha256 = $env:ACCEPTED_TAKE_SHA256
             build_environment = [ordered]@{
               compiler = $compiler
               runner = 'windows-2025'
@@ -212,10 +226,19 @@ jobs:
             }
             downloads_sha256 = $hashes
             p02 = $p02
-            full_corpus_evidence = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/blob/$env:GITHUB_SHA/docs/evidence/r2067/README.md"
+            engine_recheck = [ordered]@{
+              scope = 'public_fixture_subset'
+              projects = @($p02.project) + @($publicXml.project)
+              master_render_files_compared = 2 * (1 + $publicXml.Count)
+              additional_xml_results = $publicXml
+              projects_in_accepted_windows_corpus = 15
+              basis_for_remaining_projects = 'Same accepted source inventory and pinned Rust and MuseScore versions. See the separate Windows full-corpus evidence.'
+            }
+            gallery = $gallery
+            full_corpus_evidence = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/blob/$env:GITHUB_SHA/docs/evidence/$env:RELEASE_REVISION/README.md"
           }
-          $proof | ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8 dist/Windows-Pruefnachweis-r2070.json
-          $sums = foreach ($name in @($exe, $example, 'Windows-Pruefnachweis-r2070.json')) {
+          $proof | ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8 dist/Windows-Pruefnachweis-r2076.json
+          $sums = foreach ($name in @($exe, $example, 'Windows-Pruefnachweis-r2076.json')) {
             $hash = (Get-FileHash -Algorithm SHA256 "dist/$name").Hash.ToLowerInvariant()
             "$hash  $name"
           }
@@ -223,16 +246,16 @@ jobs:
       - name: Keep only the checked public files
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: EtuSchlopf-Windows-x64-r2070
+          name: EtuSchlopf-Windows-x64-r2076
           path: |
-            public/dist/EtuSchlopf-Windows-x64-r2070.exe
-            public/dist/EtuSchlopf-Beispiel-r2070.zip
-            public/dist/Windows-Pruefnachweis-r2070.json
+            public/dist/EtuSchlopf-Windows-x64-r2076.exe
+            public/dist/EtuSchlopf-Beispiel-r2076.zip
+            public/dist/Windows-Pruefnachweis-r2076.json
             public/dist/SHA256SUMS.txt
           retention-days: 7
           if-no-files-found: error
   publish:
-    if: github.repository == 'Funcry241/EtuSchlopf' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.repository == 'Funcry241/EtuSchlopf' && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -248,7 +271,7 @@ jobs:
             echo "Release $RELEASE_TAG already exists."
             exit 0
           fi
-          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name EtuSchlopf-Windows-x64-r2070 --dir dist
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name EtuSchlopf-Windows-x64-r2076 --dir dist
           (
             cd dist
             sha256sum --check SHA256SUMS.txt
@@ -258,10 +281,32 @@ jobs:
           import os
           from pathlib import Path
 
-          with Path("Windows-Pruefnachweis-r2070.json").open() as stream:
+          with Path("Windows-Pruefnachweis-r2076.json").open() as stream:
               proof = json.load(stream)
-          if proof["revision"] != os.environ["RELEASE_REVISION"] or proof["source_sha256"] != os.environ["SOURCE_SHA256"]:
+          identities = {
+              "revision": "RELEASE_REVISION",
+              "source_commit": "GITHUB_SHA",
+              "source_sha256": "SOURCE_SHA256",
+              "accepted_take_sha256": "ACCEPTED_TAKE_SHA256",
+          }
+          if any(proof[key] != os.environ[variable] for key, variable in identities.items()):
               raise SystemExit("Unexpected release proof identity")
+          engine = proof["engine_recheck"]
+          if (engine["scope"], engine["projects"], engine["master_render_files_compared"],
+              engine["projects_in_accepted_windows_corpus"]) != (
+                  "public_fixture_subset",
+                  ["Chopin_op10_no3_p02", "Chopin_op10_no3_p01", "Mozart_K331_1st-mov_p01"],
+                  6,
+                  15,
+              ):
+              raise SystemExit("Unexpected packaged engine verification scope")
+          if engine["additional_xml_results"] != [
+              {"project": project, "master_matches_acceptance": True, "render_matches_acceptance": True}
+              for project in engine["projects"][1:]
+          ]:
+              raise SystemExit("Missing successful supplementary MusicXML probes")
+          if proof["gallery"] != {"passed": True, "scores": 15, "pages": 58, "dpi": 144}:
+              raise SystemExit("Missing successful r2076 gallery reproduction")
           if proof["p02"] != {
               "project": "Chopin_op10_no3_p02",
               "passed": True,
@@ -269,13 +314,13 @@ jobs:
               "render_matches_acceptance": True,
               "pdf_pixels_match_acceptance": True,
               "native_output_receipts_match": True,
-              "native_positioned_rests": 9,
+              "native_positioned_rests": 10,
               "reopened_native_pdf_pixels_match": True,
               "pdf_dpi": 144,
               "pdf_pages": 1,
           }:
               raise SystemExit("Missing successful Chopin p02 probe")
-          artifacts = {"EtuSchlopf-Windows-x64-r2070.exe", "EtuSchlopf-Beispiel-r2070.zip"}
+          artifacts = {"EtuSchlopf-Windows-x64-r2076.exe", "EtuSchlopf-Beispiel-r2076.zip"}
           if set(proof["downloads_sha256"]) != artifacts:
               raise SystemExit("Unexpected release download list")
           for name, expected in proof["downloads_sha256"].items():
@@ -284,7 +329,15 @@ jobs:
                       raise SystemExit("Download differs from the checked release")
           PY
           )
-          notes="Portable Windows-x64-EXE für EtuSchlopf 0.10.1839 r2070. Der paketierte Download hat die Chopin-p02-Startprobe bestanden. Die EXE erzeugte für Chopin p02 ein PDF aus der editierbaren MSCX. Das Startbeispiel enthält MIDI, WAV und ein mit der EXE erzeugtes PDF. Die PDF-Ausgabe verwendet MuseScore. Die EXE ist unsigniert. [Chopin-p02-Abnahme r2070]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/evidence/r2070/README.md) · [Vollkorpusbeleg r2067]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/evidence/r2067/README.md)"
-          gh release create "$RELEASE_TAG" dist/EtuSchlopf-Windows-x64-r2070.exe dist/EtuSchlopf-Beispiel-r2070.zip dist/Windows-Pruefnachweis-r2070.json dist/SHA256SUMS.txt \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
-            --title "EtuSchlopf r2070 Windows x64" --notes "$notes"
+          notes="Portable Windows-x64-EXE für EtuSchlopf 0.10.1839 r2076. Der paketierte Download hat die MusicXML-Prüfung für Chopin p01, Chopin p02 und Mozart p01 bestanden. Die EXE erzeugte für Chopin p02 ein PDF aus der editierbaren MSCX. Das Startbeispiel enthält MIDI, WAV und ein mit der EXE erzeugtes PDF. Die PDF-Ausgabe verwendet MuseScore. Die EXE ist unsigniert. [Windows-Vollkorpus, Chopin-p02-Abnahme und gebundene Druckquellen r2076]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/evidence/r2076/README.md)"
+          if ! tag_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_TAG" --jq .sha 2>/dev/null); then
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$RELEASE_TAG" -f "sha=$GITHUB_SHA" >/dev/null
+            tag_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_TAG" --jq .sha)
+          fi
+          if [[ "$tag_sha" != "$GITHUB_SHA" ]]; then
+            echo "Release tag $RELEASE_TAG differs from the tested main commit." >&2
+            exit 1
+          fi
+          gh release create "$RELEASE_TAG" dist/EtuSchlopf-Windows-x64-r2076.exe dist/EtuSchlopf-Beispiel-r2076.zip dist/Windows-Pruefnachweis-r2076.json dist/SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease \
+            --title "EtuSchlopf r2076 Windows x64" --notes "$notes"

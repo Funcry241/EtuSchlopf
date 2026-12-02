@@ -13,6 +13,7 @@
     #[derive(Debug, Clone, Default)]
     pub struct HorizontalLayoutSeedPlan {
         pub(crate) manual_page_target: bool,
+        pub(crate) terminal_rest_reserve: Option<crate::midi_seed::TerminalRestLayoutReserve>,
         pub slots: Vec<HorizontalLayoutSeedSlot>,
     }
 
@@ -336,7 +337,7 @@
             pos = tag_end;
         }
 
-        HorizontalLayoutSeedPlan { slots, manual_page_target: false }
+        HorizontalLayoutSeedPlan { slots, ..HorizontalLayoutSeedPlan::default() }
     }
 
     fn is_measure_tag(text: &str, start: usize) -> bool {

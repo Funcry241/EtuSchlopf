@@ -59,6 +59,14 @@ pub struct MidiSeedStats {
     pub(crate) rhythmic_courses: MidiSeedRhythmicCourses,
     pub(crate) written_role_report: String,
     pub(crate) notation_time: std::sync::Arc<NotationTimePlan>,
+    pub(crate) terminal_rest_layout_reserve: Option<TerminalRestLayoutReserve>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct TerminalRestLayoutReserve {
+    pub(crate) rests: usize,
+    pub(crate) staves: usize,
+    pub(crate) voices: usize,
 }
 
 /// Sealed mint capability of the MIDI-seed generator. Only this module can
@@ -1447,6 +1455,51 @@ impl MidiSeedRhythmicCourses {
         })
     }
 
+    fn commit_terminal_measure(
+        &mut self, provisional_note_end: i64,
+    ) -> Option<(MetricTimeline, Option<TerminalRestLayoutReserve>)> {
+        // Pitched fragments include the written continuations. Point
+        // occurrences still occupy their own tick. Derived padding cannot
+        // prove a written ending, since it follows the provisional metric.
+        let written_end = self
+            .planned
+            .iter()
+            .filter(|row| row.source.is_some())
+            .try_fold(0_i64, |end, row| {
+                let point_end = row.interval.start.checked_add(1)?;
+                Some(end.max(row.interval.end.max(point_end)))
+            })?;
+        let committed = self.metric.without_terminal_reserve(provisional_note_end, written_end)?;
+        if self.courses.iter().any(|course| course.coverage.start >= written_end)
+            || self.planned.iter().any(|row| {
+                row.interval.start < written_end && row.interval.end > written_end
+            })
+        {
+            return None;
+        }
+        let terminal = self.metric.measure(committed.len())?;
+        let padding = self.planned.iter()
+            .filter(|row| row.interval.start >= written_end)
+            .collect::<Vec<_>>();
+        let reserve_layout = (!padding.is_empty()
+            && padding.iter().all(|row| row.interval == (terminal.start..terminal.end)))
+            .then(|| TerminalRestLayoutReserve {
+                rests: padding.len(),
+                staves: padding.iter().map(|row| self.courses.iter()
+                    .find(|course| course.creation == row.course).map(|course| course.staff))
+                    .collect::<BTreeSet<_>>().len(),
+                voices: padding.iter().map(|row| (row.course, row.source_voice))
+                    .collect::<BTreeSet<_>>().len(),
+            });
+        self.planned.retain(|row| row.interval.start < written_end);
+        for course in &mut self.courses {
+            course.coverage.end = course.coverage.end.min(written_end);
+        }
+        self.bound_written_sections.retain(|(measure, _)| *measure < committed.len());
+        self.metric = committed.clone();
+        Some((committed, reserve_layout))
+    }
+
     fn begin_emission(&self, sources: &[MidiSeedNote], measures: usize) -> anyhow::Result<()> {
         let end = self.metric.measure(measures.saturating_sub(1)).map(|bar| bar.end);
         if self.emission_snapshot.is_some() || !self.occurrences.is_empty()
@@ -1721,6 +1774,7 @@ pub fn midi_to_musicxml_seed_with_profile_and_hotspots(
             .with_context(|| format!("Konnte MIDI nicht als produktive Quelle lesen: {}", path.display()))?;
         (&standalone, std::sync::Arc::new(NotationTimePlan::from_midi(&standalone)?))
     };
+    let provisional_note_end = notation_time.provisional_note_end();
     let metric = &notation_time.metric;
     let preserve_attacks = notation_time.preserves_attacks();
     let allow_removal = !preserve_attacks;
@@ -1905,7 +1959,7 @@ pub fn midi_to_musicxml_seed_with_profile_and_hotspots(
     if source_voices.is_none() && notation_time.has_open_durations() {
         resolve_open_performance_durations(&mut notes, std::sync::Arc::make_mut(&mut notation_time))?;
     }
-    let rhythmic_courses = MidiSeedRhythmicCourses::plan_metric_presentations(
+    let mut rhythmic_courses = MidiSeedRhythmicCourses::plan_metric_presentations(
         &notes, &notation_time.metric, source_voices.as_ref(), preserve_attacks,
         notation_time.binds_written_intervals().then_some(notation_time.as_ref()),
         Some((notation_time.as_ref(), decoded)),
@@ -1917,6 +1971,15 @@ pub fn midi_to_musicxml_seed_with_profile_and_hotspots(
             resolved.events[note.source_ordinal].len = note.len;
         }
     }
+    let terminal_rest_layout_reserve = if let Some((committed, reserve_layout)) = provisional_note_end
+        .and_then(|end| rhythmic_courses.commit_terminal_measure(end))
+    {
+        std::sync::Arc::make_mut(&mut notation_time).commit_written_metric(committed);
+        reserve_layout
+    } else {
+        None
+    };
+    let measures = rhythmic_courses.metric.len();
     let stats = MidiSeedStats {
         solver_profile: profile.display_name().to_string(),
         source_selection_candidate_id: 0,
@@ -1935,6 +1998,7 @@ pub fn midi_to_musicxml_seed_with_profile_and_hotspots(
         rhythmic_courses,
         written_role_report: String::new(),
         notation_time,
+        terminal_rest_layout_reserve,
     };
 
     let mut stats = stats;

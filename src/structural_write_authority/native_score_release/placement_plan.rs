@@ -1,14 +1,14 @@
 use super::{
     Scratch, StockRenderer,
-    edit::{NativeScore, RestEdit, StaffGap},
+    edit::{NativeScore, RelativeSide, RestEdit, StaffGap},
     materialize::{self, TempoOffset},
 };
 use crate::audit_only::native_staff_brace::{BraceScales, native_staff_brace_scales};
 use crate::pipeline::svg_notation_geometry::rests::{
     native_cells,
     native_observe::{
-        self, MarkedRestCenter, Observation, RestBinding, RestCell, RestPlacement, staff_anchors,
-        tagged_rest_centers,
+        self, CarrierSide, MarkedRestCenter, Observation, RestBinding, RestCarrier, RestCell,
+        RestPlacement, RestSide, staff_anchors, tagged_rest_centers,
     },
     native_placement,
 };
@@ -162,9 +162,10 @@ fn edited_offsets(
     zero: &BTreeMap<usize, MarkedRestCenter>,
     manual: &BTreeSet<usize>,
 ) -> Option<Vec<RestEdit>> {
-    moves
-        .iter()
-        .map(|&RestPlacement { id, dx, dy }| {
+    let moving: BTreeSet<_> = moves.iter().map(|plan| plan.id).collect();
+    let retained = manual.difference(&moving).map(|&id| (id, 0.0, 0.0));
+    moves.iter().map(|plan| (plan.id, plan.dx, plan.dy)).chain(retained)
+        .map(|(id, dx, dy)| {
             let rest = native.rests().get(id)?;
             let target = observation.rests.iter().find(|rest| rest.id == id)?;
             let apply_manually = manual.contains(&id);
@@ -191,9 +192,22 @@ struct PreviewTrial<'a> {
     native: &'a NativeScore<'a>,
     observation: &'a Observation,
     bindings: &'a [RestBinding],
+    source: &'a Path,
+    direct: &'a [String],
+    segment_measures: &'a [usize],
+    cells: &'a [RestCell],
 }
 
 impl PreviewTrial<'_> {
+    fn manual_run_members(&self, moves: &[RestPlacement]) -> BTreeSet<usize> {
+        let retained = self.bindings.iter().filter(|binding| {
+            binding.eligible
+                && self.observation.rests.iter().any(|rest| rest.id == binding.id)
+                && moves.iter().any(|plan| self.native.in_same_measure_rest_run(plan.id, binding.id))
+        });
+        moves.iter().map(|plan| plan.id).chain(retained.map(|binding| binding.id)).collect()
+    }
+
     fn zero(
         &self,
         folder: &Path,
@@ -299,6 +313,55 @@ impl PreviewTrial<'_> {
         }
         Ok(None)
     }
+
+    fn prove(&self, scratch: &Scratch, plans: &[Vec<RestPlacement>]) -> Result<Option<Prepared>> {
+        // A manually placed rest can change the automatic position of other
+        // rests in its run. Calibrate them together. Non-targeted run members
+        // stay at their observed position and retain the unchanged-ink proof.
+        let all = self.manual_run_members(&plans[0]);
+        let manual = self.calibrate(scratch, &all)?;
+        if let Some(result) = self.run(&scratch.child("local")?, &plans[..1], &manual, &[])? {
+            return Ok(Some(result));
+        }
+        let direct_pdf = scratch.0.join("direct-staff-evidence.pdf");
+        self.renderer.convert(self.source, &direct_pdf)?;
+        let direct_pdf = fs::read(direct_pdf)?;
+        let mut gaps = fixed_gaps(&direct_pdf, self.direct, self.segment_measures, self.cells)
+            .context("gedruckte Abstände der Notenzeilen sind nicht eindeutig gebunden")?;
+        if !gaps.is_empty() {
+            let direct_scales =
+                native_staff_brace_scales(self.direct, &direct_pdf, SVG_OBSERVATION_RESERVE)
+                    .context("gedruckte Akkoladenklammern sind nicht eindeutig gebunden")?;
+            if !direct_scales.is_empty() {
+                let spacing = gaps.iter().map(|gap| gap.spacing).collect::<Vec<_>>();
+                let neutral_gaps = self
+                    .native
+                    .apply(&[], &spacing)
+                    .map_err(anyhow::Error::msg)?;
+                let neutral_gaps_path = scratch.0.join("neutral-gaps.mscx");
+                let neutral_gaps_pdf = scratch.0.join("neutral-gaps.pdf");
+                fs::write(&neutral_gaps_path, neutral_gaps)?;
+                self.renderer
+                    .convert(&neutral_gaps_path, &neutral_gaps_pdf)?;
+                let reopened_scales = native_staff_brace_scales(
+                    self.direct,
+                    &fs::read(neutral_gaps_pdf)?,
+                    SVG_OBSERVATION_RESERVE,
+                )
+                .context("native Akkoladenklammern sind nicht eindeutig gebunden")?;
+                align_brace_heights(&mut gaps, &direct_scales, &reopened_scales)
+                    .context("gedruckte Akkoladenklammern weichen vom neutralen Layout ab")?;
+            }
+            let gaps = gaps.iter().map(|gap| gap.spacing).collect::<Vec<_>>();
+            if let Some(result) = self.run(&scratch.child("fixed-local")?, plans, &manual, &gaps)? {
+                return Ok(Some(result));
+            }
+            if manual != all {
+                return self.run(&scratch.child("fixed-manual")?, plans, &all, &gaps);
+            }
+        }
+        Ok(None)
+    }
 }
 
 pub(super) fn prepare(
@@ -385,24 +448,66 @@ pub(super) fn prepare(
         POSITION_UNITS_PER_SVG_UNIT,
     )
     .map_err(anyhow::Error::msg)?;
+    let mut onset_heads = BTreeMap::<_, Vec<_>>::new();
+    for head in native.noteheads() {
+        onset_heads
+            .entry((head.measure, head.tick))
+            .or_default()
+            .push(head);
+    }
     let mut bindings = Vec::new();
     for rest in native.rests().iter().filter(|r| r.visible) {
-        let index = native
+        let eligible = rest.displayed_staff.is_some()
+            && rest.eligible()
+            && rest.x == 0.0
+            && rest.y == 0.0
+            && rest.autoplace
+            && rest.align;
+        let optional = eligible && !rest.previously_eligible();
+        let cell = native
             .segments()
             .binary_search_by_key(&(rest.measure, rest.tick), |s| (s.measure, s.tick))
-            .map_err(|_| anyhow::anyhow!("Pausensegment nicht eindeutig gebunden"))?;
+            .ok()
+            .and_then(|index| cells.get(index).copied());
+        ensure!(
+            cell.is_some() || optional,
+            "Pausensegment nicht eindeutig gebunden"
+        );
         bindings.push(RestBinding {
             id: rest.id,
-            staff: rest.staff,
-            eligible: rest.eligible()
-                && rest.voice > 1
-                && rest.x == 0.0
-                && rest.y == 0.0
-                && rest.autoplace
-                && rest.align,
+            staff: rest.displayed_staff.unwrap_or(rest.staff),
+            eligible,
+            optional,
             primary: color(rest.primary),
             dots: rest.dot_colors.iter().copied().map(color).collect(),
-            cell: cells[index],
+            cell,
+            carriers: onset_heads
+                .get(&(rest.measure, rest.tick))
+                .into_iter()
+                .flatten()
+                .map(|head| {
+                    let same_staff = head
+                        .staff
+                        .zip(rest.displayed_staff)
+                        .map(|(head, rest)| head == rest);
+                    let own_voice = (rest.staff, rest.voice);
+                    let sounding_voice = (head.owner_staff, head.voice);
+                    let peer = (same_staff == Some(true) && sounding_voice != own_voice)
+                        .then_some(sounding_voice);
+                    let side = match peer.and_then(|_| native.relative_side(rest, head)) {
+                        Some(RelativeSide::Above) => CarrierSide::Proven(RestSide::Above),
+                        Some(RelativeSide::Below) => CarrierSide::Proven(RestSide::Below),
+                        Some(RelativeSide::Ambiguous) => CarrierSide::Ambiguous,
+                        None => CarrierSide::NotObserved,
+                    };
+                    RestCarrier {
+                        marker: color(head.color),
+                        same_staff,
+                        peer,
+                        side,
+                    }
+                })
+                .collect(),
         });
     }
     let tagged_path = folder.join("neutral-marked.mscx");
@@ -415,51 +520,32 @@ pub(super) fn prepare(
     if plans.first().is_none_or(Vec::is_empty) {
         return Ok(None);
     }
-    let all = plans[0].iter().map(|p| p.id).collect::<BTreeSet<_>>();
     let trial = PreviewTrial {
         renderer,
         native: &native,
         observation: &observation,
         bindings: &bindings,
+        source: &source,
+        direct: &direct,
+        segment_measures: &segment_measures,
+        cells: &cells,
     };
-    let manual = trial.calibrate(scratch, &all)?;
-    if let Some(result) = trial.run(&scratch.child("local")?, &plans[..1], &manual, &[])? {
-        return Ok(Some(result));
-    }
-    let direct_pdf = folder.join("direct-staff-evidence.pdf");
-    renderer.convert(&source, &direct_pdf)?;
-    let direct_pdf = fs::read(direct_pdf)?;
-    let mut gaps = fixed_gaps(&direct_pdf, &direct, &segment_measures, &cells)
-        .context("gedruckte Abstände der Notenzeilen sind nicht eindeutig gebunden")?;
-    if !gaps.is_empty() {
-        let direct_scales =
-            native_staff_brace_scales(&direct, &direct_pdf, SVG_OBSERVATION_RESERVE)
-                .context("gedruckte Akkoladenklammern sind nicht eindeutig gebunden")?;
-        if !direct_scales.is_empty() {
-            let spacing = gaps.iter().map(|gap| gap.spacing).collect::<Vec<_>>();
-            let neutral_gaps = native.apply(&[], &spacing).map_err(anyhow::Error::msg)?;
-            let neutral_gaps_path = folder.join("neutral-gaps.mscx");
-            let neutral_gaps_pdf = folder.join("neutral-gaps.pdf");
-            fs::write(&neutral_gaps_path, neutral_gaps)?;
-            renderer.convert(&neutral_gaps_path, &neutral_gaps_pdf)?;
-            let reopened_scales = native_staff_brace_scales(
-                &direct,
-                &fs::read(neutral_gaps_pdf)?,
-                SVG_OBSERVATION_RESERVE,
-            )
-            .context("native Akkoladenklammern sind nicht eindeutig gebunden")?;
-            align_brace_heights(&mut gaps, &direct_scales, &reopened_scales)
-                .context("gedruckte Akkoladenklammern weichen vom neutralen Layout ab")?;
-        }
-        let gaps = gaps.into_iter().map(|gap| gap.spacing).collect::<Vec<_>>();
-        if let Some(result) = trial.run(&scratch.child("fixed-local")?, &plans, &manual, &gaps)? {
+    let remaining = if observation.uses_optional(&plans[0])
+        && plans.len() > 1
+        && plans[1..]
+            .iter()
+            .all(|plan| !observation.uses_optional(plan))
+    {
+        let optional_proof = Scratch(scratch.child("optional-proof")?);
+        if let Ok(Some(result)) = trial.prove(&optional_proof, &plans[..1]) {
             return Ok(Some(result));
         }
-        if manual != all
-            && let Some(result) = trial.run(&scratch.child("fixed-manual")?, &plans, &all, &gaps)?
-        {
-            return Ok(Some(result));
-        }
-    }
-    anyhow::bail!("native Pausenlage hat den Konturvergleich nach erneutem Öffnen nicht bestanden")
+        &plans[1..]
+    } else {
+        &plans[..]
+    };
+    trial
+        .prove(scratch, remaining)?
+        .map(Some)
+        .context("native Pausenlage hat den Konturvergleich nach erneutem Öffnen nicht bestanden")
 }

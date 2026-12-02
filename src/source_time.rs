@@ -246,6 +246,31 @@ impl MetricTimeline {
         self.segments.iter()
     }
 
+    /// Commit the existing bar prefix when the final bar was opened only
+    /// by the provisional note envelope. Retain any explicit meter boundary.
+    pub(crate) fn without_terminal_reserve(
+        &self,
+        provisional_note_end: i64,
+        written_end: i64,
+    ) -> Option<Self> {
+        let last = self.segments.last()?;
+        let reserve = self.measure(self.count.checked_sub(1)?)?;
+        if last.count <= 1
+            || reserve.truncated_by_change
+            || written_end != reserve.start
+            || provisional_note_end <= reserve.start
+            || provisional_note_end > reserve.end
+        {
+            return None;
+        }
+        let mut committed = self.clone();
+        let last = committed.segments.last_mut()?;
+        last.end = reserve.start;
+        last.count -= 1;
+        committed.count -= 1;
+        Some(committed)
+    }
+
     pub(crate) fn measure(&self, ordinal: usize) -> Option<MetricMeasure> {
         let segment = self.segments.iter().find(|segment| {
             ordinal >= segment.first_ordinal && ordinal - segment.first_ordinal < segment.count

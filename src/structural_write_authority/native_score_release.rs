@@ -196,7 +196,19 @@ fn recorded_hash<'a>(report: &'a str, prefix: &str) -> Option<&'a str> {
 
 #[cfg(test)]
 mod tests {
-    use super::{NATIVE_SCHEME, PDF_SCHEME, recorded_hash};
+    use super::{
+        NATIVE_SCHEME, PDF_SCHEME, Scratch, SourcePlan, archive_unbound_native,
+        check_native_output_archiveability, fs, publish_pair, recorded_hash,
+    };
+
+    fn archive_fixture() -> (Scratch, SourcePlan) {
+        let scratch = Scratch::create(&std::env::temp_dir()).unwrap();
+        let project = scratch.0.join("Probe");
+        fs::write(project.with_extension("mid"), b"fixture midi").unwrap();
+        fs::write(project.with_extension("wav"), b"fixture wav").unwrap();
+        let source = crate::source::resolve_source_plan(Some(&project), None, None, None).unwrap();
+        (scratch, source)
+    }
 
     #[test]
     fn reads_both_artifact_hashes_in_project_report_format() {
@@ -209,6 +221,66 @@ mod tests {
         assert_eq!(recorded_hash(&format!("{report}{report}"), PDF_SCHEME), None);
         assert_eq!(recorded_hash(&format!("{NATIVE_SCHEME}{hash};"), NATIVE_SCHEME), None);
     }
+
+    #[test]
+    fn archives_foreign_native_exactly_without_replacing_an_existing_backup() {
+        let (scratch, source) = archive_fixture();
+        let native = source.pdf_out.with_extension("mscx");
+        let foreign = b"<Score>ungebundene Datei\r\n</Score>";
+        let sha256 = crate::sha256::hex(foreign);
+        fs::write(&native, foreign).unwrap();
+        let first = scratch.0.join(format!("MSCX-Sicherung-{}", &sha256[..16]));
+        fs::create_dir(&first).unwrap();
+        let prior = first.join(native.file_name().unwrap());
+        fs::write(&prior, b"bereits archiviert").unwrap();
+
+        check_native_output_archiveability(&source).unwrap();
+        assert_eq!(fs::read(&native).unwrap(), foreign);
+        let archive = archive_unbound_native(&source).unwrap().unwrap();
+        assert_ne!(archive.path, prior);
+        assert_eq!(fs::read(&archive.path).unwrap(), foreign);
+        assert_eq!(fs::read(prior).unwrap(), b"bereits archiviert");
+        assert!(archive.report_line().contains(&archive.path.display().to_string()));
+        assert!(archive.report_line().contains(&sha256));
+        assert!(!native.exists());
+        assert!(archive_unbound_native(&source).unwrap().is_none());
+    }
+
+    #[test]
+    fn retains_foreign_native_archive_during_late_publication_rollback() {
+        let (scratch, source) = archive_fixture();
+        let native = source.pdf_out.with_extension("mscx");
+        let foreign = b"ungebundene MSCX";
+        fs::write(&native, foreign).unwrap();
+        fs::write(&source.pdf_out, b"bisheriges PDF").unwrap();
+        let archive = archive_unbound_native(&source).unwrap().unwrap();
+
+        let staging = scratch.child("staging").unwrap();
+        let staged_native = staging.join("Probe.mscx");
+        let missing_pdf = staging.join("Probe.pdf");
+        fs::write(&staged_native, b"neue native Ausgabe").unwrap();
+        let backup = scratch.child("previous").unwrap();
+        assert!(publish_pair(&source, &native, &source.pdf_out, &staged_native, &missing_pdf, &backup, None).is_err());
+        assert!(!native.exists());
+        assert_eq!(fs::read(&source.pdf_out).unwrap(), b"bisheriges PDF");
+        assert_eq!(fs::read(&archive.path).unwrap(), foreign);
+
+        fs::write(&native, b"inzwischen angelegte fremde Datei").unwrap();
+        fs::write(&staged_native, b"neue native Ausgabe").unwrap();
+        assert!(publish_pair(&source, &native, &source.pdf_out, &staged_native, &missing_pdf, &backup, None).is_err());
+        assert_eq!(fs::read(&native).unwrap(), b"inzwischen angelegte fremde Datei");
+        assert_eq!(fs::read(&archive.path).unwrap(), foreign);
+    }
+
+    #[test]
+    fn refuses_to_archive_non_regular_native_output() {
+        let (_scratch, source) = archive_fixture();
+        let native = source.pdf_out.with_extension("mscx");
+        fs::create_dir(&native).unwrap();
+        assert!(check_native_output_archiveability(&source).is_err());
+        assert!(archive_unbound_native(&source).is_err());
+        assert!(native.is_dir());
+    }
 }
 
 pub(in crate::pipeline) fn owned_previous_native(source: &SourcePlan) -> Option<String> {
@@ -220,6 +292,97 @@ pub(in crate::pipeline) fn owned_previous_native(source: &SourcePlan) -> Option<
         .then(|| native_hash.to_owned())
 }
 
+pub(in crate::pipeline) fn check_native_output_ownership(
+    source: &SourcePlan,
+    previous_native: Option<&str>,
+) -> Result<()> {
+    let native = source.pdf_out.with_extension("mscx");
+    if native_output_exists(&native).with_context(|| format!("MSCX-Ziel nicht prüfbar: {}", native.display()))? {
+        ensure!(
+            previous_native.is_some() && owned_previous_native(source).as_deref() == previous_native,
+            "das MSCX-Ziel ist nicht an eine frühere eigene Ausgabe gebunden: {}",
+            native.display()
+        );
+    }
+    Ok(())
+}
+
+pub(in crate::pipeline) fn check_native_output_archiveability(source: &SourcePlan) -> Result<()> {
+    let native = source.pdf_out.with_extension("mscx");
+    if native_output_exists(&native).with_context(|| format!("MSCX-Ziel nicht prüfbar: {}", native.display()))? {
+        source.checked_native_score_output().with_context(|| {
+            format!("Ungebundene MSCX kann nicht sicher gesichert werden: {}", native.display())
+        })?;
+    }
+    Ok(())
+}
+
+pub(super) struct ArchivedNativeOutput {
+    path: PathBuf,
+    sha256: String,
+}
+
+impl ArchivedNativeOutput {
+    pub(super) fn report_line(&self) -> String {
+        format!("Ungebundene MSCX gesichert: {} | SHA-256 {}", self.path.display(), self.sha256)
+    }
+}
+
+pub(super) fn archive_unbound_native(source: &SourcePlan) -> Result<Option<ArchivedNativeOutput>> {
+    let path = absolute_path(&source.pdf_out.with_extension("mscx"));
+    if !native_output_exists(&path).with_context(|| format!("MSCX-Ziel nicht prüfbar: {}", path.display()))? {
+        return Ok(None);
+    }
+    source.checked_native_score_output()?;
+    let original = fs::read(&path).with_context(|| format!("Ungebundene MSCX nicht lesbar: {}", path.display()))?;
+    let sha256 = crate::sha256::hex(&original);
+    let parent = path.parent().context("MSCX-Ausgabeordner fehlt")?;
+    let filename = path.file_name().context("MSCX-Ausgabename fehlt")?;
+    let archive_name = format!("MSCX-Sicherung-{}", &sha256[..16]);
+    // Reserve a sibling directory exclusively so another run's backup cannot be replaced.
+    let mut version = 1_u64;
+    let slot = loop {
+        let slot = if version == 1 {
+            parent.join(&archive_name)
+        } else {
+            parent.join(format!("{archive_name}-{version}"))
+        };
+        match fs::create_dir(&slot) {
+            Ok(()) => break slot,
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => version += 1,
+            Err(error) => return Err(error).with_context(|| format!(
+                "MSCX-Sicherungsordner nicht anlegbar: {}", slot.display()
+            )),
+        }
+    };
+
+    let archive = slot.join(filename);
+    let move_result = (|| {
+        ensure!(!native_output_exists(&archive)?, "MSCX-Sicherungspfad ist bereits belegt: {}", archive.display());
+        fs::rename(&path, &archive)?;
+        Ok::<_, anyhow::Error>(())
+    })();
+    if let Err(error) = move_result {
+        let _ = fs::remove_dir(&slot);
+        return Err(error).with_context(|| format!(
+            "Ungebundene MSCX konnte nicht von {} nach {} gesichert werden",
+            path.display(), archive.display(),
+        ));
+    }
+
+    let proof = (|| {
+        ensure!(fs::symlink_metadata(&archive)?.is_file(), "MSCX-Sicherung ist keine reguläre Datei");
+        ensure!(fs::read(&archive)? == original, "MSCX-Sicherung stimmt nicht bytegenau mit dem Ausgangsstand überein");
+        ensure!(!native_output_exists(&path)?, "MSCX-Ausgabepfad wurde erneut belegt: {}", path.display());
+        Ok::<_, anyhow::Error>(())
+    })();
+    proof.with_context(|| format!(
+        "MSCX-Sicherung bleibt unter {} erhalten; Freigabe des Ausgabepfads verweigert",
+        archive.display(),
+    ))?;
+    Ok(Some(ArchivedNativeOutput { path: archive, sha256 }))
+}
+
 fn displace(source: &Path, backup: &Path) -> std::io::Result<bool> {
     match fs::rename(source, backup) {
         Ok(()) => Ok(true),
@@ -228,43 +391,77 @@ fn displace(source: &Path, backup: &Path) -> std::io::Result<bool> {
     }
 }
 
+fn native_output_exists(native: &Path) -> std::io::Result<bool> {
+    match fs::symlink_metadata(native) {
+        Ok(_) => Ok(true),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
+fn restore_displaced_native(backup: &Path, native: &Path) -> Result<()> {
+    ensure!(
+        !native_output_exists(native)?,
+        "die MSCX-Datei wurde während des Rückzugs neu angelegt: {}",
+        native.display()
+    );
+    fs::rename(backup, native)?;
+    Ok(())
+}
+
 // Both staged files and destinations are siblings on the same filesystem.
 // The enclosing launcher journal retains the previous successful artifact set
 // even if the process is interrupted between the two promotions.
 fn publish_pair(
+    source: &SourcePlan,
     native: &Path,
     pdf: &Path,
     staged_native: &Path,
     staged_pdf: &Path,
     backup: &Path,
+    previous_native: Option<&str>,
 ) -> Result<()> {
+    let staged_native_hash = file_sha(staged_native)?;
+    check_native_output_ownership(source, previous_native)?;
     let old_native = backup.join("previous-score.mscx");
     let old_pdf = backup.join("previous-score.pdf");
-    let had_native = displace(native, &old_native)?;
+    let had_native = previous_native.is_some() && displace(native, &old_native)?;
+    if had_native && (!fs::symlink_metadata(&old_native)?.is_file()
+        || file_sha(&old_native).ok().as_deref() != previous_native)
+    {
+        restore_displaced_native(&old_native, native)?;
+        anyhow::bail!("die MSCX-Datei hat sich vor dem Ersetzen geändert: {}", native.display());
+    }
     let had_pdf = match displace(pdf, &old_pdf) {
         Ok(existed) => existed,
         Err(error) => {
             if had_native {
-                fs::rename(old_native, native)?;
+                restore_displaced_native(&old_native, native)?;
             }
             return Err(error.into());
         }
     };
     let mut native_promoted = false;
     let promotion = (|| -> std::io::Result<()> {
+        if native_output_exists(native)? {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::AlreadyExists,
+                format!("eine MSCX-Datei wurde vor dem Ersetzen angelegt: {}", native.display()),
+            ));
+        }
         fs::rename(staged_native, native)?;
         native_promoted = true;
         fs::rename(staged_pdf, pdf)
     })();
     if let Err(error) = promotion {
-        if native_promoted {
+        if native_promoted && file_sha(native).ok().as_deref() == Some(staged_native_hash.as_str()) {
             fs::remove_file(native)?;
-        }
-        if had_native {
-            fs::rename(old_native, native)?;
         }
         if had_pdf {
             fs::rename(old_pdf, pdf)?;
+        }
+        if had_native {
+            restore_displaced_native(&old_native, native)?;
         }
         return Err(error.into());
     }
@@ -272,6 +469,9 @@ fn publish_pair(
 }
 
 pub(in crate::pipeline) fn withdraw_previous_native(source: &SourcePlan, previous_hash: &str) -> Result<()> {
+    if owned_previous_native(source).as_deref() != Some(previous_hash) {
+        return Ok(());
+    }
     let native = source.checked_native_score_output()?;
     if file_sha(&native).ok().as_deref() == Some(previous_hash) {
         fs::remove_file(native)?;
@@ -296,14 +496,7 @@ pub(super) fn render_native(
         return Ok(None);
     };
     let native = absolute_path(&source.checked_native_score_output()?);
-    ensure!(
-        if native.try_exists()? {
-            file_sha(&native).ok().as_deref() == previous_native && previous_native.is_some()
-        } else {
-            true
-        },
-        "das MSCX-Ziel ist nicht an eine frühere eigene Ausgabe gebunden"
-    );
+    check_native_output_ownership(source, previous_native)?;
     let release = scratch.child("print")?;
     let staged_native = release.join(native.file_name().context("MSCX-Ausgabename fehlt")?);
     let staged_pdf = release.join(pdf.file_name().context("PDF-Ausgabename fehlt")?);
@@ -325,7 +518,16 @@ pub(super) fn render_native(
     let native_sha = file_sha(&staged_native)?;
     let pdf_sha = crate::sha256::hex(&staged_pdf_bytes);
     let command = renderer.command_at(&staged_native, &staged_pdf)?;
-    publish_pair(&native, &pdf, &staged_native, &staged_pdf, &scratch.child("previous")?)?;
+    let backup = scratch.child("previous")?;
+    if let Err(error) = publish_pair(source, &native, &pdf, &staged_native, &staged_pdf, &backup, previous_native) {
+        if backup.join("previous-score.mscx").exists() || backup.join("previous-score.pdf").exists() {
+            // Both paths are absent after a complete rollback. Keep a remaining
+            // displaced file if reinstallation failed, including on Scratch drop.
+            std::mem::forget(scratch);
+            return Err(error).with_context(|| format!("Frühere Dateien gesichert unter {}", backup.display()));
+        }
+        return Err(error);
+    }
     let message = format!(
         "PDF: {} aus der gebundenen nativen Satzquelle {} geschrieben (MuseScore {STOCK_VERSION}).\n{NATIVE_SCHEME}{native_sha}",
         pdf.display(),

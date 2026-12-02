@@ -1,6 +1,23 @@
 use super::*;
 
 #[test]
+fn the_terminal_note_envelope_must_create_the_released_bar() {
+    let metric = MetricTimeline::from_written_meter(4, 4, 0, 408).unwrap();
+    let committed = metric.without_terminal_reserve(408, 384).unwrap();
+    assert_eq!(committed.len(), 1);
+    assert_eq!(committed.measure(0), metric.measure(0));
+    assert_eq!(committed.ordinal_at(383), Some(0));
+    assert_eq!(committed.ordinal_at(384), None);
+    assert!(metric.without_terminal_reserve(408, 385).is_none());
+    assert!(metric.without_terminal_reserve(384, 384).is_none());
+
+    let source = SourceTimeDomain { source_ppq: 96, divisions: 96 };
+    let change = MeterChange { tick: 384, beats: 3, beat_type: 4 };
+    let meter_at_boundary = MetricTimeline::from_midi(source, &[change], 408).unwrap();
+    assert!(meter_at_boundary.without_terminal_reserve(408, 384).is_none());
+}
+
+#[test]
 fn source_units_are_lossless_and_invariant_under_equivalent_ppq_encoding() {
     for ppq in [48i64, 96, 384, 960, 1001] {
         let boundaries = (0..=17).map(|n| n * 7 + n % 3).collect::<Vec<u64>>();

@@ -14,6 +14,35 @@ fn emitted(notes: &[MidiSeedNote], measures: usize) -> (String, MidiSeedRhythmic
 }
 
 #[test]
+fn binding_the_final_bar_keeps_a_written_tie_or_point_at_its_boundary() {
+    let notes = [note(0, 360, 1)];
+    let provisional = MidiSeedRhythmicCourses::create_primary_presentations(
+        &notes, 2, MEASURE_DIVISIONS,
+    ).unwrap();
+    let mut plan = provisional.clone();
+    let (metric, layout_reserve) = plan.commit_terminal_measure(408).unwrap();
+    assert_eq!(metric.len(), 1);
+    let layout_reserve = layout_reserve.unwrap();
+    assert_eq!((layout_reserve.rests, layout_reserve.staves), (2, 2));
+    assert!(plan.courses.iter().all(|course| course.coverage == (0..384)));
+    assert!(plan.planned.iter().any(|row| row.source == Some(0) && row.interval == (360..384)));
+    let (xml, _, _) = build_musicxml("Synthetic", &notes, 1, &mut plan, None).unwrap();
+    plan.validate_seed_binding(&xml).unwrap();
+
+    for (interval, tie_stop) in [(384..390, true), (384..384, false)] {
+        let mut occupied = provisional.clone();
+        let last = occupied.planned.iter_mut()
+            .find(|row| row.source.is_none() && row.interval.start == 384).unwrap();
+        last.interval = interval;
+        last.source = Some(0);
+        last.pitch = Some(60);
+        last.tie_stop = tie_stop;
+        assert!(occupied.commit_terminal_measure(408).is_none());
+        assert_eq!(occupied.metric.len(), 2);
+    }
+}
+
+#[test]
 fn birth_is_before_xml_and_covers_empty_presentations() {
     let plan = MidiSeedRhythmicCourses::create_primary_presentations(&[], 3, 384).unwrap();
     assert!(plan.occurrences.is_empty());

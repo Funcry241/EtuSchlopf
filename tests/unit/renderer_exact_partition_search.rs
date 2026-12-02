@@ -49,7 +49,8 @@ fn exact_search_matches_complete_small_partition_enumeration() {
     for slots in 2..=6 {
         let universe = all_partitions(slots);
         for varied in [false, true] {
-            let demands = (0..slots).map(|index| if varied && index % 2 == 0 { 120 } else { 60 }).collect::<Vec<_>>();
+            let demands = HorizontalMeasureDemandEvidence::from((0..slots)
+                .map(|index| if varied && index % 2 == 0 { 120 } else { 60 }).collect::<Vec<_>>());
             let edges = (0..slots).map(|index| usize::from(varied && index % 3 == 0)).collect::<Vec<_>>();
             let frontier = (1..=slots).collect::<Vec<_>>();
             let no_goods = if varied { std::collections::BTreeSet::from([(slots / 2, slots / 2 + 1)]) } else { std::collections::BTreeSet::new() };
@@ -84,11 +85,39 @@ fn exact_search_matches_complete_small_partition_enumeration() {
 #[test]
 fn all_complete_exclusions_exhaust_the_bound_domain() {
     let rejected = all_partitions(4).into_iter().collect();
-    let request = RendererFeasibilityFrontierRequest { measure_demands: &[60; 4], measure_clearance_edges: &[0; 4],
+    let request = RendererFeasibilityFrontierRequest { measure_demands: &vec![60; 4].into(), measure_clearance_edges: &[0; 4],
         feasible_page_counts: &[1,2,3,4], preferred_pages: 4, accepted_system_capacity: 180,
         max_system_measures: 3, vertical_max_systems_per_page: 4, reference_systems: 2,
         no_goods: &std::collections::BTreeSet::new(), rejected_partitions: &rejected };
     assert!(build_renderer_feasibility_frontier_candidate(&request).is_err());
+}
+
+#[test]
+fn a_released_terminal_rest_preserves_partition_preference_without_consuming_a_slot() {
+    let rejected = RendererRejectedPartitions::from([vec![vec![1, 1, 3]]]);
+    let demands = HorizontalMeasureDemandEvidence::from(vec![40; 5]);
+    let inherited = HorizontalMeasureDemandEvidence {
+        written: demands.written.clone(),
+        terminal_rest_reserve: Some(50),
+    };
+    let search = |measure_demands: &HorizontalMeasureDemandEvidence| {
+        build_renderer_feasibility_frontier_candidate(&RendererFeasibilityFrontierRequest {
+            measure_demands,
+            measure_clearance_edges: &[0; 5],
+            feasible_page_counts: &[1],
+            preferred_pages: 1,
+            accepted_system_capacity: 180,
+            max_system_measures: 3,
+            vertical_max_systems_per_page: 2,
+            reference_systems: 2,
+            no_goods: &std::collections::BTreeSet::new(),
+            rejected_partitions: &rejected,
+        }).unwrap()
+    };
+    assert_eq!(search(&demands).page_system_lengths, [vec![2, 3]]);
+    let projected = search(&inherited);
+    assert_eq!(projected.page_system_lengths, [vec![3, 2]]);
+    assert_eq!(projected.max_system_load, 120);
 }
 
 fn plan(parts: &[Vec<usize>]) -> HorizontalLayoutPlan {
@@ -103,7 +132,7 @@ fn plan(parts: &[Vec<usize>]) -> HorizontalLayoutPlan {
             }
         }
     }
-    HorizontalLayoutPlan { slots, manual_page_target: false }
+    HorizontalLayoutPlan { slots, manual_page_target: false, terminal_rest_reserve: None }
 }
 
 fn observation() -> crate::audit_only::renderer_system_break_readback::RendererSystemBreakReadbackAudit {
@@ -160,7 +189,7 @@ fn independent_source_scopes_do_not_share_rejections() {
 fn empty_exclusions_keep_the_original_owner_choice() {
     let no_goods = std::collections::BTreeSet::new();
     let empty = RendererRejectedPartitions::new();
-    let request = RendererFeasibilityFrontierRequest { measure_demands: &[60; 6], measure_clearance_edges: &[0; 6],
+    let request = RendererFeasibilityFrontierRequest { measure_demands: &vec![60; 6].into(), measure_clearance_edges: &[0; 6],
         feasible_page_counts: &[2], preferred_pages: 2, accepted_system_capacity: 180,
         max_system_measures: 3, vertical_max_systems_per_page: 3, reference_systems: 2,
         no_goods: &no_goods, rejected_partitions: &empty };
@@ -173,14 +202,14 @@ fn empty_exclusions_keep_the_original_owner_choice() {
 fn alternate_plan_passes_original_promote_and_keeps_its_negative_guards() {
     let rejected = RendererRejectedPartitions::from([vec![vec![3],vec![3]]]);
     let no_goods = std::collections::BTreeSet::new();
-    let request = RendererFeasibilityFrontierRequest { measure_demands: &[60;6], measure_clearance_edges: &[0;6],
+    let request = RendererFeasibilityFrontierRequest { measure_demands: &vec![60; 6].into(), measure_clearance_edges: &[0;6],
         feasible_page_counts: &[1,2,3], preferred_pages: 3, accepted_system_capacity: 180,
         max_system_measures: 3, vertical_max_systems_per_page: 3, reference_systems: 2,
         no_goods: &no_goods, rejected_partitions: &rejected };
     let chosen = build_renderer_feasibility_frontier_candidate(&request).unwrap();
     let initial = plan(&[vec![3],vec![3]]);
     let basis = GlobalHorizontalPageSystemPlanAudit { feasible_page_counts: vec![1,2,3],
-        selected_measure_demand_evidence: vec![60;6], selected_measure_clearance_edge_evidence: vec![0;6],
+        selected_measure_demand_evidence: vec![60; 6].into(), selected_measure_clearance_edge_evidence: vec![0;6],
         accepted_system_capacity: 180, max_allowed_system_measures: 3, vertical_max_systems_per_page: 3,
         ..Default::default() };
     let promoted = promote_renderer_feasibility_constraint_candidate(&initial,&chosen,&basis,&no_goods).unwrap();
@@ -216,14 +245,14 @@ fn horizontal_subdivision_is_reused_with_or_without_vertical_insertion() {
         assert_eq!(ranges,std::collections::BTreeSet::from([(1,3),(4,6)]));
         if concurrent { state.record(&original,&data).unwrap(); }
         assert_eq!(state.partitions.is_empty(),!concurrent);
-        let request = RendererFeasibilityFrontierRequest { measure_demands: &[60;6], measure_clearance_edges: &[0;6],
+        let request = RendererFeasibilityFrontierRequest { measure_demands: &vec![60; 6].into(), measure_clearance_edges: &[0;6],
             feasible_page_counts: &[2,3], preferred_pages: 3, accepted_system_capacity: 180,
             max_system_measures: 3, vertical_max_systems_per_page: 3, reference_systems: 2,
             no_goods: &ranges, rejected_partitions: &state.partitions };
         let chosen = build_renderer_feasibility_frontier_candidate(&request).unwrap();
         let basis = GlobalHorizontalPageSystemPlanAudit { feasible_page_counts: vec![2,3],
             compact_geometry_planned: true,
-            selected_measure_demand_evidence: vec![60;6], selected_measure_clearance_edge_evidence: vec![0;6],
+            selected_measure_demand_evidence: vec![60; 6].into(), selected_measure_clearance_edge_evidence: vec![0;6],
             accepted_system_capacity: 180, max_allowed_system_measures: 3, vertical_max_systems_per_page: 3,
             ..Default::default() };
         let promoted = promote_renderer_feasibility_constraint_candidate(&original,&chosen,&basis,&ranges).unwrap();

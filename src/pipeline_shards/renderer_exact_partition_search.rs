@@ -37,7 +37,15 @@ fn renderer_segment_alternatives(search: &RendererSegmentSearch<'_>) -> Renderer
                 part.systems += 1;
                 part.singletons += usize::from(length == 1);
                 part.forced_over_capacity_singletons += usize::from(length == 1 && load > search.request.accepted_system_capacity);
-                let slack = search.request.accepted_system_capacity.saturating_sub(load) as u128;
+                // Removing empty terminal ink does not redistribute the slack
+                // of a previously rejected complete page partition. Count its
+                // released demand for ranking only, never for physical fit.
+                let ranking_load = if start + length - 1 == search.request.measure_demands.len() {
+                    load.saturating_add(search.request.measure_demands.terminal_rest_reserve.unwrap_or(0))
+                } else {
+                    load
+                };
+                let slack = search.request.accepted_system_capacity.saturating_sub(ranking_load) as u128;
                 part.slack_square_sum = part.slack_square_sum.saturating_add(slack.saturating_mul(slack));
                 part.max_system_load = part.max_system_load.max(load);
                 let key = (count + 1, remaining);

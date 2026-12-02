@@ -1,5 +1,5 @@
 //! Read-only proof of a bound native pause translation on the stock SVG.
-use super::super::{Point, witnessed_contact};
+use super::super::{CONTOUR_ERROR, Point, witnessed_contact};
 use super::{
     Bounds, Command, Locator, PREVIEW_RESERVE, Page, Shape, normalized_paint, possible_contact,
     required_rest_clearance_in_staff_spaces, same_shape, supported_contour_ink,
@@ -20,9 +20,48 @@ pub(crate) struct RestBinding {
     pub(crate) id: usize,
     pub(crate) staff: usize,
     pub(crate) eligible: bool,
+    /// Newly eligible ink may stay in its native state if its binding fails.
+    pub(crate) optional: bool,
     pub(crate) primary: String,
     pub(crate) dots: Vec<String>,
-    pub(crate) cell: RestCell,
+    pub(crate) cell: Option<RestCell>,
+    pub(crate) carriers: Vec<RestCarrier>,
+}
+
+pub(crate) struct RestCarrier {
+    pub(crate) marker: String,
+    pub(crate) same_staff: Option<bool>,
+    pub(crate) peer: Option<(usize, usize)>,
+    pub(crate) side: CarrierSide,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CarrierSide {
+    NotObserved,
+    Ambiguous,
+    Proven(RestSide),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RestSide {
+    Above,
+    Below,
+}
+
+impl RestSide {
+    fn wrong_side(self, rest_y: f64, head_y: f64) -> f64 {
+        match self {
+            Self::Above => rest_y - head_y,
+            Self::Below => head_y - rest_y,
+        }
+        .max(0.0)
+    }
+}
+
+struct StaffSideWitness {
+    marker: String,
+    side: RestSide,
+    baseline_error: f64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -42,14 +81,32 @@ pub(crate) struct BoundRest {
     pub(crate) min_dy: f64,
     pub(crate) max_dy: f64,
     pub(crate) needs_placement: bool,
+    pub(crate) optional: bool,
     atoms: Vec<Locator>,
+    onset_heads: Vec<String>,
+    staff_side: Vec<StaffSideWitness>,
 }
 
 pub(crate) struct Observation {
     pub(crate) rests: Vec<BoundRest>,
     plain: Vec<Page>,
     marks: BTreeMap<String, Locator>,
-    moving: BTreeSet<Locator>,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct RestEnvelope {
+    page: usize,
+    bounds: Bounds,
+    allowance: f64,
+}
+
+impl RestEnvelope {
+    pub(crate) fn interacts(self, other: Self) -> bool {
+        self.page == other.page
+            && self
+                .bounds
+                .overlaps(other.bounds, self.allowance.max(other.allowance))
+    }
 }
 
 fn midpoint_y(bounds: Bounds) -> f64 {
@@ -83,6 +140,16 @@ fn markers(bindings: &[RestBinding]) -> Option<BTreeMap<&str, &str>> {
             if !valid_marker(marker) || result.insert(marker, kind).is_some() {
                 return None;
             }
+        }
+    }
+    for carrier in bindings.iter().flat_map(|b| &b.carriers) {
+        let marker = carrier.marker.as_str();
+        if !valid_marker(marker)
+            || result
+                .insert(marker, "Note")
+                .is_some_and(|kind| kind != "Note")
+        {
+            return None;
         }
     }
     Some(result)
@@ -173,6 +240,100 @@ fn compound_bounds(plain: &[Page], atoms: &[Locator]) -> Option<Bounds> {
     Some(bounds)
 }
 
+fn x_overlaps(a: Bounds, b: Bounds) -> bool {
+    a.right.min(b.right) - a.left.max(b.left) > PREVIEW_RESERVE
+}
+
+fn onset_heads(
+    binding: &RestBinding,
+    plain: &[Page],
+    found: &BTreeMap<String, Locator>,
+    primary: Locator,
+) -> Option<Vec<String>> {
+    let b = plain[primary.0].shapes[primary.1].bounds;
+    let mut anchors = Vec::new();
+    let mut shared_staff = false;
+    for carrier in &binding.carriers {
+        let Some(&(page, index)) = found.get(&carrier.marker) else {
+            continue;
+        };
+        if page != primary.0 {
+            return None;
+        }
+        if x_overlaps(b, plain[page].shapes[index].bounds) {
+            shared_staff |= carrier.same_staff == Some(true);
+            anchors.push(carrier);
+        }
+    }
+    if anchors.is_empty() && !binding.carriers.is_empty() {
+        return None;
+    }
+    Some(
+        anchors
+            .into_iter()
+            .filter(|carrier| !shared_staff || carrier.same_staff == Some(true))
+            .map(|carrier| carrier.marker.clone())
+            .collect(),
+    )
+}
+
+fn staff_side_witnesses(
+    binding: &RestBinding,
+    plain: &[Page],
+    found: &BTreeMap<String, Locator>,
+    primary: Locator,
+) -> Option<Vec<StaffSideWitness>> {
+    let rest_y = midpoint_y(plain[primary.0].shapes[primary.1].bounds);
+    let mut peers = BTreeMap::<_, Vec<_>>::new();
+    for carrier in &binding.carriers {
+        carrier.same_staff?;
+        if let Some(peer) = carrier.peer {
+            let &(page, shape) = found.get(&carrier.marker)?;
+            if page != primary.0 {
+                return None;
+            }
+            let y = midpoint_y(plain[page].shapes[shape].bounds);
+            peers.entry(peer).or_default().push((carrier, y));
+        }
+    }
+
+    let mut witnesses = Vec::new();
+    for chord in peers.values() {
+        let side = match chord[0].0.side {
+            CarrierSide::Proven(side)
+                if chord
+                    .iter()
+                    .all(|(head, _)| head.side == CarrierSide::Proven(side)) =>
+            {
+                side
+            }
+            // Without a bound continuation, a clearly separated printed side
+            // can still be preserved. Never decide the side within a chord.
+            CarrierSide::NotObserved
+                if chord.iter().all(|(head, y)| {
+                    head.side == CarrierSide::NotObserved && rest_y + PREVIEW_RESERVE < *y
+                }) =>
+            {
+                RestSide::Above
+            }
+            CarrierSide::NotObserved
+                if chord.iter().all(|(head, y)| {
+                    head.side == CarrierSide::NotObserved && rest_y - PREVIEW_RESERVE > *y
+                }) =>
+            {
+                RestSide::Below
+            }
+            _ => return None,
+        };
+        witnesses.extend(chord.iter().map(|(head, head_y)| StaffSideWitness {
+            marker: head.marker.clone(),
+            side,
+            baseline_error: side.wrong_side(rest_y, *head_y),
+        }));
+    }
+    Some(witnesses)
+}
+
 fn bound_rest(
     binding: &RestBinding,
     plain: &[Page],
@@ -186,16 +347,13 @@ fn bound_rest(
             .all(|d| !found.contains_key(d))
             .then_some(None);
     };
-    if primary.0 != binding.cell.page
+    let cell = binding.cell?;
+    if primary.0 != cell.page
         || !(1..=2).contains(&binding.staff)
-        || ![
-            binding.cell.measure_y,
-            binding.cell.x_left,
-            binding.cell.x_right,
-        ]
-        .iter()
-        .all(|v| v.is_finite())
-        || binding.cell.x_left >= binding.cell.x_right
+        || ![cell.measure_y, cell.x_left, cell.x_right]
+            .iter()
+            .all(|v| v.is_finite())
+        || cell.x_left >= cell.x_right
     {
         return None;
     }
@@ -213,7 +371,7 @@ fn bound_rest(
         .as_chunks::<10>()
         .0
         .iter()
-        .filter(|s| (s[0].0.y - binding.cell.measure_y).abs() <= PREVIEW_RESERVE);
+        .filter(|s| (s[0].0.y - cell.measure_y).abs() <= PREVIEW_RESERVE);
     let system = systems.next()?;
     if systems.next().is_some() {
         return None;
@@ -228,13 +386,18 @@ fn bound_rest(
     let reserve = PREVIEW_RESERVE;
     let bounds = compound_bounds(plain, &atoms)?;
     let shape = &plain[primary.0].shapes[primary.1];
-    let min_dx = binding.cell.x_left.max(staff_left) + reserve - bounds.left;
-    let max_dx = binding.cell.x_right.min(staff_right) - reserve - bounds.right;
+    let min_dx = cell.x_left.max(staff_left) + reserve - bounds.left;
+    let max_dx = cell.x_right.min(staff_right) - reserve - bounds.right;
     let min_dy = band_top + reserve - bounds.top;
     let max_dy = band_bottom - reserve - bounds.bottom;
     // The filter is about leaving the assigned staff band; the adjacent rhythm
     // columns constrain placement but cannot by themselves create a new repair.
-    let needs_placement = binding.eligible && (min_dy > reserve || max_dy < -reserve);
+    let onset_heads = onset_heads(binding, plain, found, primary);
+    let staff_side = staff_side_witnesses(binding, plain, found, primary);
+    let needs_placement = binding.eligible
+        && onset_heads.is_some()
+        && staff_side.is_some()
+        && (min_dy > reserve || max_dy < -reserve);
     Some(Some(BoundRest {
         id: binding.id,
         baseline_x: midpoint_x(shape.bounds),
@@ -245,7 +408,10 @@ fn bound_rest(
         min_dy,
         max_dy,
         needs_placement,
+        optional: binding.optional,
         atoms,
+        onset_heads: onset_heads.unwrap_or_default(),
+        staff_side: staff_side.unwrap_or_default(),
     }))
 }
 
@@ -263,42 +429,84 @@ impl Observation {
             return None;
         }
         let lines = plain.iter().map(staff_lines).collect::<Option<Vec<_>>>()?;
-        let rests = bindings
+        let mut rests = Vec::new();
+        let mut rendered = BTreeSet::new();
+        let mut unmarked_optional = 0;
+        let mut unmarked_required = 0;
+        for binding in bindings {
+            if let Some(&at) = mark_locations.get(&binding.primary) {
+                rendered.insert(at);
+            } else if binding.optional {
+                unmarked_optional += 1;
+            } else {
+                unmarked_required += 1;
+            }
+            match bound_rest(binding, &plain, &lines, &mark_locations) {
+                Some(Some(rest)) => rests.push(rest),
+                Some(None) => (),
+                None if binding.optional => (),
+                None => return None,
+            }
+        }
+        // Optional glyphs without a movement proof can remain opaque fixed
+        // ink. Never use them to explain away a missing mandatory V marker.
+        let unmarked_ink = plain
             .iter()
-            .map(|b| bound_rest(b, &plain, &lines, &mark_locations))
-            .collect::<Option<Vec<_>>>()?
-            .into_iter()
-            .flatten()
-            .collect::<Vec<_>>();
-        let rendered = rests
-            .iter()
-            .flat_map(|rest| rest.atoms.iter().copied())
-            .collect::<BTreeSet<_>>();
-        // A rendered rest without its proof marker is a missing source binding,
-        // not an eligible reason to repair a narrower selection.
-        if plain.iter().enumerate().any(|(p, page)| {
-            page.shapes
-                .iter()
-                .enumerate()
-                .any(|(i, s)| s.class == "Rest" && !rendered.contains(&(p, i)))
-        }) {
+            .enumerate()
+            .map(|(p, page)| {
+                page.shapes
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, s)| s.class == "Rest" && !rendered.contains(&(p, *i)))
+                    .count()
+            })
+            .sum::<usize>();
+        if unmarked_ink > unmarked_optional || (unmarked_ink != 0 && unmarked_required != 0) {
             return None;
         }
-        let moving = rests
-            .iter()
-            .filter(|rest| rest.needs_placement)
-            .flat_map(|rest| rest.atoms.iter().copied())
-            .collect();
         Some(Self {
             rests,
             plain,
             marks: mark_locations,
-            moving,
         })
     }
 
     fn rest(&self, id: usize) -> Option<&BoundRest> {
         self.rests.iter().find(|r| r.id == id)
+    }
+
+    pub(crate) fn uses_optional(&self, plans: &[RestPlacement]) -> bool {
+        plans
+            .iter()
+            .any(|plan| self.rest(plan.id).is_some_and(|rest| rest.optional))
+    }
+
+    pub(crate) fn rest_envelope(&self, rest: &BoundRest) -> Option<RestEnvelope> {
+        let old = compound_bounds(&self.plain, &rest.atoms)?;
+        let page = rest.atoms.first()?.0;
+        Some(RestEnvelope {
+            page,
+            bounds: Bounds {
+                left: old.left + rest.min_dx.min(0.0),
+                right: old.right + rest.max_dx.max(0.0),
+                top: old.top + rest.min_dy.min(0.0),
+                bottom: old.bottom + rest.max_dy.max(0.0),
+            },
+            // Same bounding-box allowance as possible_contact. The envelope
+            // also includes the original position of each atom.
+            allowance: planning_minimum(rest.space) + 2.0 * CONTOUR_ERROR + PREVIEW_RESERVE,
+        })
+    }
+
+    pub(crate) fn moving_atoms(
+        &self,
+        ids: impl IntoIterator<Item = usize>,
+    ) -> Option<BTreeSet<Locator>> {
+        let mut atoms = BTreeSet::new();
+        for id in ids {
+            atoms.extend(self.rest(id)?.atoms.iter().copied());
+        }
+        Some(atoms)
     }
 
     fn translated_rest(&self, motion: RestPlacement) -> Option<Vec<(Locator, Shape)>> {
@@ -313,6 +521,15 @@ impl Observation {
         {
             return None;
         }
+        let primary = rest.atoms[0];
+        let mut b = self.plain[primary.0].shapes[primary.1].bounds;
+        b.left += motion.dx;
+        b.right += motion.dx;
+        b.top += motion.dy;
+        b.bottom += motion.dy;
+        if !association_matches(&self.plain, &self.marks, rest, primary.0, b) {
+            return None;
+        }
         rest.atoms
             .iter()
             .map(|&at| {
@@ -324,25 +541,24 @@ impl Observation {
 
     pub(crate) fn candidate_clear(
         &self,
-        id: usize,
-        dx: f64,
-        dy: f64,
+        candidate: RestPlacement,
+        moving: &BTreeSet<Locator>,
         locked: &[RestPlacement],
     ) -> bool {
-        if locked.iter().any(|p| p.id == id) {
+        if locked.iter().any(|p| p.id == candidate.id) {
             return false;
         }
-        let Some(rest) = self.rest(id) else {
+        let Some(rest) = self.rest(candidate.id) else {
             return false;
         };
-        let Some(moved) = self.translated_rest(RestPlacement { id, dx, dy }) else {
+        let Some(moved) = self.translated_rest(candidate) else {
             return false;
         };
         let minimum = planning_minimum(rest.space);
         for (at, shape) in &moved {
             let page = &self.plain[at.0];
             if page.shapes.iter().enumerate().any(|(i, neighbor)| {
-                !self.moving.contains(&(at.0, i))
+                !moving.contains(&(at.0, i))
                     && !guideline(neighbor)
                     && possible_contact(shape, neighbor, minimum)
             }) {
@@ -374,11 +590,13 @@ impl Observation {
     }
 
     pub(crate) fn joint_clear(&self, moves: &[RestPlacement]) -> bool {
-        complete(&self.rests, moves)
-            && moves
-                .iter()
-                .enumerate()
-                .all(|(i, p)| self.candidate_clear(p.id, p.dx, p.dy, &moves[..i]))
+        let Some(moving) = self.moving_atoms(moves.iter().map(|plan| plan.id)) else {
+            return false;
+        };
+        moves
+            .iter()
+            .enumerate()
+            .all(|(i, &plan)| self.candidate_clear(plan, &moving, &moves[..i]))
     }
 
     /// The final renderer may reorder opaque identical ink. It may not repair
@@ -412,12 +630,26 @@ impl Observation {
         {
             return false;
         }
-        let moved_locations = self
-            .marks
-            .iter()
-            .filter(|(_, at)| self.moving.contains(at))
-            .map(|(marker, _)| actual[marker])
-            .collect::<BTreeSet<_>>();
+        let Some(moving) = self.moving_atoms(moves.iter().map(|plan| plan.id)) else {
+            return false;
+        };
+        let mut moved_locations = BTreeSet::new();
+        for (marker, &(p, i)) in &self.marks {
+            let (page, index) = actual[marker];
+            if moving.contains(&(p, i)) {
+                moved_locations.insert((page, index));
+            } else if p != page
+                || !same_shape(
+                    &self.plain[p].shapes[i],
+                    &plain[page].shapes[index],
+                    0.0,
+                    None,
+                    PREVIEW_RESERVE,
+                )
+            {
+                return false;
+            }
+        }
         for plan in moves {
             let Some(rest) = self.rest(plan.id) else {
                 return false;
@@ -461,6 +693,10 @@ impl Observation {
                 return false;
             };
             let page = &plain[*p];
+            let primary = page.shapes[observed[0].1].bounds;
+            if !association_matches(&plain, &actual, rest, *p, primary) {
+                return false;
+            }
             if observed.iter().any(|&(_, i)| {
                 page.shapes.iter().enumerate().any(|(j, s)| {
                     !observed.contains(&(*p, j))
@@ -483,7 +719,7 @@ impl Observation {
                     .shapes
                     .iter()
                     .enumerate()
-                    .filter(|(i, _)| !self.moving.contains(&(p, *i)))
+                    .filter(|(i, _)| !moving.contains(&(p, *i)))
                     .map(|(_, s)| s)
                     .collect::<Vec<_>>();
                 let after = after
@@ -496,6 +732,33 @@ impl Observation {
                 same_foreign_ink(&before, &after)
             })
     }
+}
+
+fn association_matches(
+    plain: &[Page],
+    marks: &BTreeMap<String, Locator>,
+    rest: &BoundRest,
+    page: usize,
+    bounds: Bounds,
+) -> bool {
+    let onset = rest.onset_heads.is_empty()
+        || rest.onset_heads.iter().any(|marker| {
+            marks.get(marker).is_some_and(|&(head_page, head)| {
+                head_page == page && x_overlaps(bounds, plain[page].shapes[head].bounds)
+            })
+        });
+    onset
+        && rest.staff_side.iter().all(|witness| {
+            marks
+                .get(&witness.marker)
+                .is_some_and(|&(head_page, head)| {
+                    head_page == page
+                        && witness.side.wrong_side(
+                            midpoint_y(bounds),
+                            midpoint_y(plain[page].shapes[head].bounds),
+                        ) <= witness.baseline_error + PREVIEW_RESERVE
+                })
+        })
 }
 
 /// Useful for the neutral MusicXML-to-native bridge and final reopening:
@@ -517,15 +780,6 @@ pub(crate) fn same_layout(before: &[String], after: &[String]) -> bool {
                     &b.shapes.iter().collect::<Vec<_>>(),
                 )
         })
-}
-
-fn complete(rests: &[BoundRest], moves: &[RestPlacement]) -> bool {
-    let expected = rests
-        .iter()
-        .filter(|r| r.needs_placement)
-        .map(|r| r.id)
-        .collect::<BTreeSet<_>>();
-    expected.len() == moves.len() && moves.iter().map(|p| p.id).collect::<BTreeSet<_>>() == expected
 }
 
 fn guideline(shape: &Shape) -> bool {
@@ -928,7 +1182,7 @@ mod tests {
         )
     }
 
-    fn svg(rest: [i32; 2], dot: [i32; 2], note: [i32; 2], marked: bool) -> Vec<String> {
+    fn staff_page() -> String {
         let mut page =
             String::from(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 250">"#);
         for y in (40..=80).step_by(10).chain((120..=160).step_by(10)) {
@@ -938,6 +1192,11 @@ mod tests {
             )
             .unwrap();
         }
+        page
+    }
+
+    fn svg(rest: [i32; 2], dot: [i32; 2], note: [i32; 2], marked: bool) -> Vec<String> {
+        let mut page = staff_page();
         page.push_str(&outline(
             "Rest",
             rest[0],
@@ -960,14 +1219,16 @@ mod tests {
             id: 8,
             staff: 2,
             eligible: true,
+            optional: false,
             primary: BODY.to_owned(),
             dots: vec![DOT.to_owned()],
-            cell: RestCell {
+            carriers: Vec::new(),
+            cell: Some(RestCell {
                 page: 0,
                 measure_y: 40.0,
                 x_left: 95.0,
                 x_right: 145.0,
-            },
+            }),
         }
     }
 
@@ -993,6 +1254,47 @@ mod tests {
     }
 
     #[test]
+    fn carrier_witness_rejects_crossing_and_drift_into_another_column() {
+        const HEAD: &str = "#a20003";
+        let render = |x, y, marked| {
+            let mut page = svg([x, y], [x + 4, y + 1], [120, 139], marked);
+            if marked {
+                page[0] = page[0].replace(
+                    &outline("Note", 120, 139, "#000000"),
+                    &outline("Note", 120, 139, HEAD),
+                );
+            }
+            page
+        };
+        let mut linked = binding();
+        linked.carriers.push(RestCarrier {
+            marker: HEAD.into(),
+            same_staff: Some(true),
+            peer: Some((2, 1)),
+            side: CarrierSide::Proven(RestSide::Below),
+        });
+        let observation =
+            Observation::read(&render(120, 200, false), &render(120, 200, true), &[linked])
+                .expect("bound carrier");
+        let good = RestPlacement {
+            id: 8,
+            dx: 0.0,
+            dy: -45.0,
+        };
+        let crossed = RestPlacement { dy: -73.0, ..good };
+        let drifted = RestPlacement { dx: 8.0, ..good };
+
+        assert!(observation.joint_clear(&[good]));
+        assert!(observation.validate_final(
+            &render(120, 155, false),
+            &render(120, 155, true),
+            &[good]
+        ));
+        assert!(!observation.joint_clear(&[crossed]));
+        assert!(!observation.joint_clear(&[drifted]));
+    }
+
+    #[test]
     fn calibration_projection_is_not_the_final_geometric_gate() {
         let rest = [120, 200];
         let dot = [124, 201];
@@ -1012,5 +1314,215 @@ mod tests {
             dy: -56.0,
         }];
         assert!(!observation.validate_final(&only_y_plain, &only_y, &moves));
+    }
+
+    fn rest_scene(positions: &[[i32; 2]], colors: &[&str]) -> Vec<String> {
+        let mut page = staff_page();
+        for (&[x, y], color) in positions.iter().zip(colors) {
+            page.push_str(&outline("Rest", x, y, color));
+        }
+        page.push_str("</svg>");
+        vec![page]
+    }
+
+    fn bare_binding(id: usize, color: &str, optional: bool) -> RestBinding {
+        RestBinding {
+            id,
+            staff: 2,
+            eligible: true,
+            optional,
+            primary: color.to_owned(),
+            dots: Vec::new(),
+            carriers: Vec::new(),
+            cell: Some(RestCell {
+                page: 0,
+                measure_y: 40.0,
+                x_left: 65.0,
+                x_right: 260.0,
+            }),
+        }
+    }
+
+    fn single_candidate(observation: &mut Observation, plan: RestPlacement) {
+        let rest = observation
+            .rests
+            .iter_mut()
+            .find(|rest| rest.id == plan.id)
+            .unwrap();
+        rest.min_dx = plan.dx;
+        rest.max_dx = plan.dx;
+        rest.min_dy = plan.dy;
+        rest.max_dy = plan.dy;
+        rest.needs_placement = true;
+    }
+
+    #[test]
+    fn incompatible_group_remains_as_fixed_ink_in_shared_reopen() {
+        use super::super::native_placement::plans;
+        let native = [[120, 200], [148, 138], [145, 205], [230, 210]];
+        let tags = ["#a20011", "#a20012", "#a20013", "#a20014"];
+        let black = ["#000000"; 4];
+        let bindings: Vec<_> = tags
+            .iter()
+            .enumerate()
+            .map(|(i, color)| bare_binding(i, color, false))
+            .collect();
+        let mut observation = Observation::read(
+            &rest_scene(&native, &black),
+            &rest_scene(&native, &tags),
+            &bindings,
+        )
+        .unwrap();
+        let first = RestPlacement {
+            id: 0,
+            dx: -20.0,
+            dy: -62.0,
+        };
+        let second = RestPlacement {
+            id: 1,
+            dx: -48.0,
+            dy: 0.0,
+        };
+        let third = RestPlacement {
+            id: 2,
+            dx: 3.0,
+            dy: -67.0,
+        };
+        let fourth = RestPlacement {
+            id: 3,
+            dx: 0.0,
+            dy: -70.0,
+        };
+        for plan in [first, second, third, fourth] {
+            single_candidate(&mut observation, plan);
+        }
+        assert!(observation.joint_clear(&[first]));
+        assert!(observation.joint_clear(&[second]));
+        assert!(!observation.joint_clear(&[first, second]));
+        assert!(!observation.joint_clear(&[third]));
+        assert_eq!(plans(&observation), Some(vec![vec![fourth]]));
+        observation.rests.reverse();
+        assert_eq!(plans(&observation), Some(vec![vec![fourth]]));
+        let mut reopened = native;
+        reopened[3] = [230, 140];
+        assert!(observation.validate_final(
+            &rest_scene(&reopened, &black),
+            &rest_scene(&reopened, &tags),
+            &[fourth]
+        ));
+        let mut exchanged = tags;
+        exchanged.swap(0, 1);
+        assert!(!observation.validate_final(
+            &rest_scene(&reopened, &black),
+            &rest_scene(&reopened, &exchanged),
+            &[fourth]
+        ));
+        reopened[1][0] += 2;
+        assert!(!observation.validate_final(
+            &rest_scene(&reopened, &black),
+            &rest_scene(&reopened, &tags),
+            &[fourth]
+        ));
+    }
+
+    #[test]
+    fn missing_optional_outline_keeps_v_placement_and_opaque_ink() {
+        use super::super::native_placement::plans;
+        let native = [[100, 200], [175, 205]];
+        let black = ["#000000"; 2];
+        let tags = ["#a20011", "#000000"];
+        let mut bindings = [
+            bare_binding(0, tags[0], false),
+            bare_binding(1, "#a20012", true),
+        ];
+        bindings[1].cell = None;
+        let plain = rest_scene(&native, &black);
+        let marked = rest_scene(&native, &tags);
+        let mut observation = Observation::read(&plain, &marked, &bindings).unwrap();
+        let incumbent = RestPlacement {
+            id: 0,
+            dx: 0.0,
+            dy: -60.0,
+        };
+        single_candidate(&mut observation, incumbent);
+        assert_eq!(plans(&observation), Some(vec![vec![incumbent]]));
+        let reopened = [[100, 140], native[1]];
+        assert!(observation.validate_final(
+            &rest_scene(&reopened, &black),
+            &rest_scene(&reopened, &tags),
+            &[incumbent]
+        ));
+        bindings[1].optional = false;
+        assert!(Observation::read(&plain, &marked, &bindings).is_none());
+    }
+
+    #[test]
+    fn optional_competition_and_independent_duplication_preserve_v_priority() {
+        use super::super::native_placement::plans;
+        let native = [[100, 200], [105, 220], [180, 203], [225, 203]];
+        let black = ["#000000"; 4];
+        let tags = ["#a20011", "#a20012", "#a20013", "#a20014"];
+        let bindings: Vec<_> = tags
+            .iter()
+            .enumerate()
+            .map(|(i, color)| bare_binding(i, color, i != 0))
+            .collect();
+        let mut all = Observation::read(
+            &rest_scene(&native, &black),
+            &rest_scene(&native, &tags),
+            &bindings,
+        )
+        .unwrap();
+        let incumbent = RestPlacement {
+            id: 0,
+            dx: 0.0,
+            dy: -60.0,
+        };
+        let conflict = RestPlacement {
+            id: 1,
+            dx: -5.0,
+            dy: -80.0,
+        };
+        let independent = RestPlacement {
+            id: 2,
+            dx: 0.0,
+            dy: -63.0,
+        };
+        let duplicate = RestPlacement {
+            id: 3,
+            dx: 0.0,
+            dy: -63.0,
+        };
+        for plan in [incumbent, conflict, independent, duplicate] {
+            single_candidate(&mut all, plan);
+        }
+        assert_eq!(
+            plans(&all),
+            Some(vec![
+                vec![incumbent, independent, duplicate],
+                vec![incumbent]
+            ])
+        );
+        let mut original = Observation::read(
+            &rest_scene(&native[..3], &black[..3]),
+            &rest_scene(&native[..3], &tags[..3]),
+            &bindings[..3],
+        )
+        .unwrap();
+        for plan in [incumbent, conflict, independent] {
+            single_candidate(&mut original, plan);
+        }
+        assert_eq!(
+            plans(&original),
+            Some(vec![vec![incumbent, independent], vec![incumbent]])
+        );
+        all.rests.reverse();
+        assert_eq!(
+            plans(&all),
+            Some(vec![
+                vec![incumbent, independent, duplicate],
+                vec![incumbent]
+            ])
+        );
     }
 }

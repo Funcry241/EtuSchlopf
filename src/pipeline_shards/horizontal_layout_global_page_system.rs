@@ -22,6 +22,34 @@ struct GlobalHorizontalSystemLoadEvidence {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct HorizontalMeasureDemandEvidence {
+    written: Vec<usize>,
+    terminal_rest_reserve: Option<usize>,
+}
+
+impl std::ops::Deref for HorizontalMeasureDemandEvidence {
+    type Target = Vec<usize>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.written
+    }
+}
+
+#[cfg(test)]
+impl std::ops::DerefMut for HorizontalMeasureDemandEvidence {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.written
+    }
+}
+
+#[cfg(test)]
+impl From<Vec<usize>> for HorizontalMeasureDemandEvidence {
+    fn from(written: Vec<usize>) -> Self {
+        Self { written, terminal_rest_reserve: None }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 struct GlobalHorizontalPageSystemPlanAudit {
     compact_geometry_planned: bool,
     slots_compared: usize,
@@ -53,7 +81,7 @@ struct GlobalHorizontalPageSystemPlanAudit {
     accepted_system_capacity: usize,
     max_selected_system_load: usize,
     selected_system_load_evidence: Vec<GlobalHorizontalSystemLoadEvidence>,
-    selected_measure_demand_evidence: Vec<usize>,
+    selected_measure_demand_evidence: HorizontalMeasureDemandEvidence,
     selected_measure_clearance_edge_evidence: Vec<usize>,
     forced_over_capacity_singletons: usize,
     selected_nonterminal_thin_pages: usize,
@@ -577,7 +605,16 @@ fn build_global_horizontal_page_system_plan(
         accepted_system_capacity: preference_audit.accepted_system_capacity,
         max_selected_system_load: recomputed_max_system_load,
         selected_system_load_evidence,
-        selected_measure_demand_evidence: demands,
+        selected_measure_demand_evidence: HorizontalMeasureDemandEvidence {
+            written: demands,
+            terminal_rest_reserve: authoritative_plan.terminal_rest_reserve.map(|reserve|
+                global_reflow_measure_demand(&MeasureHorizontalLayoutFacts {
+                    note_element_count: reserve.rests,
+                    distinct_staff_count: reserve.staves,
+                    distinct_voice_count: reserve.voices,
+                    ..MeasureHorizontalLayoutFacts::default()
+                })),
+        },
         selected_measure_clearance_edge_evidence: facts
             .slots
             .iter()
@@ -964,7 +1001,7 @@ fn build_renderer_feasibility_constraint_candidate(
 }
 
 struct RendererFeasibilityFrontierRequest<'a> {
-    measure_demands: &'a [usize],
+    measure_demands: &'a HorizontalMeasureDemandEvidence,
     measure_clearance_edges: &'a [usize],
     feasible_page_counts: &'a [usize],
     preferred_pages: usize,
@@ -1296,7 +1333,7 @@ mod horizontal_layout_global_page_system_tests {
         ]);
         let selected = build_renderer_feasibility_frontier_candidate(
             &RendererFeasibilityFrontierRequest {
-                measure_demands: &[100; 6],
+                measure_demands: &vec![100; 6].into(),
                 measure_clearance_edges: &[0; 6],
                 feasible_page_counts: &[2, 3],
                 preferred_pages: 3,
@@ -1322,7 +1359,7 @@ mod horizontal_layout_global_page_system_tests {
         let no_goods = std::collections::BTreeSet::new();
         let selected = build_renderer_feasibility_frontier_candidate(
             &RendererFeasibilityFrontierRequest {
-                measure_demands: &[100; 6],
+                measure_demands: &vec![100; 6].into(),
                 measure_clearance_edges: &[0; 6],
                 feasible_page_counts: &[2, 3],
                 preferred_pages: 3,

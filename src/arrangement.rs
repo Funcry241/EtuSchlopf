@@ -2518,12 +2518,14 @@
                         beat_duration,
                     )
                 } else if let Some(parts) = source_bound_metric_note_parts(
-                    rhythm_context, &raw_notes, &meta_by_raw, idx, course_measure.as_deref(),
+                    measure_text, rhythm_context, &raw_notes, &meta_by_raw, idx, course_measure.as_deref(),
                 ) {
                     parts
                 } else if whole_bar_single_note_is_eligible(
                     measure_text, rhythm_context, &raw_notes, &meta_by_raw, idx,
                 ) || aligned_half_bar_note_is_eligible(
+                    measure_text, rhythm_context, &raw_notes, &meta_by_raw, idx,
+                ) || retains_written_aligned_half(
                     measure_text, rhythm_context, &raw_notes, &meta_by_raw, idx,
                 ) {
                     vec![duration]
@@ -2868,6 +2870,7 @@
     }
 
 fn source_bound_metric_note_parts(
+    measure_text: &str,
     context: RhythmContext,
     raw: &[RawNote],
     metas: &BTreeMap<usize, NoteMeta>,
@@ -2896,7 +2899,12 @@ fn source_bound_metric_note_parts(
     let crosses_midpoint = context.beats == 4 && host.start == 0
         && (1..context.beat_duration()).contains(&tail)
         && is_exact_notation_duration(tail, context.divisions);
-    if !initial_dotted_tie && !aligned_long_value && !syncopated_quarter && !crosses_midpoint {
+    let keeps_existing_partition = initial_dotted_tie || aligned_long_value
+        || syncopated_quarter || crosses_midpoint;
+    let aligned_half_candidate_parts = (!measure_text.contains("<senza-misura"))
+        .then(|| source_bound_aligned_half_parts(context, host))
+        .flatten();
+    if !keeps_existing_partition && aligned_half_candidate_parts.is_none() {
         return None;
     }
 
@@ -2906,6 +2914,22 @@ fn source_bound_metric_note_parts(
     }
     if !courses.binds_distinct_sources(idx..end) {
         return None;
+    }
+
+    let bound_cohort = (idx..end).all(|member| {
+        let Some((note, meta)) = raw.get(member).zip(metas.get(&member)) else { return false; };
+        meta.midi.is_some() && meta.start == host.start && meta.duration == host.duration
+            && meta.staff == host.staff && meta.voice == host.voice
+            && is_note_block_visible(&note.text)
+    });
+    if !bound_cohort {
+        return None;
+    }
+    if let Some(parts) = aligned_half_candidate_parts
+        && courses.binds_received_pitched_roots(idx..end)
+        && raw[idx..end].iter().all(|note| has_plain_pitched_payload(&note.text))
+    {
+        return Some(parts);
     }
 
     let is_plain = |note: &str| {
@@ -2921,13 +2945,7 @@ fn source_bound_metric_note_parts(
     let keeps_plain_value = context.beats == 4
         && (host.duration == half_bar || syncopated_quarter || crosses_midpoint)
         && raw[idx..end].iter().all(|note| is_plain(&note.text));
-    let bound_cohort = (idx..end).all(|member| {
-        let Some((note, meta)) = raw.get(member).zip(metas.get(&member)) else { return false; };
-        meta.midi.is_some() && meta.start == host.start && meta.duration == host.duration
-            && meta.staff == host.staff && meta.voice == host.voice
-            && is_note_block_visible(&note.text)
-    });
-    if !bound_cohort || !(keeps_long_tie || keeps_plain_value) {
+    if !(keeps_long_tie || keeps_plain_value) {
         return None;
     }
     if crosses_midpoint {
@@ -2935,6 +2953,154 @@ fn source_bound_metric_note_parts(
     } else {
         Some(vec![host.duration])
     }
+}
+
+fn source_bound_aligned_half_parts(context: RhythmContext, host: &NoteMeta) -> Option<Vec<i64>> {
+    let beat = context.beat_duration();
+    if context.expected_duration() != context.beats.checked_mul(beat)? {
+        return None;
+    }
+    let half = 2 * beat;
+    match context.beats {
+        3 if host.start == 0 && host.duration == half => Some(vec![half]),
+        4 if (1..half).contains(&host.start)
+            && host.start.checked_add(host.duration) == Some(2 * half) =>
+        {
+            // Retain every part before the midpoint of the measure.
+            let mut parts = split_duration_for_metric_notation(
+                host.start, host.duration, beat, context.divisions,
+            );
+            if !parts.ends_with(&[beat, beat]) || parts.iter().sum::<i64>() != host.duration {
+                return None;
+            }
+            parts.truncate(parts.len() - 2);
+            parts.push(half);
+            Some(parts)
+        }
+        _ => None,
+    }
+}
+
+fn has_plain_pitched_payload(note: &str) -> bool {
+    roxmltree::Document::parse(note).is_ok_and(|doc| {
+        let note = doc.root_element();
+        note.has_tag_name("note") && note.attributes().len() == 0
+            && note.children().filter(|child| child.is_element()).all(|child| matches!(
+                child.tag_name().name(), "chord" | "pitch" | "duration" | "voice" | "type"
+                    | "dot" | "stem" | "staff"
+            ))
+    })
+}
+
+fn retains_written_aligned_half(
+    measure_text: &str, context: RhythmContext, raw: &[RawNote],
+    metas: &BTreeMap<usize, NoteMeta>, idx: usize,
+) -> bool {
+    let Some(host) = metas.get(&idx) else { return false; };
+    let half = 2 * context.beat_duration();
+    let tied = match context.beats {
+        3 if host.start == 0 => false,
+        4 if host.start == half => true,
+        _ => return false,
+    };
+    if context.beat_type != 4 || host.duration != half
+        || extract_first_text(&raw[idx].text, "type").as_deref() != Some("half")
+    {
+        return false;
+    }
+    let full = context.beats * context.beat_duration();
+    if context.expected_duration() != full || measure_text.contains("<senza-misura")
+        || metas.values().any(|note| note.start < 0 || note.start + note.duration > full)
+        || !metas.values().any(|note| note.start + note.duration == full)
+    {
+        return false;
+    }
+
+    let Some(halves) = visible_pitched_cohort(raw, metas, host) else { return false; };
+    if !halves.values().all(|note| written_tie_flags(note, true) == Some((tied, false))) {
+        return false;
+    }
+    if !tied {
+        return true;
+    }
+
+    // Keep an already-authored continuation only when both sides of the tie
+    // are present and all pitches agree across the complete chord.
+    let mut predecessors = metas.range(..idx).map(|(_, note)| note).filter(|note| {
+        !note.is_chord && note.start < half && note.start + note.duration == half
+            && note.staff == host.staff && note.voice == host.voice
+    });
+    let Some(predecessor) = predecessors.next() else { return false; };
+    if predecessors.next().is_some() || !is_exact_notation_duration(predecessor.duration, context.divisions) {
+        return false;
+    }
+    let Some(previous) = visible_pitched_cohort(raw, metas, predecessor) else { return false; };
+    previous.len() == halves.len() && previous.into_iter().all(|(pitch, note)| {
+        halves.get(&pitch).is_some_and(|half| {
+            extract_first_text(note, "pitch") == extract_first_text(half, "pitch")
+                && written_tie_flags(note, false).is_some_and(|(_, starts)| starts)
+        })
+    })
+}
+
+fn visible_pitched_cohort<'a>(
+    raw: &'a [RawNote], metas: &BTreeMap<usize, NoteMeta>, host: &NoteMeta,
+) -> Option<BTreeMap<i32, &'a str>> {
+    let mut pitches = BTreeMap::new();
+    for (idx, note) in metas.range(host.raw_idx..) {
+        if *idx != host.raw_idx && !note.is_chord { break; }
+        let text = raw.get(*idx)?.text.as_str();
+        if note.start != host.start || note.duration != host.duration || note.staff != host.staff
+            || note.voice != host.voice || !is_note_block_visible(text)
+            || pitches.insert(note.midi?, text).is_some()
+        {
+            return None;
+        }
+    }
+    Some(pitches)
+}
+
+// Match both sounding and engraved tie flags, with no other notation payload.
+fn written_tie_flags(note: &str, require_half: bool) -> Option<(bool, bool)> {
+    let doc = roxmltree::Document::parse(note).ok()?;
+    let root = doc.root_element();
+    if !root.has_tag_name("note") || root.attributes().len() != 0 {
+        return None;
+    }
+    let mut sound = (false, false);
+    let mut engraving = (false, false);
+    let mut notation = false;
+    let mut half = false;
+    let set_flag = |flags: &mut (bool, bool), node: roxmltree::Node<'_, '_>| {
+        if node.attributes().len() != 1 || node.children().any(|child| child.is_element()) {
+            return None;
+        }
+        let flag = match node.attribute("type")? {
+            "stop" => &mut flags.0,
+            "start" => &mut flags.1,
+            _ => return None,
+        };
+        (!std::mem::replace(flag, true)).then_some(())
+    };
+    for child in root.children().filter(|child| child.is_element()) {
+        match child.tag_name().name() {
+            "tie" => set_flag(&mut sound, child)?,
+            "notations" if !notation && child.attributes().len() == 0 => {
+                notation = true;
+                for tied in child.children().filter(|child| child.is_element()) {
+                    if !tied.has_tag_name("tied") { return None; }
+                    set_flag(&mut engraving, tied)?;
+                }
+            }
+            "type" if require_half && !half && child.attributes().len() == 0
+                && child.text() == Some("half") => half = true,
+            "type" | "dot" | "beam" if !require_half => {},
+            "chord" | "pitch" | "duration" | "voice" | "stem" | "staff" | "accidental" => {},
+            _ => return None,
+        }
+    }
+    ((!require_half || half) && sound == engraving && (!notation || engraving != (false, false)))
+        .then_some(sound)
 }
 
 // Preserve an existing unambiguous whole-bar occurrence before metric splitting.

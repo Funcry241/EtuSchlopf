@@ -1,4 +1,4 @@
-# Chopin · Notenbeispiele für das Forum
+# Notenbeispiele für das Forum
 
 Die Bildpaare zu r2063 zeigen den von EtuSchlopf erzeugten Notensatz zu Chopins Etüde E-Dur op. 10 Nr. 3, Einspielung p02. Die Zählung nimmt den Auftakt als Takt 1. Die Vergleichsfassung stammt aus dem abgenommenen Windows-Vollkorpus r2063. [Partitur r2063](../../examples/chopin-op10-no3-p02-r2063.pdf)
 
@@ -23,3 +23,27 @@ korrigierten Pausen. Die Bildbearbeitung umfasst Zuschnitt und Beschriftung.
 [PDF und editierbare Partitur r2070](../../examples/README.md#chopin-p02-unter-windows-r2070) ·
 [Werner Goebl, Vienna 4×22 Piano Corpus, mdw](https://doi.org/10.21939/4X22) ·
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+
+## Vergleiche zur Abnahmekette bis r2076
+
+Die Bildpaare stammen aus den jeweiligen Windows-PDFs. Beide Fassungen
+eines Bildpaares stehen im selben Maßstab. Die Beschriftung nennt die
+beiden Revisionen. [Windows-Abnahme r2076](../../evidence/r2076/README.md) ·
+[Aktuelle Galerie mit Druckquellen](../../examples/README.md#notenbilder)
+
+| Ausschnitt | Revisionen | Befund |
+| --- | --- | --- |
+| [Chopin p02, Takt 9](chopin-p02-takt9-r2072-r2073.png) | r2072 → r2073 | Die Pause im oberen System ändert ihre Lage. |
+| [Mozart, Takt 19 im Basssystem](mozart-takt19-bass-r2072-r2073.png) | r2072 → r2073 | Die Pausen rücken zu den zugehörigen Einsätzen im unteren System. |
+| [Mozart, Takt 4](mozart-takt4-r2073-r2074.png) und [Takt 26](mozart-takt26-r2073-r2074.png) | r2073 → r2074 | Die Pausen im oberen System liegen auf der Seite ihrer Stimme. |
+| [Schubert, Takt 8](schubert-takt8-pause-r2073-r2074.png) | r2073 → r2074 | Die Viertelpause der Nebenstimme ändert ihre Lage am Einsatz. |
+| [Etüde 10, Schlusssystem](etude10-schluss-r2074-r2075.png) | r2074 → r2075 | Der leere Schlusstakt entfällt. |
+| [Schubert, Takt 5](schubert-takt5-halbe-r2075-r2076.png) | r2075 → r2076 | Die verbundenen Viertel werden als Halbe geschrieben. Die Vorschläge und der Anschlag bleiben erhalten. |
+
+Die Einspielungen von Chopin, Mozart und Schubert stammen aus Werner Goebls
+*Vienna 4×22 Piano Corpus* der mdw. EtuSchlopf hat den Notensatz aus den
+Korpusdaten erzeugt. Die Bilder zeigen daraus zugeschnittene und
+beschriftete Ausschnitte.
+[Datensatz, DOI 10.21939/4X22](https://doi.org/10.21939/4X22) ·
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) ·
+[Quellen, Bearbeitungen und Rechte](../../examples/README.md#quellen-und-rechte)

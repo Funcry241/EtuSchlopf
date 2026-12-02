@@ -12,6 +12,22 @@ MuseScore-Partitur entstehen.
 
 ## Stand der Notenausgabe
 
+Der Windows-Vollkorpus **r2076 / 0.10.1839** umfasst **15 Partituren mit
+58 PDF-Seiten**. Für Chopin p01 und p02, Mozart KV 331 und Schuberts
+Deutschen Tanz D 783 Nr. 15 bindet der Lauf das PDF an die jeweils zugehörige
+editierbare MuseScore-Partitur. [Galerie r2076](docs/examples/README.md#notenbilder) ·
+[Windows-Prüfbeleg r2076](docs/evidence/r2076/README.md)
+
+Der Vergleich mit r2075 weist in zehn Stücken 81 Halbe an 60 Stellen nach.
+Jede Halbe fasst zwei gebundene Viertel zusammen. In Schubert Takt 5
+erscheint das Des als Halbe. In Etüde 8 Takt 21 folgt auf die punktierte
+Cis-Achtel eine gebundene Halbe auf der dritten Zählzeit. Belegte klingende
+Dauern und äußere Haltebögen bleiben dabei erhalten. Etüde 2 erhält bei
+weiterhin fünf Seiten eine neue Systemaufteilung. In Chopin p02 und Etüde
+10 entfällt gegenüber r2074 der durch die frühere Zeitplanung entstandene
+leere Schlusstakt.
+[Diffklassen und Grenzen der Abnahme](docs/evidence/r2076/README.md)
+
 Der Windows-Einzellauf **r2070 / 0.10.1839** belegt die neue Pausenlage in
 Chopins Etüde op. 10 Nr. 3, Einspielung p02. In den Takten 4, 13, 16, 21 und
 22 korrigiert EtuSchlopf neun Pausen samt einem zugehörigen Punkt. MuseScore
@@ -24,10 +40,10 @@ EtuSchlopf erhält nachgewiesene lokale Pausen in Nebenstimmen bis zur
 Druckausgabe. In Schuberts Deutschem Tanz D. 783 Nr. 15 bleiben zwölf
 zusätzliche Viertelpausen sichtbar.
 
-Die Galerie zeigt **15 Partituren mit 58 PDF-Seiten** aus dem
-Windows-Vollkorpus **r2067 / 0.10.1839**. Gegenüber r2064 sind alle
-30 Master- und Render-MusicXML-Dateien bytegleich und alle 58 PDF-Seiten
-bei 144 dpi pixelgleich.
+Der frühere Windows-Vollkorpus **r2067 / 0.10.1839** umfasst ebenfalls
+15 Partituren mit 58 PDF-Seiten. Gegenüber r2064 sind alle 30 Master- und
+Render-MusicXML-Dateien bytegleich und alle 58 PDF-Seiten bei 144 dpi
+pixelgleich.
 
 In Chopins Etüde op. 10 Nr. 3 (p02) liegt eine Sechzehntelpause in Takt 12
 seit r2064 im Basssystem bei den flankierenden Notenköpfen.
@@ -39,6 +55,8 @@ enharmonische Schreibung gebundener Akkordtöne. Die Bildpaare vergleichen
 jeweils dieselbe Einspielung. [Pausenlage in Takt 7](docs/images/forum/chopin-p02-takt7-pausenlage-r2063.png) ·
 [Schreibweise in den Takten 9 und 17](docs/images/forum/chopin-p02-takte9-17-vorher-nachher-r2063.png)
 
+Quellstand und Notenbeispiele haben den Stand **r2076**. Der veröffentlichte
+Windows-Download hat den Stand **r2070**.
 [Windows-Vorschau r2070](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2070-windows-preview) ·
 [Windows-Vollkorpus r2067](docs/evidence/r2067/README.md) ·
 [Mathematik der Nebenstimmenpausen](docs/MATHEMATIK.md#kapitel-6-20)
@@ -74,10 +92,10 @@ Beispiele für Diagnoseaufrufe.
 
 | Datei | Inhalt |
 | --- | --- |
-| `Mein Projekt.musicxml` | Musikalischer Master |
-| `Mein Projekt.render.musicxml` | Fassung für den Notensatz |
-| `Mein Projekt.mscx` | Editierbare PDF-Quelle bei nachgewiesener nativer Pausenkorrektur mit MuseScore 4.7.5 |
-| `Mein Projekt.pdf` | Mit MuseScore gesetzte Partitur |
+| `Mein Projekt.pdf` | Druckfertige Partitur |
+| `Mein Projekt.mscx` | Editierbare Druckquelle bei bestätigter nativer Ausgabe mit MuseScore 4.7.5 |
+| `Mein Projekt.render.musicxml` | MusicXML für den Austausch und die Notensatzbearbeitung |
+| `Mein Projekt.musicxml` | Musikalischer Master in den Ausgabedetails |
 | `Mein Projekt.result.txt` | Laufbericht und Prüfbefunde |
 
 Für den Vollkorpus erstellt `--all` zusätzlich `assistant_export_latest.zip`
@@ -86,6 +104,7 @@ mit Laufstatus und verfügbaren Prüfbelegen.
 ## Dokumentation und Beiträge
 
 - [Dokumentationswegweiser](docs/README.md)
+- [Änderungsprotokoll](CHANGELOG.md)
 - [Beiträge und Fehlerberichte](docs/CONTRIBUTING.md)
 - [Sicherheit](docs/SECURITY.md)
 - [Umgang miteinander](docs/CODE_OF_CONDUCT.md)

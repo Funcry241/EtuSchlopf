@@ -8,7 +8,7 @@ fn bound_basis(course: &[Vec<usize>], ceiling: usize, frontier: &[usize]) -> Glo
         accepted_system_capacity: 1000,
         max_allowed_system_measures: 3,
         vertical_max_systems_per_page: ceiling,
-        selected_measure_demand_evidence: vec![137; slots],
+        selected_measure_demand_evidence: vec![137; slots].into(),
         ..Default::default()
     }
 }

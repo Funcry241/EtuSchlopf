@@ -363,6 +363,12 @@ impl CourseMeasure {
         })
     }
 
+    pub(super) fn binds_received_pitched_roots(&self, notes: Range<usize>) -> bool {
+        self.incoming.get(notes).is_some_and(|notes| notes.iter().all(|note| {
+            note.creation == note.root && note.parent.is_none() && !note.restified
+        }))
+    }
+
     fn validate_notes(&self, text: &str, occurrences: &[CourseOccurrence]) -> Result<()> {
         let raw = collect_raw_notes(text);
         let metas = collect_note_metas(text, &raw);

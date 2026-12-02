@@ -793,3 +793,169 @@ fn whole_and_half_values_keep_the_same_written_shape_at_equivalent_divisions() {
         }
     }
 }
+
+fn written_pitch_parts(xml: &str, pitch: i32) -> Vec<(i64, i64, bool, bool)> {
+    let raw = collect_raw_notes(xml);
+    collect_note_metas(xml, &raw).into_iter().filter(|note| note.midi == Some(pitch))
+        .map(|note| {
+            let text = &raw[note.raw_idx].text;
+            (note.start, note.duration, text.contains("<tie type=\"stop\"/>"),
+                text.contains("<tie type=\"start\"/>"))
+        }).collect()
+}
+
+#[test]
+fn source_bound_initial_half_in_three_four_keeps_each_custody_and_separate_attack() {
+    use crate::midi_seed::interior_rest_role::tests::emitted_in_meter;
+    let (input, stats) = emitted_in_meter(&[
+        (72, 1, 0), (73, 0, 192), (67, 192, 96),
+        (43, 0, 96), (43, 96, 96),
+        (76, 288, 192), (79, 480, 96),
+    ], 3);
+    let seed = stats.rhythmic_courses;
+    let result = arrange_piano_musicxml_with_profile(&input, ArrangementProfile {
+        rhythmic_courses: Some(&seed), preserve_reference: true, ..Default::default()
+    });
+    let custody = result.stats.rhythmic_courses.as_ref().unwrap();
+    custody.validate_binding(&result.xml).unwrap();
+    assert_eq!(custody.source_origin_support_rows(), ArrangementRhythmicCourses::receive(&seed, &input)
+        .unwrap().source_origin_support_rows());
+    assert_preserved(&input, &result.xml);
+    let bars = find_measure_spans(&result.xml);
+    assert_eq!(bars.len(), 2);
+    let first = &result.xml[bars[0].start..bars[0].end];
+    let second = &result.xml[bars[1].start..bars[1].end];
+    assert_eq!(written_pitch_parts(first, 73), [(0, 192, false, false)]);
+    assert_eq!(written_pitch_parts(first, 72), [(0, 0, false, false)]);
+    assert_eq!(written_pitch_parts(first, 67), [(192, 96, false, false)]);
+    assert_eq!(written_pitch_parts(first, 43), [(0, 96, false, false), (96, 96, false, false)]);
+    assert_eq!(written_pitch_parts(second, 76), [(0, 192, false, false)]);
+    let context = RhythmContext::default().update_from_measure(first);
+    let repeated = run(first, context, true);
+    assert_eq!(written_pitch_parts(&repeated, 73), [(0, 192, false, false)]);
+    assert_preserved(first, &repeated);
+    let quarters = run(first, context, false);
+    let unbound = run(&quarters, context, true);
+    assert_eq!(written_pitch_parts(&unbound, 73), [(0, 96, false, true), (96, 96, true, false)]);
+    assert_preserved(first, &unbound);
+}
+
+#[test]
+fn source_bound_trailing_half_in_four_four_keeps_the_prefix_and_midpoint_tie() {
+    use crate::midi_seed::rhythmic_course_creation_tests::arrangement_source_lengths_fixture;
+    let (input, seed) = arrangement_source_lengths_fixture(&[(101, 120, 264, 2, 48)], 1);
+    let result = arrange_piano_musicxml_with_profile(&input, ArrangementProfile {
+        rhythmic_courses: Some(&seed), preserve_reference: true, ..Default::default()
+    });
+    let original = ArrangementRhythmicCourses::receive(&seed, &input).unwrap()
+        .source_origin_support_rows()[0];
+    let (source, root, course, _, _) = original;
+    assert_eq!(original, (101, root, course, 120, 384));
+    let custody = result.stats.rhythmic_courses.as_ref().unwrap();
+    custody.validate_binding(&result.xml).unwrap();
+    assert_eq!(custody.source_origin_support_rows(), [(source, root, course, 120, 192),
+        (source, root, course, 192, 384)]);
+    assert_eq!(written_pitch_parts(&result.xml, 48), [(120, 72, false, true), (192, 192, true, false)]);
+    assert_preserved(&input, &result.xml);
+    let repeated = normalize_visible_rhythm_musicxml(&result.xml);
+    assert_eq!(written_pitch_parts(&repeated.xml, 48), written_pitch_parts(&result.xml, 48));
+    let state = OwnedRhythmicContinuation::receive(custody, &result.xml).unwrap();
+    if let Some(births) = repeated.stats.physical_births.first() {
+        assert!(state.continue_visible(births).unwrap().same_identities_as(&state));
+    } else {
+        state.validate_binding(&repeated.xml).unwrap();
+    }
+    let unbound = normalize_visible_rhythm_musicxml(&input);
+    assert_eq!(written_pitch_parts(&unbound.xml, 48), [(120, 72, false, true),
+        (192, 96, true, true), (288, 96, true, false)]);
+    assert_preserved(&input, &unbound.xml);
+}
+
+#[test]
+fn source_bound_trailing_half_retains_the_original_notation_beam_on_its_predecessor() {
+    use crate::midi_seed::rhythmic_course_creation_tests::arrangement_source_lengths_fixture;
+    let rows = [(101, 96, 24, 1, 76), (102, 120, 24, 1, 79), (103, 144, 240, 1, 72)];
+    let (input, seed) = arrangement_source_lengths_fixture(&rows, 1);
+    let arranged = arrange_piano_musicxml_with_profile(&input, ArrangementProfile {
+        rhythmic_courses: Some(&seed), preserve_reference: true, ..Default::default()
+    });
+    let predecessor = |xml: &str| {
+        let raw = collect_raw_notes(xml);
+        let note = collect_note_metas(xml, &raw).into_iter()
+            .find(|note| note.midi == Some(72) && note.start == 144).unwrap();
+        raw[note.raw_idx].text.clone()
+    };
+    let old = predecessor(&arranged.xml);
+    assert!(old.contains("<tie type=\"start\"/>") && old.contains("<tied type=\"start\"/>"));
+    let beamed = old.replacen("<notations>", "<beam number=\"1\">end</beam>\n<notations>", 1);
+    assert_ne!(beamed, old);
+    let input = arranged.xml.replacen(&old, &beamed, 1);
+    let repeated = normalize_visible_rhythm_musicxml(&input);
+    assert_eq!(written_pitch_parts(&repeated.xml, 72), [(144, 48, false, true), (192, 192, true, false)]);
+    assert_eq!(beamed.split_whitespace().collect::<Vec<_>>(),
+        predecessor(&repeated.xml).split_whitespace().collect::<Vec<_>>());
+}
+
+#[test]
+fn source_bound_trailing_half_requires_a_complete_group_for_each_chord_member() {
+    use crate::midi_seed::rhythmic_course_creation_tests::arrangement_source_lengths_fixture;
+    for (end, expected) in [
+        (384, vec![(120, 72, false, true), (192, 192, true, false)]),
+        (360, vec![(120, 72, false, true), (192, 96, true, true), (288, 72, true, false)]),
+    ] {
+        let mut rows = vec![(101, 120, end - 120, 2, 43), (102, 120, end - 120, 2, 48)];
+        if end < 384 {
+            rows.push((103, end, 384 - end, 2, 55));
+        }
+        let (input, seed) = arrangement_source_lengths_fixture(&rows, 1);
+        let result = arrange_piano_musicxml_with_profile(&input, ArrangementProfile {
+            rhythmic_courses: Some(&seed), preserve_reference: true, ..Default::default()
+        });
+        result.stats.rhythmic_courses.as_ref().unwrap().validate_binding(&result.xml).unwrap();
+        assert_preserved(&input, &result.xml);
+        for pitch in [43, 48] {
+            assert_eq!(written_pitch_parts(&result.xml, pitch), expected);
+        }
+        let raw = collect_raw_notes(&result.xml);
+        let members = collect_note_metas(&result.xml, &raw).into_iter()
+            .filter(|note| note.midi == Some(48)).collect::<Vec<_>>();
+        assert_eq!(members.len(), expected.len());
+        assert!(members.iter().all(|member| member.is_chord));
+        if end == 384 {
+            let repeated = normalize_visible_rhythm_musicxml(&result.xml);
+            for pitch in [43, 48] {
+                assert_eq!(written_pitch_parts(&repeated.xml, pitch), expected);
+            }
+            // Missing one engraved start must invalidate the complete chord witness.
+            let broken = result.xml.replacen("<tied type=\"start\"/>", "", 1);
+            assert_ne!(broken, result.xml);
+            let span = &find_measure_spans(&broken)[0];
+            let bar = &broken[span.start..span.end];
+            let raw = collect_raw_notes(bar);
+            let metas = collect_note_metas(bar, &raw).into_iter().map(|note| (note.raw_idx, note))
+                .collect::<BTreeMap<_, _>>();
+            let head = metas.values().find(|note| note.start == 192 && !note.is_chord && note.midi.is_some())
+                .unwrap();
+            assert!(!retains_written_aligned_half(
+                bar, RhythmContext::default().update_from_measure(bar), &raw, &metas, head.raw_idx,
+            ));
+        }
+    }
+}
+
+#[test]
+fn source_bound_half_preservation_keeps_weak_starts_and_compound_boundaries_visible() {
+    use crate::midi_seed::interior_rest_role::tests::emitted_in_meter;
+    for (meter, attacks, expected) in [
+        ("3", [(74, 0, 96), (76, 96, 192)], [(96, 96, false, true), (192, 96, true, false)]),
+        ("6/8", [(74, 0, 96), (76, 96, 192)], [(96, 48, false, true), (144, 144, true, false)]),
+    ] {
+        let (input, stats) = emitted_in_meter(&attacks, meter);
+        let result = arrange_piano_musicxml_with_profile(&input, ArrangementProfile {
+            rhythmic_courses: Some(&stats.rhythmic_courses), preserve_reference: true, ..Default::default()
+        });
+        result.stats.rhythmic_courses.as_ref().unwrap().validate_binding(&result.xml).unwrap();
+        assert_eq!(written_pitch_parts(&result.xml, 76), expected);
+        assert_preserved(&input, &result.xml);
+    }
+}
