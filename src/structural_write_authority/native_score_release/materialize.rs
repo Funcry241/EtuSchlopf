@@ -62,6 +62,9 @@ struct AuthoredStem {
     direction: Direction,
     pitch: i32,
     grace: bool,
+    position: ScorePosition,
+    chord_head: usize,
+    hidden: bool,
 }
 
 #[derive(Debug, Eq, PartialEq)]
@@ -71,6 +74,7 @@ struct NativeChord<'a> {
     dots: Option<&'a str>,
     notes: Vec<(i32, Option<&'a str>)>,
     grace: Option<&'a str>,
+    stemless: bool,
 }
 
 #[derive(Debug, Eq, PartialEq)]
@@ -201,6 +205,215 @@ fn musicxml_pitch(note: Node<'_, '_>) -> Result<i32, String> {
     Ok(midi as i32)
 }
 
+type ScorePosition = (usize, i64);
+
+#[derive(Clone, Copy)]
+struct NoteTime {
+    position: ScorePosition,
+    divisions: i64,
+    duration: i64,
+    chord_head: usize,
+}
+
+#[derive(Clone, Copy)]
+enum OctaveBoundary {
+    Start(i32),
+    Stop,
+}
+
+#[derive(Default)]
+struct ScoreTiming {
+    notes: BTreeMap<usize, NoteTime>,
+    octave_shifts: BTreeMap<usize, BTreeMap<ScorePosition, i32>>,
+}
+
+impl ScoreTiming {
+    fn note(&self, node: Node<'_, '_>) -> Result<NoteTime, String> {
+        self.notes
+            .get(&node.range().start)
+            .copied()
+            .ok_or_else(|| "missing MusicXML note time".into())
+    }
+
+    fn stored_pitch(
+        &self,
+        pitch: i32,
+        staff: usize,
+        position: ScorePosition,
+    ) -> Result<i32, String> {
+        let shift = self
+            .octave_shifts
+            .get(&staff)
+            .and_then(|timeline| timeline.range(..=position).next_back())
+            .map_or(0, |(_, shift)| *shift);
+        pitch
+            .checked_add(shift)
+            .filter(|value| (0..=127).contains(value))
+            .ok_or_else(|| "octave-adjusted pitch outside the native MIDI range".into())
+    }
+}
+
+fn octave_boundary(shift: Node<'_, '_>) -> Result<Option<OctaveBoundary>, String> {
+    match shift.attribute("type") {
+        Some("continue") => Ok(None),
+        Some("stop") => Ok(Some(OctaveBoundary::Stop)),
+        Some(kind @ ("up" | "down")) => {
+            let magnitude = match shift.attribute("size").unwrap_or("8") {
+                "8" => 12,
+                "15" => 24,
+                "22" => 36,
+                _ => return Err("unsupported MusicXML octave-shift size".into()),
+            };
+            let semitones = if kind == "up" { magnitude } else { -magnitude };
+            Ok(Some(OctaveBoundary::Start(semitones)))
+        }
+        _ => Err("unrecognized MusicXML octave-shift boundary".into()),
+    }
+}
+
+fn timed_part(part: Node<'_, '_>) -> Result<ScoreTiming, String> {
+    let mut timing = ScoreTiming::default();
+    let mut octave_events = BTreeMap::<(usize, usize), Vec<(ScorePosition, OctaveBoundary)>>::new();
+    let mut divisions = 1_i64;
+    for (bar, measure) in children_named(part, "measure").enumerate() {
+        let mut cursor = 0_i64;
+        let mut clock_used = false;
+        let mut head = None;
+        for element in measure.children().filter(Node::is_element) {
+            match element.tag_name().name() {
+                "attributes" if child(element, "divisions").is_some() => {
+                    let updated = number(child_text(element, "divisions"), "MusicXML divisions")?;
+                    if updated <= 0 || (clock_used && updated != divisions) {
+                        return Err(
+                            "unsupported MusicXML divisions change inside the measure".into()
+                        );
+                    }
+                    divisions = updated;
+                }
+                "backup" | "forward" => {
+                    let ticks: i64 =
+                        number(child_text(element, "duration"), "MusicXML cursor move")?;
+                    if ticks < 0 {
+                        return Err("negative MusicXML cursor movement".into());
+                    }
+                    let delta = if element.has_tag_name("backup") {
+                        -ticks
+                    } else {
+                        ticks
+                    };
+                    cursor = cursor
+                        .checked_add(delta)
+                        .filter(|time| *time >= 0)
+                        .ok_or("invalid MusicXML cursor")?;
+                    clock_used |= ticks != 0;
+                    head = None;
+                }
+                "direction" => {
+                    for shift in children_named(element, "direction-type")
+                        .flat_map(|direction| children_named(direction, "octave-shift"))
+                    {
+                        let Some(event) = octave_boundary(shift)? else {
+                            continue;
+                        };
+                        let staff = number(
+                            child_text(element, "staff").or(Some("1")),
+                            "octave-shift staff",
+                        )?;
+                        let level = number(
+                            shift.attribute("number").or(Some("1")),
+                            "octave-shift number",
+                        )?;
+                        if staff == 0 || level == 0 {
+                            return Err("invalid MusicXML octave-shift identity".into());
+                        }
+                        // Stock 4.7.5 pairs ottavas at the rhythmic cursor; its
+                        // pitch-import pass does not use a direction's offset.
+                        octave_events
+                            .entry((staff, level))
+                            .or_default()
+                            .push(((bar, cursor), event));
+                    }
+                }
+                "note" => {
+                    let grace = child(element, "grace").is_some();
+                    let duration: i64 = if grace {
+                        0
+                    } else {
+                        number(child_text(element, "duration"), "MusicXML duration")?
+                    };
+                    if duration < 0 {
+                        return Err("negative MusicXML note duration".into());
+                    }
+                    let id = element.range().start;
+                    let (onset, chord_head) = if child(element, "chord").is_some() {
+                        head.ok_or("MusicXML chord without preceding note")?
+                    } else {
+                        let onset = cursor;
+                        cursor = cursor
+                            .checked_add(duration)
+                            .ok_or("MusicXML time overflow")?;
+                        clock_used |= duration != 0;
+                        (onset, id)
+                    };
+                    // Stock times chord members from the previous head's
+                    // onset even when that head is a rest. Layout readbacks
+                    // still require a pitched chord owner separately.
+                    head = Some((onset, chord_head));
+                    if child(element, "rest").is_none() {
+                        timing.notes.insert(
+                            id,
+                            NoteTime {
+                                position: (bar, onset),
+                                divisions,
+                                duration,
+                                chord_head,
+                            },
+                        );
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    for ((staff, _), mut events) in octave_events {
+        events.sort_by_key(|(position, event)| {
+            (*position, matches!(event, OctaveBoundary::Start(_)))
+        });
+        let timeline = timing.octave_shifts.entry(staff).or_default();
+        let mut open = None;
+        for (position, event) in events {
+            match event {
+                OctaveBoundary::Start(shift) => {
+                    if open.replace(shift).is_some() {
+                        return Err("overlapping MusicXML octave-shift number".into());
+                    }
+                    *timeline.entry(position).or_default() += shift;
+                }
+                OctaveBoundary::Stop => {
+                    let shift = open
+                        .take()
+                        .ok_or("MusicXML octave-shift stop without start")?;
+                    *timeline.entry(position).or_default() -= shift;
+                }
+            }
+        }
+        if open.is_some() {
+            return Err("MusicXML octave-shift start without stop".into());
+        }
+    }
+    for timeline in timing.octave_shifts.values_mut() {
+        let mut current = 0_i32;
+        for change in timeline.values_mut() {
+            current = current
+                .checked_add(*change)
+                .ok_or("MusicXML octave-shift overflow")?;
+            *change = current;
+        }
+    }
+    Ok(timing)
+}
+
 fn parse_marker(color: &str) -> Option<u32> {
     let rgb = color.strip_prefix('#')?;
     if rgb.len() != 6 {
@@ -244,8 +457,10 @@ pub(super) fn mark_stems(render_xml: &str) -> Result<String, String> {
     edits_applied(render_xml, edits)
 }
 
-fn read_authored_markers(doc: &Document<'_>) -> Result<BTreeMap<u32, AuthoredStem>, String> {
-    let part = one_part(doc)?;
+fn read_authored_markers(
+    part: Node<'_, '_>,
+    timing: &ScoreTiming,
+) -> Result<BTreeMap<u32, AuthoredStem>, String> {
     let mut marks = BTreeMap::new();
     for measure in children_named(part, "measure") {
         for note in children_named(measure, "note") {
@@ -256,12 +471,16 @@ fn read_authored_markers(doc: &Document<'_>) -> Result<BTreeMap<u32, AuthoredSte
                 .attribute("color")
                 .and_then(parse_marker)
                 .ok_or("authored stem without custody marker")?;
+            let time = timing.note(note)?;
             let old = marks.insert(
                 marker,
                 AuthoredStem {
                     direction,
                     pitch: musicxml_pitch(note)?,
                     grace: child(note, "grace").is_some(),
+                    position: time.position,
+                    chord_head: time.chord_head,
+                    hidden: note.attribute("print-object") == Some("no"),
                 },
             );
             if old.is_some() {
@@ -344,12 +563,20 @@ fn native_signature<'a>(chord: Node<'a, '_>) -> Result<NativeChord<'a>, String> 
                     | "grace32after"
             )
         });
+    let duration_type = child_text(chord, "durationType");
+    let no_stem = match child_text(chord, "noStem") {
+        None | Some("0") => false,
+        Some("1") => true,
+        _ => return Err("invalid native noStem property".into()),
+    };
     Ok(NativeChord {
         duration: child_text(chord, "duration"),
-        duration_type: child_text(chord, "durationType"),
+        duration_type,
         dots: child_text(chord, "dots"),
         notes,
         grace,
+        // Stock's TDuration has stems on half notes and on longa.
+        stemless: no_stem || matches!(duration_type, Some("whole" | "breve")),
     })
 }
 
@@ -373,11 +600,16 @@ fn native_marker(note: Node<'_, '_>) -> Result<Option<u32>, String> {
 fn bind_stems(
     marks: &BTreeMap<u32, AuthoredStem>,
     marked_chords: &BTreeMap<ChordKey, Node<'_, '_>>,
+    timing: &ScoreTiming,
 ) -> Result<BTreeMap<ChordKey, Direction>, String> {
     let mut owners = BTreeMap::new();
     let mut seen = BTreeSet::new();
+    let mut source_chords = BTreeMap::new();
+    let mut visible_owners = BTreeMap::new();
     for (&key, &chord) in marked_chords {
         let signature = native_signature(chord)?;
+        let chord_visible = matches!(child_text(chord, "visible"), None | Some("1"));
+        let mut source_head = None;
         for note in children_named(chord, "Note") {
             let Some(marker) = native_marker(note)? else {
                 continue;
@@ -386,13 +618,30 @@ fn bind_stems(
                 .get(&marker)
                 .ok_or("unknown native stem custody marker")?;
             let pitch: i32 = number(child_text(note, "pitch"), "marked native note pitch")?;
-            if pitch != stem.pitch
-                || signature.grace.is_some() != stem.grace
-                || !seen.insert(marker)
+            // The marker identifies the imported voice, whose owning staff
+            // can differ from the displayed staff in a cross-staff chording.
+            let expected = timing.stored_pitch(stem.pitch, key.staff, stem.position)?;
+            if pitch != expected || signature.grace.is_some() != stem.grace || !seen.insert(marker)
             {
                 return Err(format!(
                     "native stem marker lacks unique note custody at {key:?}"
                 ));
+            }
+            if source_head
+                .replace(stem.chord_head)
+                .is_some_and(|head| head != stem.chord_head)
+                || source_chords
+                    .insert(stem.chord_head, key)
+                    .is_some_and(|owner| owner != key)
+            {
+                return Err(format!(
+                    "native stem marker changed chord custody at {key:?}"
+                ));
+            }
+            if chord_visible && !stem.hidden
+                && matches!(child_text(note, "visible"), None | Some("1"))
+            {
+                visible_owners.insert(stem.chord_head, stem.direction);
             }
             if owners
                 .insert(key, stem.direction)
@@ -404,9 +653,16 @@ fn bind_stems(
             }
         }
     }
-    if seen.len() != marks.len() {
+    let unbound = marks
+        .iter()
+        .filter(|(marker, stem)| {
+            !seen.contains(*marker)
+                && (!stem.hidden || visible_owners.get(&stem.chord_head) != Some(&stem.direction))
+        })
+        .count();
+    if unbound != 0 {
         return Err(format!(
-            "stock import retained {}/{} authored stem markers",
+            "stock import retained {}/{} authored stem markers; {unbound} without chord custody",
             seen.len(),
             marks.len()
         ));
@@ -424,126 +680,80 @@ fn fraction(numerator: i64, denominator: i64) -> (i64, i64) {
 
 fn layout_part(doc: &Document<'_>) -> Result<BTreeMap<ChordKey, LayoutChord>, String> {
     let part = one_part(doc)?;
+    let timing = timed_part(part)?;
     let mut chords = BTreeMap::new();
-    let mut divisions = 1_i64;
     for (bar, measure) in children_named(part, "measure").enumerate() {
-        let mut cursor = 0_i64;
-        let mut previous = None;
+        let mut chord_heads = BTreeMap::new();
         let mut ordinals = BTreeMap::<(usize, usize), usize>::new();
-        for element in measure.children().filter(Node::is_element) {
-            match element.tag_name().name() {
-                "attributes" if child(element, "divisions").is_some() => {
-                    let updated = number(child_text(element, "divisions"), "MusicXML divisions")?;
-                    if updated <= 0 || (cursor != 0 && updated != divisions) {
-                        return Err(
-                            "unsupported MusicXML divisions change inside the measure".into()
-                        );
-                    }
-                    divisions = updated;
+        for element in children_named(measure, "note").filter(|note| child(*note, "rest").is_none())
+        {
+            let time = timing.note(element)?;
+            let grace = child(element, "grace").is_some();
+            let staff: usize = number(child_text(element, "staff").or(Some("1")), "layout staff")?;
+            let track: usize = number(child_text(element, "voice"), "layout track")?;
+            let voice = staff
+                .checked_sub(1)
+                .and_then(|staff| staff.checked_mul(NATIVE_VOICES_PER_STAFF))
+                .and_then(|first| first.checked_add(1))
+                .and_then(|first| track.checked_sub(first))
+                .filter(|voice| *voice < NATIVE_VOICES_PER_STAFF)
+                .ok_or("layout track is not bound to a native voice")?;
+            let direction = authored_direction(element)?;
+            // Stock MusicXML re-export writes playback pitch, so use the same
+            // ottava normalization as for the original MusicXML import.
+            let pitch = timing.stored_pitch(musicxml_pitch(element)?, staff, time.position)?;
+            let mut beams = BTreeSet::new();
+            for beam in children_named(element, "beam") {
+                let level = number(beam.attribute("number").or(Some("1")), "beam level")?;
+                let kind = beam
+                    .text()
+                    .ok_or("missing stock beam kind")?
+                    .trim()
+                    .to_owned();
+                beams.insert((level, kind));
+            }
+            let duration = fraction(time.duration, time.divisions);
+            if child(element, "chord").is_some() {
+                let key: ChordKey = *chord_heads
+                    .get(&time.chord_head)
+                    .ok_or("layout chord without preceding note")?;
+                if key.staff != staff || key.voice != voice {
+                    return Err(
+                        "layout chord crosses native staff or voice without identity proof".into(),
+                    );
                 }
-                "forward" | "backup" => {
-                    let ticks: i64 =
-                        number(child_text(element, "duration"), "MusicXML cursor move")?;
-                    if ticks < 0 {
-                        return Err("negative MusicXML cursor movement".into());
-                    }
-                    cursor = if element.has_tag_name("forward") {
-                        cursor.checked_add(ticks)
-                    } else {
-                        cursor.checked_sub(ticks)
-                    }
-                    .filter(|cursor| *cursor >= 0)
-                    .ok_or("invalid MusicXML cursor")?;
-                    previous = None;
+                let chord: &mut LayoutChord = chords
+                    .get_mut(&key)
+                    .ok_or("missing preceding layout chord")?;
+                if chord.grace != grace
+                    || chord.duration != duration
+                    || chord.direction != direction
+                {
+                    return Err(format!("layout chord members disagree at {key:?}"));
                 }
-                "note" => {
-                    let grace = child(element, "grace").is_some();
-                    let duration: i64 = if grace {
-                        0
-                    } else {
-                        number(child_text(element, "duration"), "MusicXML duration")?
-                    };
-                    if duration < 0 {
-                        return Err("negative MusicXML note duration".into());
-                    }
-                    let joins_chord = child(element, "chord").is_some();
-                    let onset = cursor;
-                    if !joins_chord {
-                        cursor = cursor
-                            .checked_add(duration)
-                            .ok_or("MusicXML time overflow")?;
-                    }
-                    if child(element, "rest").is_some() {
-                        previous = None;
-                        continue;
-                    }
-                    let staff: usize =
-                        number(child_text(element, "staff").or(Some("1")), "layout staff")?;
-                    let track: usize = number(child_text(element, "voice"), "layout track")?;
-                    let voice = staff
-                        .checked_sub(1)
-                        .and_then(|staff| staff.checked_mul(NATIVE_VOICES_PER_STAFF))
-                        .and_then(|first| first.checked_add(1))
-                        .and_then(|first| track.checked_sub(first))
-                        .filter(|voice| *voice < NATIVE_VOICES_PER_STAFF)
-                        .ok_or("layout track is not bound to a native voice")?;
-                    let direction = authored_direction(element)?;
-                    let pitch = musicxml_pitch(element)?;
-                    let mut beams = BTreeSet::new();
-                    for beam in children_named(element, "beam") {
-                        let level = number(beam.attribute("number").or(Some("1")), "beam level")?;
-                        let kind = beam
-                            .text()
-                            .ok_or("missing stock beam kind")?
-                            .trim()
-                            .to_owned();
-                        beams.insert((level, kind));
-                    }
-                    let duration = fraction(duration, divisions);
-                    if joins_chord {
-                        let key: ChordKey =
-                            previous.ok_or("layout chord without preceding note")?;
-                        if key.staff != staff || key.voice != voice {
-                            return Err(
-                                "layout chord crosses native staff or voice without identity proof"
-                                    .into(),
-                            );
-                        }
-                        let chord: &mut LayoutChord = chords
-                            .get_mut(&key)
-                            .ok_or("missing preceding layout chord")?;
-                        if chord.grace != grace
-                            || chord.duration != duration
-                            || chord.direction != direction
-                        {
-                            return Err(format!("layout chord members disagree at {key:?}"));
-                        }
-                        chord.notes.push(pitch);
-                        chord.beams.extend(beams);
-                    } else {
-                        let ordinal = ordinals.entry((staff, voice)).or_default();
-                        let key = ChordKey {
-                            staff,
-                            measure: bar + 1,
-                            voice,
-                            ordinal: *ordinal,
-                        };
-                        *ordinal += 1;
-                        chords.insert(
-                            key,
-                            LayoutChord {
-                                notes: vec![pitch],
-                                grace,
-                                onset: fraction(onset, divisions),
-                                duration,
-                                direction,
-                                beams,
-                            },
-                        );
-                        previous = Some(key);
-                    }
-                }
-                _ => {}
+                chord.notes.push(pitch);
+                chord.beams.extend(beams);
+            } else {
+                let ordinal = ordinals.entry((staff, voice)).or_default();
+                let key = ChordKey {
+                    staff,
+                    measure: bar + 1,
+                    voice,
+                    ordinal: *ordinal,
+                };
+                *ordinal += 1;
+                chords.insert(
+                    key,
+                    LayoutChord {
+                        notes: vec![pitch],
+                        grace,
+                        onset: fraction(time.position.1, time.divisions),
+                        duration,
+                        direction,
+                        beams,
+                    },
+                );
+                chord_heads.insert(time.chord_head, key);
             }
         }
     }
@@ -588,6 +798,14 @@ fn plan_stem_edits(
             return Err(format!(
                 "native timing, pitch or beam identity is not bound at {key:?}"
             ));
+        }
+        if signature.stemless && authored.contains_key(&key) {
+            if before.direction.is_some() || after.direction.is_some() || !before.beams.is_empty() {
+                return Err(format!(
+                    "native stemless chord does not match the layout at {key:?}"
+                ));
+            }
+            continue;
         }
         if !authored.contains_key(&key) || !before.beams.is_empty() {
             if before.direction != after.direction {
@@ -779,7 +997,9 @@ pub(super) fn materialize(
     let native_score = native_score(&native_doc)?;
     let marked = native_chords(self::native_score(&marked_import)?)?;
     let native = native_chords(native_score)?;
-    let authored = bind_stems(&read_authored_markers(&source)?, &marked)?;
+    let part = one_part(&source)?;
+    let timing = timed_part(part)?;
+    let authored = bind_stems(&read_authored_markers(part, &timing)?, &marked, &timing)?;
     let direct = layout_part(&parse_xml(direct_layout_xml)?)?;
     let reopened = layout_part(&parse_xml(reopened_layout_xml)?)?;
     let mut edits = plan_stem_edits(&marked, &native, &authored, &direct, &reopened)?;
@@ -803,4 +1023,138 @@ pub(super) fn materialize(
     let output = edits_applied(native_mscx, edits)?;
     parse_xml(&output)?;
     Ok(output)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn musicxml(body: &str) -> String {
+        format!("<score-partwise><part>{body}</part></score-partwise>")
+    }
+
+    fn stock_xml(body: &str) -> String {
+        format!(
+            r#"<museScore><Score><Staff id="1"><Measure><voice>{body}</voice></Measure></Staff></Score></museScore>"#
+        )
+    }
+
+    fn ottava(kind: &str, size: u32, staff: u32) -> String {
+        format!(
+            r#"<direction><direction-type><octave-shift type="{kind}" size="{size}"/></direction-type><staff>{staff}</staff></direction>"#
+        )
+    }
+
+    fn note(stem: &str, step: &str, prefix: &str, attributes: &str) -> String {
+        format!(
+            "<note{attributes}>{prefix}<pitch><step>{step}</step><octave>6</octave></pitch><duration>1</duration><voice>1</voice><stem>{stem}</stem></note>"
+        )
+    }
+
+    #[test]
+    fn stock_ottavas_follow_their_staff_and_apply_the_post_boundary_state() {
+        let c = note("up", "C", "", "");
+        let lower_c = c.replace("<voice>1</voice>", "<voice>5</voice><staff>2</staff>");
+        let first = ottava("down", 15, 1);
+        let stop_first = ottava("stop", 15, 1);
+        let replacement = ottava("down", 8, 1);
+        let continued = ottava("continue", 8, 1);
+        let stop = ottava("stop", 8, 1);
+        let lower_start = ottava("up", 8, 2);
+        let lower_stop = ottava("stop", 8, 2);
+        let raw = musicxml(&format!(
+            "<measure>{first}{c}{replacement}{stop_first}{c}{continued}
+            <backup><duration>2</duration></backup>{lower_start}{lower_c}{lower_stop}{lower_c}</measure>
+            <measure>{continued}{c}{stop}{c}</measure>",
+        ));
+        let doc = parse_xml(&raw).unwrap();
+        let layout = layout_part(&doc).unwrap();
+        let pitches: Vec<_> = layout.values().map(|chord| chord.notes[0]).collect();
+        assert_eq!(pitches, [60, 72, 72, 84, 96, 84]);
+    }
+
+    fn bind_test_stems(
+        source: &str,
+        native: &str,
+    ) -> Result<BTreeMap<ChordKey, Direction>, String> {
+        let source = mark_stems(source)?;
+        let doc = parse_xml(&source)?;
+        let part = one_part(&doc)?;
+        let timing = timed_part(part)?;
+        let native_doc = parse_xml(native)?;
+        bind_stems(
+            &read_authored_markers(part, &timing)?,
+            &native_chords(native_score(&native_doc)?)?,
+            &timing,
+        )
+    }
+
+    #[test]
+    fn stock_can_bind_a_source_chord_member_timed_by_a_rest() {
+        let start = ottava("down", 8, 1);
+        let stop = ottava("stop", 8, 1);
+        let pitched = note("up", "C", "<chord/>", "");
+        let source = musicxml(&format!(
+            "<measure><forward><duration>1</duration></forward>{start}<note><rest/><duration>1</duration></note>{pitched}{stop}</measure>"
+        ));
+        let native = stock_xml(
+            r#"<Chord><durationType>quarter</durationType><Note><pitch>72</pitch><color r="113" g="0" b="0"/></Note></Chord>"#,
+        );
+        assert_eq!(bind_test_stems(&source, &native).unwrap().len(), 1);
+        assert!(layout_part(&parse_xml(&source).unwrap()).is_err());
+    }
+
+    #[test]
+    fn missing_hidden_marker_needs_a_visible_bound_carrier_in_its_own_chord() {
+        let head = note("up", "C", "", "");
+        let hidden = note("up", "E", "<chord/>", r#" print-object="no""#);
+        let source = musicxml(&format!("<measure>{head}{hidden}</measure>"));
+        let native = stock_xml(
+            r#"<Chord><durationType>quarter</durationType><Note><pitch>84</pitch><color r="113" g="0" b="0"/></Note></Chord>"#,
+        );
+        assert_eq!(bind_test_stems(&source, &native).unwrap().len(), 1);
+        assert!(bind_test_stems(&source.replace(" print-object=\"no\"", ""), &native).is_err());
+        assert!(bind_test_stems(&source.replace("<chord/>", ""), &native).is_err());
+        assert!(
+            bind_test_stems(
+                &source.replace(&hidden, &hidden.replace("up", "down")),
+                &native
+            )
+            .is_err()
+        );
+        assert!(bind_test_stems(&source, &native.replace("<pitch>84", "<pitch>72")).is_err());
+        assert!(
+            bind_test_stems(
+                &source,
+                &native.replace("<Note>", "<Note><visible>0</visible>")
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn a_stemless_whole_does_not_authorize_an_unbound_half_note() {
+        let source = musicxml(&format!("<measure>{}</measure>", note("none", "C", "", "")));
+        let doc = parse_xml(&source).unwrap();
+        let layout = layout_part(&doc).unwrap();
+        let key = *layout.keys().next().unwrap();
+        let authored = BTreeMap::from([(key, Direction::Down)]);
+        let native_xml = stock_xml(
+            "<Chord><durationType>whole</durationType><Note><pitch>84</pitch></Note></Chord>",
+        );
+        let doc = parse_xml(&native_xml).unwrap();
+        let native = native_chords(native_score(&doc).unwrap()).unwrap();
+        assert!(
+            plan_stem_edits(&native, &native, &authored, &layout, &layout)
+                .unwrap()
+                .is_empty()
+        );
+        let half_xml = native_xml.replace("whole", "half");
+        let doc = parse_xml(&half_xml).unwrap();
+        let native = native_chords(native_score(&doc).unwrap()).unwrap();
+        assert!(matches!(
+            plan_stem_edits(&native, &native, &authored, &layout, &layout),
+            Err(error) if error.contains("missing effective standalone stem direction")
+        ));
+    }
 }

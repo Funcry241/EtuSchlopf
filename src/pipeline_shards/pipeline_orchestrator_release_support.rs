@@ -530,6 +530,11 @@ fn run_render_pdf_source_selection_stage(
         match render.status {
             RenderStatus::Written | RenderStatus::WrittenButNonZeroExit => {
                 pdf_actual_pages = count_pdf_pages(&source.pdf_out);
+                PROJECT_OUTPUT_FILES.with_borrow_mut(|output| {
+                    if let Some(output) = output {
+                        output.pdf_written = pdf_actual_pages.is_some();
+                    }
+                });
             }
             RenderStatus::NoRenderer | RenderStatus::RendererFailed => {}
         };

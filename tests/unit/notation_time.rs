@@ -212,6 +212,23 @@ fn genesis_binds_temporal_meaning_and_preserves_the_identity_projection() {
 }
 
 #[test]
+fn committing_the_terminal_metric_binds_the_new_genesis_horizon() {
+    let source = decoded(&[(0, 0, 1632, 60)], 384, &[(0, 4, 2)]);
+    let mut plan = NotationTimePlan::from_source(&source).unwrap();
+    assert_eq!(plan.provisional_note_end(), Some(408));
+    assert_eq!(plan.bind_productive_plan("source_plan"), "source_plan");
+    let committed = plan.metric.without_terminal_reserve(408, 384).unwrap();
+    plan.commit_written_metric(committed);
+    assert_eq!(plan.metric.ordinal_at(407), Some(1));
+    assert_eq!(plan.measure(1).unwrap().start, 384);
+    assert_eq!(plan.written_metric().len(), 1);
+    assert_eq!(plan.written_metric().ordinal_at(407), None);
+    assert_eq!(plan.written_sustain_interval(0).unwrap(), 0..408);
+    assert_ne!(plan.bind_productive_plan("source_plan"), "source_plan");
+    assert_eq!(plan.source_event(0).unwrap().len, 408);
+}
+
+#[test]
 fn odd_three_unit_lengths_and_onsets_are_refused_before_serialization() {
     for value in [9_u64, 15] {
         let length_case = decoded(&[(0, 0, value * 4, 72), (0, 384, 384, 74)], 384, &[(0, 4, 2)]);
@@ -472,6 +489,7 @@ fn embedded_note_evidence_binds_a_freely_played_triple_meter_pickup() {
         let source = decoded_with_markers(&notes, 384, &[(0, 3, 2)], &markers);
         let plan = NotationTimePlan::from_midi(&source).unwrap();
         assert!(plan.preserves_attacks());
+        assert_eq!(plan.provisional_note_end(), None);
         assert_eq!(plan.measure(0).unwrap().end, 96);
         assert_eq!(plan.measure(1).unwrap().end, 384);
         assert_eq!(plan.event(1).unwrap().kind, NotationEventKind::Grace { host: 2 });

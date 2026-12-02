@@ -710,11 +710,55 @@ pub(super) fn render_pdf_if_possible(
             probe_identity: None,
         };
     }
+    let project_source = project.map(|(source, _)| source);
+    let previous_native = project_source.and_then(native_mscx::owned_previous_native);
+    let archived_native = project_source
+        .filter(|_| previous_native.is_none())
+        .map(native_mscx::archive_unbound_native)
+        .transpose()
+        .map(Option::flatten);
+    let archive_line = match archived_native {
+        Ok(Some(archive)) => {
+            let line = archive.report_line();
+            eprintln!("ETUSCHLOPF: {line}");
+            Some(line)
+        }
+        Ok(None) => None,
+        Err(error) => {
+            let message = format!("PDF-Ausgabe blockiert: {error:#}");
+            eprintln!("ETUSCHLOPF: {message}");
+            return RenderResult {
+                message,
+                status: RenderStatus::RendererFailed,
+                probe_identity: None,
+            };
+        }
+    };
+    let legacy_pdf = || {
+        if let Some(source) = project_source {
+            let admission = (|| {
+                if let Some(hash) = previous_native.as_deref() {
+                    native_mscx::check_native_output_ownership(source, Some(hash))?;
+                    native_mscx::withdraw_previous_native(source, hash)?;
+                }
+                native_mscx::check_native_output_ownership(source, None)
+            })();
+            if let Err(error) = admission {
+                let message = format!("PDF-Ausgabe blockiert: {error:#}");
+                eprintln!("ETUSCHLOPF: {message}");
+                return RenderResult {
+                    message,
+                    status: RenderStatus::RendererFailed,
+                    probe_identity: None,
+                };
+            }
+        }
+        render_finalized_pdf_if_possible(input_musicxml, output_pdf, slur_plan)
+    };
     let mut rendered = match (project, before_renderer.as_deref()) {
         (Some((source, preview)), Some(bytes))
             if persisted_schema_gate_line.is_some() && slur_plan.is_none() =>
         {
-            let previous_native = native_mscx::owned_previous_native(source);
             match native_mscx::render_native(
                 input_musicxml,
                 bytes,
@@ -724,14 +768,7 @@ pub(super) fn render_pdf_if_possible(
             ) {
                 Ok(Some(native)) => native,
                 attempt => {
-                    let mut legacy = render_finalized_pdf_if_possible(input_musicxml, output_pdf, slur_plan);
-                    if legacy.status == RenderStatus::Written
-                        && let Some(previous_hash) = previous_native
-                        && let Err(error) = native_mscx::withdraw_previous_native(source, &previous_hash)
-                    {
-                        legacy.status = RenderStatus::RendererFailed;
-                        legacy.message = format!("{}\nFrühere native Satzquelle konnte nicht zurückgezogen werden: {error}", legacy.message);
-                    }
+                    let mut legacy = legacy_pdf();
                     if let Err(error) = attempt {
                         legacy.message = format!("{}\nNative Satzquelle: Gruppenbeleg offen; {error:#}", legacy.message);
                     }
@@ -739,8 +776,12 @@ pub(super) fn render_pdf_if_possible(
                 }
             }
         }
-        _ => render_finalized_pdf_if_possible(input_musicxml, output_pdf, slur_plan),
+        _ => legacy_pdf(),
     };
+    if let Some(line) = archive_line {
+        rendered.message.push('\n');
+        rendered.message.push_str(&line);
+    }
     let after_renderer = load_musicxml_bytes_for_renderer_guard(input_musicxml);
     let renderer_musicxml_unchanged =
         before_renderer.is_some() && before_renderer == after_renderer;

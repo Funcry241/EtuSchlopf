@@ -122,6 +122,7 @@ impl HorizontalLayoutPlannedSlot {
 #[derive(Debug, Clone)]
 struct HorizontalLayoutPlan {
     manual_page_target: bool,
+    terminal_rest_reserve: Option<crate::midi_seed::TerminalRestLayoutReserve>,
     slots: Vec<HorizontalLayoutPlannedSlot>,
 }
 
@@ -231,6 +232,7 @@ impl HorizontalLayoutPlan {
 
 struct HorizontalLayoutPlanBuilder {
     manual_page_target: bool,
+    terminal_rest_reserve: Option<crate::midi_seed::TerminalRestLayoutReserve>,
     slots: Vec<HorizontalLayoutPlannedSlot>,
 }
 
@@ -250,7 +252,11 @@ impl HorizontalLayoutPlanBuilder {
                 .map(HorizontalLayoutPlannedSlot::from_seed)
                 .collect::<Vec<_>>()
         };
-        let builder = Self { slots, manual_page_target: seed.manual_page_target };
+        let builder = Self {
+            slots,
+            manual_page_target: seed.manual_page_target,
+            terminal_rest_reserve: seed.terminal_rest_reserve,
+        };
         if !builder.working_xml_is_compatible(materialized_xml)? {
             anyhow::bail!(
                 "HorizontalLayoutPlanMaterializationClosure: struktureller Layout-Seed und noch unmaterialisiertes Arbeits-XML sind nicht kompatibel"
@@ -278,6 +284,7 @@ impl HorizontalLayoutPlanBuilder {
         }
         Ok(Self {
             manual_page_target: seed.manual_page_target,
+            terminal_rest_reserve: seed.terminal_rest_reserve,
             slots: seed
                 .slots
                 .iter()
@@ -387,6 +394,7 @@ impl HorizontalLayoutPlanBuilder {
     fn close(self) -> anyhow::Result<HorizontalLayoutPlan> {
         let plan = HorizontalLayoutPlan {
             manual_page_target: self.manual_page_target,
+            terminal_rest_reserve: self.terminal_rest_reserve,
             slots: self.slots,
         };
         if !plan.provenance_complete() {
@@ -446,6 +454,7 @@ mod horizontal_layout_decision_plan_tests {
         let xml = r#"<score><part><measure number="alpha"></measure><measure number="beta"><print new-system="yes"/></measure></part></score>"#;
         let seed = HorizontalLayoutSeedPlan {
             manual_page_target: false,
+            terminal_rest_reserve: None,
             slots: vec![
                 HorizontalLayoutSeedSlot {
                     starts_new_system: false,
@@ -483,7 +492,7 @@ mod horizontal_layout_decision_plan_tests {
                 xml.push_str(&format!(r#"<measure number="{label}-{ordinal}">{print}</measure>"#));
             }
             xml.push_str("</part></score>");
-            let seed = HorizontalLayoutSeedPlan { manual_page_target: false, slots };
+            let seed = HorizontalLayoutSeedPlan { slots, ..HorizontalLayoutSeedPlan::default() };
             let mut builder = HorizontalLayoutPlanBuilder::from_seed(&seed, &xml).unwrap();
             builder.plan_new_system(page_slot, HorizontalLayoutDecisionOwner::VisualLayoutPressure);
             let plan = builder.close().unwrap();
@@ -503,6 +512,7 @@ mod horizontal_layout_decision_plan_tests {
         let xml = r#"<score><part><measure number="alpha"></measure><measure number="beta"><print new-system="yes"/></measure><measure number="gamma"><print new-page="yes"/></measure></part></score>"#;
         let seed = HorizontalLayoutSeedPlan {
             manual_page_target: false,
+            terminal_rest_reserve: None,
             slots: vec![
                 HorizontalLayoutSeedSlot::default(),
                 HorizontalLayoutSeedSlot {

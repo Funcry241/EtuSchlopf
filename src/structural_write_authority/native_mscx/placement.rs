@@ -4,9 +4,10 @@
 //! must still print the intended contour and preserve all other evidence.
 
 use super::{
-    PREVIEW_RESERVE,
-    native_observe::{BoundRest, Observation, RestPlacement},
+    Locator, PREVIEW_RESERVE,
+    native_observe::{BoundRest, Observation, RestEnvelope, RestPlacement},
 };
+use std::collections::BTreeSet;
 
 // Small horizontal corrections have a finer grid; the coarser grid spans
 // the complete proved rhythmic cell, including its two endpoints.
@@ -110,33 +111,62 @@ fn signed_steps(step: i32) -> impl Iterator<Item = i32> {
 }
 
 pub(crate) fn plans(observation: &Observation) -> Option<Vec<Vec<RestPlacement>>> {
-    let mut choices = observation
+    let mut rests = observation
         .rests
         .iter()
         .filter(|rest| rest.needs_placement)
-        .map(candidates)
         .collect::<Vec<_>>();
-    if choices.is_empty() {
-        return Some(vec![Vec::new()]);
+    rests.sort_by_key(|rest| rest.id);
+    let mut legacy = Vec::new();
+    let mut additional = Vec::new();
+    for rest in rests {
+        let group = if rest.optional {
+            &mut additional
+        } else {
+            &mut legacy
+        };
+        group.push(Choice {
+            id: rest.id,
+            options: candidates(rest),
+            envelope: observation.rest_envelope(rest)?,
+        });
     }
-    if choices.iter().any(Vec::is_empty) {
-        return None;
-    }
-    choices.sort_by_key(|options| options[0].id);
 
-    // Let each bound occurrence take precedence if an earlier choice blocks
-    // a later cell. The first complete placement then anchors independent
-    // alternatives for native re-export.
-    let first = (0..choices.len()).find_map(|pivot| resolve(observation, &choices, pivot))?;
-    let mut results = Vec::new();
-    for (i, chosen) in first.iter().enumerate() {
-        let options = &choices[i];
-        let mut locked = first.clone();
+    // Keep the V candidate order within each independent component. New
+    // pauses stay fixed while establishing this incumbent.
+    let old_choices: Vec<_> = legacy.iter().collect();
+    let incumbent = extend_by_component(observation, &legacy, &[])?;
+    let first = extend_by_component(observation, &additional, &incumbent)?;
+
+    // Keep the original proof and its bounded alternatives in order. The
+    // reopen can use them if it cannot reproduce an additional glyph.
+    if !incumbent.is_empty() && first != incumbent {
+        let mut results = vec![first];
+        results.extend(alternatives(observation, incumbent, &old_choices)?);
+        return Some(results);
+    }
+    let choices: Vec<_> = legacy.iter().chain(&additional).collect();
+    alternatives(observation, first, &choices)
+}
+
+fn alternatives(
+    observation: &Observation,
+    primary: Vec<RestPlacement>,
+    choices: &[&Choice],
+) -> Option<Vec<Vec<RestPlacement>>> {
+    let moving = observation.moving_atoms(primary.iter().map(|plan| plan.id))?;
+    let mut results = vec![primary.clone()];
+    for (i, chosen) in primary.iter().enumerate() {
+        let options = &choices
+            .iter()
+            .find(|choice| choice.id == chosen.id)?
+            .options;
+        let mut locked = primary.clone();
         locked.remove(i);
         if let Some(alternate) = options
             .iter()
             .filter(|p| *p != chosen)
-            .find(|p| observation.candidate_clear(p.id, p.dx, p.dy, &locked))
+            .find(|&&plan| observation.candidate_clear(plan, &moving, &locked))
         {
             locked.insert(i, *alternate);
             if observation.joint_clear(&locked) {
@@ -144,23 +174,93 @@ pub(crate) fn plans(observation: &Observation) -> Option<Vec<Vec<RestPlacement>>
             }
         }
     }
-    results.insert(0, first);
     Some(results)
+}
+
+struct Choice {
+    id: usize,
+    options: Vec<RestPlacement>,
+    envelope: RestEnvelope,
+}
+
+/// A component boundary proves that neither a candidate nor its unchanged
+/// outline can obstruct its neighbors in another component.
+fn extend_by_component(
+    observation: &Observation,
+    choices: &[Choice],
+    incumbent: &[RestPlacement],
+) -> Option<Vec<RestPlacement>> {
+    let mut unassigned: BTreeSet<_> = choices
+        .iter()
+        .enumerate()
+        .filter_map(|(i, choice)| (!choice.options.is_empty()).then_some(i))
+        .collect();
+    let mut moves = incumbent.to_vec();
+    while let Some(first) = unassigned.pop_first() {
+        let mut component = vec![first];
+        let mut current = 0;
+        while let Some(&seed) = component.get(current) {
+            let adjacent: Vec<_> = unassigned
+                .iter()
+                .copied()
+                .filter(|&j| choices[seed].envelope.interacts(choices[j].envelope))
+                .collect();
+            for index in adjacent {
+                unassigned.remove(&index);
+                component.push(index);
+            }
+            current += 1;
+        }
+        component.sort_unstable();
+        let members: Vec<_> = component.into_iter().map(|i| &choices[i]).collect();
+        if let Some(planned) = resolve_choices(observation, &members, incumbent) {
+            moves.extend(planned);
+        }
+    }
+    moves.sort_by_key(|plan| plan.id);
+    observation.joint_clear(&moves).then_some(moves)
+}
+
+fn resolve_choices(
+    observation: &Observation,
+    choices: &[&Choice],
+    incumbent: &[RestPlacement],
+) -> Option<Vec<RestPlacement>> {
+    if choices.is_empty() {
+        return Some(Vec::new());
+    }
+    if choices.iter().any(|choice| choice.options.is_empty()) {
+        return None;
+    }
+    let moving = observation.moving_atoms(
+        choices
+            .iter()
+            .map(|choice| choice.id)
+            .chain(incumbent.iter().map(|plan| plan.id)),
+    )?;
+    (0..choices.len()).find_map(|pivot| resolve(observation, choices, pivot, incumbent, &moving))
 }
 
 fn resolve(
     observation: &Observation,
-    choices: &[Vec<RestPlacement>],
+    choices: &[&Choice],
     pivot: usize,
+    incumbent: &[RestPlacement],
+    moving: &BTreeSet<Locator>,
 ) -> Option<Vec<RestPlacement>> {
     let (earlier, from_pivot) = choices.split_at(pivot);
-    let mut placed = Vec::with_capacity(choices.len());
-    for options in from_pivot.iter().chain(earlier) {
-        let candidate = options
+    let mut placed = incumbent.to_vec();
+    for choice in from_pivot.iter().chain(earlier) {
+        let candidate = choice
+            .options
             .iter()
-            .find(|p| observation.candidate_clear(p.id, p.dx, p.dy, &placed))?;
+            .find(|&&plan| observation.candidate_clear(plan, moving, &placed))?;
         placed.push(*candidate);
     }
-    placed.sort_by_key(|p| p.id);
-    observation.joint_clear(&placed).then_some(placed)
+    if !observation.joint_clear(&placed) {
+        return None;
+    }
+    let mut result = placed.split_off(incumbent.len());
+    result.sort_by_key(|p| p.id);
+    Some(result)
 }

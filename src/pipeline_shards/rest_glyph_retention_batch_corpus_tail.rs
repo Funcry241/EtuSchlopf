@@ -386,7 +386,7 @@ fn run_all_batch_orchestrator(corpus_out: &Path, jobs: &str, writer_trace: Optio
             done_units += 1;
 
             batch_progress(project_progress.snapshot(done_units, 1, completed_projects, phases[1]));
-            observed_corpus_try!(purge_batch_project_outputs(&task.project));
+            observed_corpus_try!(purge_batch_project_outputs(Path::new(&task.project)));
             done_units += 1;
 
             batch_progress(project_progress.snapshot(done_units, 2, completed_projects, phases[2]));
@@ -519,12 +519,23 @@ fn run_all_batch_orchestrator(corpus_out: &Path, jobs: &str, writer_trace: Optio
 
             batch_progress(project_progress.snapshot(done_units, 4, completed_projects, phases[4]));
             if !completed.task.expected.result.exists() {
+                let native_output_error = if missing_for_project.contains(&completed.task.expected.pdf) {
+                    crate::source::resolve_source_plan(Some(Path::new(&completed.task.project)), None, None, None)
+                        .ok()
+                        .and_then(|source| render::native_mscx::check_native_output_ownership(&source, None).err())
+                } else {
+                    None
+                };
+                let failure = native_output_error.as_ref().map_or_else(
+                    || ProjectFailure::MissingChildReport(status.code()),
+                    ProjectFailure::NativeOutputOwnership,
+                );
                 observed_corpus_try!(write_batch_failure_result(
                     &completed.task.project,
                     &completed.task.wav_path,
                     &completed.task.midi_path,
                     &completed.task.expected,
-                    status.code(),
+                    failure,
                     &missing_for_project,
                     page_count_preference_shadow_line.as_deref(),
                 ));
@@ -795,14 +806,104 @@ fn natural_part(raw: &str, digits: bool) -> NaturalSortPart {
     }
 }
 
-fn purge_batch_project_outputs(project: &str) -> anyhow::Result<()> {
-    let expected = expected_batch_outputs(project);
-    for path in [&expected.musicxml, &expected.render_musicxml, &expected.pdf, &expected.result] {
-        if path.exists() {
-            std::fs::remove_file(path).with_context(|| format!("Konnte alte Batch-Ausgabe nicht entfernen: {}", path.display()))?;
+fn purge_batch_project_outputs(project: &Path) -> anyhow::Result<()> {
+    let source = crate::source::resolve_source_plan(Some(project), None, None, None)?;
+    purge_previous_report_outputs(&source)
+}
+
+#[cfg(test)]
+mod batch_native_output_tests {
+    use super::purge_batch_project_outputs;
+    use crate::{pipeline::render::native_mscx, source::{SourcePlan, resolve_source_plan}};
+    use std::{fs, path::PathBuf, sync::atomic::{AtomicUsize, Ordering}};
+
+    struct Fixture {
+        root: PathBuf,
+        project: PathBuf,
+        source: SourcePlan,
+    }
+
+    impl Fixture {
+        fn new() -> Self {
+            static NEXT: AtomicUsize = AtomicUsize::new(0);
+            let root = std::env::temp_dir().join(format!(
+                "etuschlopf-batch-native-output-{}-{}",
+                std::process::id(),
+                NEXT.fetch_add(1, Ordering::Relaxed),
+            ));
+            fs::create_dir(&root).unwrap();
+            let project = root.join("Native Pärchen");
+            let source = resolve_source_plan(Some(&project), None, None, None).unwrap();
+            fs::write(&source.expected_midi, b"synthetic midi input").unwrap();
+            fs::write(&source.expected_wav, b"synthetic wav input").unwrap();
+            Self { root, project, source }
+        }
+
+        fn native(&self) -> PathBuf {
+            self.source.pdf_out.with_extension("mscx")
+        }
+
+        fn write_bound_pair(&self, native: &[u8], pdf: &[u8]) {
+            fs::write(self.native(), native).unwrap();
+            fs::write(&self.source.pdf_out, pdf).unwrap();
+            let native_hash = crate::sha256::hex(native);
+            let pdf_hash = crate::sha256::hex(pdf);
+            fs::write(&self.source.report_out, format!(
+                "PDF-Datei-Fingerprint: PdfFileSha256 {pdf_hash}; PdfBytes {}.\nNativeMscxFileSha256 {native_hash}\n",
+                pdf.len(),
+            )).unwrap();
         }
     }
-    Ok(())
+
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.root);
+        }
+    }
+
+    #[test]
+    fn fresh_and_repeated_batch_runs_can_publish_their_own_bound_pair() {
+        let fixture = Fixture::new();
+        for generation in 1..=2 {
+            purge_batch_project_outputs(&fixture.project).unwrap();
+            assert!(!fixture.native().exists());
+            assert!(fixture.source.output_paths().iter().all(|path| !path.exists()));
+            native_mscx::check_native_output_ownership(&fixture.source, None).unwrap();
+            fixture.write_bound_pair(
+                format!("native generation {generation}").as_bytes(),
+                format!("pdf generation {generation}").as_bytes(),
+            );
+            assert!(native_mscx::owned_previous_native(&fixture.source).is_some());
+        }
+    }
+
+    #[test]
+    fn invalidating_either_previous_hash_preserves_the_native_file_and_blocks_pdf() {
+        for case in ["changed native", "changed PDF", "foreign without report"] {
+            let fixture = Fixture::new();
+            let native = fixture.native();
+            let source = &fixture.source;
+            if case == "foreign without report" {
+                fs::write(&native, b"foreign native").unwrap();
+            } else {
+                fixture.write_bound_pair(b"original native", b"original PDF");
+                let changed = if case == "changed native" { &native } else { &source.pdf_out };
+                fs::write(changed, b"user edit").unwrap();
+            }
+            let before = fs::read(&native).unwrap();
+            assert!(native_mscx::owned_previous_native(source).is_none(), "{case}");
+            purge_batch_project_outputs(&fixture.project).unwrap();
+            let error = native_mscx::check_native_output_ownership(source, None).unwrap_err();
+            assert!(error.to_string().contains("nicht an eine frühere eigene Ausgabe gebunden"), "{case}");
+            assert_eq!(fs::read(&native).unwrap(), before, "{case}");
+            assert!(!source.pdf_out.exists(), "{case}");
+        }
+    }
+}
+
+enum ProjectFailure<'a> {
+    MissingChildReport(Option<i32>),
+    NativeOutputOwnership(&'a anyhow::Error),
 }
 
 fn write_batch_failure_result(
@@ -810,7 +911,7 @@ fn write_batch_failure_result(
     wav_path: &Path,
     midi_path: &Path,
     expected: &BatchExpectedOutputs,
-    exit_code: Option<i32>,
+    failure: ProjectFailure<'_>,
     missing_outputs: &[PathBuf],
     page_count_preference_shadow_line: Option<&str>,
 ) -> anyhow::Result<()> {
@@ -821,9 +922,19 @@ fn write_batch_failure_result(
     out.push_format_args(format_args!("Partitur: {project}\n"));
     out.push_static_named_report_line_v766("Ergebnis", " FEHLER");
     out.push_static_named_report_line_v766("Blocker", " 1 | Warnungen: 0 | Hinweise: 0\n");
-    out.push_static_section_header_v795("BATCH-PROJEKT-FEHLER", "--------------------");
-    out.push_str("Der --all-Orchestrator hat die Einzelpipeline gestartet, aber keine eigene Projekt-Result-Datei erhalten.\n");
-    out.push_format_args(format_args!("ExitCode: {}\n", exit_code.map_or_else(|| "n/a".to_string(), |v| v.to_string())));
+    let report_summary = match failure {
+        ProjectFailure::NativeOutputOwnership(error) => {
+            out.push_static_section_header_v795("NATIVE SATZQUELLE", "-----------------");
+            out.push_format_args(format_args!("PDF-Ausgabe blockiert: {error:#}\n"));
+            " native_output_ownership_blocks_pdf"
+        }
+        ProjectFailure::MissingChildReport(exit_code) => {
+            out.push_static_section_header_v795("BATCH-PROJEKT-FEHLER", "--------------------");
+            out.push_str("Der --all-Orchestrator hat die Einzelpipeline gestartet, aber keine eigene Projekt-Result-Datei erhalten.\n");
+            out.push_format_args(format_args!("ExitCode: {}\n", exit_code.map_or_else(|| "n/a".to_string(), |v| v.to_string())));
+            " batch_project_pipeline_failed_result_wrapper_created"
+        }
+    };
     out.push_format_args(format_args!("WAV: {}\n", wav_path.display()));
     out.push_format_args(format_args!("MIDI: {}\n", midi_path.display()));
     out.push_format_args(format_args!("Erwartet: {} | {} | {} | {}\n", expected.musicxml.display(), expected.render_musicxml.display(), expected.pdf.display(), expected.result.display()));
@@ -840,7 +951,7 @@ fn write_batch_failure_result(
             "batch_child_stdout_capture",
         );
     }
-    out.push_static_named_report_line_v766("Urteil", " batch_project_pipeline_failed_result_wrapper_created");
+    out.push_static_named_report_line_v766("Urteil", report_summary);
     std::fs::write(&expected.result, out).with_context(|| format!("Konnte Batch-Fehlerresultat nicht schreiben: {}", expected.result.display()))
 }
 

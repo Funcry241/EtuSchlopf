@@ -53,14 +53,15 @@ pub(crate) fn report(
     let [part] = score.parts.as_slice() else {
         anyhow::bail!("Unsupported part domain");
     };
+    let metric = time.written_metric();
     ensure!(
-        part.measures.len() == time.metric.len(),
+        part.measures.len() == metric.len(),
         "Different metric extents"
     );
 
     let mut by_measure = BTreeMap::new();
     for (index, measure) in part.measures.iter().enumerate() {
-        let bar = time.measure(index)?;
+        let bar = metric.measure(index).context("Missing written measure")?;
         let rendered = measure.expected;
         ensure!(
             rendered.denominator > 0
@@ -68,7 +69,7 @@ pub(crate) fn report(
                 && exact_ticks(
                     rendered.numerator / rendered.denominator,
                     measure.divisions,
-                    time.metric.divisions
+                    metric.divisions
                 ) == Some(bar.end - bar.start),
             "Different measure duration"
         );
@@ -102,10 +103,10 @@ pub(crate) fn report(
         let (bar, divisions, pitched) =
             by_measure.get(&measure).context("Missing bound measure")?;
         let event = pitched.get(ordinal).context("Missing bound occurrence")?;
-        let onset = exact_ticks(event.start, *divisions, time.metric.divisions)
+        let onset = exact_ticks(event.start, *divisions, metric.divisions)
             .and_then(|position| bar.start.checked_add(position))
             .context("Inexact onset")?;
-        let end = exact_ticks(event.duration, *divisions, time.metric.divisions)
+        let end = exact_ticks(event.duration, *divisions, metric.divisions)
             .and_then(|duration| onset.checked_add(duration))
             .context("Inexact release")?;
         ensure!(
@@ -124,10 +125,10 @@ pub(crate) fn report(
     for ((source, attack), mut fragments) in chains {
         let interval = time.written_sustain_interval(source)?;
         let (onset, release) = (interval.start, interval.end);
-        let Some(index) = time.metric.ordinal_at(onset) else {
+        let Some(index) = metric.ordinal_at(onset) else {
             continue;
         };
-        let boundary = time.measure(index)?.end;
+        let boundary = metric.measure(index).context("Missing written measure")?.end;
         if truncated_at_boundary(&mut fragments, onset, boundary, release) {
             findings.push(format!("source={source} attack={attack} measure={} onset={onset} represented_end={boundary} source_end={release}", index + 1));
         }
@@ -135,7 +136,7 @@ pub(crate) fn report(
     Ok(format!(
         "CrossBarSourceSustainReadback: status=bound findings={} divisions={} authority=none\n{}",
         findings.len(),
-        time.metric.divisions,
+        metric.divisions,
         findings.join("\n")
     ))
 }

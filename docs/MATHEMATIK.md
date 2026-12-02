@@ -1,6 +1,6 @@
 # Mathematik in EtuSchlopf
 
-**Wie lange soll eine gespielte Note im Notenbild stehen?** EtuSchlopf leitet die Dauer einer frei gespielten Klaviernote aus den Einsätzen, der Artikulation und den gleichzeitig laufenden Stimmen ab. Beim Vergleich mit einer Druckvorlage lassen sich Einsatz, Tonhöhe und geschriebene Dauer einzeln prüfen. Die folgenden Formeln beschreiben diese Entscheidungen und die Grenzen der Auswertung. [Aktuelle Referenzen](examples/README.md#aktuelle-referenzen) · [Windows-Einzelbeleg r2070](evidence/r2070/README.md) · [Windows-Vollkorpus r2067](evidence/r2067/README.md)
+**Wie lange soll eine gespielte Note im Notenbild stehen?** EtuSchlopf leitet die Dauer einer frei gespielten Klaviernote aus den Einsätzen, der Artikulation und den gleichzeitig laufenden Stimmen ab. Beim Vergleich mit einer Druckvorlage lassen sich Einsatz, Tonhöhe und geschriebene Dauer einzeln prüfen. Die folgenden Formeln beschreiben diese Entscheidungen und die Grenzen der Auswertung. [Aktuelle Referenzen](examples/README.md#aktuelle-referenzen) · [Windows-Vollkorpus r2076](evidence/r2076/README.md) · [Windows-Einzelbeleg r2070](evidence/r2070/README.md) · [Windows-Vollkorpus r2067](evidence/r2067/README.md)
 
 Diese Seite bündelt die Mathematik des Projekts. Für einen Verweis genügt die Kapitelnummer, etwa [Kapitel 3.2 · Folgeeinsatz oder Akkordende](#kapitel-3-2). Bestehende Kapitel behalten ihre Nummer.
 
@@ -68,7 +68,7 @@ Diese Seite bündelt die Mathematik des Projekts. Für einen Verweis genügt die
 | --- | --- |
 | Wie gelangt eine frei gespielte Note in den gedruckten Takt? | [Kapitel 3 · Vom Anschlag zur geschriebenen Dauer](#kapitel-3) |
 | Welche Zusammenhänge beschreibt das Modell für Stimmen, Register und Seiten? | [Kapitel 4 · Vom Quellereignis zum Notenbild](#kapitel-4) und [Kapitel 6 · Formeln](#kapitel-6) |
-| Was wurde mit welchen Stücken geprüft? | [Kapitel 9 · Korpusprüfung](#kapitel-9) · [Windows-Vollkorpus r2067](#r2067-windows-vollkorpus) · [Chopin p02 r2070](evidence/r2070/README.md) |
+| Was wurde mit welchen Stücken geprüft? | [Kapitel 9 · Korpusprüfung](#kapitel-9) · [Windows-Vollkorpus r2076](evidence/r2076/README.md) · [Chopin p02 r2070](evidence/r2070/README.md) |
 | Woran ließe sich als Nächstes arbeiten? | [Kapitel 10 · Nächste mathematische Vorhaben](#kapitel-10) |
 
 <a name="kapitel-1"></a>
@@ -691,6 +691,8 @@ Bei belegtem Überstand sucht EtuSchlopf eine Verschiebung $v$ des vollständige
 
 Für Chopin p02 bestätigt der Windows-Einzellauf neun korrigierte Pausen und einen mitgeführten Punkt in den Takten 4, 13, 16, 21 und 22. [Windows-Prüfbeleg r2070](evidence/r2070/README.md) · [PDF, MSCX und Bildvergleich](examples/README.md#chopin-p02-unter-windows-r2070)
 
+Bei gemeinsamem Einsatz prüft EtuSchlopf die Zuordnung zur gezeichneten Einsatzspalte und die Stimmseite relativ zum zugehörigen Gegenpart. Lückenlos aufeinanderfolgende Pausen derselben Stimme und Notenzeile bilden einen Pausenlauf. Dessen Wiederöffnungsbeleg prüft die freigegebenen Pausen und die Konturen der Nachbarpausen in demselben Druckzustand. [Stimm- und Einsatzbindung](selector_derivation_contract_native_rest_voice_onset_binding.md) · [Gemeinsamer Pausenlauf](selector_derivation_contract_native_contiguous_rest_run_implementation.md)
+
 <a name="kapitel-7"></a>
 
 ## 7 Quellzeit, Pausen und Balken
@@ -706,6 +708,10 @@ M \setminus \left(V \cup \bigcup_j I_j\right).
 Der zuständige Planer übernimmt nur Teilintervalle, deren Anfang und Ende sich exakt im metrischen Raster schreiben lassen. Gleichzeitige Töne zählen bei der Intervallvereinigung einmal. [Planer für sichtbare Pausen](../src/pipeline_shards/composer_beat_scoped_rest_completion_planning_core.rs) · [Vertrag der exakten Pausenprojektion](written_voice_entry_rest_exact_projection.md) · [Erhalt bereits gebundener Pausen](#kapitel-6-20)
 
 Ein Balkenplan verbindet metrisch zusammengehörige Anschläge. Auf höheren Ebenen prüft die Rücklesung zusammenhängende Segmente gegen die gebundene Vorlage. Ein fehlendes Segment kann am Anfang, im Inneren oder am Ende auftreten. Eine Pause kann zwei freie Anschläge verbinden, wenn beide jeweils nur diesen passenden Nachbarn haben. Vollständige Balkengruppen behalten ihre Zugehörigkeit. [Metrische Balkenplanung](../src/pipeline_shards/composer_metric_beam_planning_core.rs) · [Rücklesung](../src/render/final_beam_observation_planning_core.rs)
+
+Ein vorläufiges Tonende kann einen zusätzlichen Schlusstakt eröffnen. Die Zeitplanung übernimmt den belegten Taktpräfix, wenn die geschriebene Schlusszeit genau auf den Beginn dieses leeren Reservetakts fällt und die Prüfung die vorhandenen Taktartgrenzen bewahrt. [Metrische Karte](../src/source_time.rs) · [Windows-Beleg r2076](evidence/r2076/README.md)
+
+Zwei aus demselben gebundenen Ton erzeugte Viertelfragmente können eine Halbe bilden, wenn sie in eine vollständige metrische Zweiviertelgruppe passen. Der Vertrag betrachtet die erste Zweiviertelspanne eines vollständigen 3/4-Takts und die zweite Zweiviertelgruppe eines vollständigen 4/4-Takts. Die zweite Variante lässt die vorhandene Zerlegung vor der Taktmitte und den Anschluss der Halbe bestehen. Für Akkorde gilt der Quellbeleg für jedes Mitglied. Anschlag und notiertes Gesamtintervall bleiben erhalten. [Vertrag zur Dauerschreibung](selector_derivation_contract_bound_aligned_half_spelling_implementation.md) · [Korpusbelege r2076](evidence/r2076/README.md)
 
 Der Korpusnachweis unterscheidet zwischen einer beobachteten Render-Materialisierung und einem belegten direkten PDF-Export aus der Master-Quelle. Mozart KV 331 belegt den zweiten Weg. [Manifestprüfung](../src/corpus_run_manifest.rs)
 
@@ -725,6 +731,7 @@ Zwei zeitlich gebundene Noten können im selben Ausgabekanal liegen, wenn eine z
 
 | Windows-Prüfung | Befund |
 | --- | --- |
+| Vollkorpus r2076 | 15 Partituren mit 58 PDF-Seiten und vier gebundene native Druckquellen. Die Abnahme trennt Dauerschreibung, Umbruch und Pausengeometrie. [Prüfbericht](evidence/r2076/README.md) |
 | Vollkorpus r2067 | 15 Partituren mit 58 PDF-Seiten. Gegenüber r2064 sind alle 30 MusicXML-Dateien bytegleich und die 58 Seiten bei 144 dpi pixelgleich. [Prüfbericht](evidence/r2067/README.md#windows-vollkorpus) |
 | Chopin p02, Einzellauf r2070 | Neun verschobene Pausen und ein mitverschobener Punkt. [Prüfbericht](evidence/r2070/README.md) · [Pausenregel](#kapitel-6-21) |
 

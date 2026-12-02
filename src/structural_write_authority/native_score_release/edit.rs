@@ -66,6 +66,8 @@ impl PartialOrd for Rational {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum RestKind {
+    Whole,
+    Half,
     Quarter,
     Eighth,
     Sixteenth,
@@ -80,6 +82,7 @@ pub(super) struct NativeRest {
     pub(super) voice: usize,
     /// Absolute notated onset, in quarter notes from the first measure.
     pub(super) tick: Rational,
+    pub(super) end: Rational,
     pub(super) primary: [u8; 3],
     pub(super) dot_colors: Vec<[u8; 3]>,
     pub(super) x: f64,
@@ -88,12 +91,48 @@ pub(super) struct NativeRest {
     pub(super) align: bool,
     pub(super) visible: bool,
     pub(super) kind: RestKind,
+    pub(super) displayed_staff: Option<usize>,
 }
 
 impl NativeRest {
     pub(super) fn eligible(&self) -> bool {
         self.visible && self.kind != RestKind::Other
     }
+
+    pub(super) fn previously_eligible(&self) -> bool {
+        self.voice > 1
+            && matches!(
+                self.kind,
+                RestKind::Quarter | RestKind::Eighth | RestKind::Sixteenth
+            )
+    }
+}
+
+pub(super) struct NativeNotehead {
+    /// Displayed staff, when the native chord's staff displacement is valid.
+    pub(super) staff: Option<usize>,
+    pub(super) owner_staff: usize,
+    pub(super) voice: usize,
+    pub(super) measure: usize,
+    pub(super) tick: Rational,
+    pub(super) color: [u8; 3],
+    owner: ElementSpan,
+    color_span: Option<Range<usize>>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum RelativeSide {
+    Above,
+    Below,
+    Ambiguous,
+}
+
+struct NativeChord {
+    displayed_staff: Option<usize>,
+    measure: usize,
+    start: Rational,
+    end: Rational,
+    pitches: Option<(i32, i32)>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -135,6 +174,9 @@ pub(super) struct NativeScore<'source> {
     source: &'source str,
     rests: Vec<NativeRest>,
     rest_tags: Vec<RestTags>,
+    rest_runs: Vec<Option<(Rational, Rational)>>,
+    noteheads: Vec<NativeNotehead>,
+    chords_by_voice: BTreeMap<(usize, usize), Vec<NativeChord>>,
     segments: Vec<NativeSegment>,
     segment_tags: BTreeMap<(usize, Rational), SegmentTags>,
     measures: Vec<NativeMeasure>,
@@ -257,7 +299,7 @@ impl MarkColors {
                 return Ok(color);
             }
         }
-        Err("native rest marker colors exhausted".into())
+        Err("native score marker colors exhausted".into())
     }
 }
 
@@ -300,6 +342,16 @@ fn property_text<'a, 'xml: 'a>(
 
 fn required_text<'a, 'xml: 'a>(node: Node<'a, 'xml>, name: &str) -> Result<&'a str, String> {
     property_text(node, name)?.ok_or_else(|| format!("missing native {name}"))
+}
+
+fn displayed_staff(node: Node<'_, '_>, staff: usize) -> Result<Option<usize>, String> {
+    Ok(match property(node, "staffMove")? {
+        None => Some(staff),
+        Some(displacement) => displacement
+            .text()
+            .and_then(|value| value.trim().parse::<isize>().ok())
+            .and_then(|displacement| staff.checked_add_signed(displacement)),
+    })
 }
 
 fn positive_integer(value: &str) -> Result<i64, String> {
@@ -376,8 +428,8 @@ fn rhythmic_duration(
         "measure" => (None, RestKind::Other),
         "long" | "longa" => (Some("4"), RestKind::Other),
         "breve" => (Some("2"), RestKind::Other),
-        "whole" => (Some("1"), RestKind::Other),
-        "half" => (Some("1/2"), RestKind::Other),
+        "whole" => (Some("1"), RestKind::Whole),
+        "half" => (Some("1/2"), RestKind::Half),
         "quarter" => (Some("1/4"), RestKind::Quarter),
         "eighth" => (Some("1/8"), RestKind::Eighth),
         "16th" => (Some("1/16"), RestKind::Sixteenth),
@@ -466,22 +518,48 @@ impl<'source> NativeScore<'source> {
             source,
             rests: Vec::new(),
             rest_tags: Vec::new(),
+            rest_runs: Vec::new(),
+            noteheads: Vec::new(),
+            chords_by_voice: BTreeMap::new(),
             segments: Vec::new(),
             segment_tags: BTreeMap::new(),
             measures: Vec::new(),
             measure_tags: BTreeMap::new(),
         };
         let mut colors = MarkColors::new(&doc);
+        let mut staff_count = 0;
         for (index, staff) in children(score, "Staff").enumerate() {
             let ordinal = index + 1;
             if staff.attribute("id").and_then(|id| id.parse().ok()) != Some(ordinal) {
                 return Err("ambiguous native staff numbering".into());
             }
             result.read_staff(staff, ordinal, division, &mut colors)?;
+            staff_count = ordinal;
         }
         if result.measures.is_empty() {
             return Err("missing native score measures".into());
         }
+        let rest_onsets: BTreeSet<_> = result
+            .rests
+            .iter()
+            .filter(|rest| rest.eligible())
+            .map(|rest| (rest.measure, rest.tick))
+            .collect();
+        result
+            .noteheads
+            .retain(|head| rest_onsets.contains(&(head.measure, head.tick)));
+        // Keep the rest and dot inventory unchanged. Head colors follow it,
+        // in score order, both in the neutral score and after reopening.
+        for head in &mut result.noteheads {
+            head.staff = head.staff.filter(|staff| (1..=staff_count).contains(staff));
+            head.color = colors.next()?;
+        }
+        for rest in &mut result.rests {
+            rest.displayed_staff = rest
+                .displayed_staff
+                .filter(|staff| (1..=staff_count).contains(staff));
+        }
+        result.rest_runs = result.contiguous_rest_runs();
         result.segments = result
             .segment_tags
             .keys()
@@ -628,9 +706,15 @@ impl<'source> NativeScore<'source> {
                         self.read_rest(
                             event,
                             (staff, measure.measure, voice_ordinal),
-                            tick,
+                            (tick, next),
                             (kind, dots),
                             colors,
+                        )?;
+                    } else {
+                        self.read_noteheads(
+                            event,
+                            (staff, measure.measure, voice_ordinal),
+                            (tick, next),
                         )?;
                     }
                     tick = next;
@@ -648,7 +732,7 @@ impl<'source> NativeScore<'source> {
         &mut self,
         node: Node<'_, '_>,
         (staff, measure, voice): (usize, usize, usize),
-        tick: Rational,
+        (tick, end): (Rational, Rational),
         (kind, dots): (RestKind, usize),
         colors: &mut MarkColors,
     ) -> Result<(), String> {
@@ -684,6 +768,7 @@ impl<'source> NativeScore<'source> {
             measure,
             voice,
             tick,
+            end,
             primary: colors.next()?,
             dot_colors: (0..dots).map(|_| colors.next()).collect::<Result<_, _>>()?,
             x,
@@ -692,6 +777,7 @@ impl<'source> NativeScore<'source> {
             align: optional_flag(node, "alignWithOtherRests", true)?,
             visible: optional_flag(node, "visible", true)?,
             kind,
+            displayed_staff: displayed_staff(node, staff)?,
         });
         self.rest_tags.push(RestTags {
             owner: ElementSpan::read(node, self.source),
@@ -704,8 +790,177 @@ impl<'source> NativeScore<'source> {
         Ok(())
     }
 
+    fn read_noteheads(
+        &mut self,
+        chord: Node<'_, '_>,
+        (staff, measure, voice): (usize, usize, usize),
+        (tick, end): (Rational, Rational),
+    ) -> Result<(), String> {
+        if !optional_flag(chord, "visible", true)? {
+            return Ok(());
+        }
+        let displayed_staff = displayed_staff(chord, staff)?;
+        let mut pitches = None::<(i32, i32)>;
+        let mut missing_pitch = false;
+        let first = self.noteheads.len();
+        for note in children(chord, "Note") {
+            if optional_flag(note, "visible", true)? {
+                if let Some(pitch) =
+                    property_text(note, "pitch")?.and_then(|value| value.parse::<i32>().ok())
+                {
+                    pitches = Some(pitches.map_or((pitch, pitch), |(low, high)| {
+                        (low.min(pitch), high.max(pitch))
+                    }));
+                } else {
+                    missing_pitch = true;
+                }
+                self.noteheads.push(NativeNotehead {
+                    staff: displayed_staff,
+                    owner_staff: staff,
+                    measure,
+                    tick,
+                    voice,
+                    color: [0; 3],
+                    owner: ElementSpan::read(note, self.source),
+                    color_span: property(note, "color")?.map(|child| child.range()),
+                });
+            }
+        }
+        if self.noteheads.len() > first {
+            self.chords_by_voice
+                .entry((staff, voice))
+                .or_default()
+                .push(NativeChord {
+                    displayed_staff,
+                    measure,
+                    start: tick,
+                    end,
+                    pitches: if missing_pitch { None } else { pitches },
+                });
+        }
+        Ok(())
+    }
+
+    fn contiguous_rest_runs(&self) -> Vec<Option<(Rational, Rational)>> {
+        let mut tracks = BTreeMap::<_, Vec<_>>::new();
+        for rest in &self.rests {
+            tracks
+                .entry((rest.staff, rest.voice))
+                .or_default()
+                .push(rest);
+        }
+        let mut runs = vec![None; self.rests.len()];
+        for track in tracks.values_mut() {
+            track.sort_by_key(|rest| rest.tick);
+            if track.windows(2).any(|pair| pair[0].end > pair[1].tick) {
+                continue;
+            }
+            for run in track.chunk_by(|a, b| {
+                a.visible && b.visible && a.displayed_staff == b.displayed_staff && a.end == b.tick
+            }) {
+                if let (Some(first), Some(last)) = (run.first(), run.last())
+                    && first.visible
+                {
+                    for rest in run {
+                        runs[rest.id] = Some((first.tick, last.end));
+                    }
+                }
+            }
+        }
+        runs
+    }
+
+    pub(super) fn relative_side(
+        &self,
+        rest: &NativeRest,
+        head: &NativeNotehead,
+    ) -> Option<RelativeSide> {
+        let staff = rest.displayed_staff?;
+        let voice = (rest.staff, rest.voice);
+        let peer_voice = (head.owner_staff, head.voice);
+        if head.staff != Some(staff)
+            || head.measure != rest.measure
+            || head.tick != rest.tick
+            || voice == peer_voice
+        {
+            return None;
+        }
+        let Some((start, end)) = self.rest_runs[rest.id] else {
+            return Some(RelativeSide::Ambiguous);
+        };
+        let own = self.chords_by_voice.get(&voice)?;
+        let peer = self.chords_by_voice.get(&peer_voice)?;
+        if own
+            .iter()
+            .any(|chord| chord.start < end && start < chord.end)
+        {
+            return Some(RelativeSide::Ambiguous);
+        }
+        let mut side = None;
+        for before in [true, false] {
+            let mut adjacent = own.iter().filter(|chord| {
+                if before {
+                    chord.end == start
+                } else {
+                    chord.start == end
+                }
+            });
+            let Some(chord) = adjacent.next() else {
+                continue;
+            };
+            if adjacent.next().is_some() || chord.displayed_staff != Some(staff) {
+                return Some(RelativeSide::Ambiguous);
+            }
+            // Compare the same two lines while they actually sound together,
+            // not the pitches of two events from different onsets.
+            let mut sounding = peer
+                .iter()
+                .filter(|other| other.start <= chord.start && chord.start < other.end);
+            let Some(other) = sounding.next() else {
+                continue;
+            };
+            if sounding.next().is_some()
+                || other.displayed_staff != Some(staff)
+                || other.measure != chord.measure
+            {
+                return Some(RelativeSide::Ambiguous);
+            }
+            let (Some((low, high)), Some((other_low, other_high))) = (chord.pitches, other.pitches)
+            else {
+                return Some(RelativeSide::Ambiguous);
+            };
+            let witness = if low > other_high {
+                RelativeSide::Above
+            } else if high < other_low {
+                RelativeSide::Below
+            } else {
+                // Interleaved head pitches warrant neither side at this
+                // endpoint. Another strict witness may establish the order.
+                continue;
+            };
+            if side.is_some_and(|old| old != witness) {
+                return Some(RelativeSide::Ambiguous);
+            }
+            side = Some(witness);
+        }
+        side
+    }
+
     pub(super) fn rests(&self) -> &[NativeRest] {
         &self.rests
+    }
+
+    pub(super) fn in_same_measure_rest_run(&self, left: usize, right: usize) -> bool {
+        let a = &self.rests[left];
+        let b = &self.rests[right];
+        a.measure == b.measure
+            && (a.staff, a.voice, a.displayed_staff) == (b.staff, b.voice, b.displayed_staff)
+            && self.rest_runs[left].is_some()
+            && self.rest_runs[left] == self.rest_runs[right]
+    }
+
+    pub(super) fn noteheads(&self) -> &[NativeNotehead] {
+        &self.noteheads
     }
 
     pub(super) fn segments(&self) -> &[NativeSegment] {
@@ -746,6 +1001,18 @@ impl<'source> NativeScore<'source> {
             }
             if !add_to_rest.is_empty() {
                 tags.owner.append(&mut patches, "Rest", &add_to_rest)?;
+            }
+        }
+        for head in &self.noteheads {
+            let mut add_to_note = String::new();
+            replace_or_append(
+                &mut patches,
+                &head.color_span,
+                &mut add_to_note,
+                &color_element(head.color),
+            )?;
+            if !add_to_note.is_empty() {
+                head.owner.append(&mut patches, "Note", &add_to_note)?;
             }
         }
         patches.finish(self.source)
@@ -886,5 +1153,39 @@ impl<'source> NativeScore<'source> {
             )?;
         }
         patches.finish(self.source)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn interleaved_pitches_do_not_override_a_strict_voice_order_witness() {
+        let chord = |pitches: &[i32]| {
+            let mut xml = String::from("<Chord><durationType>quarter</durationType>");
+            for pitch in pitches {
+                write!(xml, "<Note><pitch>{pitch}</pitch></Note>").unwrap();
+            }
+            xml.push_str("</Chord>");
+            xml
+        };
+        let side = |after| {
+            let xml = format!(
+                r#"<museScore><Score><Division>480</Division><Staff id="1"><Measure>
+                <voice>{}{}{}</voice>
+                <voice>{}<Rest><durationType>quarter</durationType></Rest>{}</voice>
+                </Measure></Staff></Score></museScore>"#,
+                chord(&[44]),
+                chord(&[49]),
+                chord(&[49, 52, 58]),
+                chord(&[56]),
+                chord(&[after]),
+            );
+            let score = NativeScore::parse(&xml).unwrap();
+            score.relative_side(&score.rests()[0], &score.noteheads()[0])
+        };
+        assert_eq!(side(54), Some(RelativeSide::Above));
+        assert_eq!(side(43), Some(RelativeSide::Ambiguous));
     }
 }

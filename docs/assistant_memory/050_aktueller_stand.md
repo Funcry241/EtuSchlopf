@@ -1,5 +1,20 @@
 # 050 – Aktueller Stand
 
+Der unter Windows abgenommene Quellstand ist **r2076 / 0.10.1839**. Der
+Vollkorpuslauf umfasst 15 Projekte und 58 PDF-Seiten. Vier MuseScore-Dateien
+sind an die zugehörigen Druckausgaben gebunden. Der Vergleich zu r2075
+belegt die geänderte Dauerschreibung und den neuen Umbruch in Etüde 2.
+[Windows-Prüfbeleg r2076](../evidence/r2076/README.md) ·
+[Partituren und Druckquellen](../examples/README.md#notenbilder)
+
+Die veröffentlichte Windows-Vorschau hat den Stand
+[r2070](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2070-windows-preview).
+Der allgemeine Herkunftsbericht für Etüde 10 bleibt ein Prüfpunkt für
+R1a. Die betroffenen Z1-Tonereignisse sind über die Schreibfolge bis zur
+finalen Render-Datei belegt. [Abnahme und Prüfgrenzen](../evidence/r2076/README.md)
+
+## Historische Windows-Prüfbelege
+
 Stand der Windows-Prüfbelege vom 29. November 2026. Der abgenommene
 Quellstand ist **r2058 / 0.10.1839**. Beim Strict-Lauf mit Schuberts
 Deutschem Tanz D. 783 Nr. 15 bestanden 3.345 Tests, zehn waren als
@@ -7,7 +22,7 @@ Deutschem Tanz D. 783 Nr. 15 bestanden 3.345 Tests, zehn waren als
 MusicXML-Dateien und die beiden PDF-Seitenbilder stimmen mit r2056
 überein. [Windows-Prüfbelege r2058 und r2056](../evidence/r2058/README.md)
 
-Der letzte Windows-Vollkorpus **r2056** umfasst 15 Projekte und 58 PDF-Seiten.
+Der damalige Windows-Vollkorpus **r2056** umfasst 15 Projekte und 58 PDF-Seiten.
 Im Wiederholungslauf blieben alle MusicXML-Dateien bytegleich und bei 144 dpi
 alle Seitenbilder pixelgleich. In Schuberts Tanz bleiben gegenüber r2050
 zwölf zusätzliche Viertelpausen in lokalen Nebenstimmen sichtbar.

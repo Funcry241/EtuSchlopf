@@ -8,7 +8,7 @@ fn fixture() -> (
     let pages = vec![vec![2, 2], vec![2, 2, 2]];
     let basis = GlobalHorizontalPageSystemPlanAudit {
         slots_compared: 10,
-        selected_measure_demand_evidence: vec![10; 10],
+        selected_measure_demand_evidence: vec![10; 10].into(),
         accepted_system_capacity: 100,
         max_allowed_system_measures: 3,
         vertical_max_systems_per_page: 4,
