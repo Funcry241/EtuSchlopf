@@ -42,6 +42,7 @@ Diese Seite bündelt die Mathematik des Projekts. Für einen Verweis genügt die
   - [6.18 Halsanschluss und Abstände in Haltebogenketten](#kapitel-6-18)
   - [6.19 Dauer, Halsgruppe, Linie, Rolle und Spur](#kapitel-6-19)
   - [6.20 Erhalt sichtbarer Pausen einer gebundenen Nebenlinie](#kapitel-6-20)
+  - [6.21 Pausenlage auf der eigenen Notenzeile](#kapitel-6-21)
 - [7 Quellzeit, Pausen und Balken](#kapitel-7)
 - [8 Stimmfortsetzungen prüfen](#kapitel-8)
 - [9 Korpusprüfung und Grenzen](#kapitel-9)
@@ -52,7 +53,6 @@ Diese Seite bündelt die Mathematik des Projekts. Für einen Verweis genügt die
   - [10.3 Lesbare Seitenfüllung](#kapitel-10-3)
   - [10.4 Rechenzeit im gemeinsamen Registerplan](#kapitel-10-4)
   - [10.5 Pausenhöhe und Seitenlage](#kapitel-10-5)
-    - [Pausenlage auf der eigenen Notenzeile](#native-pausenlage-r2070)
 - [11 Herkunft und Eigenanteil](#kapitel-11)
 - [12 Quellen](#kapitel-12)
   - [12.1 Mathematische und algorithmische Grundlagen](#kapitel-12-1)
@@ -409,6 +409,7 @@ Die Quellstellen nennen die jeweiligen Implementierungsstellen, nicht automatisc
 | 37 | Begrenzter gemeinsamer Seiten- und Systemplan mit Renderer-Rückmeldung<a name="beleg-4-verfahren-37"></a><sup><a href="#quelle-renz">[25]</a></sup> | Entscheidet und prüft innerhalb zugelassener Seitenzahlen und Kapazitäten. | [Planung](../src/pipeline_shards/horizontal_layout_global_page_system.rs), [Partitionssuche](../src/pipeline_shards/renderer_exact_partition_search.rs) |
 | 38 | Speicherabschätzung für parallele Korpusprojekte<a name="beleg-4-verfahren-38"></a><sup><a href="#quelle-speicher">[48]</a></sup> | Plant Prozesse und Solver-Worker mit festgesetzten Schätzwerten. | [Korpus-Speicherplanung](../src/pipeline_shards/corpus_memory_capacity.rs) |
 | 39 | Lokale Stimmfortsetzung unter Zeit-, Rollen- und Randbedingungen<a name="beleg-4-verfahren-39"></a><sup><a href="#quelle-backtrack">[8]</a></sup> | Prüft vollständige Belegungen einer kleinen Passage und liefert Zeugen für einzelne Beziehungen. | [Exakte Gegenprobe](../src/structural_write_authority/exact_voice_passages.rs) · [Modell und Suchgrenzen](selector_derivation_contract_exact_voice_passages.md) |
+| 40 | Pausenlage im Notenlinienband mit begrenzter Suche und konservativem Konturabstand | Entscheidet und prüft seit r2070 bei eindeutig gebundenen, automatisch ausgerichteten Pausen der Nebenstimme. | [Pausenlage und Abstandsregel](#kapitel-6-21) · [Lagensuche](../src/structural_write_authority/native_mscx/placement.rs) |
 
 <a name="kapitel-5"></a>
 <a name="lokale-entscheidungen-zu-pausen-und-stimmen"></a>
@@ -421,6 +422,7 @@ Der jeweilige Notationsschritt wertet die am Einsatz belegten Stimmen und ihre N
 | --- | --- | --- |
 | Pausen im geschriebenen Takt | Rationale Start- und Endzeiten, metrische Gruppen sowie belegte Zeitintervalle der sichtbaren Stimme | Der Pausenplan bestimmt die freie Zeit innerhalb des lokalen Takts und bewertet ihre Zerlegung anhand der metrischen Gruppierung. [Metrische Pausen](../src/model/metric_rest_notation.rs) · [Lokale Intervalle](selector_derivation_contract_final_local_rest_intervals.md) |
 | Stimmrolle bei einer gebundenen Innenpause | Notierte Klangintervalle, Tonhöhen und die belegten Flankennoten | Der Intervallgraph prüft die zeitliche Zweiteilung und die Tonhöhenordnung. Die zuständige Regel prüft die Zulassung vor dem Schreiben der MusicXML. [Rollen und Zulassung](#kapitel-6-19) |
+| Drucklage einer Pause auf der eigenen Notenzeile | Pausenkontur, Notenlinienband, rhythmische Zelle und Abstände zu Nachbarzeichen | EtuSchlopf prüft zulässige Verschiebungen und übernimmt sie mit gemeinsamem Nachweis im Notenbild. [Pausenlage seit r2070](#kapitel-6-21) |
 | Notenhals am Stimmeinsatz | Stimme, gleichzeitige Nachbarstimmen und bereits gebundene Balkengruppen | Die Richtung folgt den sichtbaren Beziehungen am Einsatz und innerhalb der gebundenen Gruppe. [Notenhälse](../src/notation_final_stems.rs) · [Vertrag](selector_derivation_contract_final_stem_direction.md) |
 | Registerkontinuität | Benachbarte Abschnitte, gebundene Stimmzuordnung und Lesbarkeit des Schlüsselverlaufs | Die Entscheidung berücksichtigt den Anschluss zwischen Abschnitten. Der Nachweis bindet die Darstellung an die musikalischen Ereignisse. [Register und Stimmeinsatz](selector_derivation_contract_voice_entry_and_register_continuity.md) |
 
@@ -905,6 +907,37 @@ wobei $|\cdot|$ die Dauer bezeichnet. Ein MusicXML-Forward kann den Cursor über
 
 **Windows-Beleg r2056.** In Schuberts Deutschem Tanz As-Dur D 783 Nr. 15 erhält die gebundene Nebenlinie zwölf bereits im Seed sichtbare Viertelpausen. In den ausgegebenen MusicXML-Dateien steigt die Anzahl sichtbarer Viertelpausen von sechs auf achtzehn. Im vorherigen Lauf r2050 hatte IR16 zwölf Pausen in Forwards umgewandelt und IR17 zwölf Pausenträger geschrieben. Im Lauf r2056 entfallen beide Eingriffe in diesem Stück. Der Schubert-Lauf von r2058 bestätigt dieselben beiden MusicXML-Dateien und dasselbe Druckbild. [Prüfbeleg](evidence/r2058/README.md) · [Notenbilder](examples/README.md#notenbilder)
 
+<a name="kapitel-6-21"></a>
+<a name="native-pausenlage-r2070"></a>
+<a name="pausenlage-auf-der-eigenen-notenzeile"></a>
+
+### 6.21 Pausenlage auf der eigenen Notenzeile
+
+Seit r2070 bindet EtuSchlopf bei sichtbaren, automatisch ausgerichteten
+Viertel-, Achtel- und Sechzehntelpausen ohne vorgegebenen manuellen Versatz
+das gedruckte Zeichen an Notenzeile, Nebenstimme, notierte Dauer und Einsatz.
+Für die fünf Linien bei $y_1<\dots<y_5$ und den lokalen Linienabstand $s$ ist
+das Prüfband $B=[y_1-s,y_5+s]$. Das waagerechte Feld $X$ ist der Schnitt der
+rhythmischen Zelle mit der gemeinsamen horizontalen Ausdehnung der fünf
+Notenlinien. Die Mittelpunkte zwischen der Einsatzspalte und den
+Nachbarspalten desselben Takts begrenzen die Zelle. Wo eine Nachbarspalte
+fehlt, gilt die jeweilige Taktgrenze. [Rhythmische Zelle](../src/structural_write_authority/native_mscx/score_layout_cells.rs)
+
+Sei $P$ der vollständige gezeichnete Umriss der Pause einschließlich eines
+sichtbaren Punkts. Bei belegtem Überstand prüft EtuSchlopf Verschiebungen $v$.
+Die verschobene Kontur $P+v$ muss auch mit Messreserve in $X\times B$ liegen.
+Die nachgewiesene Untergrenze $d_{\min}(v)$ für den Abstand zu relevanten
+fremden Zeichen muss $d_{\min}(v)/s\ge 0{,}50$ erfüllen. EtuSchlopf prüft alle
+gewählten Lagen gemeinsam in der Ausgabe und bestätigt dabei auch Geometrie,
+Überdeckung und Abstände der übrigen Zeichen.
+[Fehlerklasse](selector_derivation_contract_native_own_staff_rest_contour.md) ·
+[Implementierungsvertrag](selector_derivation_contract_native_own_staff_rest_contour_implementation.md)
+
+Der Windows-Einzellauf zu Chopin p02 bestätigt neun korrigierte Pausen und
+die Lage eines zugehörigen Punkts in den Takten 4, 13, 16, 21 und 22.
+[Windows-Prüfbeleg r2070](evidence/r2070/README.md) ·
+[PDF, MSCX und Bildvergleich](examples/README.md#chopin-p02-unter-windows-r2070)
+
 <a name="kapitel-7"></a>
 
 ## 7 Quellzeit, Pausen und Balken
@@ -982,11 +1015,13 @@ Eine Gegenprobe für die Dauerentscheidung in [Kapitel 3.2](#kapitel-3-2) ist ei
 
 ### 10.2 Stimme und Hand über eine Passage
 
-Welche Kanten eines zeitlichen Belegungsgraphen sind in jeder zulässigen Stimmenführung enthalten?
+Für lokale Stimmfortsetzungen prüft EtuSchlopf bereits zulässige Belegungen mit und ohne eine bestimmte Fortsetzung. Zwei Pläne mit entgegengesetztem Ergebnis belegen Mehrdeutigkeit. Für einen erzwungenen Anschluss braucht es einen zulässigen Plan mit dem Anschluss und eine abgeschlossene Suche ohne Gegenplan. [Lokale Prüfung](#kapitel-6-4)
 
-Die bestehende Prüfung erzwungener Anschlüsse beschreibt [Kapitel 6.4](#kapitel-6-4). Foscarin, Karystinaios und ihre Mitautoren untersuchen Akkordzugehörigkeit, Stimmfortsetzung und Notensystem als drei unterscheidbare Beziehungen.<a name="beleg-10-2-stimmen"></a><sup><a href="#quelle-cluster-and-separate">[37]</a></sup> Eine Folgearbeit betrachtet mehrere Satzentscheidungen gemeinsam.<a name="beleg-10-2-satz"></a><sup><a href="#quelle-engravinggnn">[38]</a></sup> Das OpenAI-Manuskript zu perfekten Matchings schätzt, wie viele Paarungen möglich sind. Für die einzelne musikalische Linie interessiert uns, welche Verbindung in jedem zulässigen Plan vorkommt.<a name="beleg-10-2-matching"></a><sup><a href="#quelle-openai-113">[41]</a></sup>
+Offen ist die gemeinsame Planung von Stimmfortsetzungen und Handzuordnungen über eine Passage. Die Suche soll zeigen, welche Entscheidungen in jedem zulässigen gemeinsamen Plan vorkommen.
 
-**Gegenprobe.** Für eine erzwungene Beziehung einen vollständigen Plan und den Ausschluss der Gegenbelegung zeigen. Bei Mehrdeutigkeit zwei zulässige Gegenpläne nachweisen. Prüfbare Belege für Optimalität und Unlösbarkeit behandeln Koops und Mitautoren für pseudo-boolesche Optimierung sowie Flippo, Sidorov und Mitautoren für Constraint-Programme.<a name="beleg-10-2-zertifikate"></a><sup><a href="#quelle-koops">[18]</a> <a href="#quelle-flippo-sidorov">[19]</a></sup>
+Foscarin, Karystinaios und ihre Mitautoren untersuchen Akkordzugehörigkeit, Stimmfortsetzung und Notensystem als drei unterscheidbare Beziehungen.<a name="beleg-10-2-stimmen"></a><sup><a href="#quelle-cluster-and-separate">[37]</a></sup> Eine Folgearbeit betrachtet mehrere Satzentscheidungen gemeinsam.<a name="beleg-10-2-satz"></a><sup><a href="#quelle-engravinggnn">[38]</a></sup> Das OpenAI-Manuskript zu perfekten Matchings schätzt, wie viele Paarungen möglich sind. Für die einzelne musikalische Linie interessiert uns, welche Verbindung in jedem zulässigen Plan vorkommt.<a name="beleg-10-2-matching"></a><sup><a href="#quelle-openai-113">[41]</a></sup>
+
+Die Gegenprobe für das gemeinsame Modell braucht vollständige Pläne, die zugleich die Stimm- und Handbedingungen der Passage erfüllen. Für einen Zwangsnachweis muss sie zusätzlich jede gemeinsame Gegenbelegung ausschließen. Bei Mehrdeutigkeit weisen zwei gemeinsame Pläne die unterschiedlichen Belegungen nach. Prüfbare Belege für Optimalität und Unlösbarkeit behandeln Koops und Mitautoren für pseudo-boolesche Optimierung sowie Flippo, Sidorov und Mitautoren für Constraint-Programme.<a name="beleg-10-2-zertifikate"></a><sup><a href="#quelle-koops">[18]</a> <a href="#quelle-flippo-sidorov">[19]</a></sup>
 
 <a name="kapitel-10-3"></a>
 
@@ -1012,6 +1047,8 @@ Das bestehende Planungsmodell beschreibt [Kapitel 6.10](#kapitel-6-10). Für die
 
 ### 10.5 Pausenhöhe und Seitenlage
 
+Für kurze Basspausen zwischen unterschiedlich hohen Flankennoten bleibt die gemeinsame Wahl von seitlicher Position und Zielhöhe offen. Die implementierte Korrektur eines Konturüberstands auf der eigenen Notenzeile steht in [Kapitel 6.21](#kapitel-6-21).
+
 **Abgenommen in r2005.** Bei einer kurzen sichtbaren Basspause bestimmt EtuSchlopf die Zielhöhe aus den gezeichneten Notenköpfen unmittelbar davor und danach. Beide Noten müssen zu derselben Stimme gehören, zeitlich an die Pause anschließen und bis auf die Rundungstoleranz dieselbe Höhe aufweisen. Aus den Höhen $y_{-}$ und $y_{+}$ bildet EtuSchlopf die Zielhöhe $y_* = (y_{-} + y_{+})/2$.
 
 EtuSchlopf prüft bis zu fünf nahe vertikale Versuchslagen. Unter den gerenderten Lagen, die den Abstandstest bestehen und die Pause der Zielhöhe nachweislich näher bringen, minimiert es zuerst $|y-y_*|$ und dann die Verschiebung $|y-y_0|$ gegenüber der Ausgangshöhe $y_0$. Die horizontale Position bleibt bis auf die Rundungstoleranz erhalten.
@@ -1026,35 +1063,9 @@ d\bigl(B(P),B(H)\bigr) \le d(P,H),\qquad \min_H \frac{\max\bigl(0,d(B(P),B(H))-2
 
 Die Nachbarzeichen schließen weitere Pausen ein. Notenlinien dienen als Führungsgeometrie und dürfen die Pause kreuzen. Ein gemeinsamer Render prüft alle vorgesehenen Bewegungen, ihren Abstand zu den übrigen Zeichen und die Stabilität der übrigen Geometrie. Bei fehlendem Nachweis bleibt die bisherige Lage erhalten.
 
-Im Windows-Vollkorpus änderten sich zwölf Pausenpositionen in drei Partituren. Alle Master-MusicXML-Dateien sind bytegleich. Im Vergleich mit r2002 blieben 55 von 59 PDF-Seiten bei 144 dpi pixelgleich. Die gemeinsame Wahl von seitlichen Positionen und Zielhöhen bei unterschiedlich hohen Nachbarn bleibt offen. [Windows-Prüfbeleg](evidence/r2005/README.md) · [Platzierungsregel](../src/structural_write_authority/rest_svg_placement.rs) · [Abstandsmessung](../src/structural_write_authority/rest_svg_geometry.rs)
+Im Windows-Vollkorpus änderten sich zwölf Pausenpositionen in drei Partituren. Alle Master-MusicXML-Dateien sind bytegleich. Im Vergleich mit r2002 blieben 55 von 59 PDF-Seiten bei 144 dpi pixelgleich. [Windows-Prüfbeleg](evidence/r2005/README.md) · [Platzierungsregel](../src/structural_write_authority/rest_svg_placement.rs) · [Abstandsmessung](../src/structural_write_authority/rest_svg_geometry.rs)
 
 **Konturabstand seit r2064.** Überlappende Begrenzungsrechtecke können bei gekrümmten Glyphen einen freien Zwischenraum überdecken. Für die verankerte Basspause kann nach einem zu kleinen Rechteckabstand der Konturtest die geforderten 0,50 Notenlinienabstände bestätigen. Er setzt voraus, dass die Pause mit ausreichender Reserve im System ihrer Flankennoten und innerhalb der horizontalen Notenzeilengrenzen liegt. Der Test berücksichtigt die gezeichneten Nachbarzeichen einschließlich Hilfslinien sowie die Reserven für Rundung und Konturannäherung. EtuSchlopf verwendet den Konturtest für unterstützte SVG-Pfade. In Chopin p02 erlaubt dieser Nachweis, die Sechzehntelpause in Takt 12 näher an ihre Zielhöhe bei den flankierenden Bassnoten zu rücken. [Implementierung](../src/structural_write_authority/rest_svg_geometry.rs) · [Prüfbefund zu Takt 12](evidence/r2067/README.md#chopin-p02-takt-12)
-
-<a name="native-pausenlage-r2070"></a>
-
-#### Pausenlage auf der eigenen Notenzeile
-
-**Implementiert in r2070.** Bei sichtbaren, automatisch ausgerichteten
-Viertel-, Achtel- und Sechzehntelpausen ohne vorgegebenen manuellen Versatz
-bindet EtuSchlopf das gedruckte Zeichen an Notenzeile, Nebenstimme, notierte
-Dauer und Einsatz. Für die fünf Linien bei $y_1<\dots<y_5$ und den lokalen
-Linienabstand $s$ ist das Prüfband $B=[y_1-s,y_5+s]$. Die Einsatzposition
-und die benachbarten Einsätze begrenzen das waagerechte Feld $X$.
-
-Sei $P$ der vollständige gezeichnete Umriss der Pause einschließlich eines
-sichtbaren Punkts. Bei belegtem Überstand prüft EtuSchlopf Verschiebungen $v$.
-Die verschobene Kontur $P+v$ muss auch mit Messreserve in $X\times B$ liegen.
-Die nachgewiesene Untergrenze $d_{\min}(v)$ für den Abstand zu relevanten
-fremden Zeichen muss $d_{\min}(v)/s\ge 0{,}50$ erfüllen. EtuSchlopf prüft alle
-gewählten Lagen gemeinsam in der Ausgabe und bestätigt dabei auch Geometrie,
-Überdeckung und Abstände der übrigen Zeichen.
-[Fehlerklasse](selector_derivation_contract_native_own_staff_rest_contour.md) ·
-[Implementierungsvertrag](selector_derivation_contract_native_own_staff_rest_contour_implementation.md)
-
-Der Windows-Einzellauf zu Chopin p02 bestätigt neun korrigierte Pausen und
-die Lage eines zugehörigen Punkts in den Takten 4, 13, 16, 21 und 22.
-[Windows-Prüfbeleg r2070](evidence/r2070/README.md) ·
-[PDF, MSCX und Bildvergleich](examples/README.md#chopin-p02-unter-windows-r2070)
 
 #### Automatische Pausen und zulässige Layoutlagen
 
