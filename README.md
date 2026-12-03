@@ -12,54 +12,22 @@ MuseScore-Partitur entstehen.
 
 ## Stand der Notenausgabe
 
-Der Windows-Vollkorpus **r2076 / 0.10.1839** umfasst **15 Partituren mit
-58 PDF-Seiten**. Für Chopin p01 und p02, Mozart KV 331 und Schuberts
-Deutschen Tanz D 783 Nr. 15 bindet der Lauf das PDF an die jeweils zugehörige
-editierbare MuseScore-Partitur. [Galerie r2076](docs/examples/README.md#notenbilder) ·
-[Windows-Prüfbeleg r2076](docs/evidence/r2076/README.md)
+Im Quellstand **r2082 / 0.10.1839** richtet EtuSchlopf Notenhälse in
+belegten Halteketten und bei freien Vierteln und Halben aus (H1a/H1b).
+Bei eindeutig geordneten Einzelköpfen verschiedener Stimmen setzt es
+getrennte Hälse (H2a). Nach einem angenommenen Vollkorpus-Take zeigt
+`Noten/` zu jedem Stück das PDF und seine Druckquelle.
+[Änderungen in r2082](CHANGELOG.md#r2082--0101839) ·
+[Vorher-Nachher-Ausschnitte für Schubert und Mozart](docs/images/forum/README.md#halsrichtung-in-r2077-und-r2078)
 
-Der Vergleich mit r2075 weist in zehn Stücken 81 Halbe an 60 Stellen nach.
-Jede Halbe fasst zwei gebundene Viertel zusammen. In Schubert Takt 5
-erscheint das Des als Halbe. In Etüde 8 Takt 21 folgt auf die punktierte
-Cis-Achtel eine gebundene Halbe auf der dritten Zählzeit. Belegte klingende
-Dauern und äußere Haltebögen bleiben dabei erhalten. Etüde 2 erhält bei
-weiterhin fünf Seiten eine neue Systemaufteilung. In Chopin p02 und Etüde
-10 entfällt gegenüber r2074 der durch die frühere Zeitplanung entstandene
-leere Schlusstakt.
-[Diffklassen und Grenzen der Abnahme](docs/evidence/r2076/README.md)
+[![Schubert, geänderte Notenhälse in Halteketten](docs/images/forum/schubert-halsrichtung-r2076-r2077.png)](docs/images/forum/README.md#halsrichtung-in-r2077-und-r2078)
 
-Der Windows-Einzellauf **r2070 / 0.10.1839** belegt die neue Pausenlage in
-Chopins Etüde op. 10 Nr. 3, Einspielung p02. In den Takten 4, 13, 16, 21 und
-22 korrigiert EtuSchlopf neun Pausen samt einem zugehörigen Punkt. MuseScore
-4.7.5 erzeugt das PDF aus der mitgelieferten MSCX-Datei.
-[PDF und editierbare Partitur](docs/examples/README.md#chopin-p02-unter-windows-r2070) ·
-[Vorher-Nachher-Vergleich](docs/images/forum/chopin-p02-pausenvergleich-r2070.png) ·
-[Windows-Prüfbeleg r2070](docs/evidence/r2070/README.md)
-
-EtuSchlopf erhält nachgewiesene lokale Pausen in Nebenstimmen bis zur
-Druckausgabe. In Schuberts Deutschem Tanz D. 783 Nr. 15 bleiben zwölf
-zusätzliche Viertelpausen sichtbar.
-
-Der frühere Windows-Vollkorpus **r2067 / 0.10.1839** umfasst ebenfalls
-15 Partituren mit 58 PDF-Seiten. Gegenüber r2064 sind alle 30 Master- und
-Render-MusicXML-Dateien bytegleich und alle 58 PDF-Seiten bei 144 dpi
-pixelgleich.
-
-In Chopins Etüde op. 10 Nr. 3 (p02) liegt eine Sechzehntelpause in Takt 12
-seit r2064 im Basssystem bei den flankierenden Notenköpfen.
-[Notenausschnitt mit Takt 12](docs/images/forum/chopin-p02-takt12-r2067.png)
-
-Die früheren Vergleichsbilder zeigen in Takt 7 die automatische Lage einer
-Sechzehntelpause in der oberen Bassstimme. Die Takte 9 und 17 zeigen die
-enharmonische Schreibung gebundener Akkordtöne. Die Bildpaare vergleichen
-jeweils dieselbe Einspielung. [Pausenlage in Takt 7](docs/images/forum/chopin-p02-takt7-pausenlage-r2063.png) ·
-[Schreibweise in den Takten 9 und 17](docs/images/forum/chopin-p02-takte9-17-vorher-nachher-r2063.png)
-
-Der Quellstand ist **r2082 / 0.10.1839**. Die Notenbeispiele und die
-veröffentlichte Windows-Vorschau zeigen den geprüften Stand **r2076**.
-[Windows-Vorschau r2076](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2076-windows-preview) · [Prüfnachweis zur Windows-EXE](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2076-windows-preview/Windows-Pruefnachweis-r2076.json) ·
-[Windows-Vollkorpus r2067](docs/evidence/r2067/README.md) ·
-[Mathematik der Nebenstimmenpausen](docs/MATHEMATIK.md#kapitel-6-20)
+Die Galerie mit 15 Partituren und die Windows-Vorschau zeigen den
+geprüften Stand **r2076**.
+[Galerie](docs/examples/README.md#notenbilder) ·
+[Windows-Vorschau r2076](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2076-windows-preview) ·
+[Prüfnachweis zur Windows-EXE](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2076-windows-preview/Windows-Pruefnachweis-r2076.json) ·
+[Frühere Prüfbelege](docs/examples/README.md#ältere-stände)
 
 <a name="dein-erstes-stück"></a>
 
@@ -91,19 +59,16 @@ Beispiele für Diagnoseaufrufe.
 ## Ausgaben
 
 Nach einem angenommenen Vollkorpus-Take übernimmt der nächste reguläre
-Start den Notenstand. In `Noten/` findest du pro Stück das PDF und genau
-die zugehörige Druckquelle als MuseScore-Partitur (`.mscx`) oder MusicXML
-(`.musicxml`). Öffne diese Druckquelle, wenn du den gedruckten Satz
-bearbeiten möchtest.
+Start die geprüften Notenpaare in `Noten/`. Die übrigen Dateien in
+der Tabelle gehören zu den Laufdetails im Quellprojekt.
 
-Die folgenden Dateien gehören zu den Laufdetails im Quellprojekt.
-
-| Datei | Inhalt |
+| Datei oder Ordner | Inhalt |
 | --- | --- |
+| `Noten/` | Pro Stück das PDF zum Ansehen und die zugehörige Druckquelle (`.mscx` oder `.musicxml`) zum Bearbeiten |
 | `Mein Projekt.pdf` | Druckfertige Partitur |
 | `Mein Projekt.mscx` | Editierbare Druckquelle bei bestätigter nativer Ausgabe mit MuseScore 4.7.5 |
 | `Mein Projekt.render.musicxml` | Für den Notensatz aufbereitete MusicXML-Fassung |
-| `Mein Projekt.musicxml` | Musikalischer Master |
+| `Mein Projekt.musicxml` | Musikalischer Master für die Analyse. Zum Ansehen dient das PDF. |
 | `Mein Projekt.result.txt` | Laufbericht und Prüfbefunde |
 
 Für den Vollkorpus erstellt `--all` zusätzlich `assistant_export_latest.zip`
