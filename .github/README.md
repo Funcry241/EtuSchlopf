@@ -8,12 +8,12 @@
 
 ## Dein erstes Stück
 
-1. Lade die veröffentlichte **Windows-EXE r2076 für x64** herunter. Für die PDF-Ausgabe brauchst du MuseScore. [EtuSchlopf-Windows-x64-r2076.exe](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2076-windows-preview/EtuSchlopf-Windows-x64-r2076.exe) · [MuseScore](https://musescore.org/de/download)
-2. Lege `Mein Stück.mid` und `Mein Stück.wav` in denselben Ordner. Beide Dateien müssen zur selben Einspielung gehören. Zum Ausprobieren kannst du das fertige MIDI/WAV-Paar entpacken. [Startbeispiel r2076 als ZIP](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2076-windows-preview/EtuSchlopf-Beispiel-r2076.zip)
+1. Lade die veröffentlichte **Windows-EXE r2082 für x64** herunter. Für die PDF-Ausgabe brauchst du MuseScore. [EtuSchlopf-Windows-x64-r2082.exe](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2082-windows-preview/EtuSchlopf-Windows-x64-r2082.exe) · [MuseScore](https://musescore.org/de/download)
+2. Lege `Mein Stück.mid` und `Mein Stück.wav` in denselben Ordner. Beide Dateien müssen zur selben Einspielung gehören. Zum Ausprobieren kannst du das fertige MIDI/WAV-Paar entpacken. [Startbeispiel r2082 als ZIP](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2082-windows-preview/EtuSchlopf-Beispiel-r2082.zip)
 3. Ziehe die MIDI-Datei auf die EXE. Du kannst die EXE auch öffnen und den Pfad zur MIDI eingeben.
 4. Öffne im neuen Laufordner unter `EtuSchlopf-Ergebnisse` das PDF. Wenn der Lauf eine `.mscx` erzeugt, öffnest du diese für die editierbare Fassung des PDF-Notensatzes. Für den MusicXML-Austausch nutzt du die `.musicxml` oder die `.render.musicxml`.
 
-Der Ergebnisordner liegt neben der MIDI. EtuSchlopf arbeitet dort mit Kopien der Eingaben. Bei einem Fehler zeigt die Konsole die Meldung. Wenn der Lauf einen Bericht geschrieben hat, findest du ihn im Laufordner als `.result.txt`. [Version und Prüfsummen r2076](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2076-windows-preview) · [Windows-Prüfbelege r2076](../docs/evidence/r2076/README.md)
+Der Ergebnisordner liegt neben der MIDI. EtuSchlopf arbeitet dort mit Kopien der Eingaben. Bei einem Fehler zeigt die Konsole die Meldung. Wenn der Lauf einen Bericht geschrieben hat, findest du ihn im Laufordner als `.result.txt`. [Version und Prüfsummen r2082](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2082-windows-preview) · [Windows-Prüfbelege r2082](../docs/evidence/r2082/README.md)
 
 > **In English:** EtuSchlopf uses a matching MIDI and WAV pair to produce piano sheet music as PDF and MusicXML. The Windows x64 preview uses MuseScore for PDF export. Issues in English are welcome.
 
@@ -27,7 +27,7 @@ Die Galerie zeigt 15 Partituren mit 58 Seiten aus dem abgenommenen Windows-Vollk
 
 ## Stand auf main
 
-Der Quellstand ist **r2082 / 0.10.1839**. Die Galerie zeigt die Windows-Abnahme **r2082**. Der veröffentlichte Windows-Download hat den geprüften Stand **r2076**. Der portable Einzelstart legt seine Ausgaben in `EtuSchlopf-Ergebnisse` ab. Im Quellprojekt zeigt `Noten/` nach der Übernahme eines Vollkorpus-Takes pro Stück das PDF und seine Druckquelle. [Aus dem Quellcode starten](../README.md#aus-dem-quellcode-starten) · [Vollkorpus r2082](../docs/evidence/r2082/README.md) · [Prüfnachweis zur Windows-EXE](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2076-windows-preview/Windows-Pruefnachweis-r2076.json) · [Früherer Einzelbeleg r2070](../docs/evidence/r2070/README.md)
+Der Quellstand ist **r2082 / 0.10.1839**. Die Galerie zeigt die Windows-Abnahme **r2082**. Der veröffentlichte Windows-Download hat den geprüften Stand **r2082**. Der portable Einzelstart legt seine Ausgaben in `EtuSchlopf-Ergebnisse` ab. Im Quellprojekt zeigt `Noten/` nach der Übernahme eines Vollkorpus-Takes pro Stück das PDF und seine Druckquelle. [Aus dem Quellcode starten](../README.md#aus-dem-quellcode-starten) · [Vollkorpus r2082](../docs/evidence/r2082/README.md) · [Prüfnachweis zur Windows-EXE](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2082-windows-preview/Windows-Pruefnachweis-r2082.json) · [Früherer Einzelbeleg r2070](../docs/evidence/r2070/README.md)
 
 EtuSchlopf ist experimentell. Bleiben Einsätze oder Taktgrenzen einer frei gespielten Aufnahme mehrdeutig, kann EtuSchlopf den Lauf abbrechen. Chopins Ballade op. 38 wird separat als Stresstest geführt. [Ballade op. 38](../docs/examples/chopin-op38-p01.md)
 
