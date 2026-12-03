@@ -66,6 +66,20 @@ PUBLIC_XML_R2076 = {
 }
 
 
+PUBLIC_XML_R2082 = {
+    "Chopin_op10_no3_p01": (
+        "e381f50c7fe4195c152cb2434b40802066b09d263b993c24951b330d4c9e5718",
+        "1f48575fdc756ef021eb6b7f1f382d8d57de547fba08bcc29ba06f89985496ed",
+    ),
+    "Mozart_K331_1st-mov_p01": (
+        "8f58b9f80036ce010a7e72ed3c88ffaa0a0dd7c22e07033098e024a4c23c11d6",
+        "8f58b9f80036ce010a7e72ed3c88ffaa0a0dd7c22e07033098e024a4c23c11d6",
+    ),
+}
+
+PUBLIC_XML_ACCEPTANCE = {"r2076": PUBLIC_XML_R2076, "r2082": PUBLIC_XML_R2082}
+
+
 class Acceptance(NamedTuple):
     master_sha256: str
     render_sha256: str
@@ -87,6 +101,13 @@ P02_ACCEPTANCE = {
         "73895f551e07b112d2ec4e77e85082e80dd76432d29152f79b81ae0eb27c07fa",
         "42e364b75a35714ce27c2026dad1c8856f651e9931d773b8f4ad88baac3a6029",
         "9213d8e03dc57ab72f31796c24ad9af26bdefdd8bc9930d90efce202aa92280c",
+        10,
+    ),
+    "r2082": Acceptance(
+        "fd34dd7be746e76e5b3123366f44a239a2a7d7fc949a38a769ee050caa20e11b",
+        "73895f551e07b112d2ec4e77e85082e80dd76432d29152f79b81ae0eb27c07fa",
+        "3a43e580e96fc3350d72ad5beaf7e077c3e61184c5d79589c0d0d70ae4fd9bc7",
+        "c771142fe534f9c4fabb4c677a5d73c20a83d61accf72de412efe5fa064f5339",
         10,
     ),
 }
@@ -249,7 +270,7 @@ def verify_gallery(generated, gallery, revision="r2067"):
         require(names == expected,
                 f"{label} {revision} PDFs differ from the expected 15 scores "
                 f"(missing={len(expected - names)}, extra={len(names - expected)})")
-    if revision == "r2076":
+    if revision in ("r2076", "r2082"):
         evidence = gallery.parent / "evidence" / revision / "accepted-release.json"
         metadata = json.loads(evidence.read_bytes())
         artifacts = metadata["score_artifacts"]
@@ -357,14 +378,14 @@ def verify_run(directory, gallery, proof, reopened_pdf, revision="r2070"):
         output.write("\n")
 
 
-def verify_public_xml(directory, project):
+def verify_public_xml(directory, project, revision="r2076"):
     expected = PUBLIC_INPUTS[project]
     require(sha256((directory / f"{project}.mid").read_bytes()) == expected.midi_sha256,
             f"Original MIDI changed during the packaged run: {project}")
     require(sha256((directory / f"{project}.wav").read_bytes()) == expected.wav_sha256,
             f"Original WAV changed during the packaged run: {project}")
     actual = result_stem(directory, project)
-    master, render = PUBLIC_XML_R2076[project]
+    master, render = PUBLIC_XML_ACCEPTANCE[revision][project]
     for suffix, digest in ((".musicxml", master), (".render.musicxml", render)):
         require(sha256(actual.with_suffix(suffix).read_bytes()) == digest,
                 f"{project}{suffix} differs from the Windows acceptance run")
@@ -383,6 +404,7 @@ def main():
     public = commands.add_parser("verify-public-xml")
     public.add_argument("directory", type=Path)
     public.add_argument("project", choices=tuple(PUBLIC_XML_R2076))
+    public.add_argument("--revision", choices=tuple(PUBLIC_XML_ACCEPTANCE), default="r2076")
     verify = commands.add_parser("verify")
     verify.add_argument("directory", type=Path)
     verify.add_argument("gallery", type=Path)
@@ -395,14 +417,14 @@ def main():
     gallery = commands.add_parser("gallery", help="compare the 15 public PDFs at 144 dpi")
     gallery.add_argument("generated", type=Path)
     gallery.add_argument("reference", type=Path)
-    gallery.add_argument("--revision", choices=("r2067", "r2076"), default="r2067")
+    gallery.add_argument("--revision", choices=("r2067", "r2076", "r2082"), default="r2067")
     args = parser.parse_args()
     probe = f"{args.revision} gallery comparison" if args.command == "gallery" else "Chopin p02 probe"
     try:
         if args.command == "prepare":
             prepare(args.directory, args.project)
         elif args.command == "verify-public-xml":
-            print(json.dumps(verify_public_xml(args.directory, args.project), separators=(",", ":")))
+            print(json.dumps(verify_public_xml(args.directory, args.project, args.revision), separators=(",", ":")))
         elif args.command == "verify":
             verify_run(args.directory, args.gallery, args.proof, args.reopened_pdf, args.revision)
         elif args.command == "pdf":

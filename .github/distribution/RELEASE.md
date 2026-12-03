@@ -6,21 +6,20 @@ Prüfnachweis und die SHA-256-Prüfsummen der Downloads. GitHub bietet den
 benötigt für die PDF-Ausgabe eine MuseScore-Installation.
 [Windows-Downloads](https://github.com/Funcry241/EtuSchlopf/releases)
 
-Der [Windows-Vollkorpus r2076](../../docs/evidence/r2076/README.md) umfasst
-15 Partituren und 58 PDF-Seiten. Alle 15 Projekte und der Strict-Lauf
-wurden im dort bezeichneten Windows-Lauf geprüft. Die vier nativen
-Druckquellen und die Dateiprüfsummen stehen im selben Beleg.
+Der [Windows-Vollkorpus r2082](../../docs/evidence/r2082/README.md) umfasst
+15 Partituren und 58 PDF-Seiten. Der Beleg nennt die Druckquellen und
+Dateiprüfsummen für alle Stücke.
 
 ## Abnahme des Windows-Pakets
 
-Der [Windows-Workflow](../workflows/windows-download.yml) rekonstruiert
-die 2.376 angenommenen Quelldateien von r2076 anhand des veröffentlichten
-r2070-Inventars und vier neuer öffentlicher Pfade. Er berechnet die
-SHA-256-Werte aus dem Checkout und den ursprünglichen Quelldokumenten,
-prüft Anzahl und Gesamthash und baut mit Rust 1.98.0 für `x86_64-pc-windows-msvc`
-auf dem Runner `windows-2025`. Der Prüfnachweis bindet den getesteten
-Commit, das Inventar, den angenommenen Take, den Buildkontext und die
-SHA-256-Werte der Downloads zusammen.
+Das [Windows-Paket](../workflows/windows-download.yml) verwendet
+2.380 Dateien anhand des veröffentlichten r2082-Inventars. Es prüft
+2.374 Dateien gegen die Abnahme und sechs redaktionelle Begleitdateien
+gegen die in den Abnahmedaten verzeichneten öffentlichen Fassungen.
+Es baut mit Rust 1.98.0 für
+`x86_64-pc-windows-msvc` auf dem Runner `windows-2025`. Der Prüfnachweis
+bindet den getesteten Commit, das Inventar, den angenommenen Take,
+den Buildkontext und die SHA-256-Werte der Downloads zusammen.
 
 Die Prüfungen mit der fertigen EXE verwenden die öffentlich verfügbaren,
 per SHA-256 gebundenen MIDI/WAV-Paare Chopin p01, Chopin p02 und Mozart
