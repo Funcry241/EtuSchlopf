@@ -3,7 +3,7 @@ param(
     [Parameter(Mandatory, ParameterSetName = 'Binary')][string]$Exe,
     [Parameter(Mandatory)][string]$Renderer,
     [string]$MusicFonts,
-    [ValidateSet('r2070', 'r2076')][string]$Revision = 'r2070',
+    [ValidateSet('r2070', 'r2076', 'r2082')][string]$Revision = 'r2070',
     [Parameter(Mandatory, ParameterSetName = 'Binary')][string]$Proof,
     [Parameter(ParameterSetName = 'Binary')][string]$PublicProof,
     [Parameter(Mandatory, ParameterSetName = 'Render')][switch]$RendererOnly,
@@ -23,7 +23,7 @@ $ErrorActionPreference = 'Stop'
 $rendererPath = (Resolve-Path -LiteralPath $Renderer).Path
 $gallery = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../../docs/examples')).Path
 $verifier = Join-Path $PSScriptRoot 'verify-p02.py'
-$galleryRevision = if ($Revision -eq 'r2076') { 'r2076' } else { 'r2067' }
+$galleryRevision = if ($Revision -eq 'r2070') { 'r2067' } else { $Revision }
 if ($GalleryProof -and (Test-Path -LiteralPath $GalleryProof)) { throw 'A previous gallery proof already exists' }
 $root = Join-Path ([IO.Path]::GetTempPath()) ('etuschlopf-p02-' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $root | Out-Null
@@ -52,8 +52,8 @@ try {
         python $verifier prepare $root
         if ($LASTEXITCODE -ne 0) { throw 'Chopin p02 fixture preparation failed' }
         if ($PublicProof) {
-            if ($Revision -ne 'r2076' -or (Test-Path -LiteralPath $PublicProof)) {
-                throw 'Expected a fresh r2076 public input proof'
+            if ($Revision -eq 'r2070' -or (Test-Path -LiteralPath $PublicProof)) {
+                throw 'Expected a fresh public input proof for this release'
             }
             $publicProjects = @('Chopin_op10_no3_p01', 'Mozart_K331_1st-mov_p01')
             foreach ($project in $publicProjects) {
@@ -93,7 +93,7 @@ try {
         } elseif ($GalleryOnly) {
             $evidence = Join-Path $PSScriptRoot "../../docs/evidence/$galleryRevision"
             $sources = Join-Path $evidence 'score-source.tsv'
-            if ($galleryRevision -eq 'r2076') {
+            if ($galleryRevision -ne 'r2067') {
                 $metadata = Get-Content -LiteralPath (Join-Path $evidence 'accepted-release.json') -Raw | ConvertFrom-Json
                 $sourceHash = (Get-FileHash -LiteralPath $sources -Algorithm SHA256).Hash.ToLowerInvariant()
                 if ($metadata.revision -ne $galleryRevision -or $sourceHash -ne $metadata.score_source_manifest_sha256) {
@@ -106,7 +106,7 @@ try {
             }
             $suffixByRole = @{ Master = '.musicxml'; Render = '.render.musicxml'; MSCX = '.mscx' }
             $nativeCount = @($rows | Where-Object Typ -eq 'MSCX').Count
-            $expectedNative = if ($galleryRevision -eq 'r2076') { 4 } else { 0 }
+            $expectedNative = if ($galleryRevision -ne 'r2067') { 4 } else { 0 }
             if ($nativeCount -ne $expectedNative) { throw 'Unexpected count of accepted native gallery sources' }
             foreach ($row in $rows) {
                 $name = $row.Galeriedatei
@@ -157,7 +157,7 @@ try {
         if ($PublicProof) {
             $publicResults = foreach ($project in $publicProjects) {
                 $fixture = Join-Path $root $project
-                $result = python $verifier verify-public-xml $fixture $project
+                $result = python $verifier verify-public-xml $fixture $project --revision $Revision
                 if ($LASTEXITCODE -ne 0) { throw "Public MusicXML verification failed ($project)" }
                 $result | ConvertFrom-Json
             }

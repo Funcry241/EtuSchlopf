@@ -93,6 +93,31 @@ def inventory_bytes(hashes):
     )).encode("utf-8")
 
 
+R2082_PUBLIC_DOCUMENTS = {
+    "README.md",
+    "docs/MATHEMATIK.md",
+    "docs/README.md",
+    "docs/THIRD_PARTY_NOTICES.md",
+    "docs/assistant_memory/050_aktueller_stand.md",
+    "docs/community/repository_description.txt",
+}
+
+
+def verified_public_files(public, revision, expected, substitutions):
+    if (revision != "r2082" or expected is None
+            or not isinstance(substitutions, dict)
+            or set(substitutions) != R2082_PUBLIC_DOCUMENTS
+            or not substitutions.keys() <= expected.keys()):
+        raise ValueError("Unexpected public document substitutions")
+    files = {}
+    for name, expected_checksum in expected.items():
+        payload = public_file(public, name).read_bytes()
+        if digest(payload) != substitutions.get(name, expected_checksum):
+            raise ValueError(f"Accepted-source checksum mismatch: {name}")
+        files[name] = payload
+    return files
+
+
 def validated_files(public, revision):
     if not re.fullmatch(r"r[0-9]+", revision):
         raise ValueError("Revision must have the form r<number>")
@@ -103,7 +128,7 @@ def validated_files(public, revision):
         raise ValueError("Windows evidence targets an unexpected source revision")
     for key in (
         "accepted_take_sha256", "native_snapshot_sha256", "inventory_sha256",
-        "native_documents_sha256", "cargo_lock_sha256",
+        "cargo_lock_sha256",
     ):
         if not re.fullmatch(r"[0-9a-f]{64}", metadata[key]):
             raise ValueError(f"Missing or invalid accepted-source digest: {key}")
@@ -117,38 +142,44 @@ def validated_files(public, revision):
     if len(names) != metadata["source_file_count"]:
         raise ValueError("Unexpected accepted-source inventory coverage")
 
-    documents = public_file(public, f"{evidence}/native-documents.zip")
-    if digest(documents.read_bytes()) != metadata["native_documents_sha256"]:
-        raise ValueError("Unexpected native-documents checksum")
+    if "public_document_substitutions" in metadata:
+        files = verified_public_files(
+            public, revision, expected, metadata["public_document_substitutions"],
+        )
+    else:
+        documents = public_file(public, f"{evidence}/native-documents.zip")
+        if digest(documents.read_bytes()) != metadata["native_documents_sha256"]:
+            raise ValueError("Unexpected native-documents checksum")
 
-    files = {}
-    observed = {}
-    with ZipFile(documents) as native:
-        projected = set()
-        folded = set()
-        for member in native.infolist():
-            name = member.filename
-            source_path(name)
-            if member.is_dir() or stat.S_IFMT(member.external_attr >> 16) not in (0, stat.S_IFREG):
-                raise ValueError(f"Expected a regular native document: {name}")
-            if name.casefold() in folded:
-                raise ValueError("Duplicate path in native-documents archive")
-            projected.add(name)
-            folded.add(name.casefold())
-        if not projected.issubset(names):
-            raise ValueError("Native documents lie outside the accepted-source inventory")
+        files = {}
+        observed = {}
+        with ZipFile(documents) as native:
+            projected = set()
+            folded = set()
+            for member in native.infolist():
+                name = member.filename
+                source_path(name)
+                if member.is_dir() or stat.S_IFMT(member.external_attr >> 16) not in (0, stat.S_IFREG):
+                    raise ValueError(f"Expected a regular native document: {name}")
+                if name.casefold() in folded:
+                    raise ValueError("Duplicate path in native-documents archive")
+                projected.add(name)
+                folded.add(name.casefold())
+            if not projected.issubset(names):
+                raise ValueError("Native documents lie outside the accepted-source inventory")
 
-        for name in names:
-            payload = native.read(name) if name in projected else public_file(public, name).read_bytes()
-            checksum = digest(payload)
-            if expected is not None and checksum != expected[name]:
-                raise ValueError(f"Accepted-source checksum mismatch: {name}")
-            files[name] = payload
-            observed[name] = checksum
+            for name in names:
+                payload = native.read(name) if name in projected else public_file(public, name).read_bytes()
+                checksum = digest(payload)
+                if expected is not None and checksum != expected[name]:
+                    raise ValueError(f"Accepted-source checksum mismatch: {name}")
+                files[name] = payload
+                observed[name] = checksum
 
-    if expected is None and digest(inventory_bytes(observed)) != metadata["inventory_sha256"]:
-        raise ValueError("Projected accepted-source inventory checksum mismatch")
-    if observed["Cargo.lock"] != metadata["cargo_lock_sha256"]:
+        if expected is None and digest(inventory_bytes(observed)) != metadata["inventory_sha256"]:
+            raise ValueError("Projected accepted-source inventory checksum mismatch")
+
+    if digest(files["Cargo.lock"]) != metadata["cargo_lock_sha256"]:
         raise ValueError("Unexpected accepted Cargo.lock checksum")
     kind = dict(line.split("=", 1) for line in files["ZIP_KIND.txt"].decode().splitlines() if line)
     if kind.get("revision") != revision or kind.get("version") != metadata["version"]:
