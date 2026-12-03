@@ -12,12 +12,14 @@ MuseScore-Partitur entstehen.
 
 ## Stand der Notenausgabe
 
-Im Quellstand **r2082 / 0.10.1839** richtet EtuSchlopf Notenhälse in
-belegten Halteketten und bei freien Vierteln und Halben aus (H1a/H1b).
-Bei eindeutig geordneten Einzelköpfen verschiedener Stimmen setzt es
-getrennte Hälse (H2a). Nach einem angenommenen Vollkorpus-Take zeigt
-`Noten/` zu jedem Stück das PDF und seine Druckquelle.
-[Änderungen in r2082](CHANGELOG.md#r2082--0101839) ·
+Der Quellstand **r2086 / 0.10.1839** bündelt die technischen Ausgaben des
+Launchers unter `target/etuschlopf_outputs/`. Alle 58 PDF-Seiten des
+Windows-Vollkorpus sind pixelgleich mit der Galerie r2082. EtuSchlopf
+richtet Notenhälse in belegten Halteketten und bei freien Vierteln und
+Halben aus. Eindeutig geordnete Einzelköpfe verschiedener Stimmen
+erhalten getrennte Hälse.
+[Windows-Abnahme r2086](docs/evidence/r2086/README.md) ·
+[Änderungsprotokoll](CHANGELOG.md#r2086--0101839) ·
 [Vorher-Nachher-Ausschnitte für Schubert und Mozart](docs/images/forum/README.md#halsrichtung-in-r2077-und-r2078)
 
 [![Schubert, geänderte Notenhälse in Halteketten](docs/images/forum/schubert-halsrichtung-r2076-r2077.png)](docs/images/forum/README.md#halsrichtung-in-r2077-und-r2078)
@@ -59,8 +61,9 @@ Beispiele für Diagnoseaufrufe.
 ## Ausgaben
 
 Nach einem angenommenen Vollkorpus-Take übernimmt der nächste reguläre
-Start die geprüften Notenpaare in `Noten/`. Die übrigen Dateien in
-der Tabelle gehören zu den Laufdetails im Quellprojekt.
+Start die geprüften Notenpaare in `Noten/`. Der Quellprojekt-Launcher
+schreibt die laufbezogenen Partituren und Berichte einschließlich
+`corpus_emergence.result.txt` unter `target/etuschlopf_outputs/`.
 
 | Datei oder Ordner | Inhalt |
 | --- | --- |
@@ -72,7 +75,8 @@ der Tabelle gehören zu den Laufdetails im Quellprojekt.
 | `Mein Projekt.result.txt` | Laufbericht und Prüfbefunde |
 
 Für den Vollkorpus erstellt `--all` zusätzlich `assistant_export_latest.zip`
-mit Laufstatus und verfügbaren Prüfbelegen.
+im Projektordner. Der Export enthält den Laufstatus und die verfügbaren
+Prüfbelege.
 
 ## Dokumentation und Beiträge
 

@@ -9,7 +9,6 @@ use std::time::SystemTime;
 
 const MAX_FILE_BYTES: u64 = 256 * 1024 * 1024;
 const MAX_EVIDENCE_BYTES: u64 = 64 * 1024;
-const RENDERER_EVIDENCE_DIR: &str = "etuschlopf_pdf_output_freshness_runtime";
 const PDF_FINGERPRINT: &str = "PDF-Datei-Fingerprint: PdfFileSha256 ";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -56,7 +55,7 @@ pub(super) fn read_corpus_pair(
             "Ungültiger Projektstamm für die Notenausgabe: {project:?}"
         ));
     }
-    let report_path = project_root.join(format!("{project}.result.txt"));
+    let report_path = super::project_output_root(project_root).join(format!("{project}.result.txt"));
     let report = read_text(&report_path, MAX_FILE_BYTES, Some(started))?;
     if row.pipeline_exit_code != Some(0)
         || !row.outputs_complete
@@ -68,10 +67,10 @@ pub(super) fn read_corpus_pair(
             "{project}: Bericht entspricht dem frischen Korpusbeleg nicht"
         ));
     }
-    let pdf_path = project_root.join(format!("{project}.pdf"));
+    let pdf_path = super::project_output_root(project_root).join(format!("{project}.pdf"));
     let pdf = read_file(&pdf_path, MAX_FILE_BYTES, None)?;
     validate_release_report(&report, &pdf, project, expected_version)?;
-    let evidence = read_legacy_evidence(&project_root.join("target"), project, started)?;
+    let evidence = read_legacy_evidence(project_root, project, started)?;
 
     if public_artifact_recovery::native_mscx_release_hash(&report)?.is_some() {
         if evidence.is_some() {
@@ -79,7 +78,7 @@ pub(super) fn read_corpus_pair(
                 "{project}: nativer Satzquellenbeleg widerspricht dem aktuellen XML-Rendererbeleg"
             ));
         }
-        let native_path = project_root.join(format!("{project}.mscx"));
+        let native_path = super::project_output_root(project_root).join(format!("{project}.mscx"));
         let _ = real_file_metadata(&native_path)?;
         let score = public_artifact_recovery::read_bound_native_mscx(
             &report,
@@ -112,7 +111,7 @@ pub(super) fn read_corpus_pair(
             ));
         }
     };
-    let score_path = project_root.join(format!("{project}.{suffix}"));
+    let score_path = super::project_output_root(project_root).join(format!("{project}.{suffix}"));
     let score = read_file(&score_path, MAX_FILE_BYTES, None)?;
     if !snapshot_contains_score(&report, source, &score)
         || !std::str::from_utf8(&score)
@@ -125,8 +124,8 @@ pub(super) fn read_corpus_pair(
         ));
     }
     if let Some(evidence) = evidence
-        && (legacy_source_kind(&evidence, expected_version, &pdf_path, &pdf) != Some(source)
-            || !renderer_path_matches(field(&evidence, "InputMusicXmlPath: "), &score_path)
+        && (legacy_source_kind(&evidence, expected_version, project_root, &pdf_path, &pdf) != Some(source)
+            || !renderer_path_matches(project_root, field(&evidence, "InputMusicXmlPath: "), &score_path)
             || field(&evidence, "InputMusicXmlExists: ") != Some("ja")
             || field(&evidence, "InputMusicXmlBytes: ").and_then(|value| value.parse::<u64>().ok())
                 != Some(score.len() as u64)
@@ -203,11 +202,12 @@ fn validate_release_report(
 }
 
 fn read_legacy_evidence(
-    current_work_dir: &Path,
+    project_root: &Path,
     project: &str,
     started: SystemTime,
 ) -> Result<Option<String>, String> {
-    let directory = current_work_dir.join(RENDERER_EVIDENCE_DIR);
+    let directory = super::renderer_freshness_evidence_dir(project_root);
+    let current_work_dir = directory.parent().expect("renderer evidence has a work directory");
     for path in [current_work_dir, directory.as_path()] {
         let metadata = match fs::symlink_metadata(path) {
             Ok(metadata) => metadata,
@@ -260,12 +260,13 @@ fn read_legacy_evidence(
 fn legacy_source_kind(
     evidence: &str,
     expected_version: &str,
+    project_root: &Path,
     pdf_path: &Path,
     pdf: &[u8],
 ) -> Option<SourceKind> {
     if evidence.lines().next() != Some("ETUSCHLOPF PDF OUTPUT FRESHNESS RUNTIME ARTIFACT")
         || field(evidence, "Version: ") != Some(expected_version)
-        || !renderer_path_matches(field(evidence, "OutputPdfPath: "), pdf_path)
+        || !renderer_path_matches(project_root, field(evidence, "OutputPdfPath: "), pdf_path)
         || field(evidence, "RendererFinalStatus: ") != Some("Written")
         || field(evidence, "RendererWinningExitCode: ") != Some("0")
         || field(evidence, "FreshnessStatus: ")
@@ -281,7 +282,7 @@ fn legacy_source_kind(
     }
 }
 
-fn renderer_path_matches(claimed: Option<&str>, expected: &Path) -> bool {
+fn renderer_path_matches(project_root: &Path, claimed: Option<&str>, expected: &Path) -> bool {
     let Some(claimed) = claimed.map(Path::new) else {
         return false;
     };
@@ -291,9 +292,7 @@ fn renderer_path_matches(claimed: Option<&str>, expected: &Path) -> bool {
     claimed
         .components()
         .all(|component| matches!(component, Component::CurDir | Component::Normal(_)))
-        && expected
-            .parent()
-            .is_some_and(|root| root.join(claimed) == expected)
+        && project_root.join(claimed) == expected
 }
 
 fn pdf_snapshot_matches(snapshot: &str, pdf: &[u8]) -> bool {
@@ -427,15 +426,16 @@ mod tests {
     #[test]
     fn xml_renderer_consumption_distinguishes_master_and_render() {
         let pdf = b"%PDF-1.6\n%%EOF";
-        let path = Path::new("Probe.pdf");
+        let root = Path::new("project");
+        let path = root.join("Probe.pdf");
         let master = renderer_evidence("master_musicxml", pdf);
         let render = renderer_evidence("render_musicxml", pdf);
         assert_eq!(
-            legacy_source_kind(&master, "1.0.0", path, pdf),
+            legacy_source_kind(&master, "1.0.0", root, &path, pdf),
             Some(SourceKind::MasterMusicXml)
         );
         assert_eq!(
-            legacy_source_kind(&render, "1.0.0", path, pdf),
+            legacy_source_kind(&render, "1.0.0", root, &path, pdf),
             Some(SourceKind::RenderMusicXml)
         );
     }
@@ -443,27 +443,32 @@ mod tests {
     #[test]
     fn xml_renderer_consumption_rejects_mixed_pairs_and_ambiguous_evidence() {
         let pdf = b"%PDF-1.6\n%%EOF";
-        let path = Path::new("Probe.pdf");
+        let root = Path::new("project");
+        let path = root.join("Probe.pdf");
         let mut evidence = renderer_evidence("render_musicxml", pdf);
         assert_eq!(
-            legacy_source_kind(&evidence, "1.0.0", path, b"%PDF-1.7\n%%EOF"),
+            legacy_source_kind(&evidence, "1.0.0", root, &path, b"%PDF-1.7\n%%EOF"),
             None
         );
         evidence.push_str("InputMusicXmlKind: master_musicxml\n");
-        assert_eq!(legacy_source_kind(&evidence, "1.0.0", path, pdf), None);
+        assert_eq!(legacy_source_kind(&evidence, "1.0.0", root, &path, pdf), None);
     }
 
     #[test]
     fn renderer_paths_allow_root_relative_filenames_and_reject_traversal() {
         let root = std::env::current_dir().unwrap().join("project");
-        let expected = root.join("Probe.pdf");
-        assert!(renderer_path_matches(expected.to_str(), &expected));
-        assert!(renderer_path_matches(Some("./Probe.pdf"), &expected));
+        let relative = super::super::output_relative("Probe.pdf");
+        let expected = root.join(&relative);
+        assert!(renderer_path_matches(&root, Some("./Probe.pdf"), &root.join("Probe.pdf")));
+        assert!(renderer_path_matches(&root, expected.to_str(), &expected));
+        assert!(renderer_path_matches(&root, relative.to_str(), &expected));
+        assert!(!renderer_path_matches(&root, Some("./Probe.pdf"), &expected));
         assert!(!renderer_path_matches(
+            &root,
             Some("another/../Probe.pdf"),
             &expected
         ));
-        assert!(!renderer_path_matches(Some("../Probe.pdf"), &expected));
-        assert!(!renderer_path_matches(Some("another/Probe.pdf"), &expected));
+        assert!(!renderer_path_matches(&root, Some("../Probe.pdf"), &expected));
+        assert!(!renderer_path_matches(&root, Some("another/Probe.pdf"), &expected));
     }
 }

@@ -491,9 +491,17 @@ fn profile_build_artifact_is_verified(
 }
 
 fn file_fnv1a64(path: &Path) -> AppResult<String> {
-    let bytes = fs::read(path)?;
+    let mut file = File::open(path)?;
+    let mut buffer = [0; 32 * 1024];
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    fnv1a_update(&mut hash, &bytes);
+    loop {
+        match file.read(&mut buffer) {
+            Ok(0) => break,
+            Ok(len) => fnv1a_update(&mut hash, &buffer[..len]),
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(error.into()),
+        }
+    }
     Ok(format!("fnv64:{hash:016x}"))
 }
 
@@ -514,6 +522,30 @@ fn append_source_signature_files(hash: &mut u64, root: &Path, files: Vec<PathBuf
 #[cfg(test)]
 mod cleanup_signature_tests {
     use super::*;
+
+    #[test]
+    fn file_fingerprint_matches_the_whole_file_recipe_across_reads() {
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!(
+            "etuschlopf-file-fingerprint-{}-{unique}",
+            std::process::id()
+        ));
+        let bytes: Vec<u8> = (0..65_537).map(|index| (index % 251) as u8).collect();
+        for contents in [&[][..], bytes.as_slice()] {
+            fs::write(&path, contents).expect("fixture");
+            let mut expected = 0xcbf2_9ce4_8422_2325;
+            fnv1a_update(&mut expected, &fs::read(&path).expect("whole file"));
+            assert_eq!(
+                file_fnv1a64(&path).expect("file fingerprint"),
+                format!("fnv64:{expected:016x}")
+            );
+        }
+        fs::remove_file(&path).expect("cleanup");
+        assert!(file_fnv1a64(&path).is_err());
+    }
 
     #[test]
     fn source_signatures_keep_parent_byte_recipe() {

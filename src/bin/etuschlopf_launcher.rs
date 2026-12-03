@@ -51,7 +51,6 @@ use std::time::{Duration, Instant, SystemTime};
 use corpus_run_manifest::{
     file_evidence as corpus_run_file_evidence,
     read_manifest as read_corpus_run_manifest,
-    validate_manifest as validate_corpus_run_manifest,
     CORPUS_RUN_MANIFEST_FILE,
 };
 use run_outcome::{
@@ -1357,6 +1356,15 @@ fn run() -> AppResult<()> {
     };
     let public_recovery = public_artifact_recovery::recover_pending_public_artifacts(&project_root)
         .map_err(|error| anyhow!(error))?;
+    let output_recovery = public_artifact_recovery::recover_pending_public_artifacts(
+        &project_output_root(&project_root),
+    )
+    .map_err(|error| anyhow!(error))?;
+    let public_recovery = if output_recovery.performed_recovery() {
+        output_recovery
+    } else {
+        public_recovery
+    };
     if public_recovery.performed_recovery() {
         let message = format!(
             "[EtuSchlopf] PUBLIC-ARTIFACT-RECOVERY vor Launcher-Cleanup: {}.",
@@ -1539,8 +1547,8 @@ impl Launcher {
         let watch_exe = target_dir
             .join("strict")
             .join(format!("etuschlopf-watch{}", env::consts::EXE_SUFFIX));
-        let mut command = Command::new(&watch_exe);
-        command.current_dir(project_root);
+        let output_root = project_output_root(project_root);
+        let mut command = watch_command(&watch_exe, &output_root);
         command.env(
             observation_protocol::WATCH_ACTIVE_SESSION_ENV,
             self.observation.context().session_id().as_str(),
@@ -1557,7 +1565,7 @@ impl Launcher {
             command.creation_flags(CREATE_NO_WINDOW);
         }
 
-        match command.spawn() {
+        match fs::create_dir_all(&output_root).and_then(|()| command.spawn()) {
             Ok(mut child) => {
                 std::thread::sleep(Duration::from_millis(120));
                 if child.try_wait().ok().flatten().is_some() {
@@ -2626,6 +2634,20 @@ fn corpus_program_args(request: &ExecutionRequest) -> Vec<OsString> {
     args.extend(request.program_args.iter().filter(|arg| {
         arg.to_str().is_some_and(|text| text == "--writer-trace" || text.starts_with("--writer-trace="))
     }).cloned());
+    with_project_output_args(args)
+}
+
+/// A2: Erst beim Programmstart hängt der Launcher den einen Ausgabeort an. Die Argumentanalyse
+/// (Projektwahl, Transaktionsberechtigung) sieht weiterhin nur die Anwenderargumente.
+fn with_project_output_args(mut args: Vec<OsString>) -> Vec<OsString> {
+    args.push(OsString::from("--output-dir"));
+    args.push(OsString::from(corpus_run_manifest::PROJECT_OUTPUT_DIR_RELATIVE));
+    if !args.iter().any(|arg| arg.to_str().is_some_and(|value| {
+        value == "--corpus-out" || value.starts_with("--corpus-out=")
+    })) {
+        args.push(OsString::from("--corpus-out"));
+        args.push(output_relative("corpus_emergence.result.txt").into_os_string());
+    }
     args
 }
 
@@ -2635,7 +2657,7 @@ fn execute_corpus_target(
     project_root: &Path,
     request: &ExecutionRequest,
 ) -> AppResult<()> {
-    state.result_file = Some(PathBuf::from("corpus_emergence.result.txt"));
+    state.result_file = Some(output_relative("corpus_emergence.result.txt"));
     let program_args = corpus_program_args(request);
     launcher.enter_observation_stage(observation::LauncherStage::RunningTarget);
     let child_observation = launcher.observation.context().child_corpus();
@@ -2754,11 +2776,12 @@ fn execute_project_target(
     )?;
     launcher.enter_observation_stage(observation::LauncherStage::RunningTarget);
     let child_observation = launcher.observation.context().child_project(1);
+    let project_program_args = with_project_output_args(request.program_args.clone());
     let program_result = match invoke_logged_observed_target(
         launcher,
         LoggedProcessSpec {
             exe: &state.target_exe,
-            args: &request.program_args,
+            args: &project_program_args,
             log_path: Path::new(CONSOLE_LOG),
             header: "PROGRAM-RUN-NORMAL",
             progress_role: PresentationRole::Program,
@@ -2859,8 +2882,10 @@ fn begin_project_public_transaction(
     if !enabled {
         return Ok(None);
     }
+    let output_root = project_output_root(project_root);
+    fs::create_dir_all(&output_root)?;
     let transaction = public_artifact_recovery::begin_public_artifact_transaction(
-        project_root,
+        &output_root,
         project,
         &launcher.version,
     )
@@ -2949,7 +2974,7 @@ fn bind_corpus_run_renderer_outcome(
     expected_version: &str,
     state: &mut RunState,
 ) -> AppResult<()> {
-    let manifest_path = project_root.join(CORPUS_RUN_MANIFEST_FILE);
+    let manifest_path = project_output_root(project_root).join(CORPUS_RUN_MANIFEST_FILE);
     if !manifest_path.exists() {
         return Ok(());
     }
@@ -2973,7 +2998,7 @@ fn refresh_corpus_run_manifest_report_binding(
     expected_version: &str,
     require_valid_manifest: bool,
 ) -> AppResult<()> {
-    let manifest_path = project_root.join(CORPUS_RUN_MANIFEST_FILE);
+    let manifest_path = project_output_root(project_root).join(CORPUS_RUN_MANIFEST_FILE);
     if !manifest_path.exists() {
         return Ok(());
     }
@@ -2986,7 +3011,7 @@ fn refresh_corpus_run_manifest_report_binding(
             expected_version
         ));
     }
-    let report_path = project_root.join("corpus_emergence.result.txt");
+    let report_path = project_root.join(output_relative("corpus_emergence.result.txt"));
     if !report_path.is_file() {
         if require_valid_manifest {
             return Err(anyhow!(
@@ -3498,36 +3523,59 @@ fn prepare_current_run_test_log(path: &Path) -> AppResult<()> {
     Ok(())
 }
 
-fn resolve_result_file(project: &str) -> PathBuf {
+/// A2: einziger Launcher-Owner des Ausgabeorts. Alle Standardausgaben liegen relativ zur
+/// Projektwurzel unter `corpus_run_manifest::PROJECT_OUTPUT_DIR_RELATIVE`.
+pub(crate) fn output_relative(name: &str) -> PathBuf {
+    Path::new(corpus_run_manifest::PROJECT_OUTPUT_DIR_RELATIVE).join(name)
+}
+
+fn validate_corpus_run_manifest(
+    project_root: &Path,
+    expected_version: &str,
+) -> corpus_run_manifest::CorpusRunValidation {
+    corpus_run_manifest::validate_manifest(&project_output_root(project_root), expected_version)
+}
+
+/// Ausgabeordner und Wurzel der neuen Ausgabe-Transaktionen.
+pub(crate) fn project_output_root(project_root: &Path) -> PathBuf {
+    project_root.join(corpus_run_manifest::PROJECT_OUTPUT_DIR_RELATIVE)
+}
+
+fn watch_command(watch_exe: &Path, output_root: &Path) -> Command {
+    let mut command = Command::new(watch_exe);
+    // The Watch web process resolves score PDFs relative to its working directory.
+    command.current_dir(output_root);
+    command
+}
+
+fn renderer_freshness_evidence_dir(project_root: &Path) -> PathBuf {
+    project_output_root(project_root)
+        .join("target")
+        .join("etuschlopf_pdf_output_freshness_runtime")
+}
+
+fn resolve_output_file(project: &str, suffix: &str) -> PathBuf {
     if project.trim().is_empty() {
-        PathBuf::from("etuschlopf_run.result.txt")
+        output_relative(&format!("etuschlopf_run{suffix}"))
     } else {
-        PathBuf::from(format!("{project}.result.txt"))
+        output_relative(&format!("{project}{suffix}"))
     }
+}
+
+fn resolve_result_file(project: &str) -> PathBuf {
+    resolve_output_file(project, ".result.txt")
 }
 
 fn resolve_pdf_file(project: &str) -> PathBuf {
-    if project.trim().is_empty() {
-        PathBuf::from("etuschlopf_run.pdf")
-    } else {
-        PathBuf::from(format!("{project}.pdf"))
-    }
+    resolve_output_file(project, ".pdf")
 }
 
 fn resolve_render_musicxml_file(project: &str) -> PathBuf {
-    if project.trim().is_empty() {
-        PathBuf::from("etuschlopf_run.render.musicxml")
-    } else {
-        PathBuf::from(format!("{project}.render.musicxml"))
-    }
+    resolve_output_file(project, ".render.musicxml")
 }
 
 fn resolve_musicxml_file(project: &str) -> PathBuf {
-    if project.trim().is_empty() {
-        PathBuf::from("etuschlopf_run.musicxml")
-    } else {
-        PathBuf::from(format!("{project}.musicxml"))
-    }
+    resolve_output_file(project, ".musicxml")
 }
 
 fn resolve_project_wav_file(project: &str) -> PathBuf {
@@ -4771,9 +4819,9 @@ fn execute_previous_corpus_handover_recovery(
         strict_test_summary: "not_run".to_string(),
         program_ms: "carried_forward".to_string(),
         total_start: Instant::now(),
-        strict_log: Some(PathBuf::from("corpus_emergence.strict-clippy.txt")),
+        strict_log: Some(strict_log_name(Some("--all"))),
         strict_test_log: None,
-        result_file: Some(PathBuf::from("corpus_emergence.result.txt")),
+        result_file: Some(output_relative("corpus_emergence.result.txt")),
         input_arg: Some("--all".to_string()),
         force_mode: false,
         audit_signal: AuditSignal::NotEvaluated,
@@ -5059,9 +5107,9 @@ mod fresh_run_gate_tests {
         let paths = super::normal_run_assistant_export_project_paths(project);
         assert_eq!(paths.len(), 3);
         assert!(!paths.contains(&std::path::PathBuf::from(format!("{project}.result.txt"))));
-        assert!(paths.contains(&std::path::PathBuf::from(format!("{project}.musicxml"))));
-        assert!(paths.contains(&std::path::PathBuf::from(format!("{project}.render.musicxml"))));
-        assert!(paths.contains(&std::path::PathBuf::from(format!("{project}.pdf"))));
+        assert!(paths.contains(&super::output_relative(&format!("{project}.musicxml"))));
+        assert!(paths.contains(&super::output_relative(&format!("{project}.render.musicxml"))));
+        assert!(paths.contains(&super::output_relative(&format!("{project}.pdf"))));
 
         let source = include_str!("etuschlopf_launcher/assistant_export.rs");
         let start = source
@@ -6285,7 +6333,8 @@ PdfSource: adopted nein; label MusicXML.
             std::process::id(),
             nonce
         ));
-        fs::create_dir_all(&root).expect("create test dir");
+        let output = super::project_output_root(&root);
+        fs::create_dir_all(&output).expect("create output fixture");
         let version = env!("CARGO_PKG_VERSION");
         let projects = (1..=3)
             .map(|number| format!("Synthetic Project {number}"))
@@ -6297,7 +6346,7 @@ PdfSource: adopted nein; label MusicXML.
             projects.clone(),
         );
         for project in &projects {
-            let result_path = root.join(format!("{project}.result.txt"));
+            let result_path = output.join(format!("{project}.result.txt"));
             let text = format!(
                 "ETUSCHLOPF-ERGEBNIS\nWerkzeug: etuschlopf {version}\nPartitur: {project}\nErgebnis: OK\nSilentVoiceVisibleMeasureCoverageWriterStage v{version}: Attempted ja; SelectedRenderSource ja; WriteEnabled ja; Candidates 0; MeasuresWritten 0; ForwardNodesReplaced 0; ForwardDurationReplaced 0; BeamLostBeginNotesWritten 0; CandidateRowsAfter 0; RenderXmlWrite nein; NotationMutation nein; MusicMutation nein; MasterApply nein; Urteil test.\nFinalBeamLostBeginRenderWriterStage v{version}: Attempted ja; SelectedRenderSource ja; MasterSourceBound ja; WriteEnabled ja; Candidates 0; NotesWritten 0; CandidateRowsAfter 0; RenderXmlWrite nein; NotationMutation nein; MusicMutation nein; MasterApply nein; Urteil test.\n"
             );
@@ -6310,7 +6359,7 @@ PdfSource: adopted nein; label MusicXML.
                 true,
             ));
         }
-        let report_path = root.join("corpus_emergence.result.txt");
+        let report_path = output.join("corpus_emergence.result.txt");
         fs::write(
             &report_path,
             format!(
@@ -6321,7 +6370,7 @@ PdfSource: adopted nein; label MusicXML.
         .expect("write report");
         manifest.finalize(200, file_evidence(&report_path).expect("report evidence"));
         manifest
-            .write_atomic(&root.join(CORPUS_RUN_MANIFEST_FILE))
+            .write_atomic(&output.join(CORPUS_RUN_MANIFEST_FILE))
             .expect("write manifest");
 
         let protected = super::current_standard_output_names(&root, Some("--visual-preflight"));
@@ -6883,32 +6932,81 @@ mod corpus_writer_trace_forwarding_tests {
         corpus_program_args(request)
     }
 
+    fn expected(mut user_args: Vec<OsString>) -> Vec<OsString> {
+        user_args.extend([
+            OsString::from("--output-dir"),
+            OsString::from("target/etuschlopf_outputs"),
+            OsString::from("--corpus-out"),
+            Path::new("target/etuschlopf_outputs")
+                .join("corpus_emergence.result.txt")
+                .into_os_string(),
+        ]);
+        user_args
+    }
+
+    #[test]
+    fn launcher_and_recovery_use_the_same_output_directory() {
+        assert_eq!(
+            corpus_run_manifest::PROJECT_OUTPUT_DIR_RELATIVE,
+            public_artifact_recovery::OUTPUT_TRANSACTION_ROOT_RELATIVE_PATH,
+        );
+        let args = with_project_output_args(vec![OsString::from("--corpus-out=custom.txt")]);
+        assert_eq!(
+            args,
+            ["--corpus-out=custom.txt", "--output-dir", "target/etuschlopf_outputs"]
+                .map(OsString::from),
+        );
+    }
+
+    #[test]
+    fn watch_reads_pdfs_from_the_output_directory() {
+        let project_root = Path::new("workspace");
+        let watch_exe = project_root.join("etuschlopf-watch");
+        let output_root = project_output_root(project_root);
+        let command = watch_command(&watch_exe, &output_root);
+        assert_eq!(command.get_program(), watch_exe.as_os_str());
+        assert_eq!(command.get_current_dir(), Some(output_root.as_path()));
+    }
+
+    #[test]
+    fn strict_clippy_log_keeps_the_parent_bootstrap_path() {
+        for (request, expected) in [
+            (Some("--all"), "corpus_emergence.strict-clippy.txt"),
+            (Some("Synthetische Übung"), "Synthetische Übung.strict-clippy.txt"),
+            (None, "etuschlopf.strict-clippy.txt"),
+        ] {
+            let path = strict_log_name(request);
+            assert_eq!(path, Path::new(expected));
+            assert_eq!(path.components().count(), 1);
+        }
+    }
+
     #[test]
     fn corpus_bare_trace_reaches_the_actual_corpus_argument_builder() {
         assert_eq!(forwarded(&["--all", "--writer-trace"]),
-            vec![OsString::from("--all"), OsString::from("--writer-trace")]);
+            expected(vec![OsString::from("--all"), OsString::from("--writer-trace")]));
     }
 
     #[test]
     fn corpus_measure_trace_is_preserved_before_or_after_all() {
         for trace in ["--writer-trace=3,71", "--writer-trace=all"] {
             for args in [vec!["--all", trace], vec![trace, "--all"]] {
-                assert_eq!(forwarded(&args), vec![OsString::from("--all"), OsString::from(trace)]);
+                assert_eq!(forwarded(&args), expected(vec![OsString::from("--all"), OsString::from(trace)]));
             }
         }
     }
 
     #[test]
     fn corpus_without_trace_retains_the_exact_previous_invocation() {
-        assert_eq!(forwarded(&["--all"]), vec![OsString::from("--all")]);
+        assert_eq!(forwarded(&["--all"]), expected(vec![OsString::from("--all")]));
         assert_eq!(forwarded(&["--strict", "--all", "--jobs", "4", "--inventory"]),
-            vec![OsString::from("--all")]);
+            expected(vec![OsString::from("--all")]));
     }
 
     #[test]
     fn corpus_forwards_trace_verbatim_without_widening_other_options() {
         assert_eq!(forwarded(&["--all", "--jobs=4", "--writer-trace=03,71", "--no-pdf"]),
-            vec![OsString::from("--all"), OsString::from("--writer-trace=03,71")]);
+            expected(vec![OsString::from("--all"), OsString::from("--writer-trace=03,71")]));
     }
 }
 

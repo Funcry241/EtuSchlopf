@@ -1722,7 +1722,7 @@ fn write_project_folder_catalog_mode(
         latest_relative.join("manifest.txt"),
         PathBuf::from("target/etuschlopf_assistant_export/latest.zip"),
         PathBuf::from("assistant_export_latest.zip"),
-        PathBuf::from(ASSISTANT_HANDOFF_FILENAME),
+        super::output_relative(ASSISTANT_HANDOFF_FILENAME),
     ];
     if emit_markdown {
         planned_paths.push(latest_relative.join(PROJECT_FILE_CATALOG_MARKDOWN));
@@ -1997,7 +1997,7 @@ fn stage_current_measurement_snapshot(
     omitted: &mut Vec<String>,
 ) -> AppResult<MeasurementSnapshotExportBinding> {
     let file_name = canonical_measurement_snapshot_file_name(project);
-    let src = project_root.join(&file_name);
+    let src = super::project_output_root(project_root).join(&file_name);
 
     if !src.is_file() {
         if final_exit == 0 {
@@ -2578,7 +2578,7 @@ fn create_corpus_run_assistant_export_bundle(
     let mut included = Vec::new();
     let mut omitted = Vec::new();
 
-    let corpus_manifest = project_root.join(CORPUS_RUN_MANIFEST_FILE);
+    let corpus_manifest = super::project_output_root(project_root).join(CORPUS_RUN_MANIFEST_FILE);
     if corpus_manifest.exists() {
         copy_export_file(
             &corpus_manifest,
@@ -2590,7 +2590,7 @@ fn create_corpus_run_assistant_export_bundle(
     }
 
     if let Some(report) = &validation.manifest.report {
-        let src = project_root.join(&report.file);
+        let src = super::project_output_root(project_root).join(&report.file);
         if src.exists() {
             copy_export_file(&src, &latest_dir.join(&report.file), &mut included)?;
         } else {
@@ -2601,7 +2601,7 @@ fn create_corpus_run_assistant_export_bundle(
     }
 
     for project in &validation.manifest.projects {
-        let src = project_root.join(&project.result_file);
+        let src = super::project_output_root(project_root).join(&project.result_file);
         if src.exists() {
             copy_export_file(
                 &src,
@@ -3115,7 +3115,7 @@ fn create_visual_preflight_assistant_export_bundle(
     write_emergence_selection_json(&emergence_selection_path, version, plan)?;
     included.push("emergence_selection.json".to_string());
 
-    let corpus_manifest_path = project_root.join(CORPUS_RUN_MANIFEST_FILE);
+    let corpus_manifest_path = super::project_output_root(project_root).join(CORPUS_RUN_MANIFEST_FILE);
     if corpus_manifest_path.exists() {
         copy_export_file(
             &corpus_manifest_path,
@@ -3125,7 +3125,7 @@ fn create_visual_preflight_assistant_export_bundle(
     } else {
         omitted.push(format!("{CORPUS_RUN_MANIFEST_FILE} | missing_no_corpus_run_evidence"));
     }
-    let corpus_report_path = project_root.join("corpus_emergence.result.txt");
+    let corpus_report_path = super::project_output_root(project_root).join("corpus_emergence.result.txt");
     if corpus_report_path.exists() {
         let name = if plan.emergence.fresh_for_current_version {
             "corpus_emergence.result.txt"
@@ -3644,8 +3644,10 @@ fn publish_assistant_handoff_projection(
     mode: &str,
     project: Option<&str>,
 ) -> AppResult<PathBuf> {
-    let output_path = project_root.join(ASSISTANT_HANDOFF_FILENAME);
-    let candidate_path = project_root.join(ASSISTANT_HANDOFF_CANDIDATE_FILENAME);
+    let output_root = super::project_output_root(project_root);
+    fs::create_dir_all(&output_root)?;
+    let output_path = output_root.join(ASSISTANT_HANDOFF_FILENAME);
+    let candidate_path = output_root.join(ASSISTANT_HANDOFF_CANDIDATE_FILENAME);
     if candidate_path.exists() {
         fs::remove_file(&candidate_path)?;
     }
@@ -4140,7 +4142,7 @@ fn copy_manifest_bound_corpus_score_artifacts(
     let Some(project) = manifest
         .projects
         .iter()
-        .find(|project| project_root.join(&project.result_file).as_path() == copied_source)
+        .find(|project| super::project_output_root(project_root).join(&project.result_file).as_path() == copied_source)
     else {
         return Ok(());
     };
@@ -4535,11 +4537,7 @@ pub fn assistant_context_renderer_state_from_runtime(
     _reference_context_project: &str,
     current_version: &str,
 ) -> AssistantContextRendererState {
-    let runtime_scan_dirs = [
-        project_root
-            .join("target")
-            .join("etuschlopf_pdf_output_freshness_runtime"),
-    ];
+    let runtime_scan_dirs = [super::renderer_freshness_evidence_dir(project_root)];
     let persistent_reference_path =
         project_root.join(PERSISTENT_REFERENCE_RENDERER_EVIDENCE_FILE);
     let mut evidence_paths: Vec<PathBuf> = Vec::new();
@@ -5672,6 +5670,7 @@ mod assistant_handoff_tests {
         fs::create_dir_all(&export).unwrap();
         let report_path = root.join(resolve_result_file(project));
         let source_pdf = root.join(resolve_pdf_file(project));
+        fs::create_dir_all(super::super::project_output_root(&root)).unwrap();
         let native = b"<museScore version=\"4.7\"/>";
         let pdf = b"%PDF-1.5\n";
         let pdf_hash = sha256::hex(pdf);
@@ -5953,18 +5952,21 @@ mod assistant_handoff_tests {
         ] { fs::write(root.join(name), body).unwrap(); }
         fs::write(root.join("target/generated_noise.bin"), "noise").unwrap();
         let project = "Synthetic Export Project";
-        let result_name = format!("{project}.result.txt");
+        let result_name = resolve_result_file(project);
+        fs::create_dir_all(super::super::project_output_root(&root)).unwrap();
         let result = "Werkzeug: etuschlopf 0.10.1839\nErgebnis: failure\nBOUND-RESULT-SENTINEL\n";
         fs::write(root.join(&result_name), result).unwrap();
-        let report_name = "corpus_emergence.result.txt";
+        fs::write(root.join(file_name_string(&result_name)), b"old root result").unwrap();
+        let report_name = super::super::output_relative("corpus_emergence.result.txt");
         let report = "BOUND-CORPUS-REPORT-SENTINEL\n";
-        fs::write(root.join(report_name), report).unwrap();
+        fs::write(root.join(&report_name), report).unwrap();
         let score_files = [resolve_musicxml_file(project), resolve_render_musicxml_file(project), resolve_pdf_file(project)];
         for name in &score_files { fs::write(root.join(name), "BOUND-SCORE-SENTINEL").unwrap(); }
+        fs::write(root.join(file_name_string(&resolve_pdf_file(project))), b"old root PDF").unwrap();
         let mut manifest = corpus_run_manifest::CorpusRunManifest::started("0.10.1839", "synthetic-export-run".into(), 1, vec![project.into()]);
         manifest.upsert_project(corpus_run_manifest::project_evidence(project, &root.join(&result_name), result, Some(2), true));
-        manifest.finalize(2, corpus_run_manifest::file_evidence(&root.join(report_name)).unwrap());
-        manifest.write_atomic(&root.join(CORPUS_RUN_MANIFEST_FILE)).unwrap();
+        manifest.finalize(2, corpus_run_manifest::file_evidence(&root.join(&report_name)).unwrap());
+        manifest.write_atomic(&super::super::project_output_root(&root).join(CORPUS_RUN_MANIFEST_FILE)).unwrap();
         let state = RunState {
             validation: ValidationPlan::Strict,
             build_outcome: BuildOutcome::Reused(CargoBuildProfile::Strict),
@@ -5973,7 +5975,7 @@ mod assistant_handoff_tests {
             strict_test_exit: "not_run".into(), run_exit: "2".into(),
             clippy_ms: "0".into(), build_ms: "0".into(), strict_test_ms: "not_run".into(),
             strict_test_summary: "not_run".into(), program_ms: "0".into(), total_start: Instant::now(),
-            strict_log: None, strict_test_log: None, result_file: Some(root.join(report_name)),
+            strict_log: None, strict_test_log: None, result_file: Some(root.join(&report_name)),
             input_arg: Some("--all".into()), force_mode: false,
             audit_signal: AuditSignal::NotEvaluated, renderer_outcome: RendererOutcome::NotObserved,
             emergence_outcome: EmergenceOutcome::NotApplicable, render_candidate_selected_pdf_truth: None,
@@ -5987,9 +5989,10 @@ mod assistant_handoff_tests {
             archive.by_name(name).unwrap().read_to_end(&mut bytes).unwrap();
             bytes
         };
-        assert_eq!(read(&result_name), result.as_bytes());
-        assert_eq!(read(report_name), report.as_bytes());
+        assert_eq!(read(&file_name_string(&result_name)), result.as_bytes());
+        assert_eq!(read(&file_name_string(&report_name)), report.as_bytes());
         for name in score_files { assert_eq!(read(&file_name_string(&name)), b"BOUND-SCORE-SENTINEL"); }
+        assert_eq!(fs::read(root.join(file_name_string(&result_name))).unwrap(), b"old root result");
         let catalog = String::from_utf8(read(PROJECT_FILE_CATALOG_TSV)).unwrap();
         assert!(!catalog.contains("target/generated_noise.bin"));
         assert!(catalog.contains("generated_descendants_excluded"));
@@ -6037,12 +6040,14 @@ mod assistant_handoff_tests {
         let root = unique_handoff_test_root("required_overflow");
         let latest = root.join("target/etuschlopf_assistant_export/latest");
         seed_handoff_projection_root(&root, &latest);
-        let output = root.join(ASSISTANT_HANDOFF_FILENAME);
+        let output_root = super::super::project_output_root(&root);
+        fs::create_dir_all(&output_root).unwrap();
+        let output = output_root.join(ASSISTANT_HANDOFF_FILENAME);
         fs::write(&output, "previous valid projection").unwrap();
         fs::write(latest.join("assistant_context.json"), "x".repeat(ASSISTANT_HANDOFF_MAX_BYTES)).unwrap();
         assert!(publish_assistant_handoff_projection(&root, &latest, "test", None).is_err());
         assert_eq!(fs::read_to_string(output).unwrap(), "previous valid projection");
-        assert!(!root.join(ASSISTANT_HANDOFF_CANDIDATE_FILENAME).exists());
+        assert!(!output_root.join(ASSISTANT_HANDOFF_CANDIDATE_FILENAME).exists());
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -6083,7 +6088,7 @@ mod assistant_handoff_tests {
 
         let staged = stage_assistant_handoff_export(&root, &latest, "test", None)
             .expect("staged handoff");
-        let root_handoff = root.join(ASSISTANT_HANDOFF_FILENAME);
+        let root_handoff = super::super::project_output_root(&root).join(ASSISTANT_HANDOFF_FILENAME);
         assert_eq!(
             fs::read(&staged).expect("staged bytes"),
             fs::read(&root_handoff).expect("root bytes")
@@ -6166,11 +6171,13 @@ mod measurement_snapshot_export_tests {
         let root = unique_measurement_test_root("bound");
         let latest = root.join("target/etuschlopf_assistant_export/latest");
         fs::create_dir_all(&latest).expect("latest");
+        let output = super::super::project_output_root(&root);
+        fs::create_dir_all(&output).expect("output directory");
         let project = "Synthetic Project Alpha";
         let run_id = "obs-test-current";
         let file_name = canonical_measurement_snapshot_file_name(project);
         let bytes = measurement_snapshot_fixture(project, run_id).into_bytes();
-        fs::write(root.join(&file_name), &bytes).expect("snapshot");
+        fs::write(output.join(&file_name), &bytes).expect("snapshot");
 
         let mut included = Vec::new();
         let mut omitted = Vec::new();
@@ -6205,10 +6212,12 @@ mod measurement_snapshot_export_tests {
         let root = unique_measurement_test_root("stale");
         let latest = root.join("target/etuschlopf_assistant_export/latest");
         fs::create_dir_all(&latest).expect("latest");
+        let output = super::super::project_output_root(&root);
+        fs::create_dir_all(&output).expect("output directory");
         let project = "Synthetic Project Alpha";
         let file_name = canonical_measurement_snapshot_file_name(project);
         fs::write(
-            root.join(file_name),
+            output.join(file_name),
             measurement_snapshot_fixture(project, "obs-old"),
         )
         .expect("snapshot");
@@ -6235,10 +6244,12 @@ mod measurement_snapshot_export_tests {
         let root = unique_measurement_test_root("controlled_exit");
         let latest = root.join("target/etuschlopf_assistant_export/latest");
         fs::create_dir_all(&latest).expect("latest");
+        let output = super::super::project_output_root(&root);
+        fs::create_dir_all(&output).expect("output directory");
         let project = "Synthetic Project Alpha";
         let file_name = canonical_measurement_snapshot_file_name(project);
         fs::write(
-            root.join(&file_name),
+            output.join(&file_name),
             measurement_snapshot_fixture(project, "obs-old"),
         )
         .expect("snapshot");

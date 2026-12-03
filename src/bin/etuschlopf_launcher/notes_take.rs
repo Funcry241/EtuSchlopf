@@ -162,6 +162,10 @@ fn finish_accepted_take(root: &Path, version: &str) -> Result<Option<u32>, Strin
         || exists_without_following(
             &root.join(public_artifact_recovery::PUBLIC_ARTIFACT_MARKER_RELATIVE_PATH),
         )?
+        || exists_without_following(
+            &super::project_output_root(root)
+                .join(public_artifact_recovery::PUBLIC_ARTIFACT_MARKER_RELATIVE_PATH),
+        )?
     {
         return Ok(None);
     }
