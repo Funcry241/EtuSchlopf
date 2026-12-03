@@ -1,22 +1,31 @@
 use super::{
-    Direction, Group, PrintContext, StemEdit, TieSides, beam_groups, collect_attacks,
-    compare_groups, isolated_direction,
+    Direction, Group, PianoClef, PrintContext, StemEdit, TieSides, beam_groups, collect_attacks,
+    compare_groups, isolated_direction, visible_voice_counts,
 };
 use roxmltree::Document;
 use std::collections::BTreeMap;
 use std::ops::Range;
 
-struct Unit {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Scope {
+    Observation,
+    Production,
+}
+
+struct Unit<'a> {
     direction: Option<Direction>,
     edits: Vec<StemEdit>,
     neighbors: Vec<usize>,
+    bar_start: usize,
+    plain_context: Option<(usize, &'a str, PianoClef)>,
 }
 
-fn proposals_for_unit(
-    group: &Group<'_>,
+fn proposals_for_unit<'a>(
+    group: &Group<'a>,
     isolated: bool,
     memberships: &BTreeMap<(usize, usize), Vec<usize>>,
-) -> Unit {
+    bar_start: usize,
+) -> Unit<'a> {
     let covers_ties = group.attacks.iter().flat_map(|attack| &attack.heads).all(|head| {
         let occurrence_count = memberships.get(&head.source).map_or(0, Vec::len);
         head.ordinary_stem && head.ties.is_some_and(|ties| {
@@ -38,13 +47,30 @@ fn proposals_for_unit(
             }
         }
     }
-    Unit { direction, edits, neighbors: Vec::new() }
+    let plain_context = group.single_unflagged_head()
+        .and_then(|(attack, _)| attack.clef.map(|clef| (attack.staff, attack.voice, clef)));
+    Unit { direction, edits, neighbors: Vec::new(), bar_start, plain_context }
+}
+
+pub(super) fn plan(xml: &str, authenticated_chains: &[Vec<Range<usize>>]) -> Vec<Vec<StemEdit>> {
+    plan_in_scope(xml, authenticated_chains, Scope::Observation)
+}
+
+pub(super) fn plan_productive(
+    xml: &str,
+    authenticated_chains: &[Vec<Range<usize>>],
+) -> Vec<Vec<StemEdit>> {
+    plan_in_scope(xml, authenticated_chains, Scope::Production)
 }
 
 // The occurrence owner binds the ranges. Musical location and pitch cannot
 // substitute for that witness. Every group traversed by one of those ties
 // contributes its complete rhythmic unit and independent direction decision.
-pub(super) fn plan(xml: &str, authenticated_chains: &[Vec<Range<usize>>]) -> Vec<Vec<StemEdit>> {
+fn plan_in_scope(
+    xml: &str,
+    authenticated_chains: &[Vec<Range<usize>>],
+    scope: Scope,
+) -> Vec<Vec<StemEdit>> {
     if authenticated_chains.is_empty() {
         return Vec::new();
     }
@@ -69,6 +95,11 @@ pub(super) fn plan(xml: &str, authenticated_chains: &[Vec<Range<usize>>]) -> Vec
             };
             let groups = beam_groups(printed.attacks);
             let relations = compare_groups(&groups);
+            let visible_voices = if scope == Scope::Production {
+                visible_voice_counts(measure)
+            } else {
+                [0; 2]
+            };
             for (group, relation) in groups.iter().zip(relations) {
                 let chains = group.attacks.iter().flat_map(|attack| &attack.heads)
                     .filter_map(|head| memberships.get(&head.source)).flatten().copied();
@@ -78,7 +109,12 @@ pub(super) fn plan(xml: &str, authenticated_chains: &[Vec<Range<usize>>]) -> Vec
                 for chain in chains {
                     chain_units[chain].push(units.len());
                 }
-                units.push(proposals_for_unit(group, relation.neighbors.is_empty(), &memberships));
+                units.push(proposals_for_unit(
+                    group,
+                    relation.neighbors.is_empty() && visible_voices[group.staff()] <= 1,
+                    &memberships,
+                    measure.range().start,
+                ));
             }
         }
     }
@@ -90,8 +126,13 @@ pub(super) fn plan(xml: &str, authenticated_chains: &[Vec<Range<usize>>]) -> Vec
         let complete = chain.len() >= 2 && found.len() == chain.len()
             && chain.iter().all(|range| !range.is_empty())
             && chain.windows(2).all(|pair| pair[0].end <= pair[1].start);
-        for &index in &found {
-            if !complete {
+        let context = units[first].plain_context;
+        let eligible = scope == Scope::Observation
+            || (context.is_some()
+                && rest.iter().all(|&index| units[index].plain_context == context)
+                && rest.iter().any(|&index| units[index].bar_start != units[first].bar_start));
+        if !complete || !eligible {
+            for &index in &found {
                 units[index].direction = None;
             }
         }
@@ -163,13 +204,62 @@ mod tests {
                 let right = head(step, octave, before, "stop");
                 let xml = score(&format!("{left}{boundary}{right}"));
                 let expected = score(&format!("{}{boundary}{}", head(step, octave, after, "start"), head(step, octave, after, "stop")));
-                let [edits] = plan(&xml, &[occurrence_ranges(&xml)]).try_into().unwrap();
+                let chains = [occurrence_ranges(&xml)];
+                let [edits] = plan(&xml, &chains).try_into().unwrap();
                 assert_eq!(edits.len(), 2);
                 assert!(super::super::matches_planned_stem_edit(&xml, &expected, &edits));
                 assert!(plan(&expected, &[occurrence_ranges(&expected)]).is_empty());
                 assert!(plan(&xml, &[]).is_empty());
+                if boundary.is_empty() {
+                    assert!(plan_productive(&xml, &chains).is_empty());
+                } else {
+                    assert_eq!(plan_productive(&xml, &chains), vec![edits]);
+                    assert!(plan_productive(&expected, &[occurrence_ranges(&expected)]).is_empty());
+                }
             }
         }
+    }
+
+    #[test]
+    fn productive_scope_uses_bound_heads_across_barlines_without_measure_labels() {
+        let unrelated = head("D", 5, "down", "");
+        let left = head("C", 5, "up", "start");
+        let right = head("C", 5, "up", "stop")
+            .replace("<type>quarter</type>", "<type>half</type>")
+            .replace("<duration>1</duration>", "<duration>2</duration>");
+        for last in ["6", "105"] {
+            let xml = score(&format!(
+                "{unrelated}{left}</measure><measure number=\"{last}\">{right}"
+            ));
+            let ranges = occurrence_ranges(&xml);
+            assert!(plan_productive(&xml, &[ranges[1..2].to_vec()]).is_empty());
+            assert!(plan_productive(&xml, &[ranges[1..].iter().rev().cloned().collect()]).is_empty());
+            let [edits] = plan_productive(&xml, &[ranges[1..].to_vec()]).try_into().unwrap();
+            let expected = xml
+                .replacen(&left, &left.replace("<stem>up</stem>", "<stem>down</stem>"), 1)
+                .replacen(&right, &right.replace("<stem>up</stem>", "<stem>down</stem>"), 1);
+            assert!(super::super::matches_planned_stem_edit(&xml, &expected, &edits));
+        }
+    }
+
+    #[test]
+    fn productive_scope_keeps_independent_chains_when_a_witness_is_duplicated() {
+        let a = head("C", 5, "up", "start");
+        let b = head("C", 5, "up", "stop");
+        let c = head("G", 4, "down", "start");
+        let d = head("G", 4, "down", "stop");
+        let [second, third, fourth] = [8, 16, 64];
+        let xml = score(&format!(
+            "{a}</measure><measure number=\"{second}\">{b}</measure>\
+             <measure number=\"{third}\">{c}</measure><measure number=\"{fourth}\">{d}"
+        ));
+        let ranges = occurrence_ranges(&xml);
+        let left = ranges[..2].to_vec();
+        let right = ranges[2..].to_vec();
+        let expected = plan_productive(&xml, &[left.clone(), right.clone()]);
+        assert_eq!(expected.len(), 2);
+        assert_eq!(plan_productive(&xml, &[right.clone(), left.clone()]), expected);
+        assert_eq!(plan_productive(&xml, &[left.clone(), right, left]), expected[1..]);
     }
 
     #[test]
@@ -178,6 +268,94 @@ mod tests {
         let right = head("G", 4, "up", "stop");
         let xml = score(&format!("{left}</measure><measure number=\"last\">{BASS}{right}"));
         assert!(plan(&xml, &[occurrence_ranges(&xml)]).is_empty());
+    }
+
+    #[test]
+    fn productive_scope_preserves_changed_context_even_when_directions_agree() {
+        let left = head("C", 6, "up", "start");
+        let right = head("C", 6, "up", "stop");
+        let boundary = "</measure><measure number=\"last\">";
+        let xml = score(&format!("{left}{boundary}{BASS}{right}"));
+        let chains = [occurrence_ranges(&xml)];
+        assert_eq!(plan(&xml, &chains).len(), 1);
+        assert!(plan_productive(&xml, &chains).is_empty());
+
+        let changed_voice = right.replace("<voice>1</voice>", "<voice>2</voice>");
+        let xml = score(&format!("{left}{boundary}{changed_voice}"));
+        let chains = [occurrence_ranges(&xml)];
+        assert_eq!(plan(&xml, &chains).len(), 1);
+        assert!(plan_productive(&xml, &chains).is_empty());
+    }
+
+    #[test]
+    fn productive_scope_excludes_flagged_or_beamed_heads() {
+        let left = head("C", 5, "up", "start")
+            .replace("<type>quarter</type>", "<type>eighth</type>");
+        let right = head("C", 5, "up", "stop")
+            .replace("<duration>1</duration>", "<duration>2</duration>");
+        let boundary = "</measure><measure number=\"last\">";
+        let xml = score(&format!("{left}{boundary}{right}"))
+            .replace("<divisions>1</divisions>", "<divisions>2</divisions>");
+        let chains = [occurrence_ranges(&xml)];
+        assert_eq!(plan(&xml, &chains).len(), 1);
+        assert!(plan_productive(&xml, &chains).is_empty());
+
+        let first = head("D", 5, "up", "").replace(
+            "<type>quarter</type>",
+            "<type>eighth</type><beam number=\"1\">begin</beam>",
+        );
+        let beamed = left.replace("</stem>", "</stem><beam number=\"1\">end</beam>");
+        let xml = score(&format!("{first}{beamed}{boundary}{right}"))
+            .replace("<divisions>1</divisions>", "<divisions>2</divisions>");
+        let chains = [occurrence_ranges(&xml)[1..].to_vec()];
+        assert_eq!(plan(&xml, &chains).len(), 1);
+        assert!(plan_productive(&xml, &chains).is_empty());
+    }
+
+    #[test]
+    fn productive_scope_excludes_overlap_octave_context_and_middle_line() {
+        let left = head("C", 6, "up", "start");
+        let right = head("C", 6, "up", "stop");
+        let boundary = "</measure><measure number=\"last\">";
+        let rival = head("D", 5, "down", "").replace("<voice>1</voice>", "<voice>2</voice>");
+        let xml = score(&format!(
+            "{left}<backup><duration>1</duration></backup>{rival}{boundary}{right}"
+        ));
+        let ranges = occurrence_ranges(&xml);
+        assert!(plan_productive(&xml, &[vec![ranges[0].clone(), ranges[2].clone()]]).is_empty());
+
+        let shifted = r#"<direction><direction-type><octave-shift type="down" size="8"/></direction-type><staff>1</staff></direction>"#;
+        let xml = score(&format!("{shifted}{left}{boundary}{right}"));
+        assert!(plan_productive(&xml, &[occurrence_ranges(&xml)]).is_empty());
+
+        let left = head("B", 4, "up", "start");
+        let right = head("B", 4, "up", "stop");
+        let xml = score(&format!("{left}{boundary}{right}"));
+        assert!(plan_productive(&xml, &[occurrence_ranges(&xml)]).is_empty());
+    }
+
+    #[test]
+    fn productive_scope_respects_nonoverlapping_visible_voices_on_the_same_staff() {
+        let left = head("C", 5, "up", "start");
+        let right = head("C", 5, "up", "stop");
+        let rival = head("D", 5, "down", "").replace("<voice>1</voice>", "<voice>2</voice>");
+        let rest = "<note><rest/><duration>1</duration><voice>2</voice><type>quarter</type></note>";
+        let hidden = rival.replace("<note>", "<note print-object=\"no\">");
+        let other_staff = rival.replace("</stem>", "</stem><staff>2</staff>");
+        let second = 2;
+        for (rival, allowed) in [
+            (rival.as_str(), false), (rest, false), (&hidden, true), (&other_staff, true),
+        ] {
+            let xml = score(&format!(
+                "<forward><duration>1</duration></forward>{left}\
+                 <backup><duration>2</duration></backup>{rival}\
+                 </measure><measure number=\"{second}\">{right}"
+            ));
+            let ranges = occurrence_ranges(&xml);
+            let chains = [vec![ranges[0].clone(), ranges[2].clone()]];
+            assert_eq!(plan(&xml, &chains).len(), 1);
+            assert_eq!(!plan_productive(&xml, &chains).is_empty(), allowed);
+        }
     }
 
     #[test]
@@ -205,7 +383,9 @@ mod tests {
         let first = vec![rows[0].clone(), rows[2].clone()];
         assert!(plan(&xml, std::slice::from_ref(&first)).is_empty());
         let second = vec![rows[1].clone(), rows[3].clone()];
-        let [edits] = plan(&xml, &[first, second]).try_into().unwrap();
+        let chains = [first, second];
+        let [edits] = plan(&xml, &chains).try_into().unwrap();
         assert_eq!(edits.len(), 4);
+        assert!(plan_productive(&xml, &chains).is_empty());
     }
 }

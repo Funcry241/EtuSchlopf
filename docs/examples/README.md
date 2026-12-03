@@ -15,7 +15,7 @@ Der Windows-Vollkorpus enthält auch Mozarts KV 331. Chopins Ballade op. 38 ist 
 
 ## Notenbilder
 
-Die 15 Partituren mit zusammen 58 Seiten stammen aus dem Windows-Vollkorpus **EtuSchlopf 0.10.1839 r2076**. Galerie, belegter Quellstand und [veröffentlichter Windows-Download](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2076-windows-preview) haben den Stand r2076.
+Die 15 Partituren mit zusammen 58 Seiten stammen aus dem Windows-Vollkorpus **EtuSchlopf 0.10.1839 r2076**. Der [veröffentlichte Windows-Download](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2076-windows-preview) hat ebenfalls den Stand r2076.
 
 Zu jedem PDF gibt es einen Ausschnitt aus dem ersten Notensystem und die tatsächlich verwendete Druckquelle. Bei den vier nativen Partituren lässt sich diese Quelle in MuseScore bearbeiten.
 
@@ -44,6 +44,10 @@ Die Partituren von Bach und Etüde 6 sind bei 144 dpi pixelgleich zu den jeweils
 ### Native Druckquellen r2076
 
 Chopin p01, Chopin p02, Mozart und Schubert haben je ein gebundenes PDF–MSCX-Paar. Die Prüfsummen der Galerie verknüpfen die PDFs mit den MSCX-Dateien aus demselben Lauf. Die [Vergleichsbilder](../images/forum/README.md) zeigen ausgewählte Änderungen im Notenbild.
+
+### Halsrichtung in Schubert und Mozart
+
+Die Vorher-Nachher-Ausschnitte zeigen vier geänderte Hälse an Halteketten in [Schuberts Deutschem Tanz](../images/forum/schubert-halsrichtung-r2076-r2077.png) und einen geänderten Hals an einem einzelnen Viertel in [Mozarts KV 331](../images/forum/mozart-halsrichtung-r2077-r2078.png). [Revisionen und Quellen der Ausschnitte](../images/forum/README.md#halsrichtung-in-r2077-und-r2078)
 
 ### Ältere Stände
 

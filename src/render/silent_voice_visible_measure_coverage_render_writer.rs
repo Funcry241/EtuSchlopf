@@ -2149,18 +2149,25 @@ pub(super) fn materialize_silent_voice_visible_measure_coverage_for_pdf_source(
 
     let mut stem_directions_written = false;
     if write_enabled && primary_clef_projection_green {
-        let Ok(stem_projection) = super::super::notation::project_final_stem_directions(&final_candidate) else {
+        let Ok(course) = candidate_occurrence_continuation.as_ref() else {
+            return rejected_pdf_preparation(receipts);
+        };
+        if course.xml() != final_candidate {
+            return rejected_pdf_preparation(receipts);
+        }
+        let chains = course.authenticated_tie_stem_chains().unwrap_or_default();
+        let Ok(stem_projection) = super::super::notation::project_final_stem_directions(
+            &final_candidate, &chains,
+        ) else {
             return rejected_pdf_preparation(receipts);
         };
         if let Some((stem_post, stem_receipt)) = stem_projection {
-            let transported = candidate_occurrence_continuation.as_ref().ok().and_then(|course| {
-                course.through_final_stem_directions(&stem_post, &stem_receipt,
-                    final_chord_structural_plan, &effective_voice_plan,
-                    Some(render_pruned_final_chord_omissions)).ok()
-            });
+            let transported = course.through_final_stem_directions(&stem_post, &stem_receipt,
+                final_chord_structural_plan, &effective_voice_plan,
+                Some(render_pruned_final_chord_omissions));
             let mut trial = RenderTransitionReceipts::new();
             trial.push_preserving(Some(stem_receipt), &stem_post);
-            let Some(transported) = transported else {
+            let Ok(transported) = transported else {
                 trial.discard_unadopted(RenderDiscardReason::LosingCandidate);
                 return rejected_pdf_preparation(receipts);
             };

@@ -29,8 +29,14 @@ mod console_live_status;
 mod console_cargo_activity;
 #[path = "etuschlopf_launcher/inventory_export.rs"]
 mod inventory_export;
+#[path = "etuschlopf_launcher/notes_journal.rs"]
+mod notes_journal;
+#[path = "etuschlopf_launcher/notes_pair_evidence.rs"]
+mod notes_pair_evidence;
+#[path = "etuschlopf_launcher/notes_take.rs"]
+mod notes_take;
 
-use anyhow::anyhow;
+use anyhow::{Context, anyhow};
 use flate2::read::ZlibDecoder;
 use zip::write::FileOptions;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -1294,8 +1300,14 @@ fn main() -> ExitCode {
             if let Some(requested) = err.downcast_ref::<LauncherRequestedExit>() {
                 return ExitCode::from(normalized_launcher_exit_code(requested.code));
             }
+            let message = format!("[EtuSchlopf] FEHLER: {err:#}");
+            if take_attempt_evidence_dir()
+                .is_some_and(|dir| current_process_owns_take_attempt_evidence(&dir))
+                && let Ok(mut log) = OpenOptions::new().append(true).open(CONSOLE_LOG)
+            {
+                let _ = writeln!(log, "{message}");
+            }
             let mut console = ConsoleSession::detect();
-            let message = format!("[EtuSchlopf] FEHLER: {err}");
             let line = presentation_line(
                 PresentationRole::Result,
                 Some(LocalStatus::Failed),
@@ -1367,6 +1379,7 @@ fn run() -> AppResult<()> {
 
     drop(startup_entry_timing);
     init_console_log(&launcher.version, &launcher.thread_plan)?;
+    write_take_attempt_stage(observation::LauncherStage::Preparing);
     drop(prelude_timing);
 
     launcher.line(
@@ -1417,6 +1430,19 @@ fn run() -> AppResult<()> {
             "Vorlauf",
             &preparation,
             Emphasis::Secondary,
+        );
+    }
+
+    notes_take::finish_on_regular_start(&mut launcher, &project_root);
+    if notes_take::prepare_take_predecessor(&launcher, &project_root)
+        .map_err(|error| anyhow!("Noten/ konnte vor dem Take nicht übernommen werden: {error}"))?
+    {
+        launcher.line(
+            PresentationRole::Artifact,
+            None,
+            Attention::Neutral,
+            Emphasis::Primary,
+            "[EtuSchlopf] Angenommener Notenstand des Vorgängers übernommen.",
         );
     }
 
@@ -2613,6 +2639,7 @@ fn execute_corpus_target(
     let program_args = corpus_program_args(request);
     launcher.enter_observation_stage(observation::LauncherStage::RunningTarget);
     let child_observation = launcher.observation.context().child_corpus();
+    let corpus_started = SystemTime::now();
     let program_result = invoke_logged_observed_target(
         launcher,
         LoggedProcessSpec {
@@ -2679,7 +2706,8 @@ fn execute_corpus_target(
         export_version: &launcher.version,
         evidence_version: &launcher.version,
         final_exit,
-    })?;
+    })
+    .context("Korpusexport konnte nicht abgeschlossen werden")?;
     launcher.role_detail_line(
         ConsolePrefix::None,
         PresentationRole::Export,
@@ -2687,6 +2715,15 @@ fn execute_corpus_target(
         &export_path.display().to_string(),
         Emphasis::Muted,
     );
+    if final_exit == 0
+        && notes_take::stage_corpus(launcher, project_root, request, corpus_started)
+            .map_err(|error| anyhow!("Noten/ konnte nicht vorbereitet werden: {error}"))?
+    {
+        launcher.line(
+            PresentationRole::Artifact, None, Attention::Neutral, Emphasis::Primary,
+            "[EtuSchlopf] Noten/ vorbereitet. Übernahme beim nächsten regulären Start nach Take-Annahme.",
+        );
+    }
     let outcome = print_summary(launcher, state, "all_run", final_exit)?;
     if final_exit == 0 {
         launcher.complete_observation_with_outcome(outcome);

@@ -1,6 +1,6 @@
 use crate::clef_readability_observation::{PianoClef, observe_pitch};
 use roxmltree::{Document, Node};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[path = "notation_final_stems_tie_chain.rs"]
 mod tie_chain;
@@ -43,6 +43,7 @@ struct Head {
     ties: Option<StemTies>,
     source: (usize, usize),
     ordinary_stem: bool,
+    unflagged_stem: bool,
 }
 
 struct Attack<'a> {
@@ -57,6 +58,7 @@ struct Attack<'a> {
     tie: Option<TieEndpoint>,
     clef: Option<PianoClef>,
     isolation_supported: bool,
+    has_chord_members: bool,
     heads: Vec<Head>,
 }
 
@@ -119,12 +121,19 @@ struct Group<'a> {
     complete: bool,
 }
 
-impl Group<'_> {
+impl<'a> Group<'a> {
     fn staff(&self) -> usize {
         self.attacks[0].staff
     }
     fn voice(&self) -> &str {
         self.attacks[0].voice
+    }
+
+    fn single_unflagged_head(&self) -> Option<(&Attack<'a>, &Head)> {
+        let [attack] = self.attacks.as_slice() else { return None };
+        let [head] = attack.heads.as_slice() else { return None };
+        (attack.beam.is_none() && head.ordinary_stem && head.unflagged_stem)
+            .then_some((attack, head))
     }
 
     fn topology_writable(&self) -> bool {
@@ -177,6 +186,18 @@ fn staff_index(staff: &str) -> Option<usize> {
         "2" => Some(1),
         _ => None,
     }
+}
+
+fn visible_voice_counts(measure: Node<'_, '_>) -> [usize; 2] {
+    let mut voices = [BTreeSet::new(), BTreeSet::new()];
+    for note in measure.children().filter(|node| {
+        node.has_tag_name("note") && node.attribute("print-object") != Some("no")
+    }) {
+        if let Some(staff) = staff_index(field(note, "staff").unwrap_or("1")) {
+            voices[staff].insert(field(note, "voice").unwrap_or("1"));
+        }
+    }
+    voices.map(|staff| staff.len())
 }
 
 fn printed_clef(node: Node<'_, '_>) -> Option<PianoClef> {
@@ -465,6 +486,8 @@ fn collect_attacks<'a>(
         if !is_chord {
             cursor = cursor.checked_add(duration)?;
             attachment = None;
+        } else if let Some(index) = attachment {
+            attacks[index].has_chord_members = true;
         }
         if !visible {
             continue;
@@ -522,6 +545,7 @@ fn collect_attacks<'a>(
             None => None,
         };
         let source = node.range();
+        let note_type = field(node, "type");
         let head = Head {
             distance: printed.map_or(0, |(_, distance)| distance),
             stem,
@@ -530,8 +554,9 @@ fn collect_attacks<'a>(
             source: (source.start, source.end),
             ordinary_stem: child(node, "cue").is_none()
                 && child(node, "notehead").is_none_or(|head| head.text().map(str::trim) == Some("normal"))
-                && matches!(field(node, "type"), Some("half" | "quarter" | "eighth" | "16th"
+                && matches!(note_type, Some("half" | "quarter" | "eighth" | "16th"
                     | "32nd" | "64th" | "128th" | "256th" | "512th" | "1024th")),
+            unflagged_stem: matches!(note_type, Some("half" | "quarter")),
         };
         let clef = printed.map(|(clef, _)| clef);
         if is_chord {
@@ -558,11 +583,12 @@ fn collect_attacks<'a>(
                 beam,
                 primary_only,
                 ordinary_beam_levels,
-                flagged: beam.is_none() && matches!(field(node, "type"),
+                flagged: beam.is_none() && matches!(note_type,
                     Some("eighth" | "16th" | "32nd" | "64th" | "128th" | "256th")),
                 tie: tie_endpoint(node),
                 clef,
                 isolation_supported: print[staff].as_ref().is_some_and(|context| !context.has_octave_context),
+                has_chord_members: false,
                 heads: vec![head],
             });
         }
@@ -1158,7 +1184,55 @@ fn clear_interleaved_horizontal_beams(
     edits.extend(planned.into_values());
 }
 
-fn measure_edits(groups: &[Group<'_>], other_symbols: &[PositionedSymbol]) -> Vec<StemEdit> {
+struct SimultaneousHead {
+    source: (usize, usize),
+    edit: Option<StemEdit>,
+    tied: bool,
+}
+
+pub(super) struct SimultaneousStemPair([SimultaneousHead; 2]);
+
+fn simultaneous_stem_pair(
+    groups: &[Group<'_>],
+    component: &[usize],
+) -> Option<SimultaneousStemPair> {
+    let &[first, second] = component else {
+        return None;
+    };
+    let (a, a_head) = groups[first].single_unflagged_head()?;
+    let (b, b_head) = groups[second].single_unflagged_head()?;
+    if a.staff != b.staff
+        || a.voice == b.voice
+        || a.clef != b.clef
+        || (a.start, a.end) != (b.start, b.end)
+    {
+        return None;
+    }
+    let (upper, lower) = match a_head.distance.cmp(&b_head.distance) {
+        std::cmp::Ordering::Greater => (a_head, b_head),
+        std::cmp::Ordering::Less => (b_head, a_head),
+        std::cmp::Ordering::Equal => return None,
+    };
+    let describe = |head: &Head, direction: Direction| -> Option<_> {
+        let (start, end, existing) = head.stem?;
+        let expected = direction.xml();
+        Some(SimultaneousHead {
+            source: head.source,
+            edit: (existing != expected).then_some((start, end, expected)),
+            tied: head.ties?.sides != TieSides::default(),
+        })
+    };
+    Some(SimultaneousStemPair([
+        describe(upper, Direction::Up)?,
+        describe(lower, Direction::Down)?,
+    ]))
+}
+
+fn measure_edits(
+    groups: &[Group<'_>],
+    other_symbols: &[PositionedSymbol],
+    simultaneous_candidates: &mut Vec<SimultaneousStemPair>,
+) -> Vec<StemEdit> {
     let relations = compare_groups(groups);
     let isolated = isolated_directions(groups, &relations);
     let mut visited = vec![false; groups.len()];
@@ -1183,6 +1257,7 @@ fn measure_edits(groups: &[Group<'_>], other_symbols: &[PositionedSymbol]) -> Ve
                 .or_else(|| separated_beam_directions(groups, &component, other_symbols))
         };
         let Some(directions) = directions else {
+            simultaneous_candidates.extend(simultaneous_stem_pair(groups, &component));
             continue;
         };
         for (i, direction) in component.into_iter().zip(directions) {
@@ -1203,16 +1278,92 @@ fn measure_edits(groups: &[Group<'_>], other_symbols: &[PositionedSymbol]) -> Ve
     edits
 }
 
-pub(super) fn plan_countervoice_stem_directions(xml: &str) -> Vec<StemEdit> {
-    plan_stem_directions(xml, |groups, _| {
+pub(super) fn plan_master_stem_directions(xml: &str, allow_direct_master: bool) -> Vec<StemEdit> {
+    plan_stem_directions(xml, |measure, groups, _| {
         let mut edits = Vec::new();
         separate_flag_from_beam(groups, &mut edits, true);
+        if allow_direct_master {
+            let voices = visible_voice_counts(measure);
+            edits.extend(groups.iter().zip(compare_groups(groups)).filter_map(|(group, relation)| {
+                if voices[group.staff()] != 1 || !relation.neighbors.is_empty() || !group.writable() {
+                    return None;
+                }
+                let (attack, head) = group.single_unflagged_head()?;
+                if attack.has_chord_members || head.ties?.sides != TieSides::default() {
+                    return None;
+                }
+                let direction = isolated_direction(group)?.xml();
+                let (start, end, existing) = head.stem?;
+                (existing != direction).then_some((start, end, direction))
+            }));
+        }
         edits
     })
 }
 
-pub(super) fn plan_final_stem_directions(xml: &str) -> Vec<StemEdit> {
-    plan_stem_directions(xml, measure_edits)
+pub(super) fn plan_final_stem_directions(xml: &str) -> (Vec<StemEdit>, Vec<SimultaneousStemPair>) {
+    let mut simultaneous = Vec::default();
+    let established = plan_stem_directions(xml, |_, groups, other_symbols| {
+        measure_edits(groups, other_symbols, &mut simultaneous)
+    });
+    (established, simultaneous)
+}
+
+pub(super) fn plan_bound_simultaneous_stem_directions(
+    pairs: Vec<SimultaneousStemPair>,
+    authenticated_chains: &[Vec<std::ops::Range<usize>>],
+    established: &[StemEdit],
+) -> Vec<StemEdit> {
+    let touched = |(start, end)| {
+        established
+            .iter()
+            .any(|&(first, last, _)| first < end && start < last)
+    };
+    let admissible: Vec<_> = pairs
+        .into_iter()
+        .filter_map(|SimultaneousStemPair(pair)| {
+            if pair.iter().any(|head| touched(head.source)) {
+                return None;
+            }
+            pair.iter()
+                .filter_map(|head| head.edit.map(|edit| (head, edit)))
+                .map(|(head, edit)| {
+                    if !head.tied {
+                        return Some((edit, None));
+                    }
+                    // The occurrence owner binds this entire chain. Only the member
+                    // with a proven simultaneous role contributes an edit.
+                    let mut matching = authenticated_chains.iter().enumerate().filter(|(_, chain)| {
+                        chain.iter().any(|range| (range.start, range.end) == head.source)
+                    });
+                    let (index, chain) = matching.next()?;
+                    if matching.next().is_some()
+                        || chain.len() < 2
+                        || chain.iter().any(|range| range.is_empty() || touched((range.start, range.end)))
+                        || !chain.windows(2).all(|pair| pair[0].end <= pair[1].start)
+                    {
+                        return None;
+                    }
+                    Some((edit, Some(index)))
+                })
+                .collect::<Option<Vec<_>>>()
+        })
+        .collect();
+    let mut chain_uses = vec![0; authenticated_chains.len()];
+    for &(_, chain) in admissible.iter().flatten() {
+        if let Some(index) = chain {
+            chain_uses[index] += 1;
+        }
+    }
+    admissible
+        .into_iter()
+        .filter(|pair| {
+            pair.iter()
+                .all(|&(_, chain)| chain.is_none_or(|index| chain_uses[index] == 1))
+        })
+        .flatten()
+        .map(|(edit, _)| edit)
+        .collect()
 }
 
 pub(super) fn plan_tied_stem_chains(
@@ -1222,7 +1373,17 @@ pub(super) fn plan_tied_stem_chains(
     tie_chain::plan(xml, authenticated_chains)
 }
 
-fn plan_stem_directions(xml: &str, decide: impl Fn(&[Group<'_>], &[PositionedSymbol]) -> Vec<StemEdit>) -> Vec<StemEdit> {
+pub(super) fn plan_productive_tied_stem_chains(
+    xml: &str,
+    authenticated_chains: &[Vec<std::ops::Range<usize>>],
+) -> Vec<Vec<StemEdit>> {
+    tie_chain::plan_productive(xml, authenticated_chains)
+}
+
+fn plan_stem_directions(
+    xml: &str,
+    mut decide: impl FnMut(Node<'_, '_>, &[Group<'_>], &[PositionedSymbol]) -> Vec<StemEdit>,
+) -> Vec<StemEdit> {
     let Ok(document) = Document::parse(xml) else {
         return Vec::new();
     };
@@ -1238,7 +1399,7 @@ fn plan_stem_directions(xml: &str, decide: impl Fn(&[Group<'_>], &[PositionedSym
             if print.iter().any(Option::is_some)
                 && let Some(printed) = collect_attacks(xml, measure, print)
             {
-                edits.extend(decide(&beam_groups(printed.attacks), &printed.other_symbols));
+                edits.extend(decide(measure, &beam_groups(printed.attacks), &printed.other_symbols));
             }
         }
     }
@@ -1281,11 +1442,100 @@ mod tests {
     }
 
     fn preview(source: &str) -> String {
-        super::super::project_final_stem_directions(source).unwrap()
+        super::super::project_final_stem_directions(source, &[]).unwrap()
             .map_or_else(|| source.to_owned(), |(output, receipt)| {
                 receipt.validate_preserving_transition::<super::super::NotationPolishPreservingMint>(source, &output).unwrap();
                 output
             })
+    }
+
+    fn h2_quarter(step: &str, voice: u8, stem: &str) -> String {
+        note(step, 8, voice, stem, "").replace("<stem>", "<type>quarter</type><stem>")
+    }
+
+    #[test]
+    fn equal_interval_single_heads_use_their_strict_written_order() {
+        let upper = h2_quarter("F", 9, "down");
+        let lower = h2_quarter("D", 2, "up");
+        let correct_upper = h2_quarter("F", 9, "up");
+        let correct_lower = h2_quarter("D", 2, "down");
+        let rewind = "<backup><duration>8</duration></backup>";
+        let body = format!("{upper}{rewind}{lower}");
+        let expected = format!("{correct_upper}{rewind}{correct_lower}");
+        assert_eq!(preview(&score(&body)), score(&expected));
+        assert_eq!(preview(&score(&expected)), score(&expected));
+
+        let second_body = format!("{lower}{rewind}{upper}");
+        let second_expected = format!("{correct_lower}{rewind}{correct_upper}");
+        let duplicate = score(&format!(
+            "{body}</measure><measure number=\"another\">{second_body}"
+        ));
+        let expected_duplicate = score(&format!(
+            "{expected}</measure><measure number=\"another\">{second_expected}"
+        ));
+        assert_eq!(preview(&duplicate), expected_duplicate);
+    }
+
+    #[test]
+    fn equal_interval_tied_head_requires_complete_chain_and_leaves_solo_tail() {
+        let tied = |tie: &str, stem: &str| {
+            h2_quarter("F", 9, stem)
+                .replace("<voice>", &format!("<tie type=\"{tie}\"/><voice>"))
+                .replace(
+                    "</note>",
+                    &format!("<notations><tied type=\"{tie}\"/></notations></note>"),
+                )
+        };
+        let single = tied("start", "down");
+        let solo = tied("stop", "down");
+        let other = h2_quarter("D", 2, "down");
+        let input = score(&format!(
+            "{single}{solo}<backup><duration>16</duration></backup>{other}"
+        ));
+        let expected = input.replacen(&single, &tied("start", "up"), 1);
+        let document = Document::parse(&input).unwrap();
+        let ranges = document.descendants()
+            .filter(|node| node.has_tag_name("note"))
+            .map(|node| node.range())
+            .collect::<Vec<_>>();
+        assert_eq!(ranges.len(), 3);
+        for chain in [&ranges[..0], &ranges[..1], &ranges[1..2]] {
+            assert!(super::super::project_final_stem_directions(&input, &[chain.to_vec()])
+                .unwrap().is_none());
+        }
+        let (_, pairs) = plan_final_stem_directions(&input);
+        let solo_stem_offset = input[ranges[1].clone()].find("<stem>").unwrap();
+        let start = ranges[1].start + solo_stem_offset;
+        let incumbent_edit = (start, start + "<stem>down</stem>".len(), "<stem>up</stem>");
+        assert!(plan_bound_simultaneous_stem_directions(
+            pairs, &[ranges[..2].to_vec()], &[incumbent_edit],
+        ).is_empty());
+        let (output, receipt) = super::super::project_final_stem_directions(
+            &input,
+            &[ranges[..2].to_vec()],
+        )
+        .unwrap()
+        .expect("an authenticated overlapping head has an independent role");
+        receipt.validate_preserving_transition::<super::super::NotationPolishPreservingMint>(
+            &input, &output,
+        ).unwrap();
+        assert_eq!(output, expected);
+    }
+
+    #[test]
+    fn equal_interval_heads_refuse_equal_height_and_a_third_sounding_voice() {
+        let first = h2_quarter("F", 9, "down");
+        let rewind = "<backup><duration>8</duration></backup>";
+        let equal = h2_quarter("F", 2, "up");
+        let lower = h2_quarter("D", 2, "up");
+        let third = h2_quarter("E", 4, "up");
+        for body in [
+            format!("{first}{rewind}{equal}"),
+            format!("{first}{rewind}{lower}{rewind}{third}"),
+        ] {
+            let input = score(&body);
+            assert_eq!(preview(&input), input);
+        }
     }
 
     #[test]
@@ -1321,7 +1571,7 @@ mod tests {
             lower.replace("<stem>up</stem>", "<stem>down</stem>")
         ));
         assert_eq!(preview(&xml), expected);
-        let edits = plan_final_stem_directions(&xml);
+        let (edits, _) = plan_final_stem_directions(&xml);
         assert!(matches_planned_stem_edit(&xml, &expected, &edits));
         assert!(!matches_planned_stem_edit(
             &xml,
@@ -1357,6 +1607,60 @@ mod tests {
     }
 
     #[test]
+    fn direct_master_places_free_quarters_and_halves_on_both_staves() {
+        let upper = note("E", 8, 1, "up", "<staff>1</staff>")
+            .replace("<stem>", "<type>quarter</type><stem>");
+        let lower = note("A", 16, 2, "down", "<staff>2</staff>")
+            .replace("<stem>", "<type>half</type><stem>")
+            .replace("<octave>5</octave>", "<octave>2</octave>");
+        let clef = r#"<attributes><clef number="2"><sign>F</sign><line>4</line></clef></attributes>"#;
+        for copies in [1, 2] {
+            let rewind = format!("<backup><duration>{}</duration></backup>", 8 * copies);
+            let input = score(&format!("{clef}{}{rewind}{}", upper.repeat(copies), lower.repeat(copies)));
+            let expected = score(&format!(
+                "{clef}{}{rewind}{}",
+                upper.replace("<stem>up</stem>", "<stem>down</stem>").repeat(copies),
+                lower.replace("<stem>down</stem>", "<stem>up</stem>").repeat(copies),
+            ));
+            assert!(plan_master_stem_directions(&input, false).is_empty());
+            assert_eq!(plan_master_stem_directions(&input, true).len(), 2 * copies);
+            let (output, receipt) = super::super::project_master_stem_directions(&input, true)
+                .unwrap().expect("directly consumed Master has isolated heads");
+            receipt.validate_preserving_transition::<super::super::NotationPolishPreservingMint>(&input, &output).unwrap();
+            assert_eq!(output, expected);
+            assert!(plan_master_stem_directions(&output, true).is_empty());
+        }
+    }
+
+    #[test]
+    fn direct_master_refuses_unqualified_heads_and_other_visible_voices() {
+        let target = note("E", 8, 1, "up", "").replace("<stem>", "<type>quarter</type><stem>");
+        let overlap = "<backup><duration>8</duration></backup>";
+        let rest = "<note><rest/><duration>8</duration><voice>2</voice><type>quarter</type></note>";
+        let unflagged_type = "<type>quarter</type>";
+        let hidden_chord = target
+            .replace("<note>", "<note print-object=\"no\">")
+            .replace("<pitch>", "<chord/><pitch>");
+        for input in [
+            score(&format!("{target}{rest}")),
+            score(&format!("{target}{overlap}{target}")),
+            score(&format!("{target}{}", target.replace("<pitch>", "<chord/><pitch>"))),
+            score(&format!("{target}{hidden_chord}")),
+            score(&target.replace(unflagged_type, "<type>eighth</type>")),
+            score(&target.replace("<voice>", "<tie type=\"start\"/><voice>")),
+            score(&target.replace("</note>", "<notations><tied type=\"stop\"/></notations></note>")),
+            score(&target.replace("<note>", "<note><cue/>")),
+            score(&target.replace("<step>E</step><octave>5", "<step>B</step><octave>4")),
+            score(&target).replace("<sign>G</sign>", "<sign>C</sign>"),
+            score(&format!(
+                "<direction><direction-type><octave-shift type=\"down\" size=\"8\"/></direction-type></direction>{target}",
+            )),
+        ] {
+            assert!(plan_master_stem_directions(&input, true).is_empty(), "{input}");
+        }
+    }
+
+    #[test]
     fn flagged_countervoice_uses_opposite_stem_with_equal_attacks_under_carried_octave() {
         let first = note("F", 2, 7, "up", "<beam number=\"1\">begin</beam>");
         let last = note("E", 2, 7, "up", "<beam number=\"1\">end</beam>");
@@ -1370,11 +1674,13 @@ mod tests {
         for input in [base, carried] {
             let expected = input.replace(&flag, &flag.replace("<stem>up</stem>", "<stem>down</stem>"));
             assert_eq!(preview(&input), expected);
-            let [(start, end, direction)] = plan_countervoice_stem_directions(&input)[..] else {
+            let plans = plan_master_stem_directions(&input, false);
+            assert_eq!(plan_master_stem_directions(&input, true), plans);
+            let [(start, end, direction)] = plans[..] else {
                 panic!("only the independent flagged stem must change");
             };
             assert_eq!(format!("{}{direction}{}", &input[..start], &input[end..]), expected);
-            assert!(plan_countervoice_stem_directions(&expected).is_empty());
+            assert!(plan_master_stem_directions(&expected, false).is_empty());
         }
     }
 
@@ -1600,7 +1906,7 @@ mod tests {
                     let expected = score(&format!("{early_result}{BASS}{down}{rewind}{next_measure}{down}"));
                     assert_eq!(preview(&input), expected);
                     assert_eq!(preview(&expected), expected);
-                    assert!(super::super::project_master_countervoice_stems(&input).unwrap().is_none());
+                    assert!(super::super::project_master_stem_directions(&input, false).unwrap().is_none());
                 }
             }
         }
@@ -1620,12 +1926,12 @@ mod tests {
             ] {
                 let source = score(&body);
                 let expected = source.replace(&flag, &flag.replace("<stem>up</stem>", "<stem>down</stem>"));
-                let (master, receipt) = super::super::project_master_countervoice_stems(&source)
+                let (master, receipt) = super::super::project_master_stem_directions(&source, false)
                     .unwrap().expect("lower independent flag needs the opposite direction");
                 receipt.validate_preserving_transition::<super::super::NotationPolishPreservingMint>(&source, &master).unwrap();
                 assert_eq!(master, expected);
                 assert_eq!(preview(&source), expected);
-                assert!(super::super::project_master_countervoice_stems(&master).unwrap().is_none());
+                assert!(super::super::project_master_stem_directions(&master, false).unwrap().is_none());
                 assert_eq!(preview(&expected), expected);
             }
         }

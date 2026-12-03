@@ -47,3 +47,14 @@ beschriftete Ausschnitte.
 [Datensatz, DOI 10.21939/4X22](https://doi.org/10.21939/4X22) ·
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) ·
 [Quellen, Bearbeitungen und Rechte](../../examples/README.md#quellen-und-rechte)
+
+## Halsrichtung in r2077 und r2078
+
+Die Ausschnitte stammen aus den angenommenen Windows-PDFs. Die Bildbearbeitung umfasst Zuschnitt, Beschriftung und die Markierung der geänderten Hälse.
+
+| Ausschnitt | Revisionen | Befund |
+| --- | --- | --- |
+| [Schubert · Deutscher Tanz As-Dur D. 783 Nr. 15, p18](schubert-halsrichtung-r2076-r2077.png) | r2076 → r2077 | Vier der 14 geänderten Notenhälse an C5-Halteketten im ersten System. |
+| [Mozart · Klaviersonate KV 331, Andante grazioso, p01](mozart-halsrichtung-r2077-r2078.png) | r2077 → r2078 | Ein einzelnes E5-Viertel zeigt die neue Halsrichtung. |
+
+Die Einspielungen stammen aus Werner Goebls *The Vienna 4×22 Piano Corpus*, Version 1.0 (2017), mdw – Universität für Musik und darstellende Kunst Wien. EtuSchlopf erzeugte den Notensatz aus den Korpusdaten. [Datensatz, DOI 10.21939/4X22](https://doi.org/10.21939/4X22) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · [Quellen und Rechte](../../examples/README.md#quellen-und-rechte)
