@@ -77,7 +77,9 @@ werden in der Verarbeitung miteinander in Beziehung gesetzt. Ihre Rollen bleiben
 unterscheidbar. Ein Hinweis aus einer Beobachtung wird erst durch die jeweils
 zuständige Verarbeitung zu einer zulässigen Entscheidung.
 
-Am anderen Ende stehen normalerweise vier Dateien:
+Der Quellprojekt-Launcher schreibt die laufbezogenen Notendateien und
+Berichte nach `target/etuschlopf_outputs/`. Dazu gehören die folgenden
+Projektdateien und im Vollkorpus auch `corpus_emergence.result.txt`.
 
 | Datei | Rolle |
 | --- | --- |
@@ -227,7 +229,8 @@ lautet `etuschlopf [OPTIONS] [INPUT]`.
 | `[INPUT]` | Projektname bzw. Projektpfad zur Ermittlung des WAV-/MIDI-Paars. |
 | `--all` | Ordner-Batch mit eigenen Ausgaben pro Projekt und anschließendem Korpusbericht. Aliase: `-all`, `/all`. |
 | `--corpus-emergence` | Wertet vorhandene `*.result.txt` zu einem Korpusbericht mit PassOrder-/Obstruction-Audit aus, ohne Musikmutation. Für diesen Modus ohne Projekt den direkten Programmaufruf verwenden. |
-| `--corpus-out <PFAD>` | Pfad des Korpus-/Mathematikberichts. Standard: `corpus_emergence.result.txt`. |
+| `--output-dir <ORDNER>` | Gemeinsames Ausgabeverzeichnis für Projektdateien beim direkten Programmaufruf. Der Quellprojekt-Launcher setzt `target/etuschlopf_outputs/`. |
+| `--corpus-out <PFAD>` | Pfad des Korpus-/Mathematikberichts. Standard ist `corpus_emergence.result.txt` im Arbeitsverzeichnis. Bei direktem `--all` mit eigenem `--output-dir` gib einen Berichtspfad unmittelbar in diesem Ordner an. |
 | `--use-corpus-cache` | Erlaubt im Einzellauf, eine vorhandene `corpus_emergence.result.txt` als rein beobachtenden Cache zu lesen. Standard: ignorieren. |
 | `--out <PFAD>` | Pfad des Ergebnisberichts. Standard: `<Projekt>.result.txt`. |
 | `--musicxml-out <PFAD>` | Pfad der erzeugten Master-MusicXML-Datei. Standard: `<Projekt>.musicxml`; die Renderfassung wird separat abgeleitet. Die Ausgabe ist keine alternative Eingabequelle. |

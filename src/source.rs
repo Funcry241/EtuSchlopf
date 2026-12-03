@@ -6,6 +6,7 @@
 use anyhow::{anyhow, Context};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 static TECHNICAL_WORKSPACE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 
@@ -19,6 +20,42 @@ pub(crate) fn register_technical_workspace(path: Option<&Path>) -> anyhow::Resul
             .map_err(|_| anyhow!("Interner Arbeitsordner wurde bereits festgelegt"))?;
     }
     Ok(())
+}
+
+static OUTPUT_DIR: OnceLock<PathBuf> = OnceLock::new();
+
+pub(crate) fn register_output_dir(path: Option<&Path>) -> anyhow::Result<()> {
+    register_output_dir_in(&OUTPUT_DIR, path)
+}
+
+fn register_output_dir_in(registry: &OnceLock<PathBuf>, path: Option<&Path>) -> anyhow::Result<()> {
+    let Some(path) = path else {
+        return Ok(());
+    };
+    if registry.get().is_none() {
+        fs::create_dir_all(path).context("Ausgabeordner konnte nicht angelegt werden")?;
+        let _ = registry.set(path.to_path_buf());
+    }
+    // Readback can parse the same process arguments again.
+    if registry.get().map(PathBuf::as_path) == Some(path) {
+        Ok(())
+    } else {
+        Err(anyhow!("Ausgabeordner wurde bereits festgelegt"))
+    }
+}
+
+pub(crate) fn registered_output_dir() -> Option<&'static Path> {
+    OUTPUT_DIR.get().map(PathBuf::as_path)
+}
+
+/// Einziger Owner des Ausgabeorts: der registrierte Ausgabeordner, sonst `input_dir`.
+pub fn output_dir_or(input_dir: &Path) -> PathBuf {
+    registered_output_dir().map_or_else(|| input_dir.to_path_buf(), Path::to_path_buf)
+}
+
+/// Pfad einer prozessweiten Ausgabe (Korpusbericht, Manifest) relativ zum Arbeitsordner.
+pub fn output_file(name: &str) -> PathBuf {
+    output_dir_or(Path::new(".")).join(name)
 }
 
 pub(crate) fn technical_work_dir(project_root: &Path) -> PathBuf {
@@ -79,10 +116,11 @@ pub fn resolve_source_plan(
     // den Projekt-/Promptnamen als Dateistamm. EtuSchlopf dichtet keine
     // Bezeichnungen wie "Klavierfassung", "EtuSchlopf" oder "Status" mehr
     // in Standarddateinamen hinein. Nur technisch notwendige Endungen bleiben.
-    let derived_report_out = output_or_project_default(&dir, report_out, &format!("{output_stem}{OUTPUT_SUFFIX_REPORT}"));
-    let derived_musicxml_out = output_or_project_default(&dir, musicxml_out, &format!("{output_stem}{OUTPUT_SUFFIX_MUSICXML}"));
-    let derived_pdf_out = output_or_project_default(&dir, pdf_out, &format!("{output_stem}{OUTPUT_SUFFIX_PDF}"));
-    let render_musicxml_out = dir.join(format!("{output_stem}{OUTPUT_SUFFIX_RENDER_MUSICXML}"));
+    let out_dir = output_dir_or(&dir);
+    let derived_report_out = output_or_project_default(&out_dir, report_out, &format!("{output_stem}{OUTPUT_SUFFIX_REPORT}"));
+    let derived_musicxml_out = output_or_project_default(&out_dir, musicxml_out, &format!("{output_stem}{OUTPUT_SUFFIX_MUSICXML}"));
+    let derived_pdf_out = output_or_project_default(&out_dir, pdf_out, &format!("{output_stem}{OUTPUT_SUFFIX_PDF}"));
+    let render_musicxml_out = out_dir.join(format!("{output_stem}{OUTPUT_SUFFIX_RENDER_MUSICXML}"));
 
     Ok(SourcePlan {
         input_label,
@@ -287,6 +325,25 @@ mod input_admission_tests {
     }
     impl Drop for Fixture {
         fn drop(&mut self) { fs::remove_dir_all(&self.0).unwrap(); }
+    }
+
+    #[test]
+    fn output_registration_allows_repeated_reads_without_changing_the_directory() {
+        let fixture = Fixture::new();
+        let registry = OnceLock::new();
+        register_output_dir_in(&registry, None).unwrap();
+        assert!(registry.get().is_none());
+
+        let output = fixture.0.join("Ausgaben für den Korpus");
+        register_output_dir_in(&registry, Some(&output)).unwrap();
+        assert!(output.is_dir());
+        register_output_dir_in(&registry, Some(&output)).unwrap();
+        register_output_dir_in(&registry, None).unwrap();
+
+        let other = fixture.0.join("Andere Ausgaben");
+        assert!(register_output_dir_in(&registry, Some(&other)).is_err());
+        assert!(!other.exists());
+        assert_eq!(registry.get(), Some(&output));
     }
 
     #[test]

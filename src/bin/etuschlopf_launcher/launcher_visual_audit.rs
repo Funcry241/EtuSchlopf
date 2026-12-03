@@ -36,6 +36,7 @@ fn execute_visual_preflight_project_batch(
         let previous_pdf_visual_fingerprint = compute_pdf_visual_fingerprint_snapshot(&pdf_file);
         let project_run_started_at = SystemTime::now();
         let header = format!("PROGRAM-RUN-VISUAL-PREFLIGHT-{}", idx + 1);
+        let project_args = with_project_output_args(vec![OsString::from(project.as_str())]);
         let reuse_status = if state.force_mode {
             "force_rendered".to_string()
         } else {
@@ -58,7 +59,7 @@ fn execute_visual_preflight_project_batch(
                     project
                 ),
             );
-            append_command_header(Path::new(CONSOLE_LOG), &header, &state.target_exe, &[OsString::from(project.as_str())])?;
+            append_command_header(Path::new(CONSOLE_LOG), &header, &state.target_exe, &project_args)?;
             {
                 let mut file = OpenOptions::new().create(true).append(true).open(CONSOLE_LOG)?;
                 writeln!(file, "Skipped: renderer_reuse_for_unchanged_project_inputs")?;
@@ -86,7 +87,7 @@ fn execute_visual_preflight_project_batch(
                     project
                 ),
             );
-            append_command_header(Path::new(CONSOLE_LOG), &header, &state.target_exe, &[OsString::from(project.as_str())])?;
+            append_command_header(Path::new(CONSOLE_LOG), &header, &state.target_exe, &project_args)?;
             {
                 let mut file = OpenOptions::new().create(true).append(true).open(CONSOLE_LOG)?;
                 writeln!(file, "Skipped: renderer_guard_blocked_project_reuse")?;
@@ -110,7 +111,6 @@ fn execute_visual_preflight_project_batch(
                     project
                 ),
             );
-            let project_args = vec![OsString::from(project.as_str())];
             invoke_logged_program(
                 launcher,
                 &state.target_exe,
@@ -914,7 +914,7 @@ fn append_clef_register_stability_audit_section(
 
 fn build_clef_register_score_audit(project: &str, policy: &ClefRegisterPolicy) -> ClefRegisterScoreAudit {
     let render_path = resolve_render_musicxml_file(project);
-    let fallback_path = PathBuf::from(format!("{}.musicxml", project));
+    let fallback_path = resolve_musicxml_file(project);
     let source_path = if render_path.exists() { render_path } else { fallback_path };
     let source_exists = source_path.exists();
     let (clefs, notes, key_events) = if source_exists {
@@ -1631,7 +1631,7 @@ fn read_corpus_emergence_selection_state(
     project_root: &Path,
     expected_version: &str,
 ) -> CorpusEmergenceSelectionState {
-    let path = project_root.join("corpus_emergence.result.txt");
+    let path = project_output_root(project_root).join("corpus_emergence.result.txt");
     let Ok(text) = fs::read_to_string(&path) else {
         return CorpusEmergenceSelectionState::missing();
     };

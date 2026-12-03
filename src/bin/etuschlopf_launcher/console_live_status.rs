@@ -241,11 +241,16 @@ impl LiveStatusReader {
     }
 
     fn ingest(&mut self, bytes: &[u8]) -> Vec<LiveEvent> {
-        self.pending.extend_from_slice(bytes);
+        let mut pending = std::mem::take(&mut self.pending);
+        pending.extend_from_slice(bytes);
         let mut events = Vec::new();
-        while let Some(position) = self.pending.iter().position(|byte| *byte == b'\n') {
-            let line = self.pending.drain(..=position).collect::<Vec<_>>();
-            if let Ok(text) = std::str::from_utf8(&line)
+        let mut consumed = 0;
+        for line in pending.split_inclusive(|byte| *byte == b'\n') {
+            if !line.ends_with(b"\n") {
+                break;
+            }
+            consumed += line.len();
+            if let Ok(text) = std::str::from_utf8(line)
                 && let Some(record) = StatusRecord::decode_line(text)
                 && record.session == self.session
                 && let Some(event) = self.apply(record)
@@ -253,10 +258,13 @@ impl LiveStatusReader {
                 events.push(event);
             }
         }
-        if self.pending.len() > MAX_PENDING_BYTES {
-            // A line this long is no status record; drop it up to the next line break.
-            self.pending.clear();
+        if pending.len() - consumed > MAX_PENDING_BYTES {
+            // Discard an oversized incomplete line.
+            pending.clear();
+        } else {
+            pending.drain(..consumed);
         }
+        self.pending = pending;
         events
     }
 
@@ -532,6 +540,37 @@ test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
         let batch = format!("{foreign}{corrupt}{noise}");
         assert!(reader.ingest(batch.as_bytes()).is_empty());
         assert_eq!(reader.order, vec!["p0".to_string()]);
+    }
+
+    #[test]
+    fn reader_preserves_the_partial_tail_of_a_batch() {
+        let mut reader = LiveStatusReader::starting_at(Path::new("unused"), "s", 0);
+        let stage = ProjectStage::ArrangementSolver;
+        let first = line("s", "p0", "A", StatusEvent::Stage(stage));
+        let second = line("s", "p1", "B", StatusEvent::Stage(stage));
+        let third = line("s", "p2", "C", StatusEvent::Stage(stage));
+        let (prefix, suffix) = third.split_at(third.len() - 1);
+        let mut batch = first.into_bytes();
+        batch.extend_from_slice(b"\xff\n");
+        batch.extend_from_slice(second.as_bytes());
+        batch.extend_from_slice(prefix.as_bytes());
+
+        assert_eq!(
+            reader.ingest(&batch),
+            ["A", "B"].map(|project| LiveEvent::Stage {
+                project: project.to_string(),
+                stage,
+            })
+        );
+        assert_eq!(reader.pending, prefix.as_bytes());
+        assert_eq!(
+            reader.ingest(suffix.as_bytes()),
+            [LiveEvent::Stage {
+                project: "C".to_string(),
+                stage,
+            }]
+        );
+        assert!(reader.pending.is_empty());
     }
 
     #[test]

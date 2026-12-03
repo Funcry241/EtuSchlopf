@@ -2711,7 +2711,7 @@ fn read_measurement_projection(
 ) -> AppResult<MeasurementProjection> {
     match scope {
         InventoryScope::Project(project) => {
-            let path = project_root.join(format!("{project}.canonical_measurement_snapshot_v1.json"));
+            let path = super::project_output_root(project_root).join(format!("{project}.canonical_measurement_snapshot_v1.json"));
             if !path.is_file() {
                 if final_exit == 0 {
                     return Err(anyhow!("Inventory successful project run is missing CMS-1 snapshot: {}", path.display()));
@@ -2732,7 +2732,7 @@ fn read_measurement_projection(
             })
         }
         InventoryScope::Corpus => {
-            let manifest = read_corpus_run_manifest(&project_root.join(CORPUS_RUN_MANIFEST_FILE))
+            let manifest = read_corpus_run_manifest(&super::project_output_root(project_root).join(CORPUS_RUN_MANIFEST_FILE))
                 .map_err(|error| anyhow!("Inventory corpus manifest not readable: {error}"))?;
             if final_exit == 0
                 && (!manifest.completed
@@ -2756,7 +2756,7 @@ fn read_measurement_projection(
                 if !seen.insert(project.clone()) {
                     return Err(anyhow!("Inventory corpus manifest contains duplicate project {project}"));
                 }
-                let path = project_root.join(format!("{project}.canonical_measurement_snapshot_v1.json"));
+                let path = super::project_output_root(project_root).join(format!("{project}.canonical_measurement_snapshot_v1.json"));
                 let metrics = parse_project_measurement(&path, project, run_id)?;
                 if let Some(total) = &mut aggregate {
                     if total.producer_binding != metrics.producer_binding
@@ -2873,7 +2873,7 @@ fn input_fingerprint(project_root: &Path, scope: InventoryScope<'_>) -> AppResul
     let projects = match scope {
         InventoryScope::Project(project) => vec![project.to_string()],
         InventoryScope::Corpus => {
-            let manifest = read_corpus_run_manifest(&project_root.join(CORPUS_RUN_MANIFEST_FILE))
+            let manifest = read_corpus_run_manifest(&super::project_output_root(project_root).join(CORPUS_RUN_MANIFEST_FILE))
                 .map_err(|error| anyhow!("Inventory input fingerprint manifest unreadable: {error}"))?;
             manifest.expected_projects
         }

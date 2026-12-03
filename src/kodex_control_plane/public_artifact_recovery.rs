@@ -349,6 +349,11 @@ pub fn restore_public_artifact_transaction(
     Ok(())
 }
 
+/// A2: Ausgabeordner relativ zur Projektwurzel; muss `corpus_run_manifest::PROJECT_OUTPUT_DIR_RELATIVE`
+/// entsprechen (Launcher-Test bindet beide). Der Ausgabeordner ist zugleich eigene Wurzel der
+/// Ausgabe-Transaktion; ein älterer Bootstrap sieht nur den Wurzel-Marker und nie diese Transaktion.
+pub const OUTPUT_TRANSACTION_ROOT_RELATIVE_PATH: &str = "target/etuschlopf_outputs";
+
 pub fn recover_pending_public_artifacts(
     project_root: &Path,
 ) -> RecoveryResult<RecoveryOutcome> {
@@ -1425,6 +1430,44 @@ mod tests {
         restore_public_artifact_transaction(&transaction).unwrap();
         assert_eq!(fs::read(&master).unwrap(), b"old MusicXML");
         assert_eq!(fs::read(&native).unwrap(), b"user file");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn recovery_restores_both_project_output_locations() {
+        let root = native_fixture_root("a2-output-recovery");
+        let output = root.join(OUTPUT_TRANSACTION_ROOT_RELATIVE_PATH);
+        fs::create_dir_all(&output).unwrap();
+        for directory in [&root, &output] {
+            fs::write(directory.join("Score.musicxml"), b"accepted").unwrap();
+            begin_public_artifact_transaction(directory, "Score", "0.10.1839").unwrap();
+            fs::write(directory.join("Score.musicxml"), b"interrupted").unwrap();
+        }
+        for directory in [&root, &output] {
+            assert!(recover_pending_public_artifacts(directory).unwrap().performed_recovery());
+            assert_eq!(fs::read(directory.join("Score.musicxml")).unwrap(), b"accepted");
+            assert!(!directory.join(PUBLIC_ARTIFACT_MARKER_RELATIVE_PATH).exists());
+        }
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn root_only_recovery_leaves_nested_journal_for_the_candidate_launcher() {
+        let root = native_fixture_root("a2-nested-retry");
+        let output = root.join(OUTPUT_TRANSACTION_ROOT_RELATIVE_PATH);
+        fs::create_dir_all(&output).unwrap();
+        fs::write(root.join("Score.musicxml"), b"accepted in project root").unwrap();
+        fs::write(output.join("Score.musicxml"), b"previous nested output").unwrap();
+        begin_public_artifact_transaction(&output, "Score", "0.10.1839").unwrap();
+        fs::write(output.join("Score.musicxml"), b"interrupted nested output").unwrap();
+
+        assert!(!recover_pending_public_artifacts(&root).unwrap().performed_recovery());
+        assert!(output.join(PUBLIC_ARTIFACT_MARKER_RELATIVE_PATH).is_file());
+        assert_eq!(fs::read(root.join("Score.musicxml")).unwrap(), b"accepted in project root");
+
+        assert!(recover_pending_public_artifacts(&output).unwrap().performed_recovery());
+        assert_eq!(fs::read(output.join("Score.musicxml")).unwrap(), b"previous nested output");
+        assert!(!recover_pending_public_artifacts(&output).unwrap().performed_recovery());
         fs::remove_dir_all(root).unwrap();
     }
 

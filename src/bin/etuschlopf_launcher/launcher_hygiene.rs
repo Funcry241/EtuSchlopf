@@ -785,6 +785,15 @@ mod result_preservation_tests {
         for (index, name) in kept.iter().enumerate() {
             fs::write(root.join(name), format!("preserved bytes {index}")).unwrap();
         }
+        let output = project_output_root(&root);
+        fs::create_dir_all(&output).unwrap();
+        let nested = [
+            ("Other Ü.result.txt", "report in the output directory"),
+            ("etuschlopf_tmp_probe.tmp", "temporary name outside root hygiene"),
+        ];
+        for (name, bytes) in nested {
+            fs::write(output.join(name), bytes).unwrap();
+        }
         let selected = ["Missing", "--all", "--visual-preflight"];
         for input in selected {
             let args = parse_args(vec![OsString::from(input)]);
@@ -797,6 +806,13 @@ mod result_preservation_tests {
                     fs::read(root.join(name)).unwrap(),
                     format!("preserved bytes {index}").as_bytes(),
                     "cleanup for {input} changed {name}"
+                );
+            }
+            for (name, bytes) in nested {
+                assert_eq!(
+                    fs::read(output.join(name)).unwrap(),
+                    bytes.as_bytes(),
+                    "cleanup for {input} descended into the output directory"
                 );
             }
         }

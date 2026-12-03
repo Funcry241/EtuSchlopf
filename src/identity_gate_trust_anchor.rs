@@ -304,10 +304,10 @@ const _: () = assert!(DESTRUCTIVE_TRANSFORMATION_SURFACE_BASELINE_V1_FNV1A64 == 
 const _: () = assert!(THIRTY_SURFACE_BATCH_SCAN_FNV1A64 == 0xf7cb74bb1ed893ec);
 const _: () = assert!(KODEX_GATE_CORE_OWNERSHIP_FNV1A64 == 0xa928770e3293682a);
 const _: () = assert!(TAKE_BOOTSTRAP_FNV1A64 == 0x27b08e1c9eee388c);
-const _: () = assert!(LAUNCHER_FNV1A64 == 0x14aebb8c8af2fbee);
-const _: () = assert!(LAUNCHER_ASSISTANT_EXPORT_FNV1A64 == 0x0e762f7dee8b0db1);
-const _: () = assert!(LAUNCHER_INVENTORY_EXPORT_FNV1A64 == 0x633282e2d752a97e);
-const _: () = assert!(PUBLIC_ARTIFACT_RECOVERY_FNV1A64 == 0x1c63eb78f0d38a98);
+const _: () = assert!(LAUNCHER_FNV1A64 == 0x16f88aa7d62d0416);
+const _: () = assert!(LAUNCHER_ASSISTANT_EXPORT_FNV1A64 == 0xe40c03ac61d100e3);
+const _: () = assert!(LAUNCHER_INVENTORY_EXPORT_FNV1A64 == 0x57e121ec614b372e);
+const _: () = assert!(PUBLIC_ARTIFACT_RECOVERY_FNV1A64 == 0x3242cc0b2ef38857);
 const _: () = assert!(FORMAL_GREEN_CONTRACT_FNV1A64 == 0xd59a1810a0692951);
 const _: () = assert!(RUN_CMD_FNV1A64 == 0x328e31fa9abcd7f7);
 

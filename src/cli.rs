@@ -59,6 +59,11 @@ pub struct Cli {
     #[arg(long, hide = true)]
     pub internal_work_dir: Option<PathBuf>,
 
+    /// Ablage aller Standardausgaben (Bericht, MusicXML, PDF, MSCX, Snapshot, Korpusdateien).
+    /// Ohne Angabe: der Eingabeordner. Der Launcher setzt im Quellprojekt target/etuschlopf_outputs.
+    #[arg(long)]
+    pub output_dir: Option<PathBuf>,
+
     /// Optionale feste Ziel-Seitenzahl. Ohne Angabe entscheidet EtuSchlopf automatisch nach Dichte.
     #[arg(long)]
     pub layout_pages: Option<usize>,
@@ -105,5 +110,11 @@ impl Cli {
             }
         }
 
-        Self::parse_from(args)
+        let cli = Self::parse_from(args);
+        // A2: der Ausgabeort wird genau einmal beim Einlesen der Aufrufparameter festgelegt.
+        if let Err(error) = crate::source::register_output_dir(cli.output_dir.as_deref()) {
+            eprintln!("EtuSchlopf: {error:#}");
+            std::process::exit(2);
+        }
+        cli
     }}

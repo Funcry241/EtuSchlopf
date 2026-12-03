@@ -1,16 +1,16 @@
 # Wegweiser durch die Dokumentation
 
-Der abgenommene Windows-Vollkorpus **r2076 / 0.10.1839** umfasst 15
-Partituren, 58 PDF-Seiten und vier gebundene MuseScore-Druckquellen.
-[Notenbilder r2076](examples/README.md#notenbilder) ·
-[Windows-Prüfbeleg r2076](evidence/r2076/README.md) ·
+Der Quellstand **r2086 / 0.10.1839** ist unter Windows abgenommen.
+Die 58 PDF-Seiten der 15 Projekte sind pixelgleich mit der Galerie **r2082**.
+Die veröffentlichte Windows-Vorschau hat den geprüften Stand **r2082**.
+[Windows-Abnahme r2086](evidence/r2086/README.md) ·
+[Notengalerie r2082](examples/README.md#notenbilder) ·
+[Prüfnachweis zur Windows-EXE](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2082-windows-preview/Windows-Pruefnachweis-r2082.json) ·
 [Änderungsprotokoll](../CHANGELOG.md)
 
 Der Windows-Einzellauf **r2070 / 0.10.1839** bestätigt neun korrigierte Pausen in Chopins Etüde E-Dur op. 10 Nr. 3, Einspielung p02. Die Galerie bietet das Windows-PDF, die zugehörige MuseScore-Partitur und den Vergleich mit r2067. [Chopin p02 r2070](examples/README.md#chopin-p02-unter-windows-r2070) · [Windows-Prüfbeleg r2070](evidence/r2070/README.md)
 
 Unter Windows wurde **r2067 / 0.10.1839** im Vollkorpus mit 15 Partituren und 58 PDF-Seiten abgenommen. Gegenüber r2064 sind alle 30 MusicXML-Dateien bytegleich und alle 58 PDF-Seiten bei 144 dpi pixelgleich. [Notenbilder r2067](examples/README.md#galerie-r2067) · [Windows-Prüfbelege](evidence/r2067/README.md)
-
-Der Quellstand ist **r2082**. Die Notenbeispiele zeigen die Windows-Abnahme **r2082**. Der veröffentlichte Windows-Download hat den geprüften Stand **r2082**. [Änderungen in r2082](../CHANGELOG.md#r2082--0101839) · [Prüfnachweis zur Windows-EXE](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2082-windows-preview/Windows-Pruefnachweis-r2082.json)
 
 | Aufgabe | Einstieg |
 | --- | --- |

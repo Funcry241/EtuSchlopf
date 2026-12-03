@@ -1,5 +1,12 @@
 # Änderungsprotokoll
 
+## r2086 · 0.10.1839
+
+- Der Quellprojekt-Launcher bündelt Partituren, Laufberichte und den Korpusbericht unter `target/etuschlopf_outputs/`. Die Eingabepaare liegen im Projektordner.
+- Die Windows-Abnahme umfasst alle 15 Korpusprojekte und 3.429 bestandene Tests. Alle 58 PDF-Seiten sind pixelgleich mit der öffentlichen Galerie r2082.
+
+[Ausgabeorte im Quellprojekt](README.md#ausgaben) · [Windows-Abnahme r2086](docs/evidence/r2086/README.md)
+
 ## r2082 · 0.10.1839
 
 - H1a richtet Hälse in belegten Halteketten nach der Mittellinie aus. Jede Kette braucht einen durchgehenden Quellanschlag über einen Taktstrich und eine gemeinsame Richtung für ihre Fragmente. Schuberts Deutscher Tanz zeigt diese Änderung.

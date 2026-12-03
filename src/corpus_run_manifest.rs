@@ -4,6 +4,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 pub const CORPUS_RUN_MANIFEST_FILE: &str = "corpus_run_manifest.json";
+/// A2: einziger Ort der Standardausgaben im Quellprojekt, relativ zur Projektwurzel. Programm und
+/// Launcher teilen diese Datei; der Launcher reicht den Pfad als `--output-dir` an das Programm.
+/// Ohne `--output-dir` bleibt der Eingabeordner Ausgabeort (portabler Start, CI).
+pub const PROJECT_OUTPUT_DIR_RELATIVE: &str = "target/etuschlopf_outputs";
 pub const CORPUS_RUN_MANIFEST_SCHEMA_VERSION: u32 = 8;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -538,8 +542,8 @@ pub fn read_manifest(path: &Path) -> Result<CorpusRunManifest, String> {
     parse_manifest(&text)
 }
 
-pub fn validate_manifest(project_root: &Path, expected_version: &str) -> CorpusRunValidation {
-    let manifest_path = project_root.join(CORPUS_RUN_MANIFEST_FILE);
+pub fn validate_manifest(output_root: &Path, expected_version: &str) -> CorpusRunValidation {
+    let manifest_path = output_root.join(CORPUS_RUN_MANIFEST_FILE);
     let manifest = match read_manifest(&manifest_path) {
         Ok(manifest) => manifest,
         Err(reason) => {
@@ -557,7 +561,7 @@ pub fn validate_manifest(project_root: &Path, expected_version: &str) -> CorpusR
     let expected = manifest.projects.len();
     let mut valid_projects = 0usize;
     for project in &manifest.projects {
-        let path = project_root.join(&project.result_file);
+        let path = output_root.join(&project.result_file);
         let Ok(bytes) = fs::read(&path) else {
             continue;
         };
@@ -577,7 +581,7 @@ pub fn validate_manifest(project_root: &Path, expected_version: &str) -> CorpusR
         }
     }
     let report_file_valid = manifest.report.as_ref().is_some_and(|report| {
-        let path = project_root.join(&report.file);
+        let path = output_root.join(&report.file);
         let Ok(bytes) = fs::read(path) else {
             return false;
         };
@@ -1932,7 +1936,8 @@ RendererOutcome: observed_from_existing_writer_audit.\n",
     #[test]
     fn manifest_full_corpus_is_driven_by_declared_project_set_not_ten() {
         let root = test_dir("declared-project-set");
-        fs::create_dir_all(&root).expect("create test dir");
+        let output = root.join(PROJECT_OUTPUT_DIR_RELATIVE);
+        fs::create_dir_all(&output).expect("create output fixture");
         let version = env!("CARGO_PKG_VERSION");
         let projects = vec![
             "Alpha".to_string(),
@@ -1946,7 +1951,7 @@ RendererOutcome: observed_from_existing_writer_audit.\n",
             projects.clone(),
         );
         for project in &projects {
-            let result_path = root.join(format!("{project}.result.txt"));
+            let result_path = output.join(format!("{project}.result.txt"));
             let text = result_text(
                 version,
                 project,
@@ -1976,14 +1981,14 @@ RendererOutcome: observed_from_existing_writer_audit.\n",
                 true,
             ));
         }
-        let report_path = root.join("corpus_emergence.result.txt");
+        let report_path = output.join("corpus_emergence.result.txt");
         fs::write(&report_path, "declared project set report").expect("write report");
         manifest.finalize(200, file_evidence(&report_path).expect("report evidence"));
         assert!(manifest.full_corpus);
         manifest
-            .write_atomic(&root.join(CORPUS_RUN_MANIFEST_FILE))
+            .write_atomic(&output.join(CORPUS_RUN_MANIFEST_FILE))
             .expect("write manifest");
-        let validation = validate_manifest(&root, version);
+        let validation = validate_manifest(&output, version);
         assert!(validation.valid, "{}", validation.reason);
         assert_eq!(validation.project_files_expected, 3);
         assert_eq!(validation.project_files_valid, 3);
@@ -2039,7 +2044,8 @@ RendererOutcome: observed_from_existing_writer_audit.\n",
     #[test]
     fn committed_stem_directions_alone_close_the_full_corpus_write_proof() {
         let root = test_dir("stem_directions");
-        fs::create_dir_all(&root).unwrap();
+        let output = root.join(PROJECT_OUTPUT_DIR_RELATIVE);
+        fs::create_dir_all(&output).expect("create output fixture");
         let version = env!("CARGO_PKG_VERSION");
         let project = "Synthetic Score";
         let unaccounted = result_text(
@@ -2073,9 +2079,9 @@ RendererOutcome: observed_from_existing_writer_audit.\n",
         assert!(final_writer_outcome(&cause("nein")).is_none());
         assert!(final_writer_outcome(&cause("unknown")).is_none());
         let result = cause("ja");
-        let result_path = root.join("Synthetic Score.result.txt");
+        let result_path = output.join("Synthetic Score.result.txt");
         fs::write(&result_path, &result).unwrap();
-        let report = root.join("corpus_emergence.result.txt");
+        let report = output.join("corpus_emergence.result.txt");
         fs::write(&report, "synthetic corpus").unwrap();
 
         let mut manifest = CorpusRunManifest::started(
@@ -2086,8 +2092,8 @@ RendererOutcome: observed_from_existing_writer_audit.\n",
         );
         manifest.upsert_project(project_evidence(project, &result_path, &result, Some(0), true));
         manifest.finalize(200, file_evidence(&report).unwrap());
-        manifest.write_atomic(&root.join(CORPUS_RUN_MANIFEST_FILE)).unwrap();
-        let checked = validate_manifest(&root, version);
+        manifest.write_atomic(&output.join(CORPUS_RUN_MANIFEST_FILE)).unwrap();
+        let checked = validate_manifest(&output, version);
         assert!(checked.valid, "{}", checked.reason);
         assert!(checked.manifest.projects[0].stem_directions_written);
         assert!(!checked.manifest.sounding_event_mutation);
@@ -2098,7 +2104,8 @@ RendererOutcome: observed_from_existing_writer_audit.\n",
     #[test]
     fn committed_cursor_exchange_alone_close_the_full_corpus_write_proof() {
         let root = test_dir("cursor_exchange");
-        fs::create_dir_all(&root).unwrap();
+        let output = root.join(PROJECT_OUTPUT_DIR_RELATIVE);
+        fs::create_dir_all(&output).expect("create output fixture");
         let version = env!("CARGO_PKG_VERSION");
         let project = "Synthetic Score";
         let unaccounted = result_text(
@@ -2132,9 +2139,9 @@ RendererOutcome: observed_from_existing_writer_audit.\n",
         assert!(final_writer_outcome(&cause("nein")).is_none());
         assert!(final_writer_outcome(&cause("unknown")).is_none());
         let result = cause("ja");
-        let result_path = root.join("Synthetic Score.result.txt");
+        let result_path = output.join("Synthetic Score.result.txt");
         fs::write(&result_path, &result).unwrap();
-        let report = root.join("corpus_emergence.result.txt");
+        let report = output.join("corpus_emergence.result.txt");
         fs::write(&report, "synthetic corpus").unwrap();
 
         let mut manifest = CorpusRunManifest::started(
@@ -2145,8 +2152,8 @@ RendererOutcome: observed_from_existing_writer_audit.\n",
         );
         manifest.upsert_project(project_evidence(project, &result_path, &result, Some(0), true));
         manifest.finalize(200, file_evidence(&report).unwrap());
-        manifest.write_atomic(&root.join(CORPUS_RUN_MANIFEST_FILE)).unwrap();
-        let checked = validate_manifest(&root, version);
+        manifest.write_atomic(&output.join(CORPUS_RUN_MANIFEST_FILE)).unwrap();
+        let checked = validate_manifest(&output, version);
         assert!(checked.valid, "{}", checked.reason);
         assert!(checked.manifest.projects[0].cursor_exchange_written);
         assert!(!checked.manifest.sounding_event_mutation);
@@ -2157,7 +2164,8 @@ RendererOutcome: observed_from_existing_writer_audit.\n",
     #[test]
     fn hash_bound_manifest_roundtrip_and_tamper_detection() {
         let root = test_dir("roundtrip");
-        fs::create_dir_all(&root).expect("create test dir");
+        let output = root.join(PROJECT_OUTPUT_DIR_RELATIVE);
+        fs::create_dir_all(&output).expect("create output fixture");
         let version = env!("CARGO_PKG_VERSION");
         let projects = (1..=10)
             .map(|number| format!("Synthetic Project Nr. {number}"))
@@ -2301,7 +2309,7 @@ RendererOutcome: observed_from_existing_writer_audit.\n",
                 },
             };
             let text = result_text(version, project, fixture);
-            let result_path = root.join(format!("{project}.result.txt"));
+            let result_path = output.join(format!("{project}.result.txt"));
             fs::write(&result_path, &text).expect("write result");
             manifest.upsert_project(project_evidence(
                 project,
@@ -2311,7 +2319,7 @@ RendererOutcome: observed_from_existing_writer_audit.\n",
                 true,
             ));
         }
-        let report_path = root.join("corpus_emergence.result.txt");
+        let report_path = output.join("corpus_emergence.result.txt");
         fs::write(
             &report_path,
             format!(
@@ -2320,7 +2328,7 @@ RendererOutcome: observed_from_existing_writer_audit.\n",
         )
         .expect("write report");
         manifest.finalize(200, file_evidence(&report_path).expect("report evidence"));
-        let manifest_path = root.join(CORPUS_RUN_MANIFEST_FILE);
+        let manifest_path = output.join(CORPUS_RUN_MANIFEST_FILE);
         manifest.write_atomic(&manifest_path).expect("write manifest");
 
         let roundtrip = read_manifest(&manifest_path).expect("read manifest");
@@ -2340,11 +2348,11 @@ RendererOutcome: observed_from_existing_writer_audit.\n",
         assert!(!roundtrip.sounding_event_mutation);
         assert!(roundtrip.music_mutation);
         assert!(!roundtrip.master_apply);
-        let valid = validate_manifest(&root, version);
+        let valid = validate_manifest(&output, version);
         assert!(valid.valid, "{}", valid.reason);
 
-        fs::write(root.join("Synthetic Project Nr. 4.result.txt"), "tampered").expect("tamper result");
-        let invalid = validate_manifest(&root, version);
+        fs::write(output.join("Synthetic Project Nr. 4.result.txt"), "tampered").expect("tamper result");
+        let invalid = validate_manifest(&output, version);
         assert!(!invalid.valid);
         assert_eq!(invalid.reason, "manifest_project_hash_evidence_invalid_or_missing");
 
