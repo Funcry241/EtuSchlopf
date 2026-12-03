@@ -22,8 +22,8 @@ getrennte Hälse (H2a). Nach einem angenommenen Vollkorpus-Take zeigt
 
 [![Schubert, geänderte Notenhälse in Halteketten](docs/images/forum/schubert-halsrichtung-r2076-r2077.png)](docs/images/forum/README.md#halsrichtung-in-r2077-und-r2078)
 
-Die Galerie mit 15 Partituren und die Windows-Vorschau zeigen den
-geprüften Stand **r2076**.
+Die Galerie zeigt 15 Partituren aus der Windows-Abnahme **r2082**.
+Die Windows-Vorschau hat den geprüften Stand **r2076**.
 [Galerie](docs/examples/README.md#notenbilder) ·
 [Windows-Vorschau r2076](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2076-windows-preview) ·
 [Prüfnachweis zur Windows-EXE](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2076-windows-preview/Windows-Pruefnachweis-r2076.json) ·

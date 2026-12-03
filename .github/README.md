@@ -19,15 +19,15 @@ Der Ergebnisordner liegt neben der MIDI. EtuSchlopf arbeitet dort mit Kopien der
 
 ## Notenbilder
 
-Die Galerie zeigt 15 Partituren mit 58 Seiten aus dem abgenommenen Windows-Vollkorpus r2076. Vier PDFs sind an editierbare MuseScore-Partituren gebunden. [Alle Notenbilder r2076](../docs/examples/README.md#notenbilder) · [Chopin p02 r2070](../docs/examples/README.md#chopin-p02-unter-windows-r2070) · [Musikquellen](../docs/examples/README.md#quellen-und-rechte)
+Die Galerie zeigt 15 Partituren mit 58 Seiten aus dem abgenommenen Windows-Vollkorpus r2082. Vier PDFs sind an editierbare MuseScore-Partituren gebunden. [Alle Notenbilder r2082](../docs/examples/README.md#notenbilder) · [Chopin p02 r2070](../docs/examples/README.md#chopin-p02-unter-windows-r2070) · [Musikquellen](../docs/examples/README.md#quellen-und-rechte)
 
 | Bach · Fuge c-Moll BWV 847 | Chopin · Etüde E-Dur op. 10 Nr. 3 | Schubert · Deutscher Tanz As-Dur D. 783 Nr. 15 |
 | --- | --- | --- |
-| [![Bach, Fuge c-Moll, r2076](../docs/images/bwv847-fuge-r2076-ausschnitt.png)](../docs/examples/bwv847-fuge-r2076.pdf) | [![Chopin, Etüde E-Dur, p02, r2076](../docs/images/chopin-op10-no3-p02-r2076-ausschnitt.png)](../docs/examples/chopin-op10-no3-p02-r2076.pdf) | [![Schubert, Deutscher Tanz, r2076](../docs/images/schubert-d783-no15-p18-r2076-ausschnitt.png)](../docs/examples/schubert-d783-no15-p18-r2076.pdf) |
+| [![Bach, Fuge c-Moll, r2082](../docs/images/bwv847-fuge-r2082-seite1.png)](../docs/examples/bwv847-fuge-r2082.pdf) | [![Chopin, Etüde E-Dur, p02, r2082](../docs/images/chopin-op10-no3-p02-r2082-seite1.png)](../docs/examples/chopin-op10-no3-p02-r2082.pdf) | [![Schubert, Deutscher Tanz, r2082](../docs/images/schubert-d783-no15-p18-r2082-seite1.png)](../docs/examples/schubert-d783-no15-p18-r2082.pdf) |
 
 ## Stand auf main
 
-Der Quellstand ist **r2082 / 0.10.1839**. Die Galerie und der veröffentlichte Windows-Download bleiben auf dem geprüften Stand **r2076**. Der portable Einzelstart legt seine Ausgaben in `EtuSchlopf-Ergebnisse` ab. Im Quellprojekt zeigt `Noten/` nach der Übernahme eines Vollkorpus-Takes pro Stück das PDF und seine Druckquelle. [Aus dem Quellcode starten](../README.md#aus-dem-quellcode-starten) · [Vollkorpus r2076](../docs/evidence/r2076/README.md) · [Prüfnachweis zur Windows-EXE](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2076-windows-preview/Windows-Pruefnachweis-r2076.json) · [Früherer Einzelbeleg r2070](../docs/evidence/r2070/README.md)
+Der Quellstand ist **r2082 / 0.10.1839**. Die Galerie zeigt die Windows-Abnahme **r2082**. Der veröffentlichte Windows-Download hat den geprüften Stand **r2076**. Der portable Einzelstart legt seine Ausgaben in `EtuSchlopf-Ergebnisse` ab. Im Quellprojekt zeigt `Noten/` nach der Übernahme eines Vollkorpus-Takes pro Stück das PDF und seine Druckquelle. [Aus dem Quellcode starten](../README.md#aus-dem-quellcode-starten) · [Vollkorpus r2082](../docs/evidence/r2082/README.md) · [Prüfnachweis zur Windows-EXE](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2076-windows-preview/Windows-Pruefnachweis-r2076.json) · [Früherer Einzelbeleg r2070](../docs/evidence/r2070/README.md)
 
 EtuSchlopf ist experimentell. Bleiben Einsätze oder Taktgrenzen einer frei gespielten Aufnahme mehrdeutig, kann EtuSchlopf den Lauf abbrechen. Chopins Ballade op. 38 wird separat als Stresstest geführt. [Ballade op. 38](../docs/examples/chopin-op38-p01.md)
 
