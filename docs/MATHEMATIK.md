@@ -659,6 +659,12 @@ Die Linie bezeichnet den musikalischen Zusammenhang, die Rolle seine Darstellung
 
 Die Rollenprüfung fasst Haltefragmente zu halboffenen Klangintervallen zusammen. Töne mit gleichem Intervall auf derselben Notenzeile bilden einen Knoten. Überlappungen bilden Kanten. Für eine zusammenhängende zweifärbbare Komponente ist die Färbung bis auf Tausch eindeutig. Zwei aktive Vorgänger beim Einsatz eines dritten Knotens bilden ein Dreieck. Für die Rollenwahl muss eine Beziehung wie $\max H_A\le\min H_B$ mit mindestens einem strikten Tonhöhenvergleich über alle betreffenden Überlappungen dieselbe Orientierung ergeben. [Intervallgraph und Beweisfälle](../src/midi_seed/interior_rest_role/graph.rs)
 
+#### Halsrichtung in der Druckausgabe
+
+Bei freien Einzelköpfen mit eindeutiger Drucklage bestimmt die Mittellinie die Richtung. Der Hals zeigt oberhalb der mittleren Linie nach unten und unterhalb nach oben. Auf der mittleren Linie lässt die Regel die Richtung offen. Für Halteketten über den Taktstrich müssen alle Fragmente demselben Quellanschlag zugeordnet sein und dieselbe Richtung ergeben. Im direkt gedruckten Master erfasst die Regel freie, ungebundene Viertel und Halbe ohne konkurrierende Stimme. [Vertrag zur Mittellinienregel](selector_derivation_contract_final_stem_direction.md)
+
+Zwei freie Einzelköpfe mit gleichem notiertem Intervall können auf derselben Zeile je einen eigenen Hals erhalten, wenn sie zu verschiedenen Stimmen gehören, ihre Höhen eindeutig geordnet sind und keine weitere Gruppe überlappt. Der obere Kopf weist nach oben, der untere nach unten. Bei gleicher Höhe oder unklarer Rollenbindung bleibt die vorhandene Darstellung. Ist ein Kopf Teil einer Haltekette, muss die ganze Kette belegt sein. Ihre anderen Fragmente behalten die Richtung aus ihrem eigenen Stimmenkontext. [Vertrag für gleichzeitige Einzelköpfe](selector_derivation_contract_simultaneous_stem_pair_implementation.md)
+
 #### Belege zu 6.19
 
 Vor dem ersten MusicXML-Schreiben prüft die Regel die Bindung der Pausen, Flankennoten und Zeitspuren. In beiden Chopin-Einspielungen belegt Takt 7 den Wechsel von Stimme 4 auf Stimme 2 bei erhaltener Pausenlage. In p01 Takt 8 fehlt der Geometrienachweis, also bleibt die ursprüngliche Zuordnung. [Zulassungsregel](selector_derivation_contract_owned_inner_role_channels.md) · [Nachweis r2034](evidence/r2034/README.md) · [Nachweis r2036](evidence/r2036/README.md)

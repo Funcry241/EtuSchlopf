@@ -467,12 +467,18 @@ fn run_metric_beam_and_final_notation_stage(
         (&initial_render.final_export_xml, &final_chord_encoding_candidate,
             final_chord_encoding_receipt.as_ref()),
     );
-    let countervoice_stems = notation::project_master_countervoice_stems(&final_chord_encoding_candidate)
-        .context("Master-Gegenstimmenhaelse konnten nicht an den FinalChord-Plan gebunden werden")?;
-    let master_export_candidate = countervoice_stems.as_ref()
+    let pdf_render_requested = final_blockers == 0 && !no_pdf;
+    // A Master fallback with a Render history keeps its established stem course.
+    let direct_master = pdf_render_requested
+        && render_state.document().is_none()
+        && !final_notation_authority.final_render_source_available
+        && !final_notation_authority.lower_clef_surface_materialization_audit.written;
+    let master_stems = notation::project_master_stem_directions(&final_chord_encoding_candidate, direct_master)
+        .context("Master-Halsrichtungen konnten nicht an den FinalChord-Plan gebunden werden")?;
+    let master_export_candidate = master_stems.as_ref()
         .map_or(final_chord_encoding_candidate.as_str(), |(xml, _)| xml.as_str());
-    let original_chains = if let Some((post, receipt)) = countervoice_stems.as_ref() {
-        original_chains.through_master_countervoice_stems(&final_chord_encoding_candidate, post, receipt)
+    let original_chains = if let Some((post, receipt)) = master_stems.as_ref() {
+        original_chains.through_master_stems(&final_chord_encoding_candidate, post, receipt)
     } else {
         original_chains
     };
@@ -493,7 +499,7 @@ fn run_metric_beam_and_final_notation_stage(
         &initial_render.final_export_xml,
         &final_chord_encoding_candidate,
         final_chord_encoding_receipt,
-        countervoice_stems,
+        master_stems,
         master_export_fifths_receipt,
         functional_respelling_receipt,
     );
@@ -736,6 +742,8 @@ fn run_metric_beam_and_final_notation_stage(
             && render_occurrence_continuation_file_exact_match;
         render_xml_selected_for_pdf = authorized_writer_adoption_release_green;
     }
+    anyhow::ensure!(!direct_master || !render_xml_selected_for_pdf,
+        "Direct Master stem projection lost its exclusive print-source binding");
 
     let pdf_source_label = if render_xml_selected_for_pdf {
         render_pdf_source_evidence_ledger.selected_label()
@@ -779,7 +787,6 @@ fn run_metric_beam_and_final_notation_stage(
 
     crate::master_state_identity::record_render_stage_boundary(
         crate::master_state_identity::RenderStageBoundary::PdfSourceSelection);
-    let pdf_render_requested = final_blockers == 0 && !no_pdf;
     let mut render_pdf_source_voice_plan = initial_render
         .frozen_sounding_temporal_lane_plan
         .frozen_serialized_voice_plan

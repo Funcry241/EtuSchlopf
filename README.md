@@ -55,8 +55,8 @@ enharmonische Schreibung gebundener Akkordtöne. Die Bildpaare vergleichen
 jeweils dieselbe Einspielung. [Pausenlage in Takt 7](docs/images/forum/chopin-p02-takt7-pausenlage-r2063.png) ·
 [Schreibweise in den Takten 9 und 17](docs/images/forum/chopin-p02-takte9-17-vorher-nachher-r2063.png)
 
-Quellstand, Notenbeispiele und veröffentlichter Windows-Download haben
-den Stand **r2076**.
+Der Quellstand ist **r2082 / 0.10.1839**. Die Notenbeispiele und die
+veröffentlichte Windows-Vorschau zeigen den geprüften Stand **r2076**.
 [Windows-Vorschau r2076](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2076-windows-preview) · [Prüfnachweis zur Windows-EXE](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2076-windows-preview/Windows-Pruefnachweis-r2076.json) ·
 [Windows-Vollkorpus r2067](docs/evidence/r2067/README.md) ·
 [Mathematik der Nebenstimmenpausen](docs/MATHEMATIK.md#kapitel-6-20)
@@ -90,12 +90,20 @@ Beispiele für Diagnoseaufrufe.
 
 ## Ausgaben
 
+Nach einem angenommenen Vollkorpus-Take übernimmt der nächste reguläre
+Start den Notenstand. In `Noten/` findest du pro Stück das PDF und genau
+die zugehörige Druckquelle als MuseScore-Partitur (`.mscx`) oder MusicXML
+(`.musicxml`). Öffne diese Druckquelle, wenn du den gedruckten Satz
+bearbeiten möchtest.
+
+Die folgenden Dateien gehören zu den Laufdetails im Quellprojekt.
+
 | Datei | Inhalt |
 | --- | --- |
 | `Mein Projekt.pdf` | Druckfertige Partitur |
 | `Mein Projekt.mscx` | Editierbare Druckquelle bei bestätigter nativer Ausgabe mit MuseScore 4.7.5 |
-| `Mein Projekt.render.musicxml` | MusicXML für den Austausch und die Notensatzbearbeitung |
-| `Mein Projekt.musicxml` | Musikalischer Master in den Ausgabedetails |
+| `Mein Projekt.render.musicxml` | Für den Notensatz aufbereitete MusicXML-Fassung |
+| `Mein Projekt.musicxml` | Musikalischer Master |
 | `Mein Projekt.result.txt` | Laufbericht und Prüfbefunde |
 
 Für den Vollkorpus erstellt `--all` zusätzlich `assistant_export_latest.zip`

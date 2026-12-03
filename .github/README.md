@@ -27,7 +27,7 @@ Die Galerie zeigt 15 Partituren mit 58 Seiten aus dem abgenommenen Windows-Vollk
 
 ## Stand auf main
 
-Quellstand, Notenbeispiele und veröffentlichter Windows-Download haben den Stand **r2076 / 0.10.1839**. Die Abnahme umfasst 15 Partituren mit 58 Seiten. [Vollkorpus r2076](../docs/evidence/r2076/README.md) · [Prüfnachweis zur Windows-EXE](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2076-windows-preview/Windows-Pruefnachweis-r2076.json) · [Früherer Einzelbeleg r2070](../docs/evidence/r2070/README.md)
+Der Quellstand ist **r2082 / 0.10.1839**. Die Galerie und der veröffentlichte Windows-Download bleiben auf dem geprüften Stand **r2076**. Der portable Einzelstart legt seine Ausgaben in `EtuSchlopf-Ergebnisse` ab. Im Quellprojekt zeigt `Noten/` nach der Übernahme eines Vollkorpus-Takes pro Stück das PDF und seine Druckquelle. [Aus dem Quellcode starten](../README.md#aus-dem-quellcode-starten) · [Vollkorpus r2076](../docs/evidence/r2076/README.md) · [Prüfnachweis zur Windows-EXE](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2076-windows-preview/Windows-Pruefnachweis-r2076.json) · [Früherer Einzelbeleg r2070](../docs/evidence/r2070/README.md)
 
 EtuSchlopf ist experimentell. Bleiben Einsätze oder Taktgrenzen einer frei gespielten Aufnahme mehrdeutig, kann EtuSchlopf den Lauf abbrechen. Chopins Ballade op. 38 wird separat als Stresstest geführt. [Ballade op. 38](../docs/examples/chopin-op38-p01.md)
 

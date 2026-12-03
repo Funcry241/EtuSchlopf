@@ -262,14 +262,41 @@ mod final_stem_direction;
         })
     }
     
-    /// Decide plain stems after the final beam and voice transformations. The
-    /// existing NotationPolish preserving owner supplies the source-bound receipt.
-    pub(super) fn project_final_stem_directions(xml: &str) -> anyhow::Result<Option<(String, PreservingTransformationReceipt)>> {
-        project_stem_directions(xml, &final_stem_direction::plan_final_stem_directions(xml))
+    /// Decide plain stems after the final beam and voice transformations. Tied
+    /// stems join this decision only as complete source-bound chains.
+    pub(super) fn project_final_stem_directions(
+        xml: &str,
+        chains: &[Vec<std::ops::Range<usize>>],
+    ) -> anyhow::Result<Option<(String, PreservingTransformationReceipt)>> {
+        let (mut edits, simultaneous) = final_stem_direction::plan_final_stem_directions(xml);
+        let independent = final_stem_direction::plan_productive_tied_stem_chains(xml, chains)
+            .into_iter()
+            .filter(|chain| {
+                chain.iter().all(|&(start, end, _)| {
+                    let next = edits.partition_point(|edit| edit.1 <= start);
+                    edits.get(next).is_none_or(|edit| end <= edit.0)
+                })
+            })
+            .flatten()
+            .collect::<Vec<_>>();
+        edits.extend(independent);
+        let simultaneous = final_stem_direction::plan_bound_simultaneous_stem_directions(
+            simultaneous, chains, &edits,
+        );
+        edits.extend(simultaneous);
+        edits.sort_unstable_by_key(|edit| edit.0);
+        anyhow::ensure!(
+            edits.windows(2).all(|pair| pair[0].1 <= pair[1].0),
+            "Final stem directions contain overlapping edits"
+        );
+        project_stem_directions(xml, &edits)
     }
 
-    pub(crate) fn project_master_countervoice_stems(xml: &str) -> anyhow::Result<Option<(String, PreservingTransformationReceipt)>> {
-        project_stem_directions(xml, &final_stem_direction::plan_countervoice_stem_directions(xml))
+    pub(crate) fn project_master_stem_directions(
+        xml: &str,
+        direct_master: bool,
+    ) -> anyhow::Result<Option<(String, PreservingTransformationReceipt)>> {
+        project_stem_directions(xml, &final_stem_direction::plan_master_stem_directions(xml, direct_master))
     }
 
     pub(crate) fn tied_stem_plan_counts(

@@ -10,11 +10,12 @@ Der Windows-Einzellauf **r2070 / 0.10.1839** bestätigt neun korrigierte Pausen 
 
 Unter Windows wurde **r2067 / 0.10.1839** im Vollkorpus mit 15 Partituren und 58 PDF-Seiten abgenommen. Gegenüber r2064 sind alle 30 MusicXML-Dateien bytegleich und alle 58 PDF-Seiten bei 144 dpi pixelgleich. [Notenbilder r2067](examples/README.md#galerie-r2067) · [Windows-Prüfbelege](evidence/r2067/README.md)
 
-Quellstand, Notenbeispiele und veröffentlichter Windows-Download haben den Stand **r2076**. [Prüfnachweis zur Windows-EXE](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2076-windows-preview/Windows-Pruefnachweis-r2076.json)
+Der Quellstand ist **r2082**. Die Notenbeispiele und der veröffentlichte Windows-Download zeigen den geprüften Stand **r2076**. [Änderungen in r2082](../CHANGELOG.md#r2082--0101839) · [Prüfnachweis zur Windows-EXE](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2076-windows-preview/Windows-Pruefnachweis-r2076.json)
 
 | Aufgabe | Einstieg |
 | --- | --- |
 | Windows-EXE r2076 herunterladen und erstes Stück verarbeiten | [Erster Start und Download](../.github/README.md#dein-erstes-stück) |
+| Aus dem Quellprojekt starten und die Notenausgaben finden | [Aufruf des Quellprojekts](../README.md#aus-dem-quellcode-starten) · [Ausgaben in `Noten/`](../README.md#ausgaben) |
 | Noten ansehen, bevor du etwas installierst | [Alle 15 Notenbilder aus r2076](examples/README.md#notenbilder) · [Chopin p02 r2070](examples/README.md#chopin-p02-unter-windows-r2070) |
 | Eine falsche Note oder ein Startproblem melden | [Kurzer Fehlerbericht](https://github.com/Funcry241/EtuSchlopf/issues/new?template=01_fehler.md) |
 | Aufrufe und Optionen des Launchers und der Engine | [Aufrufreferenz](DEVELOPMENT.md#vollständige-aufrufreferenz) |

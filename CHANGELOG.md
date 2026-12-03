@@ -1,5 +1,14 @@
 # Änderungsprotokoll
 
+## r2082 · 0.10.1839
+
+- H1a richtet Hälse in belegten Halteketten nach der Mittellinie aus. Jede Kette braucht einen durchgehenden Quellanschlag über einen Taktstrich und eine gemeinsame Richtung für ihre Fragmente. Schuberts Deutscher Tanz zeigt diese Änderung.
+- H1b wendet die Mittellinienregel auch auf freie, ungebundene Viertel und Halbe an, wenn EtuSchlopf direkt aus dem musikalischen Master druckt. Mozarts KV 331 zeigt diese Änderung.
+- Nach einem angenommenen Vollkorpus-Take zeigt `Noten/` je Stück das PDF und die tatsächlich verwendete Druckquelle. Der nächste reguläre Start übernimmt die geprüften Paare. Die Übernahme berücksichtigt auch aufeinanderfolgende Takes.
+- H2a gibt zwei unabhängigen Einzelköpfen verschiedener Stimmen bei gleichem notiertem Intervall und belegter Höhenordnung getrennte Hälse. Benachbarte Haltefragmente behalten ihre jeweilige Richtung.
+
+[Notenausgabe im Quellprojekt](README.md#ausgaben) · [Regeln zur Halsrichtung](docs/MATHEMATIK.md#halsrichtung-in-der-druckausgabe)
+
 ## r2076 · 0.10.1839
 
 - EtuSchlopf schreibt zwei Viertelfragmente eines gebundenen Tonereignisses als Halbe, wenn ihr gemeinsames Intervall in die vorgesehene metrische Gruppe passt. Der Windows-Vergleich mit r2075 bestätigt 81 Halbe an 60 Stellen in zehn Stücken. Der Quellanschlag und die erforderlichen Haltebögen bleiben erhalten. Schubert Takt 5 und Etüde 8 Takt 21 zeigen die geänderte Schreibung.
