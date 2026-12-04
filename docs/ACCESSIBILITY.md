@@ -47,3 +47,12 @@ Beschreibe betroffene Oberfläche, Version, Betriebssystem, Browser und bei Beda
 Hilfstechnologie, die konkrete Aufgabe sowie erwartetes und beobachtetes
 Verhalten. Eine Diagnose oder andere persönliche Gesundheitsangaben sind nicht
 nötig. Es gibt keine garantierte Bearbeitungsfrist.
+
+<a name="fermate"></a>
+
+<details>
+<summary>Ein Rhythmus zum Mitnehmen</summary>
+
+Sprich „Ap-fel, Tee“ und klopfe die Silben mit. Auf den ersten Schlag kommen „Ap-fel“, auf den zweiten kommt „Tee“. Schon hast du zwei Achtel und eine Viertel gespielt.
+
+</details>

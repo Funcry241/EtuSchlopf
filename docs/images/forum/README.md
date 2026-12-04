@@ -58,3 +58,12 @@ Die Ausschnitte stammen aus den angenommenen Windows-PDFs. Die Bildbearbeitung u
 | [Mozart · Klaviersonate KV 331, Andante grazioso, p01](mozart-halsrichtung-r2077-r2078.png) | r2077 → r2078 | Ein einzelnes E5-Viertel zeigt die neue Halsrichtung. |
 
 Die Einspielungen stammen aus Werner Goebls *The Vienna 4×22 Piano Corpus*, Version 1.0 (2017), mdw – Universität für Musik und darstellende Kunst Wien. EtuSchlopf erzeugte den Notensatz aus den Korpusdaten. [Datensatz, DOI 10.21939/4X22](https://doi.org/10.21939/4X22) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · [Quellen und Rechte](../../examples/README.md#quellen-und-rechte)
+
+<a name="fermate"></a>
+
+<details>
+<summary>Am Rand des Notenpapiers</summary>
+
+Die Maus dreht das Blatt um 180 Grad. „Jetzt zeigen alle Hälse andersherum.“ Der Dachs dreht es zurück. „Und jetzt kann ich wieder lesen.“
+
+</details>

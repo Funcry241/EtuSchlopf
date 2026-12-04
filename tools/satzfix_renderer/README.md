@@ -38,3 +38,12 @@ der GPL verfügbar sein. Dazu gehören der MuseScore-Quellstand mit angewendeten
 Änderungen und die zur Erstellung und Installation benötigten Skripte gemäß
 Abschnitten 1 und 6 der GPLv3. Lizenz- und Urheberrechtshinweise der
 mitgelieferten Komponenten gehören zum Build-Paket.
+
+<a name="fermate"></a>
+
+<details>
+<summary>Mit dem Finger nachfahren</summary>
+
+Ziehe in die Luft einen Bogen von der ersten bis zur letzten Note einer gesummten Melodie. Der Otter macht mit. Bei ihm läuft der Bogen am Ende in ein Schnurrhaar aus.
+
+</details>

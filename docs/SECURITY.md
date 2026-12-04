@@ -35,3 +35,12 @@ Verhaltensbeschwerden sind im [Verhaltenskodex](CODE_OF_CONDUCT.md) beschrieben.
 Die Watch-Oberfläche ist als lokale Laufansicht vorgesehen. Die Existenz einer
 lokalen Oberfläche ist keine Zusicherung für einen sicheren Internetbetrieb.
 Eine abgeschlossene unabhängige Sicherheitsprüfung wird hier nicht behauptet.
+
+<a name="fermate"></a>
+
+<details>
+<summary>Der Schlüssel vor der ersten Note</summary>
+
+Der Violinschlüssel kringelt sich um die zweite Linie von unten. Dort sitzt das G. Die Maus hat den Schlüssel zu ihrem Klavier schon dreimal verlegt. Dieses G findet sie immer.
+
+</details>

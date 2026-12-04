@@ -93,3 +93,14 @@ Der eigene EtuSchlopf-Code steht unter der
 [MIT-Lizenz](docs/licenses/EtuSchlopf-MIT.txt).
 [Fremdlizenzhinweise](docs/THIRD_PARTY_NOTICES.md) ·
 [Musikquellen und Rechte](docs/examples/README.md#quellen-und-rechte)
+
+<a name="fermate"></a>
+
+<details>
+<summary>Unter der Klavierbank</summary>
+
+Ein zweiter Zettel, diesmal verkehrt herum: **H – C – A – B**. Der Otter spielt von rechts nach links. Schon sitzt Bach wieder am Klavier.
+
+Auf der Rückseite steht nur [„Da capo“](.github/README.md#fermate).
+
+</details>

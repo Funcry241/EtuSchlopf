@@ -212,3 +212,12 @@ Für neue Bindungen fehlt noch ein Geometrienachweis, den die zuständige Regel 
 ### Erhalt weiterer Pausenträger
 
 **Offene Alternative A′ für Pausenträger.** Im ersten Windows-Lauf r2063 stellt die Pausenarithmetik nach einer zwischenzeitlichen Ersetzung durch neutrale Cursorzeit 58 Pausenträger wieder her. Ihre XML-Felder stimmen mit denen der jeweiligen Ausgangspause überein. Am Ende sind 21 davon mit denselben Stimmkoordinaten sichtbar belegt. Die Alternative würde geeignete Pausenträger direkt bewahren. Dafür fehlt die bis zum tatsächlichen Eingriff fortgesetzte Bindung an das ursprüngliche Vorkommen und seine Rolle im gewählten Render-Zustand. Für die Abnahme steht zudem ein direkter Windows-Vergleich aus, der dieselben späteren Entscheidungen und das gleiche finale Notenbild bestätigt. A′ bleibt auch in r2067 offen. [Windows-Prüfstand](evidence/r2063/README.md#pausenträger-zwischen-ir16-und-ir17) · [Erhalt gebundener Pausen](MATHEMATIK.md#kapitel-6-20)
+
+<a name="fermate"></a>
+
+<details>
+<summary>Ein Beweis für zwei Hände</summary>
+
+Spiele auf dem Klavier mit der linken Hand C–E–G und gleichzeitig mit der rechten dasselbe eine Oktave höher. Beide Hände legen erst vier, dann drei Halbtöne zurück. Die rechte hat den ganzen Weg über zwölf Halbtöne Vorsprung.
+
+</details>

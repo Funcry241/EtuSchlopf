@@ -58,3 +58,12 @@ GitHub-eigenen Missbrauchsmeldeweg. Keine fiktive E-Mail-Adresse einsetzen.
 - [Community-Dateien](https://docs.github.com/en/communities/setting-up-your-project-for-healthy-contributions/creating-a-default-community-health-file)
 - [Issue- und PR-Vorlagen](https://docs.github.com/en/communities/using-templates-to-encourage-useful-issues-and-pull-requests/about-issue-and-pull-request-templates)
 - [Private Sicherheitsmeldungen](https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/report-privately)
+
+<a name="fermate"></a>
+
+<details>
+<summary>Die Druckfahne</summary>
+
+Der Dachs liest die Druckfahne. Die Maus sucht das Fähnchen an ihrer Achtelnote. Am Ende halten beide dasselbe Blatt in den Pfoten.
+
+</details>
