@@ -26,6 +26,23 @@
     }
 
     #[test]
+    fn empty_bound_plan_does_not_trigger_respelling() {
+        let flat = "<step>G</step><alter>-1</alter><octave>4</octave>";
+        let xml = score(2, "<mode>major</mode>", &[flat]);
+        let qualified = functional_respelling_plans_for_tonal_frame_from_measure(&xml, 2, 2, false, None);
+        assert_eq!(qualified.len(), 1);
+        assert_eq!((qualified[0].step, qualified[0].alter), ("F", 1));
+
+        let mut edits = Vec::new();
+        let (output, stats) = functional_enharmonic_candidate_with_edits(
+            &xml, Vec::new(), &mut |range, text| edits.push((range, text.to_owned())),
+        );
+        assert_eq!(output.as_bytes(), xml.as_bytes());
+        assert_eq!(stats.total, 0);
+        assert!(edits.is_empty());
+    }
+
+    #[test]
     fn local_rest_custody_follows_only_the_authenticated_render_respelling() {
         use crate::arrangement::{InteriorRoleEpoch, OwnedRhythmicContinuation};
         use crate::arrangement::representation_transport::RepresentationStep;
@@ -161,7 +178,10 @@
                 measure: 1, onset: note.start, duration: 24, staff: note.staff.clone(),
                 visible: true, diatonic: 32, continuation: note.tie_stop,
                 source_span: note.note_start..note.note_end,
+                early_diatonic: None,
+                u1a_c3_span: None,
             }).collect(),
+            opening_tonality: SeedOpeningTonality::default(),
             tonal: derive_tonal_spelling_decision(&xml, &original),
             groups: Vec::new(),
             unknown_groups: std::collections::BTreeMap::new(),
@@ -206,9 +226,7 @@
             edits.into_iter().rev().map(|(start, end, text)| (start..end, text)).collect());
         assert!(validate_joint_tonal_closure(&material, &keyed, true).is_err());
         let plans = render_tonal_key_respelling_plans(&step, &material.tonal, Some(&material));
-        let (written, stats) = functional_enharmonic_candidate_for_tonal_frame_from_measure(
-            &keyed, profile.fifths, profile.tonic, profile.minor, Some(section), Some(plans),
-        );
+        let (written, stats) = functional_enharmonic_candidate_from_plans(&keyed, plans);
         assert_eq!(stats.total, 3);
         assert!(validate_joint_tonal_closure(&material, &written, true).is_ok());
     }

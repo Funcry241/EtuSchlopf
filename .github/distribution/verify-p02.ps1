@@ -3,7 +3,7 @@ param(
     [Parameter(Mandatory, ParameterSetName = 'Binary')][string]$Exe,
     [Parameter(Mandatory)][string]$Renderer,
     [string]$MusicFonts,
-    [ValidateSet('r2070', 'r2076', 'r2082')][string]$Revision = 'r2070',
+    [ValidateSet('r2070', 'r2076', 'r2082', 'r2097')][string]$Revision = 'r2070',
     [Parameter(Mandatory, ParameterSetName = 'Binary')][string]$Proof,
     [Parameter(ParameterSetName = 'Binary')][string]$PublicProof,
     [Parameter(Mandatory, ParameterSetName = 'Render')][switch]$RendererOnly,

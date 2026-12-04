@@ -631,6 +631,10 @@ fn finish_arrangement_solver_stage(
         &mut std::io::stderr().lock(),
         state.best.midi_seed_stats.written_role_report.as_bytes(),
     );
+    begin_register_preview_custody(
+        state.best.arrangement_stats.owned_rhythm.as_ref(),
+        state.best.midi_seed_stats.rhythmic_courses.shared_early_diatonic_spellings(),
+    );
     state.best.master_state.observe_selected_custody(project,
         state.best.arrangement_stats.owned_rhythm.clone(),
         state.best.arrangement_stats.owned_rhythm_unknown.clone());

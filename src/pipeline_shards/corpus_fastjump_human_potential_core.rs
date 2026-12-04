@@ -896,8 +896,8 @@ fn finish_solver_candidate_from_seed(
     let mut chosen_variant = evaluate_arrangement_variant(
         profile.display_name(),
         baseline_arrangement,
-        reference,
-        &reference_signature,
+        &midi_seed_stats.rhythmic_courses,
+        (reference, &reference_signature),
         options,
         layout_pages,
         (variant_timings, None),
@@ -954,8 +954,8 @@ fn finish_solver_candidate_from_seed(
             let human_variant = evaluate_arrangement_variant(
                 profile.display_name(),
                 human_arrangement,
-                reference,
-                &reference_signature,
+                &midi_seed_stats.rhythmic_courses,
+                (reference, &reference_signature),
                 options,
                 layout_pages,
                 (variant_timings, Some(&mut polish_reuse)),

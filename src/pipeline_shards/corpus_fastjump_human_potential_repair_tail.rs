@@ -52,13 +52,14 @@ fn copy_rejected_human_potential_stats(target: &mut ArrangementStats, source: &A
 fn evaluate_arrangement_variant(
     profile_name: &str,
     mut arrangement: ArrangementResult,
-    reference: &ReferenceReport,
-    reference_signature: &ReferenceSignature,
+    seed_courses: &crate::midi_seed::MidiSeedRhythmicCourses,
+    reference_context: (&ReferenceReport, &ReferenceSignature),
     options: &CheckOptions,
     layout_pages: Option<usize>,
     observation: (&crate::audit_only::performance_timings::BatchTimings<'_, 9>,
         Option<&mut notation::PolishMeasureReuse>),
 ) -> anyhow::Result<ArrangementVariant> {
+    let (reference, reference_signature) = reference_context;
     let (detail_timings, polish_reuse) = observation;
     let mut detail = detail_timings.call();
     if let Some(courses) = &arrangement.stats.rhythmic_courses {
@@ -77,7 +78,16 @@ fn evaluate_arrangement_variant(
     detail.enter(1);
     let fidelity = check_reference_fidelity(reference, reference_signature, &arrangement.stats);
     detail.enter(2);
-    let polish = notation::polish_musicxml_with_measure_reuse(&arrangement.xml, polish_reuse)
+    let original_pitch_geometry = match &arrangement.stats.rhythmic_courses {
+        Some(courses) => courses.original_opening_pitch_geometry(&arrangement.xml, seed_courses)?,
+        None if seed_courses.has_early_diatonic_spellings() => {
+            anyhow::bail!("Seed spelling has no original arrangement custody for clef readback")
+        }
+        None => BTreeMap::new(),
+    };
+    let polish = notation::polish_musicxml_with_measure_reuse(
+        &arrangement.xml, polish_reuse, original_pitch_geometry,
+    )
         .with_context(|| format!("NotationModel/PolishEngine konnte Profil {profile_name} nicht polieren"))?;
     detail.enter(3);
     let layout_plan = layout_pages

@@ -49,7 +49,7 @@ impl JointReadingOwnerInput {
                 ordinals.insert(note.range().start, index + 1);
             }
         }
-        let tonal = derive_tonal_spelling_decision(after, &notes);
+        let tonal = derive_carried_tonal_spelling_decision(after, &notes, &self.opening_tonality);
         let mut heads = Vec::with_capacity(mapped.len());
         for (head, range) in mapped {
             let (note, fragment) = by_range.remove(&(range.start, range.end))
@@ -68,7 +68,38 @@ impl JointReadingOwnerInput {
             heads.push(next);
         }
         anyhow::ensure!(by_range.is_empty(), "A Render pitched emission has no carried source identity");
-        Ok(Self { source: std::sync::Arc::from(after), heads, groups: Vec::new(), tonal, unknown_groups: BTreeMap::new() })
+        Ok(Self { source: std::sync::Arc::from(after), heads, groups: Vec::new(),
+            opening_tonality: self.opening_tonality.clone(), tonal, unknown_groups: BTreeMap::new() })
+    }
+
+    /// Recover the unchanged spelling only for a carried Seed edit still
+    /// present in this exact document epoch. The Seed pair follows the head's
+    /// original source and attack through each existing emission receipt.
+    pub(crate) fn early_diatonic_original_pitches(&self, source: &str)
+        -> anyhow::Result<BTreeMap<(usize, usize), Pitch>> {
+        anyhow::ensure!(self.binds(source), "Seed spelling readback belongs to another document");
+        let mut early_heads = self.heads.iter()
+            .filter_map(|head| head.early_diatonic.map(|pitch| (head, pitch))).peekable();
+        if early_heads.peek().is_none() {
+            return Ok(BTreeMap::new());
+        }
+        let pitches = parse_atomic_notes(source).into_iter().filter_map(|note|
+            note.pitch.map(|pitch| ((note.note_start, note.note_end), pitch))).collect::<BTreeMap<_, _>>();
+        let mut originals = BTreeMap::new();
+        for (head, early) in early_heads {
+            let range = (head.source_span.start, head.source_span.end);
+            let pitch = pitches.get(&range).ok_or_else(|| anyhow!("Seed spelling lost its original pitched container"))?;
+            if (pitch.step.as_str(), pitch.alter, pitch.octave) != early.target {
+                continue;
+            }
+            let (step, alter, octave) = early.original;
+            let original = Pitch::new(step.to_owned(), alter, octave);
+            anyhow::ensure!(original.midi == pitch.midi
+                && early.original != early.target, "Seed spelling pair disagrees with the carried sounding pitch");
+            anyhow::ensure!(originals.insert(range, original).is_none(),
+                "Seed spelling readback has more than one original for a pitched container");
+        }
+        Ok(originals)
     }
 
     /// C3 projects the same admissible key-and-spelling edits as the Render owner.
@@ -76,11 +107,23 @@ impl JointReadingOwnerInput {
     fn project_render_tonal_spelling(&mut self) -> anyhow::Result<()> {
         use crate::arrangement::representation_transport::RepresentationStep;
 
+        anyhow::ensure!(self.tonal.decision.reason != "seed_opening_carrier_mismatch",
+            "C3 cannot bind the carried Seed opening tonality to the current Render document");
         let step = RepresentationStep::recorded(&self.source, &self.source, Vec::new());
-        let plans = render_tonal_key_respelling_plans(&step, &self.tonal, Some(self));
+        let notes = parse_atomic_notes(&self.source);
+        let (plans, trace) = if self.tonal.scorewide_attempted || self.tonal.final_section.is_some() {
+            let (plans, trace, _notes) = observe_tonal_key_respelling_plans(&step, &self.tonal, Some(self), true)?;
+            (plans, Some(trace))
+        } else {
+            let plans = bound_key_render_spelling_plans(&self.source, &notes, Some(self))
+                .map(|(plans, _)| plans.into_iter().filter(|plan|
+                    plan.kind == FunctionalRespellingKind::CompleteMajorThird).collect())
+                .unwrap_or_default();
+            (plans, None)
+        };
         let by_range = plans.iter().map(|plan| ((plan.note_start, plan.note_end), plan))
             .collect::<BTreeMap<_, _>>();
-        let pitches = parse_atomic_notes(&self.source).into_iter().filter_map(|note|
+        let pitches = notes.into_iter().filter_map(|note|
             note.pitch.map(|pitch| ((note.note_start, note.note_end), pitch)))
             .collect::<BTreeMap<_, _>>();
         for head in &mut self.heads {
@@ -91,6 +134,7 @@ impl JointReadingOwnerInput {
                 .map_or((original.step.as_str(), original.octave), |plan| (plan.step, plan.octave));
             head.diatonic = render_diatonic_position(step, octave)?;
         }
+        record_u1a_c3_render_trace(self, trace);
         Ok(())
     }
 
@@ -168,6 +212,27 @@ impl JointReadingOwnerInput {
         self.continue_bound_ranges(after, |_| Ok(Some(ranges.next().ok_or_else(|| anyhow!("Incomplete Render journal"))?)))
     }
 
+    fn continue_render_committed_final_layout(
+        &self, observation: &crate::master_state_identity::CommittedFinalLayoutObservation,
+    ) -> anyhow::Result<Self> {
+        let (before, after) = observation.documents();
+        anyhow::ensure!(self.binds(before), "Final layout does not continue the original Render material");
+        let before_notes = final_layout_note_ranges(before)?;
+        let after_notes = final_layout_note_ranges(after)?;
+        anyhow::ensure!(before_notes.iter().map(Vec::len).eq(after_notes.iter().map(Vec::len)),
+            "Final layout changed the original per-measure note counts");
+        // The adopted E007 receipt proved ordered copies of the rhythmic
+        // children. Project that relation, including the phrase insertions,
+        // onto the still-bound note ranges from its exact predecessor.
+        let copies = before_notes.into_iter().flatten().zip(after_notes.into_iter().flatten())
+            .collect::<BTreeMap<_, _>>();
+        self.continue_bound_ranges(after, |head| {
+            let range = copies.get(&(head.source_span.start, head.source_span.end))
+                .ok_or_else(|| anyhow!("Final layout lacks the carried Render head"))?;
+            Ok(Some(range.0..range.1))
+        })
+    }
+
     pub(crate) fn continue_render_respelling(&self,
         transport: &crate::arrangement::representation_transport::RhythmicRepresentationTransport,
         after: &str) -> anyhow::Result<Self> {
@@ -238,6 +303,17 @@ impl JointReadingOwnerInput {
     }
 }
 
+fn final_layout_note_ranges(xml: &str) -> anyhow::Result<Vec<Vec<(usize, usize)>>> {
+    let document = roxmltree::Document::parse(xml)?;
+    let mut parts = document.root_element().children().filter(|part| part.has_tag_name("part"));
+    let part = parts.next().ok_or_else(|| anyhow!("Missing part in original final layout"))?;
+    anyhow::ensure!(parts.next().is_none(), "Final layout has no unique Render part");
+    Ok(part.children().filter(|measure| measure.has_tag_name("measure"))
+        .map(|measure| measure.children().filter(|node| node.has_tag_name("note"))
+            .map(|node| (node.range().start, node.range().end)).collect())
+        .collect())
+}
+
 fn render_diatonic_position(step: &str, octave: i32) -> anyhow::Result<i32> {
     let offset = match step {
         "C" => 0, "D" => 1, "E" => 2, "F" => 3, "G" => 4, "A" => 5, "B" => 6,
@@ -253,40 +329,461 @@ pub(crate) struct JointRenderCustodyContext {
     pub(crate) beams: Option<Result<std::sync::Arc<ActualCanonicalBeamCapture>, String>>,
     recorder: std::sync::Arc<std::sync::Mutex<JointRenderCustodyState>>,
 }
+
+type CommittedMajorThirdTargets =
+    BTreeMap<(MaterialSourceEventId, SoundingAttackId), (&'static str, i32, i32)>;
+
+#[derive(Debug)]
+struct CommittedRenderMajorThird {
+    decision: RenderMajorThirdDecision,
+    targets: CommittedMajorThirdTargets,
+    final_layout_material: Option<JointReadingOwnerInput>,
+}
+
+#[derive(Debug)]
+struct InitialMasterBeamSafetyInput {
+    source: std::sync::Arc<str>,
+    material: Result<std::sync::Arc<JointReadingOwnerInput>, String>,
+}
+
 #[derive(Debug)]
 struct JointRenderCustodyState {
     source: String,
+    opening_tonality: SeedOpeningTonality,
     material: Result<std::sync::Arc<JointReadingOwnerInput>, String>,
+    master_beam_safety: Option<InitialMasterBeamSafetyInput>,
     beams: Option<Result<std::sync::Arc<ActualCanonicalBeamCapture>, String>>,
+    major_third: Option<CommittedRenderMajorThird>,
+    u1a_c3: Option<std::sync::Arc<U1aC3RenderTrace>>,
 }
 #[derive(Debug, Clone)]
 pub(crate) struct JointReadingRenderCustody(std::sync::Arc<std::sync::Mutex<JointRenderCustodyState>>);
 thread_local! {
-    static JOINT_RENDER_CUSTODY: std::cell::RefCell<std::sync::Weak<std::sync::Mutex<JointRenderCustodyState>>> = const { std::cell::RefCell::new(std::sync::Weak::new()) };
+    static JOINT_RENDER_CUSTODY: std::cell::RefCell<Option<JointReadingRenderCustody>> = const { std::cell::RefCell::new(None) };
+}
+fn reset_joint_render_custody() {
+    JOINT_RENDER_CUSTODY.with(|slot| *slot.borrow_mut() = None);
 }
 fn begin_joint_reading_render_custody(candidate: &SolverCandidate) -> JointReadingRenderCustody {
     let material = original_joint_render_material(candidate).map(std::sync::Arc::new);
+    let opening_tonality = candidate.midi_seed_stats.rhythmic_courses.opening_tonality().clone();
+    // The Master remains at this fork input until its initial beam polish.
+    // Every Render source has its own continuation through the existing receipts.
+    let master_beam_safety = opening_tonality.diatonic_emission.then(|| InitialMasterBeamSafetyInput {
+        source: material.as_ref().map_or_else(
+            |_| std::sync::Arc::from(candidate.layout_xml()), |input| input.source.clone()),
+        material: material.clone(),
+    });
     let state = std::sync::Arc::new(std::sync::Mutex::new(JointRenderCustodyState {
-        source: candidate.layout_xml().to_owned(), material, beams: None }));
-    JOINT_RENDER_CUSTODY.with(|slot| *slot.borrow_mut() = std::sync::Arc::downgrade(&state));
-    JointReadingRenderCustody(state)
+        source: candidate.layout_xml().to_owned(),
+        opening_tonality,
+        material,
+        master_beam_safety,
+        beams: None,
+        major_third: None,
+        u1a_c3: None,
+    }));
+    let custody = JointReadingRenderCustody(state);
+    JOINT_RENDER_CUSTODY.with(|slot| *slot.borrow_mut() = Some(custody.clone()));
+    custody
 }
+
+pub(crate) fn carried_beam_safety_pitch_geometry(source: &str)
+    -> anyhow::Result<BTreeMap<usize, crate::clef_readability_observation::ClefPitchObservation>>
+{
+    let material = JOINT_RENDER_CUSTODY.with(|slot| {
+        let slot = slot.borrow();
+        let Some(custody) = slot.as_ref() else { return Ok(None); };
+        let state = custody.0.lock().unwrap_or_else(|error| error.into_inner());
+        let Some(master) = &state.master_beam_safety else { return Ok(None); };
+        let material = if state.source == source {
+            &state.material
+        } else if master.source.as_ref() == source {
+            &master.material
+        } else {
+            anyhow::bail!("Beam-safety clef readback has no exact Master or Render input");
+        };
+        material.as_ref().map(|input| Some(input.clone()))
+            .map_err(|reason| anyhow!("Beam-safety clef readback has no original pitch custody: {reason}"))
+    })?;
+    let Some(material) = material else { return Ok(BTreeMap::new()); };
+    material.early_diatonic_original_pitches(source)?.into_iter().map(|((start, _), pitch)| {
+        let position = crate::clef_readability_observation::observe_written_pitch(&pitch.step, i64::from(pitch.octave))
+            .ok_or_else(|| anyhow!("Seed source has no original written clef position"))?;
+        Ok((start, position))
+    }).collect()
+}
+
 pub(crate) fn joint_render_custody_context() -> Option<JointRenderCustodyContext> {
     JOINT_RENDER_CUSTODY.with(|slot| {
-        let recorder = slot.borrow().upgrade()?;
+        let recorder = slot.borrow().as_ref()?.0.clone();
         let state = recorder.lock().unwrap_or_else(|error| error.into_inner());
         Some(JointRenderCustodyContext { material: state.material.clone(), beams: state.beams.clone(), recorder: recorder.clone() })
     })
 }
+
+fn carried_render_opening_tonality(source: &str) -> Option<SeedOpeningTonality> {
+    JOINT_RENDER_CUSTODY.with(|slot| {
+        let slot = slot.borrow();
+        let custody = slot.as_ref()?;
+        let state = custody.0.lock().unwrap_or_else(|error| error.into_inner());
+        (state.source == source).then(|| state.opening_tonality.clone())
+    })
+}
+
+#[derive(Debug, Clone)]
+struct U1aC3RenderWitness {
+    early: std::sync::Arc<U1aC3RenderTrace>,
+    late: Option<Vec<U1aLateFragment>>,
+}
+
+#[derive(Debug)]
+struct U1aC3RenderTrace {
+    source_sha256: String,
+    tonal: Option<DiatonicDecisionTrace>,
+    heads: Vec<U1aC3Fragment>,
+}
+
+#[derive(Debug)]
+struct U1aC3Fragment {
+    source_event: usize,
+    attack: usize,
+    span: std::ops::Range<usize>,
+    position: i32,
+}
+
+#[derive(Debug, Clone)]
+struct U1aLateFragment {
+    source_event: usize,
+    attack: usize,
+    span: std::ops::Range<usize>,
+    early_span: Option<std::ops::Range<usize>>,
+}
+
+fn record_u1a_c3_render_trace(
+    input: &JointReadingOwnerInput,
+    tonal: Option<DiatonicDecisionTrace>,
+) {
+    JOINT_RENDER_CUSTODY.with(|slot| {
+        let slot = slot.borrow();
+        let Some(custody) = slot.as_ref() else { return; };
+        let mut state = custody.0.lock().unwrap_or_else(|error| error.into_inner());
+        if state.u1a_c3.is_some() || !input.binds(&state.source) {
+            return;
+        }
+        let Ok(material) = &mut state.material else { return; };
+        if !material.binds(&input.source) || material.heads.len() != input.heads.len() {
+            return;
+        }
+        // C3 projected a clone of this exact material. Pair cloned heads only
+        // after checking the original identity and full note span on both sides.
+        if !material.heads.iter().zip(&input.heads).all(|(stored, projected)| {
+            stored.source_span == projected.source_span
+                && stored.source_event_id == projected.source_event_id
+                && stored.attack_id == projected.attack_id
+        }) {
+            return;
+        }
+        let heads = input.heads.iter().map(|head| U1aC3Fragment {
+            source_event: head.source_event_id.0,
+            attack: head.attack_id.0,
+            span: head.source_span.clone(),
+            position: head.diatonic,
+        }).collect();
+        for head in &mut std::sync::Arc::make_mut(material).heads {
+            head.u1a_c3_span = Some(head.source_span.clone());
+        }
+        state.u1a_c3 = Some(std::sync::Arc::new(U1aC3RenderTrace {
+            source_sha256: crate::sha256::hex(input.source.as_bytes()),
+            tonal,
+            heads,
+        }));
+    });
+}
+
+fn u1a_c3_render_witness(
+    source: &str,
+    material: Option<&JointReadingOwnerInput>,
+) -> Option<U1aC3RenderWitness> {
+    JOINT_RENDER_CUSTODY.with(|slot| {
+        let slot = slot.borrow();
+        let custody = slot.as_ref()?;
+        let state = custody.0.lock().unwrap_or_else(|error| error.into_inner());
+        let early = state.u1a_c3.clone()?;
+        let late = material.filter(|material| {
+            state.source == source && material.binds(source)
+                && state.material.as_ref().is_ok_and(|stored| std::ptr::eq(*material, stored.as_ref()))
+        })
+            .map(|material| material.heads.iter().map(|head| U1aLateFragment {
+                source_event: head.source_event_id.0,
+                attack: head.attack_id.0,
+                span: head.source_span.clone(),
+                early_span: head.u1a_c3_span.clone(),
+            }).collect());
+        Some(U1aC3RenderWitness { early, late })
+    })
+}
+
+#[derive(Debug)]
+struct U0RenderFinalFragment {
+    span: std::ops::Range<usize>,
+    measure: usize,
+    onset: i64,
+    duration: i64,
+    staff: String,
+    visible: bool,
+    step: String,
+    alter: i32,
+    octave: i32,
+}
+
+fn u0_final_render_fragment_snapshot(
+    source: &str,
+) -> Option<BTreeMap<(usize, usize), Vec<U0RenderFinalFragment>>> {
+    let context = joint_render_custody_context()?;
+    let state = context.recorder.lock().unwrap_or_else(|error| error.into_inner());
+    // The existing custody fallback itself requires a committed original
+    // FinalLayout observation, not an alignment against a similar document.
+    let material = state.bound_major_third_material(source).ok()?;
+    let notes = parse_atomic_notes(source).into_iter().filter_map(|note| {
+        note.pitch.map(|pitch| ((note.note_start, note.note_end), pitch))
+    }).collect::<BTreeMap<_, _>>();
+    let mut fragments = BTreeMap::<_, Vec<_>>::new();
+    for head in material.heads() {
+        let pitch = notes.get(&(head.source_span.start, head.source_span.end))?;
+        fragments.entry((head.source_event_id.0, head.attack_id.0)).or_default()
+            .push(U0RenderFinalFragment {
+                span: head.source_span.clone(),
+                measure: head.measure,
+                onset: head.onset,
+                duration: head.duration,
+                staff: head.staff.clone(),
+                visible: head.visible,
+                step: pitch.step.clone(),
+                alter: pitch.alter,
+                octave: pitch.octave,
+            });
+    }
+    Some(fragments)
+}
+
 pub(crate) fn observe_committed_joint_render_custody(context: JointRenderCustodyContext, source: &str,
     material: Option<Result<std::sync::Arc<JointReadingOwnerInput>, String>>,
     beams: Option<Result<std::sync::Arc<ActualCanonicalBeamCapture>, String>>) {
     let mut state = context.recorder.lock().unwrap_or_else(|error| error.into_inner());
+    let material = material.unwrap_or_else(|| Err("Missing original Render material context".into()));
+    if material.is_err() && let Ok(previous) = &state.material && state.major_third.is_some()
+        && let Some(observation) = crate::master_state_identity::committed_final_layout_observation(
+            source, crate::ssc_evidence_proof::SscAdoptionDomain::Render)
+        && observation.documents() == (state.source.as_str(), source)
+        && let Ok(carried) = previous.continue_render_committed_final_layout(&observation)
+        && let Some(major_third) = &mut state.major_third
+    {
+        major_third.final_layout_material = Some(carried);
+    }
     state.source = source.to_owned();
-    state.material = material.unwrap_or_else(|| Err("Missing original Render material context".into()))
+    state.material = material
         .and_then(|input| if input.binds(source) { Ok(input) } else { Err("Committed Render material does not bind actual sovereign bytes".into()) });
     state.beams = beams;
 }
+
+fn record_committed_render_major_third(
+    decision: RenderMajorThirdDecision,
+    source: &str,
+) -> anyhow::Result<()> {
+    if decision.post_targets().is_empty() {
+        return Ok(());
+    }
+    let context = joint_render_custody_context()
+        .ok_or_else(|| anyhow!("Missing adopted Render custody for respelling"))?;
+    let mut state = context.recorder.lock().unwrap_or_else(|error| error.into_inner());
+    anyhow::ensure!(state.major_third.is_none(),
+        "Render major-third decision was adopted twice");
+    let material = state.bound_major_third_material(source)?;
+    let identities = material.heads().iter()
+        .map(|head| {
+            let range = (head.source_span.start, head.source_span.end);
+            (range, (head.source_event_id, head.attack_id))
+        })
+        .collect::<BTreeMap<_, _>>();
+    let mut targets = BTreeMap::new();
+    for (range, target) in decision.post_targets() {
+        let identity = identities.get(&(range.start, range.end))
+            .ok_or_else(|| anyhow!("Adopted major-third target has no original Render attack"))?;
+        anyhow::ensure!(targets.insert(*identity, *target).is_none_or(|previous| previous == *target),
+            "Adopted Render major-third targets disagree for one attack");
+    }
+    verify_render_major_third_targets(material, source, &targets)?;
+    state.major_third = Some(CommittedRenderMajorThird { decision, targets, final_layout_material: None });
+    Ok(())
+}
+
+fn verify_committed_render_major_third(path: &std::path::Path) -> anyhow::Result<()> {
+    let Some(context) = joint_render_custody_context() else { return Ok(()); };
+    let state = context.recorder.lock().unwrap_or_else(|error| error.into_inner());
+    let Some(major_third) = &state.major_third else { return Ok(()); };
+    let source = std::fs::read_to_string(path)?;
+    major_third.decision.verify_selection()?;
+    let material = state.bound_major_third_material(&source)?;
+    verify_render_major_third_targets(material, &source, &major_third.targets)?;
+    println!("C3MajorThirdReadback: adopted attacks {}; independently reproduced and verified",
+        major_third.targets.len());
+    Ok(())
+}
+
+impl JointRenderCustodyState {
+    fn bound_major_third_material(&self, source: &str) -> anyhow::Result<&JointReadingOwnerInput> {
+        anyhow::ensure!(self.source == source,
+            "Major-third readback does not use the committed Render document");
+        if let Some(carried) = self.major_third.as_ref()
+            .and_then(|committed| committed.final_layout_material.as_ref())
+            .filter(|carried| carried.binds(source))
+        {
+            return Ok(carried);
+        }
+        let material = self.material.as_ref()
+            .map_err(|error| anyhow!("Render major-third attack continuation: {error}"))?;
+        anyhow::ensure!(material.binds(source),
+            "Major-third attack binding belongs to another Render document");
+        Ok(material)
+    }
+}
+
+fn verify_render_major_third_targets(
+    material: &JointReadingOwnerInput,
+    source: &str,
+    targets: &CommittedMajorThirdTargets,
+) -> anyhow::Result<()> {
+    let notes = parse_atomic_notes(source).into_iter()
+        .filter_map(|note| note.pitch.map(|pitch| ((note.note_start, note.note_end), pitch)))
+        .collect::<BTreeMap<_, _>>();
+    let mut observed = BTreeSet::new();
+    for head in material.heads() {
+        let identity = (head.source_event_id, head.attack_id);
+        let Some(target) = targets.get(&identity) else { continue; };
+        let pitch = notes.get(&(head.source_span.start, head.source_span.end))
+            .ok_or_else(|| anyhow!("Adopted major third has no carried pitched occurrence"))?;
+        anyhow::ensure!((pitch.step.as_str(), pitch.alter, pitch.octave) == *target,
+            "A carried Render attack differs from its adopted major-third spelling");
+        observed.insert(identity);
+    }
+    anyhow::ensure!(observed.len() == targets.len(), "An adopted Render major-third attack was lost");
+    Ok(())
+}
+
+#[cfg(test)]
+mod committed_major_third_custody_tests {
+    use super::*;
+
+    #[test]
+    fn seed_spelling_follows_the_original_head_and_its_current_target() {
+        for (first_label, leading_bars) in [(7, 0), (103, 2)] {
+            assert_seed_spelling_readback(first_label, leading_bars);
+        }
+    }
+
+    fn assert_seed_spelling_readback(first_label: usize, leading_bars: usize) {
+        let note_xml = "<note><pitch><step>E</step><alter>1</alter><octave>5</octave></pitch><duration>1</duration></note>";
+        let target_label = first_label + leading_bars;
+        let prefix = (first_label..target_label).map(|label|
+            format!("<measure number=\"{label}\"><note><rest/><duration>2</duration></note></measure>")
+        ).collect::<String>();
+        let xml = format!("<score-partwise><part id=\"P1\">{prefix}<measure number=\"{target_label}\">{note_xml}{note_xml}</measure></part></score-partwise>");
+        let notes = parse_atomic_notes(&xml);
+        let opening_tonality = SeedOpeningTonality::default();
+        let heads = notes.iter().filter(|note| note.pitch.is_some()).enumerate().map(|(index, note)| JointReadingOwnerHead {
+            source_event_id: MaterialSourceEventId(index),
+            attack_id: SoundingAttackId(index),
+            grace_host: None,
+            measure: leading_bars + 1,
+            onset: note.start,
+            duration: note.duration,
+            staff: note.staff.clone(),
+            visible: true,
+            diatonic: 37,
+            continuation: false,
+            source_span: note.note_start..note.note_end,
+            early_diatonic: (index == 0).then_some(EarlyDiatonicSpellings {
+                original: ("F", 0, 5), target: ("E", 1, 5),
+            }),
+            u1a_c3_span: None,
+        }).collect();
+        let material = JointReadingOwnerInput {
+            source: std::sync::Arc::from(xml.as_str()),
+            heads,
+            groups: Vec::new(),
+            tonal: derive_carried_tonal_spelling_decision(&xml, &notes, &opening_tonality),
+            opening_tonality,
+            unknown_groups: BTreeMap::new(),
+        };
+        let continued = |after: &str| {
+            let pitched = parse_atomic_notes(after).into_iter().filter(|note| note.pitch.is_some());
+            let mapped = material.heads.iter().zip(pitched)
+                .map(|(head, note)| (head, note.note_start..note.note_end)).collect();
+            material.continue_mapped_heads(after, mapped).unwrap()
+        };
+        let shifted = xml.replace("<measure number", "\n<measure number");
+        assert!(material.early_diatonic_original_pitches(&shifted).is_err());
+        let shifted_material = continued(&shifted);
+        assert_eq!(shifted_material.heads[0].measure, leading_bars + 1);
+        let first = &shifted_material.heads[0].source_span;
+        let originals = shifted_material.early_diatonic_original_pitches(&shifted).unwrap();
+        assert_eq!(originals.len(), 1);
+        let pitch = &originals[&(first.start, first.end)];
+        assert_eq!((pitch.step.as_str(), pitch.alter, pitch.octave), ("F", 0, 5));
+
+        let respelled = shifted.replacen("<step>E</step><alter>1</alter>", "<step>F</step>", 1);
+        assert!(continued(&respelled).early_diatonic_original_pitches(&respelled).unwrap().is_empty());
+    }
+
+    #[test]
+    fn adopted_spelling_follows_attack_identity_and_all_its_occurrences() {
+        let xml = concat!(
+            "<score-partwise><part id=\"P1\"><measure>",
+            "<note><pitch><step>E</step><alter>1</alter><octave>5</octave></pitch><duration>1</duration></note>",
+            "<note><pitch><step>F</step><octave>5</octave></pitch><duration>1</duration></note>",
+            "<note><pitch><step>E</step><alter>1</alter><octave>5</octave></pitch><duration>1</duration></note>",
+            "</measure></part></score-partwise>",
+        );
+        let notes = parse_atomic_notes(xml);
+        let head = |note: &AtomicNote, identity, continuation| JointReadingOwnerHead {
+            source_event_id: MaterialSourceEventId(identity),
+            attack_id: SoundingAttackId(identity),
+            grace_host: None,
+            measure: 1,
+            onset: note.start,
+            duration: note.duration,
+            staff: note.staff.clone(),
+            visible: true,
+            diatonic: 37,
+            continuation,
+            source_span: note.note_start..note.note_end,
+            early_diatonic: None,
+            u1a_c3_span: None,
+        };
+        let mut material = JointReadingOwnerInput {
+            source: std::sync::Arc::from(xml),
+            heads: vec![head(&notes[0], 10, false), head(&notes[2], 10, true)],
+            groups: Vec::new(),
+            opening_tonality: SeedOpeningTonality::default(),
+            tonal: derive_tonal_spelling_decision(xml, &notes),
+            unknown_groups: BTreeMap::new(),
+        };
+        let targets = BTreeMap::from([
+            ((MaterialSourceEventId(10), SoundingAttackId(10)), ("E", 1, 5)),
+        ]);
+        verify_render_major_third_targets(&material, xml, &targets).expect("both fragments keep Eis");
+
+        material.heads[1] = head(&notes[1], 10, true);
+        let error = verify_render_major_third_targets(&material, xml, &targets).unwrap_err();
+        assert!(error.to_string().contains("differs from its adopted major-third spelling"));
+
+        material.heads = vec![head(&notes[2], 20, false)];
+        let error = verify_render_major_third_targets(&material, xml, &targets).unwrap_err();
+        assert!(error.to_string().contains("major-third attack was lost"));
+    }
+}
+
 impl JointReadingRenderCustody {
     fn observe_handoff(&self, stage: &str, sovereign_source: Option<&str>) {
         let Some(source) = sovereign_source else {

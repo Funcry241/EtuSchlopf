@@ -93,7 +93,7 @@ def inventory_bytes(hashes):
     )).encode("utf-8")
 
 
-R2082_PUBLIC_DOCUMENTS = {
+RELEASE_PUBLIC_DOCUMENTS = {
     "README.md",
     "docs/MATHEMATIK.md",
     "docs/README.md",
@@ -101,20 +101,50 @@ R2082_PUBLIC_DOCUMENTS = {
     "docs/assistant_memory/050_aktueller_stand.md",
     "docs/community/repository_description.txt",
 }
+TAKE_CHANGE_CLASS = "src/build_gate/take_change_class.txt"
+
+
+def verified_r2097_change_class(public, expected_checksum, math_public):
+    evidence = "docs/evidence/r2097"
+    original = public_file(public, f"{evidence}/accepted-take-change-class.txt").read_bytes()
+    if digest(original) != expected_checksum:
+        raise ValueError("The original r2097 take-change-class differs from the accepted inventory")
+
+    # This release keeps the public Math page. Rebind only its exact installed checksum.
+    old_line = b"change=modified|docs/MATHEMATIK.md|fnv64:ed4e0d73c6927e00\n"
+    if original.splitlines(keepends=True).count(old_line) != 1:
+        raise ValueError("Expected the single accepted r2097 Math change")
+    value = 0xcbf29ce484222325
+    for byte in math_public:
+        value = ((value ^ byte) * 0x100000001b3) & 0xffffffffffffffff
+    new_line = f"change=modified|docs/MATHEMATIK.md|fnv64:{value:016x}\n".encode("ascii")
+    installed = public_file(public, TAKE_CHANGE_CLASS).read_bytes()
+    if installed != original.replace(old_line, new_line, 1):
+        raise ValueError("The public r2097 change list must differ only in the Math checksum")
+    difference = public_file(public, f"{evidence}/public-math-change-class.diff").read_bytes()
+    if difference != b"-" + old_line + b"+" + new_line:
+        raise ValueError("The public r2097 Math checksum diff is incorrect")
+    return installed
 
 
 def verified_public_files(public, revision, expected, substitutions):
-    if (revision != "r2082" or expected is None
+    if (revision not in {"r2082", "r2097"} or expected is None
             or not isinstance(substitutions, dict)
-            or set(substitutions) != R2082_PUBLIC_DOCUMENTS
+            or set(substitutions) != RELEASE_PUBLIC_DOCUMENTS
             or not substitutions.keys() <= expected.keys()):
         raise ValueError("Unexpected public document substitutions")
     files = {}
     for name, expected_checksum in expected.items():
+        if revision == "r2097" and name == TAKE_CHANGE_CLASS:
+            continue
         payload = public_file(public, name).read_bytes()
         if digest(payload) != substitutions.get(name, expected_checksum):
             raise ValueError(f"Accepted-source checksum mismatch: {name}")
         files[name] = payload
+    if revision == "r2097":
+        files[TAKE_CHANGE_CLASS] = verified_r2097_change_class(
+            public, expected[TAKE_CHANGE_CLASS], files["docs/MATHEMATIK.md"],
+        )
     return files
 
 

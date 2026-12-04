@@ -188,6 +188,29 @@ impl OwnedRhythmicContinuation {
         self.validate_original_respelling_sources(&sources)?;
         Ok(sources)
     }
+
+    /// Observe the current complete pitched carriers in received custody.
+    /// Both original notes and the fragments emitted by FinalChord qualify.
+    pub(crate) fn spelling_master_occurrences(&self, xml: &str)
+        -> Result<Vec<(usize, Range<usize>)>> {
+        self.validate_binding(xml)?;
+        let pitched = physical_inventory(xml)?.into_iter().filter(|note|
+            note.text.contains("<pitch>")).map(|note| (note.bytes.start, note.bytes.end))
+            .collect::<BTreeSet<_>>();
+        let received = self.occurrences.iter().map(|note| (note.origin.source, &note.bytes));
+        let encoded = self.encoded.iter().flat_map(|group| group.note_ranges().map(|range|
+            (group.received.origin.source, range)));
+        let mut bound = BTreeMap::new();
+        for (source, bytes) in received.chain(encoded) {
+            let key = (bytes.start, bytes.end);
+            if !pitched.contains(&key) { continue; }
+            let source = source.ok_or_else(|| anyhow!("Master spelling readback lacks original source"))?;
+            ensure!(bound.insert(key, source).is_none(), "Master spelling readback has two original bindings");
+        }
+        ensure!(bound.len() == pitched.len(), "Master spelling readback does not cover every pitched carrier");
+        Ok(bound.into_iter().map(|((start, end), source)| (source, start..end)).collect())
+    }
+
     pub(crate) fn validate_original_respelling_sources(&self,
         sources: &[(Range<usize>, usize)]) -> Result<()> {
         self.validate_binding(&self.snapshot)?;
@@ -216,7 +239,9 @@ impl OwnedRhythmicContinuation {
     /// Source/course provenance defines membership; support and MIDI only
     /// verify unique original tie edges within that already bound membership.
     pub(crate) fn original_respelling_components(&self,
-        requested: impl Fn(&Range<usize>) -> Result<bool>) -> Result<Vec<Vec<Range<usize>>>> {
+        requested: impl Fn(&Range<usize>) -> Result<bool>,
+        mut observe: impl FnMut(std::fmt::Arguments<'_>),
+    ) -> Result<Vec<Vec<Range<usize>>>> {
         self.validate_binding(&self.snapshot)?;
         let inventory = physical_inventory(&self.snapshot)?.into_iter().map(|note|
             ((note.bytes.start, note.bytes.end), note)).collect::<BTreeMap<_, _>>();
@@ -233,7 +258,7 @@ impl OwnedRhythmicContinuation {
             groups.entry((origin.source, origin.course)).or_default().push(note);
         }
         let mut components = Vec::new();
-        for group in groups.values() {
+        for ((source, course), group) in groups {
             let mut visited = BTreeSet::new();
             for root in 0..group.len() {
                 if visited.contains(&root) || !requested(&group[root].bytes)? { continue; }
@@ -244,6 +269,8 @@ impl OwnedRhythmicContinuation {
                     let note = group[index];
                     component.push(note.bytes.clone());
                     let marks = marks_named(&note.text, &["tie"]);
+                    observe(format_args!("{source:?}\t{course:?}\t{}:{}\t{}\t{marks:?}",
+                        note.interval.start, note.interval.end, note.staff));
                     for (kind, incoming) in [("start", false), ("stop", true)] {
                         if !marks.contains(&format!("tie:Some(\"{kind}\")")) { continue; }
                         let peers = group.iter().enumerate().filter(|(_, peer)| {

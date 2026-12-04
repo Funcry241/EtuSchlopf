@@ -4,7 +4,7 @@ pub(crate) mod continuation;
 #[path = "owned_native_rest_scope.rs"]
 mod native_rest_scope;
 use crate::midi_seed::{MidiSeedRhythmicCourses, RhythmicCreationIdentity, SeedArrangementCourse, SeedCoursePresentation};
-use anyhow::{anyhow, ensure, Result};
+use anyhow::{anyhow, ensure, Context, Result};
 use std::ops::Range;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -244,6 +244,39 @@ impl ArrangementRhythmicCourses {
         Ok(written)
     }
 
+    pub(crate) fn original_opening_pitch_geometry(
+        &self,
+        xml: &str,
+        seed: &MidiSeedRhythmicCourses,
+    ) -> Result<BTreeMap<usize, crate::clef_readability_observation::ClefPitchObservation>> {
+        let mut positions = BTreeMap::new();
+        if !seed.has_early_diatonic_spellings() {
+            return Ok(positions);
+        }
+        self.validate_binding(xml)?;
+        let notes = collect_raw_notes(xml);
+        ensure!(notes.len() == self.occurrences.len(), "Clef input has incomplete arrangement custody");
+        for (note, occurrence) in notes.iter().zip(&self.occurrences) {
+            ensure!(note.text == occurrence.note, "Clef input is not the bound arrangement occurrence");
+            let Some(source) = occurrence.source.filter(|_| !occurrence.restified) else {
+                continue;
+            };
+            if seed.early_diatonic_spelling(source).is_none() {
+                continue;
+            }
+            let pitch = extract_first_text(&note.text, "pitch").context("Seed-spelled occurrence has no pitch")?;
+            let step = extract_first_text(&pitch, "step").context("Seed-spelled occurrence has no step")?;
+            let alter = extract_first_text(&pitch, "alter").as_deref().unwrap_or("0").parse()?;
+            let octave = extract_first_text(&pitch, "octave").context("Seed-spelled occurrence has no octave")?.parse()?;
+            let original = seed.original_diatonic_pitch_for_written(source, (&step, alter, octave))
+                .context("Clef input no longer carries its Seed spelling")?;
+            let position = crate::clef_readability_observation::observe_written_pitch(original.0, i64::from(original.2))
+                .context("Seed source has no original written clef position")?;
+            positions.insert(note.start, position);
+        }
+        Ok(positions)
+    }
+
     pub(crate) fn validate_binding(&self, xml: &str) -> Result<()> {
         ensure!(self.snapshot == xml, "Course custody belongs to another document state");
         if self.validated.is_proved() {
@@ -356,6 +389,16 @@ fn without_beams(note: &str) -> String {
 }
 
 impl CourseMeasure {
+    pub(super) fn received_source(&self, raw_index: usize, note_text: &str) -> Option<usize> {
+        let occurrence = self.incoming.get(raw_index)?;
+        if occurrence.note != note_text || occurrence.creation != occurrence.root
+            || occurrence.parent.is_some() || occurrence.restified || occurrence.restaffed
+        {
+            return None;
+        }
+        occurrence.source
+    }
+
     pub(super) fn binds_distinct_sources(&self, notes: Range<usize>) -> bool {
         self.incoming.get(notes).is_some_and(|occurrences| {
             let mut sources = BTreeSet::new();

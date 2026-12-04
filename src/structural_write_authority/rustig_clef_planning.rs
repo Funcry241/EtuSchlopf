@@ -955,6 +955,7 @@ pub fn append_clef_readability_shadow_course_audit_section(
     out.push_str("Mode: primary_owner_postwrite_audit; WriteAllowed yes_via_existing_structural_write_authority; WriterAuthorityChanged nein.\n");
     out.push_str("Policy: ledger lines remain graded costs, never a hard maximum. Original ledger, transition, redundancy and short-excursion weights remain unchanged. The complete original closed-anchor course is preserved as an immutable baseline. An extended course retains its choices and may add only proved untied fresh lower heads inside complete mixed-preference primary beams in one current measure/cursor/octave scope. Original pitch/anchor evidence, all chord members, stable time, other lower voices/groups and incoming/outgoing ties remain protected. One shared boundary observation governs anchors, solver, normalization and postwrite safety; pure materialized clefs before the same head are recognized without trusting a marker. Unknown grants no new boundary. Only strict whole-part total-cost improvement replaces the baseline; equal or worse proposals keep it. This is a readability tradeoff, not a four-ledger prohibition.\n");
     out.push_str("ContourDisruptionProjection: short-excursion count only; no independent contour weight is used in this take.\n");
+    out.push_str("BeamAnchorEvidence: final-document rescan only; raw anchors from the unchanged pitch scanner, not a prewrite execution trace or an error verdict. Distances are serialized note and measure ordinals, not musical time; none means no anchor. Each visible pitched lower event with a level-1 beam is listed, without truncation.\n");
     append_clef_readability_shadow_source(out, "MasterMusicXML", master_audit);
     if let Some(render_artifact_audit) = render_artifact_audit {
         append_clef_readability_shadow_source(
@@ -987,7 +988,6 @@ fn append_clef_readability_shadow_source(
         audit.primary_materialized_insertions,
     ));
     out.push_str(&format!("BeamAnchorObservations: {}.\n", audit.beam_anchor_rows.len()));
-    out.push_str("BeamAnchorEvidence: final-document rescan only; raw anchors from the unchanged pitch scanner, not a prewrite execution trace or an error verdict. Distances are serialized note and measure ordinals, not musical time; none means no anchor. Each visible pitched lower event with a level-1 beam is listed, without truncation.\n");
     for row in &audit.beam_anchor_rows {
         out.push_str(row);
         out.push('\n');
@@ -2573,9 +2573,23 @@ mod beam_anchor_audit_tests {
         let part = format!("<part><measure number=\"many\">{begin}{}</measure></part>", member.repeat(16));
         let audit = derive_clef_readability_shadow_course_audit(&part);
         assert_eq!(audit.beam_anchor_rows.len(), 17);
+        let mut master_only_report = String::new();
+        append_clef_readability_shadow_course_audit_section(&mut master_only_report, &audit, None);
+        assert_eq!(master_only_report.matches("  BeamAnchor Part ").count(), 17);
+        assert_eq!(master_only_report.matches("\nBeamAnchorEvidence: ").count(), 1);
+
+        let render = format!("<part><measure>{begin}{member}</measure></part>");
+        let render_audit = derive_clef_readability_shadow_course_audit(&render);
         let mut report = String::new();
-        append_clef_readability_shadow_course_audit_section(&mut report, &audit, None);
-        assert_eq!(report.matches("  BeamAnchor Part ").count(), 17);
+        append_clef_readability_shadow_course_audit_section(&mut report, &audit, Some(&render_audit));
+        assert_eq!(report.matches("\nBeamAnchorEvidence: ").count(), 1);
+        let (header, sources) = report.split_once("\nSource: MasterMusicXML.\n").unwrap();
+        assert!(header.contains("\nBeamAnchorEvidence: "));
+        let (master_source, render_source) = sources.split_once("\nSource: RenderMusicXMLArtifact.\n").unwrap();
+        assert!(master_source.contains("\nBeamAnchorObservations: 17.\n"));
+        assert_eq!(master_source.matches("  BeamAnchor Part ").count(), 17);
+        assert!(render_source.contains("\nBeamAnchorObservations: 2.\n"));
+        assert_eq!(render_source.matches("  BeamAnchor Part ").count(), 2);
         let broken = part.replace("</measure>", "<direction><words>&unbound;</words></direction></measure>");
         let broken_audit = derive_clef_readability_shadow_course_audit(&broken);
         assert_eq!(broken_audit.beam_anchor_rows.len(), 17);

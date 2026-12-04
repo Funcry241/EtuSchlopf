@@ -59,10 +59,20 @@ fn apply_octave_notation_policy(xml: &mut String) -> OctaveNotationPolish {
         }
 
         {
-            let input = JointRegisterPreviewInput::new(xml);
-            crate::registernotation::vergleiche_gebundene_lesekurse(xml, |proposal| {
-                input.evaluate(proposal)
-            }).map_err(|error| anyhow!("GemeinsamerLesekurs: {error}"))?;
+            let preview = match take_register_preview_geometry(xml) {
+                Ok(preview) => preview,
+                Err(error) => {
+                    eprintln!("JointRegisterPreviewGeometry: original spelling unavailable: {error:#}; physical preview retained");
+                    None
+                }
+            };
+            let written_geometry = preview.as_deref().unwrap_or(xml);
+            let input = JointRegisterPreviewInput::with_geometry(xml, written_geometry);
+            crate::registernotation::vergleiche_gebundene_lesekurse_mit_schreibsicht(
+                xml,
+                written_geometry,
+                |proposal| input.evaluate(proposal),
+            ).map_err(|error| anyhow!("GemeinsamerLesekurs: {error}"))?;
         }
 
         let auftrag = crate::registernotation::sichtmaterialisierungsauftrag()
@@ -227,23 +237,136 @@ fn apply_octave_notation_policy(xml: &mut String) -> OctaveNotationPolish {
     })
 }
 
+enum RegisterPreviewCustody {
+    Selected {
+        original: std::sync::Arc<crate::arrangement::OwnedRhythmicContinuation>,
+        seed: std::sync::Arc<crate::midi_seed::SeedDiatonicSpellings>,
+    },
+    Received {
+        original: crate::arrangement::OwnedRhythmicContinuation,
+        seed: std::sync::Arc<crate::midi_seed::SeedDiatonicSpellings>,
+        document: *const u8,
+    },
+}
+
+thread_local! {
+    static REGISTER_PREVIEW_CUSTODY: std::cell::RefCell<Option<RegisterPreviewCustody>> = const { std::cell::RefCell::new(None) };
+}
+
+fn begin_register_preview_custody(
+    original: Option<&std::sync::Arc<crate::arrangement::OwnedRhythmicContinuation>>,
+    seed: Option<std::sync::Arc<crate::midi_seed::SeedDiatonicSpellings>>,
+) {
+    REGISTER_PREVIEW_CUSTODY.replace(original.zip(seed).map(|(original, seed)| {
+        RegisterPreviewCustody::Selected { original: original.clone(), seed }
+    }));
+}
+
+/// Observe the selected custody as the actual additive receipts carry it.
+/// The observer supplies no authority and does not continue the receipts again.
+pub(crate) fn continue_register_preview_custody(
+    before: &crate::arrangement::OwnedRhythmicContinuation,
+    after: &crate::arrangement::OwnedRhythmicContinuation,
+    document: &str,
+) {
+    REGISTER_PREVIEW_CUSTODY.with_borrow_mut(|custody| {
+        if let Some(RegisterPreviewCustody::Selected { original, seed }) = custody.as_ref()
+            && std::ptr::eq(original.as_ref(), before)
+        {
+            *custody = Some(RegisterPreviewCustody::Received {
+                original: after.clone(),
+                seed: seed.clone(),
+                document: document.as_ptr(),
+            });
+        }
+    });
+}
+
+fn take_register_preview_geometry(xml: &str) -> anyhow::Result<Option<String>> {
+    match REGISTER_PREVIEW_CUSTODY.take() {
+        Some(RegisterPreviewCustody::Received { original, seed, document }) => {
+            anyhow::ensure!(document == xml.as_ptr(), "Register preview belongs to another document");
+            let origins = original.original_joint_source_occurrences(xml)?;
+            original_register_preview_geometry(xml, origins, &seed)
+        }
+        Some(RegisterPreviewCustody::Selected { .. }) => {
+            anyhow::bail!("Register preview has no received additive custody")
+        }
+        None => Ok(None),
+    }
+}
+
+/// A read-only pitch view for the complete-course cost calculation. The
+/// source remains the received Master document and still owns every write.
+fn original_register_preview_geometry(
+    source: &str,
+    origins: Vec<(std::ops::Range<usize>, usize)>,
+    seed: &crate::midi_seed::SeedDiatonicSpellings,
+) -> anyhow::Result<Option<String>> {
+    let document = roxmltree::Document::parse(source)?;
+    let by_range = document.descendants().filter(|note| {
+        note.has_tag_name("note") && note.parent().is_some_and(|parent| parent.has_tag_name("measure"))
+    }).map(|note| ((note.range().start, note.range().end), note)).collect::<BTreeMap<_, _>>();
+    let mut replacements = BTreeMap::new();
+    for (span, ordinal) in origins {
+        if seed.early_diatonic_spelling(ordinal).is_none() { continue; }
+        let note = by_range.get(&(span.start, span.end))
+            .context("Register preview lost an exact original note container")?;
+        let pitch = note.children().find(|child| child.has_tag_name("pitch"))
+            .context("Register preview origin is no longer pitched")?;
+        let field = |name| pitch.children().find(|child| child.has_tag_name(name))
+            .and_then(|child| child.text()).map(str::trim);
+        let current = (
+            field("step").context("Register preview pitch has no written step")?,
+            field("alter").unwrap_or("0").parse::<i32>()?,
+            field("octave").context("Register preview pitch has no octave")?.parse::<i32>()?,
+        );
+        let Some((step, alter, octave)) = seed.original_diatonic_pitch_for_written(ordinal, current)
+            else { continue; };
+        let replacement = if alter == 0 {
+            format!("<pitch><step>{step}</step><octave>{octave}</octave></pitch>")
+        } else {
+            format!("<pitch><step>{step}</step><alter>{alter}</alter><octave>{octave}</octave></pitch>")
+        };
+        let range = pitch.range();
+        anyhow::ensure!(replacements.insert((range.start, range.end), replacement).is_none(),
+            "Register preview has two originals for one written pitch");
+    }
+    if replacements.is_empty() { return Ok(None); }
+    let mut fragments = Vec::with_capacity(2 * replacements.len() + 1);
+    let mut previous = 0;
+    for (&(start, end), pitch) in &replacements {
+        anyhow::ensure!(previous <= start && start < end, "Register preview pitch spans overlap");
+        fragments.push(source.get(previous..start).context("Register preview lost its source boundary")?);
+        fragments.push(pitch.as_str());
+        previous = end;
+    }
+    fragments.push(source.get(previous..).context("Register preview lost its final boundary")?);
+    Ok(Some(fragments.concat()))
+}
+
 // This context borrows one immutable original input for one comparison only.
 // Lazy parsing preserves the old callback's error/UNKNOWN boundary, including
 // comparisons that never invoke the callback. Exact results stay inside this
 // one immutable input epoch; no generic callback or productive write is cached.
 struct JointRegisterPreviewInput<'a> {
     source: &'a str,
+    geometry: &'a str,
     document: std::cell::OnceCell<Result<roxmltree::Document<'a>, String>>,
     intervals: std::cell::OnceCell<PreviewMeasureIndex<'a>>,
     costs: std::cell::RefCell<JointRegisterPreviewMemo>,
 }
 impl<'a> JointRegisterPreviewInput<'a> {
+    #[cfg(test)]
     fn new(source: &'a str) -> Self {
-        Self { source, document: std::cell::OnceCell::new(), intervals: std::cell::OnceCell::new(),
+        Self::with_geometry(source, source)
+    }
+    fn with_geometry(source: &'a str, geometry: &'a str) -> Self {
+        Self { source, geometry, document: std::cell::OnceCell::new(), intervals: std::cell::OnceCell::new(),
             costs: std::cell::RefCell::new(JointRegisterPreviewMemo::new(4096, 16 * 1024 * 1024)) }
     }
     fn document(&self) -> anyhow::Result<&roxmltree::Document<'a>> {
-        self.document.get_or_init(|| roxmltree::Document::parse(self.source).map_err(|error| {
+        self.document.get_or_init(|| roxmltree::Document::parse(self.geometry).map_err(|error| {
             format!("RegisternotationsSichtmaterialisierung: Dokumentordnung nicht lesbar: {error}")
         })).as_ref().map_err(|error| anyhow!("{error}"))
     }
@@ -418,7 +541,7 @@ fn gemeinsame_registerkurs_gegenrechnung(
     input: &JointRegisterPreviewInput<'_>,
     proposal: &crate::registernotation::RegisternotationsSichtmaterialisierungsauftrag,
 ) -> anyhow::Result<BTreeMap<String, crate::registernotation::JointLowerCourseCost>> {
-    let source = input.source;
+    let source = input.geometry;
     let document = input.document()?;
     let directions = registernotationsrichtungen_aus_intervallen(&proposal.plaene, |plan| {
         input.intervals.get_or_init(|| PreviewMeasureIndex::new(source, document)).interval(plan)

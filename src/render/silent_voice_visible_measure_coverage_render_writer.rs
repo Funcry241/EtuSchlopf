@@ -2155,7 +2155,9 @@ pub(super) fn materialize_silent_voice_visible_measure_coverage_for_pdf_source(
         if course.xml() != final_candidate {
             return rejected_pdf_preparation(receipts);
         }
-        let chains = course.authenticated_tie_stem_chains().unwrap_or_default();
+        let chains = course.authenticated_tie_stem_chains_with_metric(
+            occurrence_continuation.bound_written_metric(),
+        ).unwrap_or_default();
         let Ok(stem_projection) = super::super::notation::project_final_stem_directions(
             &final_candidate, &chains,
         ) else {

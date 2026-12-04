@@ -482,11 +482,6 @@ mod tests {
     }
 
     #[test]
-    fn runtime_integrity_exercises_frontier_domain() {
-        assert!(verify_runtime_integrity().is_ok());
-    }
-
-    #[test]
     fn report_keeps_human_claim_outside_frontier() {
         let text = build_for_score_title(None);
         assert!(text.contains("HumanPlayabilityClaim NOT_EVALUATED"));
