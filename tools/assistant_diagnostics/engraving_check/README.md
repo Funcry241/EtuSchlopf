@@ -26,3 +26,12 @@ Der Profilbereich sind Vektor-PDFs mit zwei Klaviersystemen pro Systemzeile, ein
 In 15 PDFs sind alle 528 Taktfelder auf 59 Seiten zugeordnet. Die Auswertung reproduziert die drei im Prüfbericht sichtgeprüften Fremdkopf-Kollisionen. Sie erkennt 5.522 Balkensegmente, 2.784 physisch verbundene Balkengruppen und 522 Fähnchen mit erkennbaren Halsanschlüssen. Der längste erkennbare Hals misst 11,677 Zwischenräume. Beim Vergleich des identischen Exports ergeben sich null geänderte Takte.
 
 Der historische Vergleich umfasst 14 gemeinsame Stücke mit 505 Takten in r1968. Auf diesen Stücken steigen die Fremdkopf-Kollisionen von null auf zwei. Die dritte Kollision liegt in der mit r1971 hinzugekommenen Einspielung. In der separaten MuseScore-Eingriffsprobe für die zwei Einspielungen sinkt die Zahl über 45 Takte von drei auf null. Die Zahlen für erkennbare Gruppen, Segmente und Fähnchen bleiben gleich. Die Eingriffsprobe überprüft den Effekt der geänderten Halsrichtung.
+
+<a name="fermate"></a>
+
+<details>
+<summary>Zwei Achtel auf einer Linie</summary>
+
+Zwei Achtel strecken ihre Hälse in die Höhe. Die Maus zieht einen Balken darüber. „Praktisch“, sagt der Dachs. „Jetzt brauche ich die beiden Fähnchen nicht mehr zu zählen.“
+
+</details>

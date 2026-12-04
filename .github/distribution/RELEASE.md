@@ -53,3 +53,12 @@ und erzeugt das Beispiel-PDF mit der geprüften EXE. [Erster Start](../README.md
 [Windows-Einzelbeleg r2070](../../docs/evidence/r2070/README.md) ·
 [Windows-Vollkorpus r2067](../../docs/evidence/r2067/README.md) ·
 [Historische Workflows r1992 und r1994](https://github.com/Funcry241/EtuSchlopf/tree/2f3889216637099de3f66dc7a808fdeac1d11771/.github/workflows)
+
+<a name="fermate"></a>
+
+<details>
+<summary>Die Generalpause vor dem ersten Ton</summary>
+
+Deckel auf. Bank zurechtrücken. Einmal tief Luft holen. Das kleine Stück vor dem Stück steht in keinem Download.
+
+</details>

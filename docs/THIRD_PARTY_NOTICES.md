@@ -196,3 +196,12 @@ Lockfiles und Binärpakete benötigen eine erneute Prüfung ihres konkreten Inha
 Ein separat verpackter nativer Take oder Assistant-Source-Snapshot muss seine
 Lizenz- und Fremdhinweise ebenfalls vollständig mitführen; die Prüfung dieses
 GitHub-Quellbaums bescheinigt nicht automatisch den Inhalt solcher ZIP-Pakete.
+
+<a name="fermate"></a>
+
+<details>
+<summary>Im Programmheft</summary>
+
+„Wer hat das gespielt?“, fragt der Otter. Die Maus schreibt ihren Namen unter das Stück. Der Gast am Klavier nimmt dafür [vier Noten](examples/README.md#fermate).
+
+</details>

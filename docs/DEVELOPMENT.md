@@ -453,3 +453,12 @@ Lizenztexte und Grenzen der Prüfung stehen in
 [Fremdlizenzhinweise](../docs/THIRD_PARTY_NOTICES.md).
 
 
+
+<a name="fermate"></a>
+
+<details>
+<summary>Vier Zahlen auf einem Klebezettel</summary>
+
+Am Monitor klebt ein Zettel mit den MIDI-Notennummern `70 69 72 71`. Der Dachs hat ihn für einen Testwert gehalten. Die Maus hat ihn [aufs Notenpult gelegt](examples/README.md#fermate).
+
+</details>

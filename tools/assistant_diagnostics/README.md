@@ -98,3 +98,12 @@ entstehen. Tests sind synthetisch und unabhängig vom tatsächlichen Etüdenkorp
 Der normale Strict-Cargo-Testvertrag wird nicht verändert. Die ergänzenden
 Python-Tests ersetzen ihn nicht. Die Windows-Starter werden lokal in diesem
 Linux-Arbeitslauf nur auf ihre Aufrufstruktur geprüft, nicht nativ ausgeführt.
+
+<a name="fermate"></a>
+
+<details>
+<summary>Die Probe vor der Probe</summary>
+
+Die Maus schlägt einmal leise und einmal kräftig dieselbe Taste an. „Zwei verschiedene Töne?“, fragt der Dachs. „Dieselbe Taste. Diesmal hast du besser zugehört.“
+
+</details>
