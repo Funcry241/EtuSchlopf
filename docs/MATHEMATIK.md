@@ -1,6 +1,6 @@
 # Mathematik in EtuSchlopf
 
-**Wie lange soll eine gespielte Note im Notenbild stehen?** EtuSchlopf leitet die Dauer einer frei gespielten Klaviernote aus den Einsätzen, der Artikulation und den gleichzeitig laufenden Stimmen ab. Beim Vergleich mit einer Druckvorlage lassen sich Einsatz, Tonhöhe und geschriebene Dauer einzeln prüfen. Die folgenden Formeln beschreiben diese Entscheidungen und die Grenzen der Auswertung. [Aktuelle Referenzen](examples/README.md#aktuelle-referenzen) · [Windows-Vollkorpus r2076](evidence/r2076/README.md) · [Windows-Einzelbeleg r2070](evidence/r2070/README.md) · [Windows-Vollkorpus r2067](evidence/r2067/README.md)
+**Wie lange soll eine gespielte Note im Notenbild stehen?** EtuSchlopf leitet die Dauer einer frei gespielten Klaviernote aus den Einsätzen, der Artikulation und den gleichzeitig laufenden Stimmen ab. Beim Vergleich mit einer Druckvorlage lassen sich Einsatz, Tonhöhe und geschriebene Dauer einzeln prüfen. Die folgenden Formeln beschreiben diese Entscheidungen und die Grenzen der Auswertung. [Notenbeispiele und Druckvorlagen](examples/README.md#aktuelle-referenzen) · [Korpusprüfung](#kapitel-9)
 
 Diese Seite bündelt die Mathematik des Projekts. Für einen Verweis genügt die Kapitelnummer, etwa [Kapitel 3.2 · Folgeeinsatz oder Akkordende](#kapitel-3-2). Bestehende Kapitel behalten ihre Nummer.
 
@@ -68,7 +68,7 @@ Diese Seite bündelt die Mathematik des Projekts. Für einen Verweis genügt die
 | --- | --- |
 | Wie gelangt eine frei gespielte Note in den gedruckten Takt? | [Kapitel 3 · Vom Anschlag zur geschriebenen Dauer](#kapitel-3) |
 | Welche Zusammenhänge beschreibt das Modell für Stimmen, Register und Seiten? | [Kapitel 4 · Vom Quellereignis zum Notenbild](#kapitel-4) und [Kapitel 6 · Formeln](#kapitel-6) |
-| Was wurde mit welchen Stücken geprüft? | [Kapitel 9 · Korpusprüfung](#kapitel-9) · [Windows-Vollkorpus r2076](evidence/r2076/README.md) · [Chopin p02 r2070](evidence/r2070/README.md) |
+| Was wurde mit welchen Stücken geprüft? | [Korpusprüfung](#kapitel-9) · [Notenbeispiele und Druckvorlagen](examples/README.md#aktuelle-referenzen) |
 | Woran ließe sich als Nächstes arbeiten? | [Kapitel 10 · Nächste mathematische Vorhaben](#kapitel-10) |
 
 <a name="kapitel-1"></a>
@@ -137,7 +137,7 @@ Bei der Halsregel muss ein Vorschlag mindestens einen belegten Zielverstoß bese
 =\mathrm{Wahl}_r(x_0,x)\land\mathrm{Beleg}(x_0,x)\land\mathrm{Render}(x_0,x).
 ```
 
-Für die Übernahme braucht die tatsächlich ausgegebene Fassung $x$ eine begründete Wahl, einen gebundenen Übergangsbeleg und die Prüfung des Druckbilds. Bei der Halsregel bestätigt der Audit für r2020 beispielsweise Halsanschluss und Abstände im gemeinsamen Vorschau-PDF. Für die produktive Übernahme stehen der Nachweis im Windows-Ausgabelauf, der Fixpunkttest und die gemeinsame Übernahme von MusicXML und PDF aus. [Vorschauprüfung](#kapitel-6-18) · [Herleitung und Entscheidungsregeln](MATHEMATIK-TECHNIK.md#herleitung-der-schlopfkopfformel)
+Für die Übernahme braucht die tatsächlich ausgegebene Fassung $x$ eine begründete Wahl, einen gebundenen Übergangsbeleg und die Prüfung des Druckbilds. Bei der Halsregel gehören dazu der Anschluss am Notenkopf, die Abstände zu benachbarten Zeichen und die Prüfung der tatsächlich gedruckten Fassung. [Geometrie der Halsgruppe](#kapitel-6-18) · [Herleitung und Entscheidungsregeln](MATHEMATIK-TECHNIK.md#herleitung-der-schlopfkopfformel)
 
 <a name="abstandserhalt"></a>
 <a name="vollstaendigkeit-paarermittlung"></a>
@@ -277,8 +277,6 @@ Der neue Notenwert ist der Rasterabstand $q_j-q_i$. Er muss exakt darstellbar, p
 
 **Synthetische Gegenprobe.** Zwei Fassungen haben denselben Einsatzabstand, Tastenüberhang und drei belegte vorangehende Übergänge. In einer Fassung setzt der neue Anschlag dieselbe Linie fort. In der anderen gehört er nachweislich zu einer zweiten Linie über dem gehaltenen Ton. Die Verkürzung braucht die belegte Fortsetzung der ersten Fassung.
 
-**Lokaler Befund an Chopin p02.** Auf dem festgehaltenen r2020-Raster liegt der Kostenabstand für Dis → Cis im Nominalprofil bei $0{,}260$. Bei einem um $25$ % höheren Gewicht für die Abweichung von der gemessenen Dauer und um $25$ % geringeren Kosten für ein eigenes Tonende fällt er auf etwa $-0{,}070$. Bei entsprechenden Änderungen um jeweils $24$ % liegt er im Innern des Profilbereichs bei etwa $-0{,}04535$. In beiden Profilen führt der bessere Plan zum nächsten Dis und liefert den Rasterabstand einer Achtelnote. A1 scheitert damit bereits für $\delta=0$. Die ausgegebene Achtelnote in Takt 6 gilt als Ausgangswert. [Render-MusicXML r2020](examples/chopin-op10-no3-p02-r2020.render.musicxml) · [PDF r2020](examples/chopin-op10-no3-p02-r2020.pdf)
-
 <a name="kapitel-3-3"></a>
 <a name="ein-quellton-über-mehrere-geschriebene-fragmente"></a>
 
@@ -309,7 +307,7 @@ Die annotierte Zuordnung aus dem Vienna-4×22-Korpus dient beim Vergleich zur Pr
 | Tonart, Schreibweise und Harmonik bewerten | Gewichtete Tonklassen und Vorzeichenkosten bewerten Tonart und Schreibweisen. Bei Harmonik-Kandidaten berücksichtigt der Pareto-Vergleich mehrere Kriterien zugleich.<a name="beleg-4-verfahren-16"></a><sup><a href="#quelle-pareto">[10]</a></sup> | [Tonart und Schreibweise](#kapitel-6-9) · [Kandidatenwahl](#kapitel-6-6) |
 | Schlüssel und Oktavlagen wählen | Dynamische Programmierung bewertet die Lesbarkeit eines Schlüsselverlaufs.<a name="beleg-4-verfahren-12"></a><sup><a href="#quelle-bellman">[12]</a></sup> Der gemeinsame Registerplan berücksichtigt zusätzlich die zulässigen Oktavierungen. | [Registerplan](#kapitel-6-10) |
 | Spielanforderungen prüfen | Ein Graph modelliert, welche Fingerplätze gleichzeitig verschieden sein müssen.<a name="beleg-4-verfahren-20"></a><sup><a href="#quelle-matula">[9]</a></sup> Der Färbungszeuge gilt für die modellierte Belegung. | [Spielformel](#kapitel-6-11) |
-| Bögen und Pausen platzieren | Konturabstände prüfen belegte Bogenverläufe und Pausenlagen. Bei einer eindeutig gebundenen, automatisch ausgerichteten Pause kann EtuSchlopf seit r2070 eine Lage auf der eigenen Notenzeile wählen. | [Bögen](#kapitel-6-17) · [Pausenlage](#kapitel-6-21) |
+| Bögen und Pausen platzieren | Konturabstände prüfen belegte Bogenverläufe und Pausenlagen. Bei einer eindeutig gebundenen, automatisch ausgerichteten Pause kann EtuSchlopf eine Lage auf der eigenen Notenzeile wählen. | [Bögen](#kapitel-6-17) · [Pausenlage](#kapitel-6-21) |
 | Systeme und Seiten umbrechen | Eine begrenzte Suche vergleicht mögliche Umbrüche anhand von Kapazitäten und geordneten Kosten.<a name="beleg-4-verfahren-26"></a><sup><a href="#quelle-hegazy">[24]</a></sup> Die gemeinsame Planung nutzt zusätzlich die Rückmeldung aus dem erzeugten Notenbild.<a name="beleg-4-verfahren-37"></a><sup><a href="#quelle-renz">[25]</a></sup> | [Umbruch](#kapitel-6-13) |
 
 Die Materialbilanz zählt Quellanschläge, geschriebene Ereignisse und sichtbare Notenköpfe jeweils für sich.<a name="beleg-4-verfahren-3"></a><sup><a href="#quelle-bilanzen">[46]</a></sup> [Bilanz und Identität](#kapitel-6-1)
@@ -367,7 +365,7 @@ Blockiert eine sichtbare Pause einen gebundenen Balken, müssen Quelllücken $G_
 I = \bigsqcup_i G_i = \bigsqcup_j P_j.
 ```
 
-Am rechten Rand muss ein belegter Einsatz dieselbe Linie fortsetzen. EtuSchlopf prüft den freien Kanal auf $I$, die Balkengrenzen und die Pausen gemeinsam. In der Bach-Fuge BWV 847 bestätigte r1998 die Zuordnung für zwei Noten und zwei Pausen. [Herleitung und Voraussetzungen](selector_derivation_contract_original_beam_companion_rest_partition.md) · [Windows-Prüfbeleg](evidence/r1998/README.md)
+Am rechten Rand muss ein belegter Einsatz dieselbe Linie fortsetzen. EtuSchlopf prüft den freien Kanal auf $I$, die Balkengrenzen und die Pausen gemeinsam. [Herleitung und Voraussetzungen](selector_derivation_contract_original_beam_companion_rest_partition.md)
 
 <a name="kapitel-6-4"></a>
 <a name="welche-stimmfortsetzung-ist-erzwungen"></a>
@@ -483,7 +481,7 @@ K_r(t)=\bigl\{(p_n-r)\bmod 12\;\bigm|\;d_n>0,\ a_n\le t<a_n+d_n\bigr\}.
 
 Durdreiklang und Dominantseptakkord haben die Klassen $\{0,4,7\}$ und $\{0,4,7,10\}$. Für vier Halbtöne über dem Grundton legt dessen Buchstabe $i$ im Zyklus C–D–E–F–G–A–H die Schreibung als Terz $i+2\pmod 7$ fest. Oktave und Vorzeichen müssen dieselbe MIDI-Tonhöhe ergeben. Neue und oktavierte Vorkommen brauchen eigene Fortsetzungsbelege. [Fehlerklassendefinition](selector_derivation_contract_bound_chromatic_chord_third.md)
 
-In Chopin p02, Takt 9 belegt die Folge Fis-Dur über Cis, H7 und E-Dur drei Schreibungen als Ais. Die vollständige Gruppe muss im Master und in der Render-Fassung belegt sein. Eine uneindeutige Zuordnung oder ein ungeklärter Vorzeichenkonflikt hält die Gruppe offen. Das Modell kennt außerdem die [Fortsetzung in eine französische übermäßige Sexte](selector_derivation_contract_bound_chromatic_chord_third_implementation.md). [Regel für die Doppeldominante](selector_derivation_contract_bound_dominant_continuation_implementation.md) · [Windows-Beleg](evidence/r2063/README.md#gebundene-durterzen)
+In Chopin p02, Takt 9 belegt die Folge Fis-Dur über Cis, H7 und E-Dur drei Schreibungen als Ais. Die vollständige Gruppe muss im Master und in der Render-Fassung belegt sein. Eine uneindeutige Zuordnung oder ein ungeklärter Vorzeichenkonflikt hält die Gruppe offen. Das Modell kennt außerdem die [Fortsetzung in eine französische übermäßige Sexte](selector_derivation_contract_bound_chromatic_chord_third_implementation.md). [Regel für die Doppeldominante](selector_derivation_contract_bound_dominant_continuation_implementation.md)
 
 <a name="kapitel-6-10"></a>
 <a name="separater-schlüsselplan-und-gemeinsamer-registerkurs-sind-verschiedene-zielfunktionen"></a>
@@ -574,10 +572,6 @@ Bleiben in zwei Systemen zusammen vier Kapazitätseinheiten frei, kosten die Ver
 
 Präfixsummen, indizierte Prüfungen und wiederverwendete Zeitanalysen sparen Rechenarbeit bei gleicher Entscheidung. Die Wiederholungssuche verwendet einen lokalen Sequenzvergleich.<a name="beleg-6-14-wiederholungen"></a><sup><a href="#quelle-smith">[3]</a></sup> [Entwicklerdokumentation](MATHEMATIK-TECHNIK.md#kapitel-6-14)
 
-<a name="r2022-zeitanalyse"></a>
-
-[Zeitanalyse für Schlüssel- und Oktavkurse](MATHEMATIK-TECHNIK.md#r2022-zeitanalyse)
-
 <a name="kapitel-6-15"></a>
 <a name="speicherplanung-für-den-korpus"></a>
 
@@ -638,13 +632,13 @@ Für die erlaubte Kreuzung am gebundenen Taktstrich grenzen streng steigende hor
 
 Zwei disjunkte Höhenintervalle im Strichinneren belegen die Kreuzung, wenn der Strich breiter als $0{,}030\,\mathrm{pt}$ ist. Die Ausnahme setzt die belegte Kreuzung in beiden Fassungen voraus.
 
-In Schuberts Deutschem Tanz D 783 Nr. 15 bestand der Audit r2020 für sieben Gruppen mit 14 Hälsen und sieben Haltebögen die Einzel- und Gesamtprüfung im Linux-Vorschauprofil. Windows nahm den Audit-Stand im Einzellauf an. Die reguläre Ausgabe braucht ihren eigenen Schlussbeleg. [Prüfbericht](evidence/r2020/README.md) · [Übernahmebedingungen](#kapitel-2-1a)
+Für die Übernahme einer Halsgruppe müssen die Prüfungen im gemeinsamen Druckbild bestehen. [Übernahmebedingungen](#kapitel-2-1a)
 
 <a name="kapitel-6-19"></a>
 
 ### 6.19 Dauer, Halsgruppe, Linie, Rolle und Spur
 
-Für das Modell der gemeinsamen Planung gilt die folgende Abhängigkeit. Produktiv ist seit r2034 die Teilregel für gebundene Bass-Innenpausen.
+Das Modell ordnet die Entscheidungen nach ihren Abhängigkeiten. Für gebundene Bass-Innenpausen nutzt EtuSchlopf die unten beschriebene Teilregel.
 
 ```math
 \text{Quellanschlag}\longrightarrow\text{geschriebene Dauer}\longrightarrow
@@ -667,9 +661,9 @@ Zwei freie Einzelköpfe mit gleichem notiertem Intervall können auf derselben Z
 
 #### Belege zu 6.19
 
-Vor dem ersten MusicXML-Schreiben prüft die Regel die Bindung der Pausen, Flankennoten und Zeitspuren. In beiden Chopin-Einspielungen belegt Takt 7 den Wechsel von Stimme 4 auf Stimme 2 bei erhaltener Pausenlage. In p01 Takt 8 fehlt der Geometrienachweis, also bleibt die ursprüngliche Zuordnung. [Zulassungsregel](selector_derivation_contract_owned_inner_role_channels.md) · [Nachweis r2034](evidence/r2034/README.md) · [Nachweis r2036](evidence/r2036/README.md)
+Vor dem ersten MusicXML-Schreiben prüft die Regel die Bindung der Pausen, Flankennoten und Zeitspuren. Ein Stimmenwechsel setzt voraus, dass die gebundenen Pausen auch im Druck an der vorgesehenen Stelle bleiben. Fehlt dieser Nachweis, behält die Pause ihre Zuordnung. [Zulassungsregel](selector_derivation_contract_owned_inner_role_channels.md)
 
-Variation der Stimmnummern kann Bogen- und Pausenlagen verändern. Die gemeinsame Halsgruppenplanung braucht weiterhin einen Übernahmenachweis in der regulären Ausgabe. [Render- und Druckprobe r2020](examples/chopin-op10-no3-p02-r2020.pdf) · [Wiederholungsmessung im Schattenpfad](../src/pipeline_shards/pipeline_orchestrator_metric_final_notation_stage.rs#L810)
+Die Stimmnummer kann die Lage von Bögen und Pausen beeinflussen. Bei der gemeinsamen Planung müssen die Abstände deshalb im Druckbild geprüft werden. [Wiederholungsmessung](../src/pipeline_shards/pipeline_orchestrator_metric_final_notation_stage.rs)
 
 <a name="kapitel-6-20"></a>
 
@@ -683,19 +677,17 @@ Sei $V$ die Vereinigung der sichtbaren Pausenintervalle, die diese Pflicht in de
 |J\setminus V|=0,
 ```
 
-Ein MusicXML-Forward bewegt den Cursor und trägt null zur sichtbaren Deckung bei. Die technische Stimmnummer darf wechseln, wenn die ursprünglichen Vorkommen und ihr metrischer Verlauf eindeutig gebunden sind. In Schuberts Deutschem Tanz D 783 Nr. 15 erhält die Regel zwölf Viertelpausen. [Mathematische Definition](selector_derivation_contract_bound_local_side_line_rest_retention.md) · [Fortführung im Programm](selector_derivation_contract_bound_local_side_line_rest_custody.md) · [Windows-Beleg](evidence/r2058/README.md)
+Ein MusicXML-Forward bewegt den Cursor und trägt null zur sichtbaren Deckung bei. Die technische Stimmnummer darf wechseln, wenn die ursprünglichen Vorkommen und ihr metrischer Verlauf eindeutig gebunden sind. [Mathematische Definition](selector_derivation_contract_bound_local_side_line_rest_retention.md) · [Fortführung im Programm](selector_derivation_contract_bound_local_side_line_rest_custody.md)
 
 <a name="kapitel-6-21"></a>
-<a name="native-pausenlage-r2070"></a>
+
 <a name="pausenlage-auf-der-eigenen-notenzeile"></a>
 
 ### 6.21 Pausenlage auf der eigenen Notenzeile
 
-Seit r2070 prüft EtuSchlopf die Lage sichtbarer, automatisch ausgerichteter Viertel-, Achtel- und Sechzehntelpausen ohne manuellen Versatz. Es bindet die Pause an Notenzeile, Nebenstimme, notierte Dauer und Einsatz. Für die fünf Linien bei $y_1<\dots<y_5$ und den lokalen Linienabstand $s$ ist $B=[y_1-s,y_5+s]$ das Prüfband. Das waagerechte Feld $X$ ist der Schnitt der rhythmischen Zelle mit der gemeinsamen horizontalen Ausdehnung der fünf Notenlinien. [Rhythmische Zelle](../src/structural_write_authority/native_mscx/score_layout_cells.rs)
+EtuSchlopf prüft die Lage sichtbarer, automatisch ausgerichteter Viertel-, Achtel- und Sechzehntelpausen ohne manuellen Versatz. Es bindet die Pause an Notenzeile, Nebenstimme, notierte Dauer und Einsatz. Für die fünf Linien bei $y_1<\dots<y_5$ und den lokalen Linienabstand $s$ ist $B=[y_1-s,y_5+s]$ das Prüfband. Das waagerechte Feld $X$ ist der Schnitt der rhythmischen Zelle mit der gemeinsamen horizontalen Ausdehnung der fünf Notenlinien. [Rhythmische Zelle](../src/structural_write_authority/native_mscx/score_layout_cells.rs)
 
 Bei belegtem Überstand sucht EtuSchlopf eine Verschiebung $v$ des vollständigen Pausenumrisses $P$ einschließlich Punktierung. Mit Messreserve muss $P+v$ in $X\times B$ liegen. Die nachgewiesene Untergrenze für den Abstand zu relevanten fremden Zeichen muss $d_{\min}(v)/s\ge 0{,}50$ erfüllen. Der gemeinsame Druckbeleg prüft auch Geometrie, Überdeckung und Abstände der übrigen Zeichen. [Fehlerklasse](selector_derivation_contract_native_own_staff_rest_contour.md) · [Implementierungsvertrag](selector_derivation_contract_native_own_staff_rest_contour_implementation.md)
-
-Für Chopin p02 bestätigt der Windows-Einzellauf neun korrigierte Pausen und einen mitgeführten Punkt in den Takten 4, 13, 16, 21 und 22. [Windows-Prüfbeleg r2070](evidence/r2070/README.md) · [PDF, MSCX und Bildvergleich](examples/README.md#chopin-p02-unter-windows-r2070)
 
 Bei gemeinsamem Einsatz prüft EtuSchlopf die Zuordnung zur gezeichneten Einsatzspalte und die Stimmseite relativ zum zugehörigen Gegenpart. Lückenlos aufeinanderfolgende Pausen derselben Stimme und Notenzeile bilden einen Pausenlauf. Dessen Wiederöffnungsbeleg prüft die freigegebenen Pausen und die Konturen der Nachbarpausen in demselben Druckzustand. [Stimm- und Einsatzbindung](selector_derivation_contract_native_rest_voice_onset_binding.md) · [Gemeinsamer Pausenlauf](selector_derivation_contract_native_contiguous_rest_run_implementation.md)
 
@@ -715,9 +707,9 @@ Der zuständige Planer übernimmt nur Teilintervalle, deren Anfang und Ende sich
 
 Ein Balkenplan verbindet metrisch zusammengehörige Anschläge. Auf höheren Ebenen prüft die Rücklesung zusammenhängende Segmente gegen die gebundene Vorlage. Ein fehlendes Segment kann am Anfang, im Inneren oder am Ende auftreten. Eine Pause kann zwei freie Anschläge verbinden, wenn beide jeweils nur diesen passenden Nachbarn haben. Vollständige Balkengruppen behalten ihre Zugehörigkeit. [Metrische Balkenplanung](../src/pipeline_shards/composer_metric_beam_planning_core.rs) · [Rücklesung](../src/render/final_beam_observation_planning_core.rs)
 
-Ein vorläufiges Tonende kann einen zusätzlichen Schlusstakt eröffnen. Die Zeitplanung übernimmt den belegten Taktpräfix, wenn die geschriebene Schlusszeit genau auf den Beginn dieses leeren Reservetakts fällt und die Prüfung die vorhandenen Taktartgrenzen bewahrt. [Metrische Karte](../src/source_time.rs) · [Windows-Beleg r2076](evidence/r2076/README.md)
+Ein vorläufiges Tonende kann einen zusätzlichen Schlusstakt eröffnen. Die Zeitplanung übernimmt den belegten Taktpräfix, wenn die geschriebene Schlusszeit genau auf den Beginn dieses leeren Reservetakts fällt und die Prüfung die vorhandenen Taktartgrenzen bewahrt. [Metrische Karte](../src/source_time.rs)
 
-Zwei aus demselben gebundenen Ton erzeugte Viertelfragmente können eine Halbe bilden, wenn sie in eine vollständige metrische Zweiviertelgruppe passen. Der Vertrag betrachtet die erste Zweiviertelspanne eines vollständigen 3/4-Takts und die zweite Zweiviertelgruppe eines vollständigen 4/4-Takts. Die zweite Variante lässt die vorhandene Zerlegung vor der Taktmitte und den Anschluss der Halbe bestehen. Für Akkorde gilt der Quellbeleg für jedes Mitglied. Anschlag und notiertes Gesamtintervall bleiben erhalten. [Vertrag zur Dauerschreibung](selector_derivation_contract_bound_aligned_half_spelling_implementation.md) · [Korpusbelege r2076](evidence/r2076/README.md)
+Zwei aus demselben gebundenen Ton erzeugte Viertelfragmente können eine Halbe bilden, wenn sie in eine vollständige metrische Zweiviertelgruppe passen. Der Vertrag betrachtet die erste Zweiviertelspanne eines vollständigen 3/4-Takts und die zweite Zweiviertelgruppe eines vollständigen 4/4-Takts. Die zweite Variante lässt die vorhandene Zerlegung vor der Taktmitte und den Anschluss der Halbe bestehen. Für Akkorde gilt der Quellbeleg für jedes Mitglied. Anschlag und notiertes Gesamtintervall bleiben erhalten. [Vertrag zur Dauerschreibung](selector_derivation_contract_bound_aligned_half_spelling_implementation.md)
 
 Der Korpusnachweis unterscheidet zwischen einer beobachteten Render-Materialisierung und einem belegten direkten PDF-Export aus der Master-Quelle. Mozart KV 331 belegt den zweiten Weg. [Manifestprüfung](../src/corpus_run_manifest.rs)
 
@@ -733,19 +725,7 @@ Zwei zeitlich gebundene Noten können im selben Ausgabekanal liegen, wenn eine z
 
 ## 9 Korpusprüfung und Grenzen
 
-<a name="r2067-windows-vollkorpus"></a>
-
-| Windows-Prüfung | Befund |
-| --- | --- |
-| Vollkorpus r2076 | 15 Partituren mit 58 PDF-Seiten und vier gebundene native Druckquellen. Die Abnahme trennt Dauerschreibung, Umbruch und Pausengeometrie. [Prüfbericht](evidence/r2076/README.md) |
-| Vollkorpus r2067 | 15 Partituren mit 58 PDF-Seiten. Gegenüber r2064 sind alle 30 MusicXML-Dateien bytegleich und die 58 Seiten bei 144 dpi pixelgleich. [Prüfbericht](evidence/r2067/README.md#windows-vollkorpus) |
-| Chopin p02, Einzellauf r2070 | Neun verschobene Pausen und ein mitverschobener Punkt. [Prüfbericht](evidence/r2070/README.md) · [Pausenregel](#kapitel-6-21) |
-
-Die Läufe belegen die Ausführung und die geprüften Eigenschaften der Ausgabe. Im musikalischen Referenzvergleich zählen zusätzlich Einsatz, Tonhöhe, geschriebene Dauer und Notation.
-
-<a name="r2063-windows-vollkorpus"></a>
-
-Frühere Windows-Prüfberichte [r2063](evidence/r2063/README.md#windows-vollkorpus) · [r2056 und r2058](evidence/r2058/README.md) · [r2036](evidence/r2036/README.md) · [r2034](evidence/r2034/README.md) · [r2022](evidence/r2022/README.md)
+Der Korpus umfasst 15 Partituren mit 58 PDF-Seiten. Beim Prüflauf werden MusicXML und Druckausgabe für jedes Stück erfasst. Im musikalischen Referenzvergleich zählen zusätzlich Einsatz, Tonhöhe, geschriebene Dauer und Notation. [Stücke und Druckquellen](examples/README.md#notenbilder)
 
 <a name="kapitel-9-1"></a>
 
@@ -786,15 +766,15 @@ Welche weiteren Zustände haben für jede mögliche Fortsetzung dieselben Kosten
 
 ### 10.5 Pausenhöhe und Seitenlage
 
-Welche seitliche Position und Zielhöhe eignen sich für kurze Basspausen zwischen unterschiedlich hohen Flankennoten? Die Probe muss eine Annäherung an die Zielhöhe und die Abstände im Druckbild bestätigen. [Pausenregel r2070](#kapitel-6-21) · [Frühere Abstandsnachweise](MATHEMATIK-TECHNIK.md#geometrische-vorarbeiten-zur-pausenlage)
+Welche seitliche Position und Zielhöhe eignen sich für kurze Basspausen zwischen unterschiedlich hohen Flankennoten? Die Probe muss eine Annäherung an die Zielhöhe und die Abstände im Druckbild bestätigen. [Pausenlage und Abstandsbedingung](#kapitel-6-21)
 
 <a name="automatische-pausen-und-zulässige-layoutlagen"></a>
 
-Kann die Stimmregel eine neue Pausenbindung schon vor der ersten MusicXML-Ausgabe zulassen? Dafür braucht sie eine Untergrenze von 0,50 Notenlinienabständen über alle erlaubten Layoutlagen. [Rollenregel](#kapitel-6-19) · [Bisheriger Geometrienachweis](MATHEMATIK-TECHNIK.md#automatische-pausen-und-zulässige-layoutlagen)
+Kann die Stimmregel eine neue Pausenbindung schon vor der ersten MusicXML-Ausgabe zulassen? Dafür braucht sie eine Untergrenze von 0,50 Notenlinienabständen über alle erlaubten Layoutlagen. [Rollenregel](#kapitel-6-19) · [Abstände in der Druckausgabe](#kapitel-6-21)
 
 <a name="ersatzentscheidung-a-prime"></a>
 
-Können weitere ursprüngliche Pausenträger die Ersetzung durch neutrale Cursorzeit überspringen (A′)? Ein direkter Windows-Vergleich muss dafür die Bindung an das ursprüngliche Vorkommen, die späteren Entscheidungen und das Druckbild bestätigen. [Windows-Prüfstand](evidence/r2063/README.md#pausenträger-zwischen-ir16-und-ir17) · [Erhalt gebundener Pausen](#kapitel-6-20)
+Können weitere ursprüngliche Pausenträger die Ersetzung durch neutrale Cursorzeit überspringen (A′)? Ein direkter Windows-Vergleich muss dafür die Bindung an das ursprüngliche Vorkommen, die späteren Entscheidungen und das Druckbild bestätigen. [Erhalt gebundener Pausen](#kapitel-6-20)
 
 <a name="konservative-abstandsmessung"></a>
 
@@ -937,6 +917,6 @@ Jeder Eintrag nennt den Beitrag der Quelle zur verlinkten Aussage. Die Pfeile f�
 
 <a name="quelle-bilanzen"></a>**[46]** EtuSchlopf, *Materialbilanz und sichtbarer Notenerhalt*. Der Bericht zählt Quelltöne, geschriebene Ereignisse und sichtbare Köpfe jeweils in ihrer eigenen Grundgesamtheit. [Bericht im Quellcode](../src/audit_only/material_conservation.rs) · [↑ 6.1](#beleg-6-1-bilanz) · [↑ 4](#beleg-4-verfahren-3)
 
-<a name="quelle-beams"></a>**[47]** EtuSchlopf, *Ursprüngliche Gegenstimmen und verbundene Primärbalkenpaare*. Die Rücklesung identifiziert die beiden Endnoten jeder Verbindung vor und nach einem Stimmenwechsel. [Verfahrensvertrag](selector_derivation_contract_original_countervoice_exchange_r1960.md) · [Rücklesung](../src/structural_write_authority/primary_beam_pair_readback.rs) · [↑ 6.3](#beleg-6-3-balken)
+<a name="quelle-beams"></a>**[47]** EtuSchlopf, *Ursprüngliche Gegenstimmen und verbundene Primärbalkenpaare*. Die Rücklesung identifiziert die beiden Endnoten jeder Verbindung vor und nach einem Stimmenwechsel. [Rücklesung](../src/structural_write_authority/primary_beam_pair_readback.rs) · [↑ 6.3](#beleg-6-3-balken)
 
 <a name="quelle-speicher"></a>**[48]** EtuSchlopf, *Speicherabschätzung für den parallelen Korpuslauf*. Die Konstanten für Reserve, Prozess und Worker stammen aus der Projektplanung. [Berechnung und Voraussetzungen](../src/pipeline_shards/corpus_memory_capacity.rs) · [↑ 6.15](#beleg-6-15-speicher) · [↑ 4](#beleg-4-verfahren-38)
