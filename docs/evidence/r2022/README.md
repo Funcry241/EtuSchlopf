@@ -1,6 +1,6 @@
 # Windows-Abnahme r2022
 
-Der Windows-Vollkorpus von **EtuSchlopf 0.10.1839 r2022** endete mit Exitcode 0. Alle 15 Projekte liefen erfolgreich und erzeugten zusammen 58 PDF-Seiten. Im vollständigen Testlauf bestanden 3.236 Tests bei zehn übersprungenen Tests. Clippy Strict meldete null Warnungen. [Notenbilder](../../examples/README.md#notenbilder) · [PDF-Quellen](score-source.tsv) · [Prüfsummen](score-sha256.txt)
+Der Windows-Vollkorpus von **EtuSchlopf 0.10.1839 r2022** endete mit Exitcode 0. Alle 15 Projekte liefen erfolgreich und erzeugten zusammen 58 PDF-Seiten. Im vollständigen Testlauf bestanden 3.236 Tests bei zehn übersprungenen Tests. Clippy Strict meldete null Warnungen. [Notenbilder im Git-Archiv](https://github.com/Funcry241/EtuSchlopf/tree/ef6835e2c19dd352567f2bfc273fa74ab98ec77e/docs/examples) · [PDF-Quellen](score-source.tsv) · [Prüfsummen](score-sha256.txt)
 
 Alle 30 MusicXML-Dateien (Master und Render) sind bytegleich zu r2021. Alle 58 PDF-Seiten stimmen nach Rasterung mit 144 dpi in jedem RGB-Pixel überein. Die Galerie enthält die PDFs aus dem r2022-Lauf.
 

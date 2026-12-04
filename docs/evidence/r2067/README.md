@@ -8,7 +8,7 @@ Der Vollkorpus enthält **15 Partituren mit 58 PDF-Seiten**. Der Korpuslauf daue
 
 ## Chopin p02, Takt 12
 
-Die Sechzehntelpause in Stimme 4 liegt seit r2064 im Basssystem bei den flankierenden Notenköpfen. In der öffentlichen Render-MusicXML-Datei ändern sich gegenüber r2063 nur die beiden Anzeigeparameter dieser Pause, von D3 auf A5. Diese Felder bestimmen die grafische Höhe der Pause. Im Rastervergleich bei 144 dpi zeigen die übrigen 57 Galerieseiten dieselben Notenbilder wie r2063. [Ausschnitt mit Takt 12](../../images/forum/chopin-p02-takt12-r2067.png) · [Pausenhöhe und Konturabstand](../../MATHEMATIK.md#kapitel-10-5) · [Druckquelle r2063](../../examples/chopin-op10-no3-p02-r2063.render.musicxml) · [Druckquelle r2067](../../examples/chopin-op10-no3-p02-r2067.render.musicxml) · [Partitur r2067](../../examples/chopin-op10-no3-p02-r2067.pdf)
+Die Sechzehntelpause in Stimme 4 liegt seit r2064 im Basssystem bei den flankierenden Notenköpfen. In der öffentlichen Render-MusicXML-Datei ändern sich gegenüber r2063 nur die beiden Anzeigeparameter dieser Pause, von D3 auf A5. Diese Felder bestimmen die grafische Höhe der Pause. Im Rastervergleich bei 144 dpi zeigen die übrigen 57 Galerieseiten dieselben Notenbilder wie r2063. [Ausschnitt mit Takt 12](../../images/forum/chopin-p02-takt12-r2067.png) · [Pausenhöhe und Konturabstand](../../MATHEMATIK.md#kapitel-10-5) · [Druckquelle r2063](https://github.com/Funcry241/EtuSchlopf/blob/ef6835e2c19dd352567f2bfc273fa74ab98ec77e/docs/examples/chopin-op10-no3-p02-r2063.render.musicxml) · [Druckquelle r2067](../../examples/chopin-op10-no3-p02-r2067.render.musicxml) · [Partitur r2067](../../examples/chopin-op10-no3-p02-r2067.pdf)
 
 ## Aufwand im Export
 
