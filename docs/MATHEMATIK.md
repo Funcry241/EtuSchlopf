@@ -1,6 +1,6 @@
 # Mathematik in EtuSchlopf
 
-**Wie lange soll eine gespielte Note im Notenbild stehen?** EtuSchlopf leitet die Dauer einer frei gespielten Klaviernote aus den Einsätzen, der Artikulation und den gleichzeitig laufenden Stimmen ab. Beim Vergleich mit einer Druckvorlage lassen sich Einsatz, Tonhöhe und geschriebene Dauer einzeln prüfen. Die folgenden Formeln beschreiben diese Entscheidungen und die Grenzen der Auswertung. [Aktuelle Referenzen](examples/README.md#aktuelle-referenzen) · [Windows-Vollkorpus r2076](evidence/r2076/README.md) · [Windows-Einzelbeleg r2070](evidence/r2070/README.md) · [Windows-Vollkorpus r2067](evidence/r2067/README.md)
+**Wie lange soll eine gespielte Note im Notenbild stehen?** EtuSchlopf leitet die Dauer einer frei gespielten Klaviernote aus den Einsätzen, der Artikulation und den gleichzeitig laufenden Stimmen ab. Beim Vergleich mit einer Druckvorlage lassen sich Einsatz, Tonhöhe und geschriebene Dauer einzeln prüfen. Die folgenden Formeln beschreiben diese Entscheidungen und die Grenzen der Auswertung. [Aktuelle Referenzen](examples/README.md#aktuelle-referenzen) · [Windows-Vollkorpus r2086](evidence/r2086/README.md) · [Vergleich chromatischer Schreibungen](#kapitel-6-9-3)
 
 Diese Seite bündelt die Mathematik des Projekts. Für einen Verweis genügt die Kapitelnummer, etwa [Kapitel 3.2 · Folgeeinsatz oder Akkordende](#kapitel-3-2). Bestehende Kapitel behalten ihre Nummer.
 
@@ -31,6 +31,8 @@ Diese Seite bündelt die Mathematik des Projekts. Für einen Verweis genügt die
   - [6.8 Quadratische Verteilungskosten](#kapitel-6-8)
   - [6.9 Tonartprofil und Schreibweise](#kapitel-6-9)
     - [6.9.1 Gebundene Schreibung der Durterz](#kapitel-6-9-1)
+    - [6.9.2 Diatonische Schreibung aus der Vorzeichnung](#kapitel-6-9-2)
+    - [6.9.3 Chromatische Schreibung im Quintenvergleich](#kapitel-6-9-3)
   - [6.10 Separater Schlüsselplan und gemeinsamer Registerkurs sind verschiedene Zielfunktionen](#kapitel-6-10)
   - [6.11 Graphzeugen der Spielformel](#kapitel-6-11)
   - [6.12 Audio: Pulsanalyse und Goertzel-Rekurrenz](#kapitel-6-12)
@@ -68,7 +70,7 @@ Diese Seite bündelt die Mathematik des Projekts. Für einen Verweis genügt die
 | --- | --- |
 | Wie gelangt eine frei gespielte Note in den gedruckten Takt? | [Kapitel 3 · Vom Anschlag zur geschriebenen Dauer](#kapitel-3) |
 | Welche Zusammenhänge beschreibt das Modell für Stimmen, Register und Seiten? | [Kapitel 4 · Vom Quellereignis zum Notenbild](#kapitel-4) und [Kapitel 6 · Formeln](#kapitel-6) |
-| Was wurde mit welchen Stücken geprüft? | [Kapitel 9 · Korpusprüfung](#kapitel-9) · [Windows-Vollkorpus r2076](evidence/r2076/README.md) · [Chopin p02 r2070](evidence/r2070/README.md) |
+| Was wurde mit welchen Stücken geprüft? | [Kapitel 9 · Korpusprüfung](#kapitel-9) · [Windows-Vollkorpus r2086](evidence/r2086/README.md) · [Chopin p02 r2070](evidence/r2070/README.md) |
 | Woran ließe sich als Nächstes arbeiten? | [Kapitel 10 · Nächste mathematische Vorhaben](#kapitel-10) |
 
 <a name="kapitel-1"></a>
@@ -485,6 +487,30 @@ Durdreiklang und Dominantseptakkord haben die Klassen $\{0,4,7\}$ und $\{0,4,7,1
 
 In Chopin p02, Takt 9 belegt die Folge Fis-Dur über Cis, H7 und E-Dur drei Schreibungen als Ais. Die vollständige Gruppe muss im Master und in der Render-Fassung belegt sein. Eine uneindeutige Zuordnung oder ein ungeklärter Vorzeichenkonflikt hält die Gruppe offen. Das Modell kennt außerdem die [Fortsetzung in eine französische übermäßige Sexte](selector_derivation_contract_bound_chromatic_chord_third_implementation.md). [Regel für die Doppeldominante](selector_derivation_contract_bound_dominant_continuation_implementation.md) · [Windows-Beleg](evidence/r2063/README.md#gebundene-durterzen)
 
+<a name="kapitel-6-9-2"></a>
+
+#### 6.9.2 Diatonische Schreibung aus der Vorzeichnung
+
+Cis und Des liegen auf derselben Klaviertaste. In Schuberts Deutschem Tanz in As-Dur gehört Des zur Tonleiter. Für diesen Ton ergibt sich der Buchstabe D direkt aus den vier ♭ der Vorzeichnung. Der angenommene Stand r2093 schreibt das Des in Takt 4 auch in der Render-MusicXML. [Stück und Druckvorlage](examples/README.md#schubert--deutscher-tanz-as-dur-d-783-nr-15-aufführung-p18) · [Prüfbeleg zur Tonschreibung](evidence/tonschreibung-r2093-r2094.md)
+
+Für die MIDI-Tonhöhe $m$ sei $n_s$ die Tonklasse des Stammtons $s$ und $a_k(s)$ seine Veränderung durch die geltende Vorzeichnung $k$ in Halbtönen. Unter den sieben Stammtönen sucht EtuSchlopf denjenigen, für den gilt
+
+```math
+(n_s+a_k(s))\bmod 12 = m\bmod 12.
+```
+
+Für jede der sieben diatonischen Tonklassen ist der Buchstabe eindeutig. Die Regel setzt voraus, dass die Vorzeichnung an diesem Anschlag feststeht. Der erste Notationsschritt übernimmt die Schreibung für den ursprünglichen Anschlag und seine belegten Haltefortsetzungen. Bei einer offenen Tonartgrenze oder einem widersprechenden lokalen Schreibziel bleibt die bisherige Schreibung erhalten. [Berechnung von Buchstabe, Vorzeichen und Oktave](../src/model/key_spelling.rs) · [Geltungsbereich der Regel](selector_derivation_contract_bound_key_diatonic_spelling.md)
+
+<a name="kapitel-6-9-3"></a>
+
+#### 6.9.3 Chromatische Schreibung im Quintenvergleich
+
+Für einen Ton außerhalb der diatonischen Skala lässt die Vorzeichnung mehrere Schreibungen zu. Die Untersuchung r2094 vergleicht zwei Vorschläge an der ersten MusicXML-Fassung. Auf der Quintenachse liegen F, C, G, D, A, E und H auf den Positionen $-1$ bis $5$. Ein Kreuz verschiebt einen Buchstaben um sieben Positionen nach rechts, ein ♭ um sieben nach links. Zählt $k$ die Kreuze positiv und die ♭ negativ, liegen die sieben diatonischen Schreibungen im Intervall $[k-1,k+5]$ mit Mitte $k+2$.
+
+Die Regel $R$ sucht für dieselbe klingende Tonhöhe die Quintenposition mit dem kleinsten Abstand zu dieser Mitte. Bei Gleichstand bleibt die vorhandene Schreibung. Die engere Variante $R'$ erlaubt ausschließlich den Wechsel zwischen einfachem Kreuz und einfachem ♭. Würde sie vor einem möglichen absteigenden Halbton ein Kreuz setzen, verlangt sie zusätzlich ein bereits belegtes harmonisches Ziel mit genau dieser Schreibung.
+
+In 15 Partituren schlägt $R$ an 174 Anschlägen eine Änderung vor, $R'$ an 169. Die fünf zusätzlichen Vorschläge würden C als His der nächsttieferen geschriebenen Oktave darstellen. Die Klaviertaste bleibt dabei dieselbe. Welche Schreibung dem musikalischen Zusammenhang besser entspricht, braucht einen eigenen melodischen oder harmonischen Beleg. [Auswertung je Partitur und synthetische Gegenproben](evidence/tonschreibung-r2093-r2094.md)
+
 <a name="kapitel-6-10"></a>
 <a name="separater-schlüsselplan-und-gemeinsamer-registerkurs-sind-verschiedene-zielfunktionen"></a>
 
@@ -665,6 +691,8 @@ Bei freien Einzelköpfen mit eindeutiger Drucklage bestimmt die Mittellinie die 
 
 Zwei freie Einzelköpfe mit gleichem notiertem Intervall können auf derselben Zeile je einen eigenen Hals erhalten, wenn sie zu verschiedenen Stimmen gehören, ihre Höhen eindeutig geordnet sind und keine weitere Gruppe überlappt. Der obere Kopf weist nach oben, der untere nach unten. Bei gleicher Höhe oder unklarer Rollenbindung bleibt die vorhandene Darstellung. Ist ein Kopf Teil einer Haltekette, muss die ganze Kette belegt sein. Ihre anderen Fragmente behalten die Richtung aus ihrem eigenen Stimmenkontext. [Vertrag für gleichzeitige Einzelköpfe](selector_derivation_contract_simultaneous_stem_pair_implementation.md)
 
+In Schuberts Deutschem Tanz änderte r2077 die Richtung von 14 Hälsen an C5-Halteketten. Der Bildausschnitt zeigt vier davon. Mozarts KV 331 zeigt den zweiten Fall an einem einzelnen E5-Viertel in r2078. [Vorher und nachher in den Windows-PDFs](images/forum/README.md#halsrichtung-in-r2077-und-r2078)
+
 #### Belege zu 6.19
 
 Vor dem ersten MusicXML-Schreiben prüft die Regel die Bindung der Pausen, Flankennoten und Zeitspuren. In beiden Chopin-Einspielungen belegt Takt 7 den Wechsel von Stimme 4 auf Stimme 2 bei erhaltener Pausenlage. In p01 Takt 8 fehlt der Geometrienachweis, also bleibt die ursprüngliche Zuordnung. [Zulassungsregel](selector_derivation_contract_owned_inner_role_channels.md) · [Nachweis r2034](evidence/r2034/README.md) · [Nachweis r2036](evidence/r2036/README.md)
@@ -737,6 +765,7 @@ Zwei zeitlich gebundene Noten können im selben Ausgabekanal liegen, wenn eine z
 
 | Windows-Prüfung | Befund |
 | --- | --- |
+| Vollkorpus r2086 | Alle 58 PDF-Seiten der 15 Partituren sind bei 144 dpi pixelgleich mit der Galerie r2082. Elf MusicXML-Druckquellen sind bytegleich. Bei den vier MuseScore-Druckquellen unterscheiden sich ausschließlich die von MuseScore vergebenen Element-IDs. [Prüfbericht](evidence/r2086/README.md) · [Galerie r2082](examples/README.md#notenbilder) |
 | Vollkorpus r2076 | 15 Partituren mit 58 PDF-Seiten und vier gebundene native Druckquellen. Die Abnahme trennt Dauerschreibung, Umbruch und Pausengeometrie. [Prüfbericht](evidence/r2076/README.md) |
 | Vollkorpus r2067 | 15 Partituren mit 58 PDF-Seiten. Gegenüber r2064 sind alle 30 MusicXML-Dateien bytegleich und die 58 Seiten bei 144 dpi pixelgleich. [Prüfbericht](evidence/r2067/README.md#windows-vollkorpus) |
 | Chopin p02, Einzellauf r2070 | Neun verschobene Pausen und ein mitverschobener Punkt. [Prüfbericht](evidence/r2070/README.md) · [Pausenregel](#kapitel-6-21) |
