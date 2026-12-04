@@ -1,6 +1,6 @@
 # Mathematik in EtuSchlopf
 
-**Wie lange soll eine gespielte Note im Notenbild stehen?** EtuSchlopf leitet die Dauer einer frei gespielten Klaviernote aus den Einsätzen, der Artikulation und den gleichzeitig laufenden Stimmen ab. Beim Vergleich mit einer Druckvorlage lassen sich Einsatz, Tonhöhe und geschriebene Dauer einzeln prüfen. Die folgenden Formeln beschreiben diese Entscheidungen und die Grenzen der Auswertung. [Notenbeispiele und Druckvorlagen](examples/README.md#aktuelle-referenzen) · [Korpusprüfung](#kapitel-9)
+**Wie lange soll eine gespielte Note im Notenbild stehen?** EtuSchlopf leitet die Dauer einer frei gespielten Klaviernote aus den Einsätzen, der Artikulation und den gleichzeitig laufenden Stimmen ab. Beim Vergleich mit einer Druckvorlage lassen sich Einsatz, Tonhöhe und geschriebene Dauer einzeln prüfen. Die folgenden Formeln beschreiben diese Entscheidungen und die Grenzen der Auswertung. [Notenbeispiele und Druckvorlagen](examples/README.md#aktuelle-referenzen) · [Korpusprüfung](#kapitel-9) · [Vergleich chromatischer Schreibungen](#kapitel-6-9-3)
 
 Diese Seite bündelt die Mathematik des Projekts. Für einen Verweis genügt die Kapitelnummer, etwa [Kapitel 3.2 · Folgeeinsatz oder Akkordende](#kapitel-3-2). Bestehende Kapitel behalten ihre Nummer.
 
@@ -31,6 +31,8 @@ Diese Seite bündelt die Mathematik des Projekts. Für einen Verweis genügt die
   - [6.8 Quadratische Verteilungskosten](#kapitel-6-8)
   - [6.9 Tonartprofil und Schreibweise](#kapitel-6-9)
     - [6.9.1 Gebundene Schreibung der Durterz](#kapitel-6-9-1)
+    - [6.9.2 Diatonische Schreibung aus der Vorzeichnung](#kapitel-6-9-2)
+    - [6.9.3 Chromatische Schreibung im Quintenvergleich](#kapitel-6-9-3)
   - [6.10 Separater Schlüsselplan und gemeinsamer Registerkurs sind verschiedene Zielfunktionen](#kapitel-6-10)
   - [6.11 Graphzeugen der Spielformel](#kapitel-6-11)
   - [6.12 Audio: Pulsanalyse und Goertzel-Rekurrenz](#kapitel-6-12)
@@ -483,6 +485,30 @@ Durdreiklang und Dominantseptakkord haben die Klassen $\{0,4,7\}$ und $\{0,4,7,1
 
 In Chopin p02, Takt 9 belegt die Folge Fis-Dur über Cis, H7 und E-Dur drei Schreibungen als Ais. Die vollständige Gruppe muss im Master und in der Render-Fassung belegt sein. Eine uneindeutige Zuordnung oder ein ungeklärter Vorzeichenkonflikt hält die Gruppe offen. Das Modell kennt außerdem die [Fortsetzung in eine französische übermäßige Sexte](selector_derivation_contract_bound_chromatic_chord_third_implementation.md). [Regel für die Doppeldominante](selector_derivation_contract_bound_dominant_continuation_implementation.md)
 
+<a name="kapitel-6-9-2"></a>
+
+#### 6.9.2 Diatonische Schreibung aus der Vorzeichnung
+
+Cis und Des liegen auf derselben Klaviertaste. In Schuberts Deutschem Tanz in As-Dur gehört Des zur Tonleiter. Für diesen Ton ergibt sich der Buchstabe D direkt aus den vier ♭ der Vorzeichnung. In Takt 4 steht Des. [Stück und Druckvorlage](examples/README.md#schubert--deutscher-tanz-as-dur-d-783-nr-15-aufführung-p18) · [Prüfbeleg zur Tonschreibung](evidence/tonschreibung.md)
+
+Für die MIDI-Tonhöhe $m$ sei $n_s$ die Tonklasse des Stammtons $s$ und $a_k(s)$ seine Veränderung durch die geltende Vorzeichnung $k$ in Halbtönen. Unter den sieben Stammtönen sucht EtuSchlopf denjenigen, für den gilt
+
+```math
+(n_s+a_k(s))\bmod 12 = m\bmod 12.
+```
+
+Für jede der sieben diatonischen Tonklassen ist der Buchstabe eindeutig. Die Regel setzt voraus, dass die Vorzeichnung an diesem Anschlag feststeht. Der erste Notationsschritt übernimmt die Schreibung für den ursprünglichen Anschlag und seine belegten Haltefortsetzungen. Bei einer offenen Tonartgrenze oder einem widersprechenden lokalen Schreibziel bleibt die bisherige Schreibung erhalten. [Berechnung von Buchstabe, Vorzeichen und Oktave](../src/model/key_spelling.rs) · [Geltungsbereich der Regel](selector_derivation_contract_bound_key_diatonic_spelling.md)
+
+<a name="kapitel-6-9-3"></a>
+
+#### 6.9.3 Chromatische Schreibung im Quintenvergleich
+
+Für einen Ton außerhalb der diatonischen Skala lässt die Vorzeichnung mehrere Schreibungen zu. Für die erste MusicXML-Fassung lassen sich zwei Schreibregeln vergleichen. Auf der Quintenachse liegen F, C, G, D, A, E und H auf den Positionen $-1$ bis $5$. Ein Kreuz verschiebt einen Buchstaben um sieben Positionen nach rechts, ein ♭ um sieben nach links. Zählt $k$ die Kreuze positiv und die ♭ negativ, liegen die sieben diatonischen Schreibungen im Intervall $[k-1,k+5]$ mit Mitte $k+2$.
+
+Die Regel $R$ sucht für dieselbe klingende Tonhöhe die Quintenposition mit dem kleinsten Abstand zu dieser Mitte. Bei Gleichstand bleibt die vorhandene Schreibung. Die engere Variante $R'$ erlaubt ausschließlich den Wechsel zwischen einfachem Kreuz und einfachem ♭. Würde sie vor einem möglichen absteigenden Halbton ein Kreuz setzen, verlangt sie zusätzlich ein bereits belegtes harmonisches Ziel mit genau dieser Schreibung.
+
+In 15 Partituren schlägt $R$ an 174 Anschlägen eine Änderung vor, $R'$ an 169. Die fünf zusätzlichen Vorschläge würden C als His der nächsttieferen geschriebenen Oktave darstellen. Die Klaviertaste bleibt dabei dieselbe. Welche Schreibung dem musikalischen Zusammenhang besser entspricht, braucht einen eigenen melodischen oder harmonischen Beleg. [Auswertung je Partitur und synthetische Gegenproben](evidence/tonschreibung.md)
+
 <a name="kapitel-6-10"></a>
 <a name="separater-schlüsselplan-und-gemeinsamer-registerkurs-sind-verschiedene-zielfunktionen"></a>
 
@@ -659,6 +685,8 @@ Bei freien Einzelköpfen mit eindeutiger Drucklage bestimmt die Mittellinie die 
 
 Zwei freie Einzelköpfe mit gleichem notiertem Intervall können auf derselben Zeile je einen eigenen Hals erhalten, wenn sie zu verschiedenen Stimmen gehören, ihre Höhen eindeutig geordnet sind und keine weitere Gruppe überlappt. Der obere Kopf weist nach oben, der untere nach unten. Bei gleicher Höhe oder unklarer Rollenbindung bleibt die vorhandene Darstellung. Ist ein Kopf Teil einer Haltekette, muss die ganze Kette belegt sein. Ihre anderen Fragmente behalten die Richtung aus ihrem eigenen Stimmenkontext. [Vertrag für gleichzeitige Einzelköpfe](selector_derivation_contract_simultaneous_stem_pair_implementation.md)
 
+Im Auftakt von Schuberts Deutschem Tanz D 783 Nr. 15 zeigen der Hals des C und der seiner angebundenen Fortsetzung nach unten. [Schubert und seine Druckvorlage](examples/README.md#schubert--deutscher-tanz-as-dur-d-783-nr-15-aufführung-p18)
+
 #### Belege zu 6.19
 
 Vor dem ersten MusicXML-Schreiben prüft die Regel die Bindung der Pausen, Flankennoten und Zeitspuren. Ein Stimmenwechsel setzt voraus, dass die gebundenen Pausen auch im Druck an der vorgesehenen Stelle bleiben. Fehlt dieser Nachweis, behält die Pause ihre Zuordnung. [Zulassungsregel](selector_derivation_contract_owned_inner_role_channels.md)
@@ -718,7 +746,7 @@ Der Korpusnachweis unterscheidet zwischen einer beobachteten Render-Materialisie
 
 ## 8 Stimmfortsetzungen prüfen
 
-Zwei zeitlich gebundene Noten können im selben Ausgabekanal liegen, wenn eine zulässige Stimmzuordnung beide verbindet. Die Gegenprobe hält den Kontext der Passage fest und sucht jeweils nach einer Lösung mit gleichem und mit unterschiedlichem Kanal. Ein erzwungener Anschluss verlangt einen gültigen Zeugen für die Verbindung und einen vollständigen Ausschluss der Gegenlage. Die zuständige musikalische Regel prüft die Übernahme und den Erhalt bereits gebundener Anschlüsse. [Suchraum und Prüfung positiver Zeugen](selector_derivation_contract_exact_voice_passages.md)
+Zwei zeitlich gebundene Noten können denselben Ausgabekanal belegen, wenn eine zulässige Stimmzuordnung beide verbindet. [Kapitel 6.4](#kapitel-6-4) erklärt, wann dieser Anschluss erzwungen ist. Die musikalische Regel prüft, ob sie den Anschluss übernehmen kann und dabei die bereits gebundenen Verbindungen erhält. [Zulassungsregel](selector_derivation_contract_exact_voice_passages.md)
 
 <a name="kapitel-9"></a>
 <a name="korpusprüfung-und-grenzen"></a>
@@ -748,7 +776,7 @@ Welche Anschlüsse bleiben bei verändertem Tempo und veränderter Artikulation 
 
 ### 10.2 Stimme und Hand über eine Passage
 
-Welche Stimmfortsetzungen und Handzuordnungen kommen in jedem zulässigen gemeinsamen Plan vor? Für eine erzwungene Zuordnung braucht es einen vollständigen Plan und den Ausschluss aller Gegenpläne. Zwei zulässige Pläne mit entgegengesetzter Zuordnung belegen Mehrdeutigkeit. [Bestehende Prüfung lokaler Stimmfortsetzungen](#kapitel-6-4)<a name="beleg-10-2-stimmen"></a><a name="beleg-10-2-satz"></a><a name="beleg-10-2-matching"></a><a name="beleg-10-2-zertifikate"></a><sup> <a href="#quelle-cluster-and-separate">[37]</a> <a href="#quelle-engravinggnn">[38]</a> <a href="#quelle-openai-113">[41]</a> <a href="#quelle-koops">[18]</a> <a href="#quelle-flippo-sidorov">[19]</a></sup>
+Welche Stimmfortsetzungen und Handzuordnungen kommen in jedem zulässigen gemeinsamen Plan vor? [Prüfung lokaler Stimmfortsetzungen](#kapitel-6-4)<a name="beleg-10-2-stimmen"></a><a name="beleg-10-2-satz"></a><a name="beleg-10-2-matching"></a><a name="beleg-10-2-zertifikate"></a><sup> <a href="#quelle-cluster-and-separate">[37]</a> <a href="#quelle-engravinggnn">[38]</a> <a href="#quelle-openai-113">[41]</a> <a href="#quelle-koops">[18]</a> <a href="#quelle-flippo-sidorov">[19]</a></sup>
 
 <a name="kapitel-10-3"></a>
 
