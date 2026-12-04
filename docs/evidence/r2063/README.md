@@ -4,7 +4,7 @@ EtuSchlopf **0.10.1839 r2063** wurde am 30. November 2026 unter Windows angenomm
 
 ## Windows-Vollkorpus
 
-Der Annahmelauf und der Wiederholungslauf lieferten je 15 Partituren mit insgesamt 58 PDF-Seiten. Alle 15 Master- und 15 Render-MusicXML-Dateien stimmen zwischen den Läufen bytegleich überein. Alle 58 PDF-Seiten sind bei 144 dpi pixelgleich. Der Annahmelauf führte Strict Clippy und die Strict-Tests aus. Der Wiederholungslauf verwendete beide Prüfbelege bei identischem Quellstand und identischer Toolchain erneut. Der Strict-Test-Beleg war zusätzlich an dieselbe Binärdatei gebunden. Die Galerie verwendet die Partituren und die tatsächlichen PDF-Eingabedateien des Wiederholungslaufs. [Galerie](../../examples/README.md#notenbilder) · [PDF-Quellen](score-source.tsv) · [Prüfsummen der Galerie](score-sha256.txt)
+Der Annahmelauf und der Wiederholungslauf lieferten je 15 Partituren mit insgesamt 58 PDF-Seiten. Alle 15 Master- und 15 Render-MusicXML-Dateien stimmen zwischen den Läufen bytegleich überein. Alle 58 PDF-Seiten sind bei 144 dpi pixelgleich. Der Annahmelauf führte Strict Clippy und die Strict-Tests aus. Der Wiederholungslauf verwendete beide Prüfbelege bei identischem Quellstand und identischer Toolchain erneut. Der Strict-Test-Beleg war zusätzlich an dieselbe Binärdatei gebunden. Die Galerie verwendet die Partituren und die tatsächlichen PDF-Eingabedateien des Wiederholungslaufs. [Notenbilder im Git-Archiv](https://github.com/Funcry241/EtuSchlopf/tree/ef6835e2c19dd352567f2bfc273fa74ab98ec77e/docs/examples) · [PDF-Quellen](score-source.tsv) · [Prüfsummen der Galerie](score-sha256.txt)
 
 ## Gebundene Durterzen
 

@@ -2,7 +2,7 @@
 
 EtuSchlopf **0.10.1839 r2036 „Pausennachweis“** lief am 28. November 2026 unter Windows mit 19 Cargo-Jobs. Alle **15 Projekte** meldeten Status OK, Exitcode 0 und vollständige Ausgabedateien. Die Projektberichte weisen jeweils null Blocker, Warnungen und Hinweise aus. Der Build und Strict Clippy endeten mit Exitcode 0. Im Launcher-Test bestanden 3.286 Tests, zehn waren als `ignored` markiert. MuseScore Studio 4.7.5 erzeugte **58 PDF-Seiten**.
 
-[Galerie](../../examples/README.md#notenbilder) · [Tatsächlich verwendete PDF-Quellen](score-source.tsv) · [Prüfsummen der Galerie](score-sha256.txt)
+[Notenbilder im Git-Archiv](https://github.com/Funcry241/EtuSchlopf/tree/ef6835e2c19dd352567f2bfc273fa74ab98ec77e/docs/examples) · [Tatsächlich verwendete PDF-Quellen](score-source.tsv) · [Prüfsummen der Galerie](score-sha256.txt)
 
 ## Pausennachweis und Druckvergleich
 
