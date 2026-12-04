@@ -106,14 +106,16 @@ fn run_metric_beam_and_final_notation_stage(
     initial_render.render_beam_custody.observe_handoff("after_rest_articulation", render_state.document());
     let mut bridge_transition_pre = render_state.document().map(str::to_owned);
     let mut external_feedback_closure_render_write_audit = ExternalFeedbackClosureRenderWriteAudit::default();
-    let key_signature_enharmonic_spelling_render_write_audit = if initial_render.final_render_source_available {
+    let mut key_signature_enharmonic_spelling_render_write_audit = if initial_render.final_render_source_available {
         let key_signature_root = render_state.require_state_root("M4 KeySignatureSpelling");
         let key_signature_source_xml = key_signature_root.document().to_owned();
-        let ((key_signature_after_xml, audit), key_signature_receipt) = apply_key_signature_enharmonic_spelling_render_write(
+        let ((key_signature_after_xml, mut audit), key_signature_receipt) = apply_key_signature_enharmonic_spelling_render_write(
             &key_signature_source_xml,
             "finale Render-MusicXML vor KeySignatureEnharmonicSpelling",
             &initial_render.render_xml_trial_path,
         );
+        anyhow::ensure!(audit.u0.veto != Some("seed_diatonic_spelling_unbound"),
+            "Die am Seed gebundene Tonart oder diatonische Schreibung erreicht den Render-Eingang nicht vollständig");
         let mut key_signature_receipts = crate::master_state_identity::RenderTransitionReceipts::new();
         key_signature_receipts.push_block(key_signature_receipt, &key_signature_after_xml);
         if audit.written {
@@ -122,6 +124,10 @@ fn run_metric_beam_and_final_notation_stage(
                 structural_write_authority::RenderSinkKind::Checkpoint(structural_write_authority::RenderCheckpointSink::KeySignatureSpelling),
                 |path, _pre, post| structural_write_authority::write_key_signature_spelling_checkpoint_authorized(path, post),
             ).with_context(|| "M4 KeySignatureSpelling sovereign adoption")?;
+            audit.u0.adopted = true;
+            if let Some(decision) = audit.major_third_decision.take() {
+                record_committed_render_major_third(decision, &key_signature_after_xml)?;
+            }
         } else {
             key_signature_receipts.discard_unadopted(crate::master_state_identity::RenderDiscardReason::LosingCandidate);
         }
@@ -405,6 +411,7 @@ fn run_metric_beam_and_final_notation_stage(
         .with_context(|| {
             "TonalFrameFact konnte nicht fail-closed an den Render-Snapshot gebunden werden"
         })?;
+    let master_has_bound_render_tonal_frame = master_export_tonal_frame.is_some();
     let functional_master_respelling =
         structural_write_authority::FunctionalMasterRespellingOperation::new(
             canonical_master_functional_respelling_from_render,
@@ -477,11 +484,13 @@ fn run_metric_beam_and_final_notation_stage(
         .context("Master-Halsrichtungen konnten nicht an den FinalChord-Plan gebunden werden")?;
     let master_export_candidate = master_stems.as_ref()
         .map_or(final_chord_encoding_candidate.as_str(), |(xml, _)| xml.as_str());
-    let original_chains = if let Some((post, receipt)) = master_stems.as_ref() {
+    let mut original_chains = if let Some((post, receipt)) = master_stems.as_ref() {
         original_chains.through_master_stems(&final_chord_encoding_candidate, post, receipt)
     } else {
         original_chains
     };
+    original_chains.enable_original_respelling_trace();
+    let master_respelling_readback = original_chains.clone();
     let functional_master_respelling = functional_master_respelling.bind_original_chains(original_chains);
     let (master_written, master_export_fifths_receipt, functional_respelling_receipt) =
         structural_write_authority::write_master_musicxml_output_authorized(
@@ -495,6 +504,11 @@ fn run_metric_beam_and_final_notation_stage(
             source.musicxml_out.display()
         )
     })?;
+    key_signature_enharmonic_spelling_render_write_audit.master_original_respelling_evidence =
+        master_respelling_readback.adopted_original_respelling_evidence(
+            master_export_candidate, master_has_bound_render_tonal_frame,
+            master_export_fifths_receipt.as_ref(), functional_respelling_receipt.as_ref(),
+        );
     let committed_master_export = CommittedMasterExport::realize(
         &initial_render.final_export_xml,
         &final_chord_encoding_candidate,

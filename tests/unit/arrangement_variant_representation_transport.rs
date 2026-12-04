@@ -160,21 +160,27 @@ fn actual_empty_polish_noop_needs_no_receipt_and_has_no_coverage_diagnostic() {
 }
 
 fn arranged(rows: &[(usize, i64, u8, i32)], measures: usize) -> ArrangementResult {
+    arranged_with_seed(rows, measures).0
+}
+
+fn arranged_with_seed(rows: &[(usize, i64, u8, i32)], measures: usize)
+    -> (ArrangementResult, crate::midi_seed::MidiSeedRhythmicCourses) {
     let (xml, seed) = arrangement_pitched_fixture(rows, measures);
-    crate::arrangement::arrange_piano_musicxml_with_profile(&xml,
+    let arrangement = crate::arrangement::arrange_piano_musicxml_with_profile(&xml,
         crate::arrangement::ArrangementProfile {
             rhythmic_courses: Some(&seed), preserve_reference: true,
             ..Default::default()
-        })
+        });
+    (arrangement, seed)
 }
 
 fn adopted(rows: &[(usize, i64, u8, i32)], measures: usize) -> ArrangementVariant {
-    let arrangement = arranged(rows, measures);
+    let (arrangement, seed) = arranged_with_seed(rows, measures);
     let reference = ReferenceReport::default();
     let score = parse_musicxml(&arrangement.xml).unwrap();
     let signature = build_reference_signature(&reference, &score);
     evaluate_arrangement_variant("SyntheticTransport", arrangement,
-        &reference, &signature, &CheckOptions { strict: true }, Some(2),
+        &seed, (&reference, &signature), &CheckOptions { strict: true }, Some(2),
         (&crate::audit_only::performance_timings::BatchTimings::new(
             "Synthetic", "DirectTestCall", 0, ["TestPhase"; 9]), None)).unwrap()
 }
@@ -308,17 +314,17 @@ fn arrangement_variant_performance_probe() {
     for measures in [16, 64] {
         let rows = (0..measures * 8).map(|i|
             (i + 1, (i * 48) as i64, [1, 2][i % 2], 60 + (i % 8) as i32)).collect::<Vec<_>>();
-        let arrangements = (0..24).map(|_| arranged(&rows, measures)).collect::<Vec<_>>();
+        let arrangements = (0..24).map(|_| arranged_with_seed(&rows, measures)).collect::<Vec<_>>();
         let reference = ReferenceReport::default();
-        let signature = build_reference_signature(&reference, &parse_musicxml(&arrangements[0].xml).unwrap());
+        let signature = build_reference_signature(&reference, &parse_musicxml(&arrangements[0].0.xml).unwrap());
         let timings = crate::audit_only::performance_timings::BatchTimings::new(
             "SyntheticPerformance", "VariantProbe", 0,
             ["InitialCustodyAndGenesis", "Fidelity", "Polish", "Layout", "OwnedRhythmContinuation",
              "ReceiptValidationAndAdoption", "ParseMusicXml", "RunChecks", "FinalizeHints"]);
         let started = Instant::now();
-        for arrangement in arrangements {
+        for (arrangement, seed) in arrangements {
             let result = evaluate_arrangement_variant("SyntheticPerformance", arrangement,
-                &reference, &signature, &CheckOptions { strict: true }, Some(2), (&timings, None)).unwrap();
+                &seed, (&reference, &signature), &CheckOptions { strict: true }, Some(2), (&timings, None)).unwrap();
             result.arrangement_stats.rhythmic_courses.as_ref().unwrap()
                 .validate_binding(result.master_state.document()).unwrap();
             assert!(result.master_state.lineage().lineage_continuity_holds(result.master_state.document()));

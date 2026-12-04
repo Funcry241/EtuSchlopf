@@ -14,8 +14,17 @@ pub(crate) struct JointLowerCourseCost {
 
 
 
+#[cfg(test)]
 pub(crate) fn vergleiche_gebundene_lesekurse(
     xml: &str,
+    evaluate: impl Fn(&RegisternotationsSichtmaterialisierungsauftrag) -> Option<BTreeMap<String, JointLowerCourseCost>>,
+) -> Result<(), String> {
+    vergleiche_gebundene_lesekurse_mit_schreibsicht(xml, xml, evaluate)
+}
+
+pub(crate) fn vergleiche_gebundene_lesekurse_mit_schreibsicht(
+    xml: &str,
+    written_geometry: &str,
     evaluate: impl Fn(&RegisternotationsSichtmaterialisierungsauftrag) -> Option<BTreeMap<String, JointLowerCourseCost>>,
 ) -> Result<(), String> {
     let original = sitzung().lock().unwrap_or_else(|e| e.into_inner()).clone();
@@ -92,7 +101,7 @@ pub(crate) fn vergleiche_gebundene_lesekurse(
             crate::sha256::hex(xml.as_bytes()), hex(part.as_bytes()), baseline, current, omitted,
             if omitted > 0 { "existing_register_proposal_revised_before_materialization" } else { "incumbent_retained" }));
     }
-    if let Some((score, treble_parts)) = treble_readback(xml) {
+    if let Some((score, treble_parts)) = treble_readback(written_geometry) {
         let count = proof.plaene.len();
         proof.plaene.retain(|plan| !treble_parts.contains(plan.teil.as_str())
             || upper_octave_line_has_severe_ledger_benefit(plan, &score) != Some(false));

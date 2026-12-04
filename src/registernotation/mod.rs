@@ -8,7 +8,11 @@
 
 mod gemeinsame_spanne;
 mod gemeinsamer_lesekurs;
-pub(crate) use gemeinsamer_lesekurs::{vergleiche_gebundene_lesekurse, JointLowerCourseCost};
+#[cfg(test)]
+pub(crate) use gemeinsamer_lesekurs::vergleiche_gebundene_lesekurse;
+pub(crate) use gemeinsamer_lesekurs::{
+    vergleiche_gebundene_lesekurse_mit_schreibsicht, JointLowerCourseCost,
+};
 mod ottava_kontext;
 pub(crate) mod reader_policy;
 pub(crate) use ottava_kontext::OttavaCarrier;

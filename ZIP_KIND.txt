@@ -1,6 +1,6 @@
 kind=EtuSchlopfTake
 version=0.10.1839
-revision=r2086
-name=A2bLauncherBuendel
-parent_revision=r2084
-change_class=KodexOnly
+revision=r2097
+name=Straffen
+parent_revision=r2096
+change_class=RefactorOnly

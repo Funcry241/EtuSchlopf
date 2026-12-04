@@ -820,6 +820,10 @@ impl FinalPdfSourceOccurrenceContinuation {
         result
     }
 
+    pub(crate) fn bound_written_metric(&self) -> Option<&MetricTimeline> {
+        self.sustain_inputs.as_ref().map(|inputs| &inputs.metric)
+    }
+
     pub(crate) fn project_source_sustain(
         &self,
         input: &Self,

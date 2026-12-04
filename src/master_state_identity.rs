@@ -2343,6 +2343,13 @@ impl OwnerReceipts {
                 "OwnerStep={} PopulationRow={} Owner={owner}: {error}", index + 1, row))?;
         }
         state.validate_binding(after)?;
+        if self.receipts.iter().all(|receipt| matches!(receipt,
+            TransformationReceipt::Additive(receipt)
+                if receipt.descriptor == &FINAL_BARLINE_ADDITIVE
+                    || receipt.descriptor == &DIRECTION_INSERTION_ADDITIVE
+        )) && (!self.receipts.is_empty() || after == initial.document()) {
+            crate::pipeline::continue_register_preview_custody(initial, &state, after);
+        }
         Ok(state)
     }
 

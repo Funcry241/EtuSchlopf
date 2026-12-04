@@ -1,5 +1,13 @@
 # Änderungsprotokoll
 
+## r2097 · 0.10.1839
+
+- Die Windows-Abnahme umfasst 15 Stücke mit 58 PDF-Seiten und 3.444 bestandenen Tests.
+- Im Bericht steht die Legende für Balkenanker einmal vor den jeweiligen Ausgaben für Master und Render. Mehrere Tests teilen sich die Vorbereitung ihrer Eingabedaten.
+- Die Mathematik-Seite erklärt den Beleg für erzwungene Stimmfortsetzungen in §6.4.
+
+[Windows-Vollkorpus](docs/evidence/r2097/README.md) · [Galerie](docs/examples/README.md#notenbilder)
+
 ## r2086 · 0.10.1839
 
 - Der Quellprojekt-Launcher bündelt Partituren, Laufberichte und den Korpusbericht unter `target/etuschlopf_outputs/`. Die Eingabepaare liegen im Projektordner.

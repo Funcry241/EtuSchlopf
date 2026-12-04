@@ -131,7 +131,10 @@ mod final_stem_direction;
     #[derive(Debug, Clone)]
     pub enum LowerStaffClefReadbackScope {
         BeamSafety,
-        BeamSafetyCaptured(RepresentationCapture),
+        BeamSafetyCaptured {
+            capture: RepresentationCapture,
+            original_pitch_geometry: BTreeMap<usize, ClefPitchObservation>,
+        },
         FinalPdfSource,
     }
 
@@ -160,11 +163,13 @@ mod final_stem_direction;
     /// Domain werden als explizit negative, strukturell ungueltige Wahrheit
     /// entfernt. Ein fehlender positiver Plan allein erteilt kein Write-Recht.
     pub fn polish_musicxml(xml: &str) -> anyhow::Result<PolishResult> {
-        polish_musicxml_with_measure_reuse(xml, None)
+        let original_pitch_geometry = crate::pipeline::carried_beam_safety_pitch_geometry(xml)?;
+        polish_musicxml_with_measure_reuse(xml, None, original_pitch_geometry)
     }
 
     pub(super) fn polish_musicxml_with_measure_reuse(
         xml: &str, mut reuse: Option<&mut PolishMeasureReuse>,
+        original_pitch_geometry: BTreeMap<usize, ClefPitchObservation>,
     ) -> anyhow::Result<PolishResult> {
         let _origin = crate::audit_only::panic_origin_observation::enter("NotationPolish", xml, None);
         let lineage_pre_xml = xml;
@@ -180,7 +185,10 @@ mod final_stem_direction;
         let first_capture = RepresentationCapture::default();
         let (clef_readback_xml, clef_receipt) = ledger_bounded_lower_staff_clef_readback(
             xml,
-            LowerStaffClefReadbackScope::BeamSafetyCaptured(first_capture.clone()),
+            LowerStaffClefReadbackScope::BeamSafetyCaptured {
+                capture: first_capture.clone(),
+                original_pitch_geometry,
+            },
         );
         let first_transport = first_capture.take()?;
         let mut internal = crate::master_state_identity::RenderTransitionReceipts::new();
@@ -268,7 +276,7 @@ mod final_stem_direction;
         xml: &str,
         chains: &[Vec<std::ops::Range<usize>>],
     ) -> anyhow::Result<Option<(String, PreservingTransformationReceipt)>> {
-        let (mut edits, simultaneous) = final_stem_direction::plan_final_stem_directions(xml);
+        let (mut edits, simultaneous) = final_stem_direction::plan_final_stem_directions(xml, chains);
         let independent = final_stem_direction::plan_productive_tied_stem_chains(xml, chains)
             .into_iter()
             .filter(|chain| {
@@ -370,15 +378,20 @@ mod final_stem_direction;
         xml: &str,
         scope: LowerStaffClefReadbackScope,
     ) -> (String, Option<PreservingTransformationReceipt>) {
+        let captured = match &scope {
+            LowerStaffClefReadbackScope::BeamSafetyCaptured { capture, original_pitch_geometry } =>
+                Some((capture, original_pitch_geometry)),
+            _ => None,
+        };
         if crate::pipeline::joint_reading_course_active() {
-            if let LowerStaffClefReadbackScope::BeamSafetyCaptured(capture)=&scope {
+            if let Some((capture, _)) = captured {
                 capture.record(RepresentationStep::recorded(xml,xml,Vec::new()));
             }
             return (xml.to_owned(),None);
         }
         let spans = find_measure_spans(xml);
         if spans.is_empty() {
-            if let LowerStaffClefReadbackScope::BeamSafetyCaptured(capture) = &scope {
+            if let Some((capture, _)) = captured {
                 capture.record(RepresentationStep::recorded(xml, xml, Vec::new()));
             }
             return (xml.to_string(), None);
@@ -405,6 +418,7 @@ mod final_stem_direction;
                 &mut divisions,
                 &policy,
                 &mut local_edits,
+                |start| captured.and_then(|(_, positions)| positions.get(&(span.start + start))).copied(),
             );
             representation_edits.extend(local_edits.into_iter().map(|(range, text)|
                 (range.start + span.start..range.end + span.start, text)));
@@ -416,7 +430,7 @@ mod final_stem_direction;
             LedgerBoundedLowerStaffClefReadbackPreservingMint { _sealed: () }, xml, &out);
         assert!(xml == out || receipt.is_some(), "changed E054 requires preserving proof");
         let journal = RepresentationStep::recorded(xml, &out, representation_edits);
-        if let LowerStaffClefReadbackScope::BeamSafetyCaptured(capture) = &scope {
+        if let Some((capture, _)) = captured {
             capture.record(journal.clone());
         }
         let transport = RhythmicRepresentationTransport::ledger_clef(
@@ -436,6 +450,7 @@ mod final_stem_direction;
         divisions: &mut i64,
         scope: &LowerStaffClefReadbackScope,
         representation_edits: &mut Vec<(std::ops::Range<usize>, String)>,
+        original_pitch_at: impl Fn(usize) -> Option<ClefPitchObservation>,
     ) -> String {
         *divisions = extract_first_i64(measure, "divisions")
             .unwrap_or(*divisions)
@@ -518,6 +533,7 @@ mod final_stem_direction;
                     let positions = lower_staff_visible_group_positions(
                         &measure[pos..group_end],
                         *octave_display_shift,
+                        |start| original_pitch_at(pos + start),
                     );
                     if !positions.is_empty() {
                         let bass_ledgers = positions
@@ -738,6 +754,7 @@ mod final_stem_direction;
     fn lower_staff_visible_group_positions(
         group: &str,
         octave_shift: i64,
+        original_pitch_at: impl Fn(usize) -> Option<ClefPitchObservation>,
     ) -> Vec<ClefPitchObservation> {
         let mut positions = Vec::new();
         let mut scan = 0_usize;
@@ -754,7 +771,7 @@ mod final_stem_direction;
                 || note.contains("print-object='no'");
             let staff_two = extract_first_text(note, "staff").as_deref() == Some("2");
             if !hidden && staff_two && !note.contains("<rest") && note.contains("<pitch>")
-                && let Some(pitch) = observe_pitch(note) {
+                && let Some(pitch) = original_pitch_at(start).or_else(|| observe_pitch(note)) {
                     positions.push(pitch.shifted(octave_shift));
                 }
             scan = end;
@@ -853,7 +870,9 @@ mod final_stem_direction;
         use super::{
             ledger_bounded_lower_staff_clef_readback,
             LowerStaffClefReadbackScope,
+            RepresentationCapture,
         };
+        use std::collections::BTreeMap;
 
         #[test]
         fn standalone_pdf_clef_readback_transports_its_own_preserving_receipt() {
@@ -937,6 +956,37 @@ mod final_stem_direction;
             format!(
                 r#"<score-partwise><part id="P1"><measure number="1"><attributes><divisions>96</divisions><clef number="2"><sign>G</sign><line>2</line></clef></attributes></measure>{measures}</part></score-partwise>"#
             )
+        }
+
+        #[test]
+        fn beam_safety_reads_the_received_pitch_position_without_rewriting_the_note() {
+            let note = note("D", 3, 24).replace("<step>D</step>", "<step>D</step><alter>1</alter>");
+            let position = crate::clef_readability_observation::observe_written_pitch("E", 3).unwrap();
+            for preceding_measures in [0, 3] {
+                let prefix = (2..2 + preceding_measures).map(|label|
+                    format!(r#"<measure number="{label}"></measure>"#)
+                ).collect::<String>();
+                let label = 2 + preceding_measures;
+                let xml = score(&format!(r#"{prefix}<measure number="{label}">{note}</measure>"#));
+                let (physical, receipt) = ledger_bounded_lower_staff_clef_readback(
+                    &xml, LowerStaffClefReadbackScope::BeamSafety,
+                );
+                let mut probe = crate::master_state_identity::RenderTransitionReceipts::new();
+                probe.push_preserving(receipt, &physical);
+                probe.discard_unadopted(crate::master_state_identity::RenderDiscardReason::ReadOnlyProbe);
+                assert!(physical.contains("etuschlopf-ledger-bound-clef-readback"));
+
+                let original_pitch_geometry = BTreeMap::from([(xml.find("<note>").unwrap(), position)]);
+                let (with_geometry, receipt) = ledger_bounded_lower_staff_clef_readback(
+                    &xml,
+                    LowerStaffClefReadbackScope::BeamSafetyCaptured {
+                        capture: RepresentationCapture::default(),
+                        original_pitch_geometry,
+                    },
+                );
+                assert!(receipt.is_none());
+                assert_eq!(with_geometry, xml);
+            }
         }
 
         #[test]

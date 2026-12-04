@@ -2041,9 +2041,12 @@ RendererOutcome: observed_from_existing_writer_audit.\n",
         assert!(final_writer_outcome(&malformed).is_none());
     }
 
-    #[test]
-    fn committed_stem_directions_alone_close_the_full_corpus_write_proof() {
-        let root = test_dir("stem_directions");
+    fn manifest_for_committed_render_cause(
+        label: &str,
+        run_id: &str,
+        field: &str,
+    ) -> (PathBuf, CorpusRunValidation) {
+        let root = test_dir(label);
         let output = root.join(PROJECT_OUTPUT_DIR_RELATIVE);
         fs::create_dir_all(&output).expect("create output fixture");
         let version = env!("CARGO_PKG_VERSION");
@@ -2071,7 +2074,7 @@ RendererOutcome: observed_from_existing_writer_audit.\n",
         let cause = |value| {
             unaccounted.replacen(
                 "; RenderXmlWrite ja;",
-                &format!("; FinalStemDirectionsWritten {value}; RenderXmlWrite ja;"),
+                &format!("; {field} {value}; RenderXmlWrite ja;"),
                 1,
             )
         };
@@ -2086,14 +2089,23 @@ RendererOutcome: observed_from_existing_writer_audit.\n",
 
         let mut manifest = CorpusRunManifest::started(
             version,
-            "stem-direction-test".into(),
+            run_id.into(),
             100,
             vec![project.into()],
         );
         manifest.upsert_project(project_evidence(project, &result_path, &result, Some(0), true));
         manifest.finalize(200, file_evidence(&report).unwrap());
         manifest.write_atomic(&output.join(CORPUS_RUN_MANIFEST_FILE)).unwrap();
-        let checked = validate_manifest(&output, version);
+        (root, validate_manifest(&output, version))
+    }
+
+    #[test]
+    fn committed_stem_directions_alone_close_the_full_corpus_write_proof() {
+        let (root, checked) = manifest_for_committed_render_cause(
+            "stem_directions",
+            "stem-direction-test",
+            "FinalStemDirectionsWritten",
+        );
         assert!(checked.valid, "{}", checked.reason);
         assert!(checked.manifest.projects[0].stem_directions_written);
         assert!(!checked.manifest.sounding_event_mutation);
@@ -2103,57 +2115,11 @@ RendererOutcome: observed_from_existing_writer_audit.\n",
 
     #[test]
     fn committed_cursor_exchange_alone_close_the_full_corpus_write_proof() {
-        let root = test_dir("cursor_exchange");
-        let output = root.join(PROJECT_OUTPUT_DIR_RELATIVE);
-        fs::create_dir_all(&output).expect("create output fixture");
-        let version = env!("CARGO_PKG_VERSION");
-        let project = "Synthetic Score";
-        let unaccounted = result_text(
-            version,
-            project,
-            WriterFixture {
-                selected: true,
-                candidates: 0,
-                routes: 0,
-                forward_nodes: 0,
-                forward_duration: 0,
-                higher_beams: 0,
-                rest_anchors: 0,
-                clef_boundaries: 0,
-                visible_rests_before: 1,
-                visible_rests_after: 1,
-                notes_before: 4,
-                notes_after: 4,
-                render_write: true,
-                declared_music_mutation: false,
-            },
+        let (root, checked) = manifest_for_committed_render_cause(
+            "cursor_exchange",
+            "cursor-exchange-test",
+            "CursorExchangeWritten",
         );
-        let cause = |value| {
-            unaccounted.replacen(
-                "; RenderXmlWrite ja;",
-                &format!("; CursorExchangeWritten {value}; RenderXmlWrite ja;"),
-                1,
-            )
-        };
-        assert!(final_writer_outcome(&unaccounted).is_none());
-        assert!(final_writer_outcome(&cause("nein")).is_none());
-        assert!(final_writer_outcome(&cause("unknown")).is_none());
-        let result = cause("ja");
-        let result_path = output.join("Synthetic Score.result.txt");
-        fs::write(&result_path, &result).unwrap();
-        let report = output.join("corpus_emergence.result.txt");
-        fs::write(&report, "synthetic corpus").unwrap();
-
-        let mut manifest = CorpusRunManifest::started(
-            version,
-            "cursor-exchange-test".into(),
-            100,
-            vec![project.into()],
-        );
-        manifest.upsert_project(project_evidence(project, &result_path, &result, Some(0), true));
-        manifest.finalize(200, file_evidence(&report).unwrap());
-        manifest.write_atomic(&output.join(CORPUS_RUN_MANIFEST_FILE)).unwrap();
-        let checked = validate_manifest(&output, version);
         assert!(checked.valid, "{}", checked.reason);
         assert!(checked.manifest.projects[0].cursor_exchange_written);
         assert!(!checked.manifest.sounding_event_mutation);

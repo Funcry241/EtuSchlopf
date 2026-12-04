@@ -42,6 +42,7 @@ pub(crate) fn reset_joint_reading_course() {
     crate::audit_only::c3_diagnostics::reset();
     JOINT_READING_ACTIVE.store(false,JointOrdering::Relaxed);
     *JOINT_READING_ACCEPTED.lock().unwrap_or_else(|error|error.into_inner())=None;
+    reset_joint_render_custody();
 }
 fn joint_octave_course(solved: &c3_adapter::SolvedStaff, original: bool, end: c3_adapter::Q) -> Vec<(c3_adapter::Q,u8)> {
     let mut course=vec![(c3_adapter::Q::ZERO,0)];
@@ -376,7 +377,7 @@ fn validate_joint_tonal_closure(input:&JointReadingOwnerInput,source:&str,render
                 "Actual Render key does not close the C3 prospective tonal entry");
             let material = joint_render_custody_context().and_then(|context| context.material.ok());
             let step = RepresentationStep::recorded(source, source, Vec::new());
-            anyhow::ensure!(render_tonal_key_respelling_plans(&step,tonal,material.as_deref()).is_empty(),
+            anyhow::ensure!(regular_render_tonal_key_respelling_plans(&step,tonal,material.as_deref()).is_empty(),
                 "Actual Render contains unfinished admissible C3 spelling edits");
             return Ok(());
         }
@@ -393,6 +394,7 @@ fn validate_joint_tonal_closure(input:&JointReadingOwnerInput,source:&str,render
     Ok(())
 }
 fn validate_joint_reading_final_artifacts(master:&Path,render:&Path)->anyhow::Result<()> {
+    verify_committed_render_major_third(render)?;
     let accepted=JOINT_READING_ACCEPTED.lock().unwrap_or_else(|error|error.into_inner());
     let Some(accepted)=accepted.as_ref() else{return Ok(());};
     let mut improved=false;

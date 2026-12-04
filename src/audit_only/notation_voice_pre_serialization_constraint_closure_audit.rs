@@ -4363,6 +4363,77 @@ mod tests {
         (xml(voices), source_rows, occurrence_rows, occupancy_rows)
     }
 
+    fn fixture_baseline_voice_channels(
+        xml: &str,
+        source_rows: &[PreSerializationSourceAttackRow],
+    ) -> crate::structural_write_authority::FrozenSerializationVoiceChannelPlan {
+        let evidence = source_rows
+            .iter()
+            .enumerate()
+            .map(|(index, row)| crate::structural_write_authority::VoiceFreeFinalChordEvidenceRow {
+                fragment_id: index.saturating_add(1),
+                source_event_id: row.source_event_id,
+                attack_id: row.attack_id,
+                measure: row.measure,
+                raw_note_index: index,
+                onset: row.semantic_onset,
+                duration: 24,
+                pitch: row.pitch_midi,
+                staff: row.staff,
+                chord_syntax: false,
+                tie_start: false,
+                tie_stop: false,
+            })
+            .collect::<Vec<_>>();
+        let (canonical, _) =
+            crate::structural_write_authority::plan_canonical_final_chord_structure_once(
+                xml,
+                &evidence,
+            )
+            .expect("canonical FinalChord plan");
+        let frozen_attacks = source_rows
+            .iter()
+            .map(|row| crate::structural_write_authority::FrozenVoiceAttackEvidenceRow {
+                source_event_id: row.source_event_id,
+                attack_id: row.attack_id,
+                absolute_start: row.absolute_start,
+                absolute_end: row.absolute_end,
+                staff: row.staff,
+                technical_lane: row.technical_lane,
+            })
+            .collect::<Vec<_>>();
+        crate::structural_write_authority::build_frozen_serialization_voice_channels_for_canonical(
+            &canonical,
+            &frozen_attacks,
+        )
+        .expect("baseline voice channels")
+    }
+
+    fn fixture_materialization_safety_baseline() -> Vec<MaterializationSafetyBaselineBindingRow> {
+        vec![
+            MaterializationSafetyBaselineBindingRow {
+                source_event_id: 0,
+                channel: 1,
+                role_label: "upper_primary_run".to_string(),
+            },
+            MaterializationSafetyBaselineBindingRow {
+                source_event_id: 1,
+                channel: 2,
+                role_label: "upper_secondary_run".to_string(),
+            },
+            MaterializationSafetyBaselineBindingRow {
+                source_event_id: 2,
+                channel: 1,
+                role_label: "upper_primary_run".to_string(),
+            },
+            MaterializationSafetyBaselineBindingRow {
+                source_event_id: 3,
+                channel: 2,
+                role_label: "upper_secondary_run".to_string(),
+            },
+        ]
+    }
+
     #[test]
     fn current_canonical_primary_beam_owner_receipt_is_source_bound_and_primary_only() {
         let receipt = build_canonical_primary_beam_owner_receipt("1:101-2:102-3:103", 3)
@@ -4896,47 +4967,7 @@ mod tests {
     fn metric_line_baseline_overlay_rebinds_only_candidate_sources_without_global_replan() {
         let (xml, source_rows, occurrence_rows, occupancy_rows) =
             clean_fixture(["1", "3", "1", "3"]);
-        let evidence = source_rows
-            .iter()
-            .enumerate()
-            .map(|(index, row)| crate::structural_write_authority::VoiceFreeFinalChordEvidenceRow {
-                fragment_id: index.saturating_add(1),
-                source_event_id: row.source_event_id,
-                attack_id: row.attack_id,
-                measure: row.measure,
-                raw_note_index: index,
-                onset: row.semantic_onset,
-                duration: 24,
-                pitch: row.pitch_midi,
-                staff: row.staff,
-                chord_syntax: false,
-                tie_start: false,
-                tie_stop: false,
-            })
-            .collect::<Vec<_>>();
-        let (canonical, _) =
-            crate::structural_write_authority::plan_canonical_final_chord_structure_once(
-                &xml,
-                &evidence,
-            )
-            .expect("canonical FinalChord plan");
-        let frozen_attacks = source_rows
-            .iter()
-            .map(|row| crate::structural_write_authority::FrozenVoiceAttackEvidenceRow {
-                source_event_id: row.source_event_id,
-                attack_id: row.attack_id,
-                absolute_start: row.absolute_start,
-                absolute_end: row.absolute_end,
-                staff: row.staff,
-                technical_lane: row.technical_lane,
-            })
-            .collect::<Vec<_>>();
-        let baseline =
-            crate::structural_write_authority::build_frozen_serialization_voice_channels_for_canonical(
-                &canonical,
-                &frozen_attacks,
-            )
-            .expect("baseline voice channels");
+        let baseline = fixture_baseline_voice_channels(&xml, &source_rows);
         let mut projection =
             build_notation_voice_pre_serialization_constraint_closure_audit_projection(
                 &xml,
@@ -4972,47 +5003,7 @@ mod tests {
     fn upstream_lineage_preservation_accepts_uniform_pre_lane_voice_without_using_current_voice_labels() {
         let (xml, source_rows, occurrence_rows, occupancy_rows) =
             clean_fixture(["71", "72", "73", "74"]);
-        let evidence = source_rows
-            .iter()
-            .enumerate()
-            .map(|(index, row)| crate::structural_write_authority::VoiceFreeFinalChordEvidenceRow {
-                fragment_id: index.saturating_add(1),
-                source_event_id: row.source_event_id,
-                attack_id: row.attack_id,
-                measure: row.measure,
-                raw_note_index: index,
-                onset: row.semantic_onset,
-                duration: 24,
-                pitch: row.pitch_midi,
-                staff: row.staff,
-                chord_syntax: false,
-                tie_start: false,
-                tie_stop: false,
-            })
-            .collect::<Vec<_>>();
-        let (canonical, _) =
-            crate::structural_write_authority::plan_canonical_final_chord_structure_once(
-                &xml,
-                &evidence,
-            )
-            .expect("canonical FinalChord plan");
-        let frozen_attacks = source_rows
-            .iter()
-            .map(|row| crate::structural_write_authority::FrozenVoiceAttackEvidenceRow {
-                source_event_id: row.source_event_id,
-                attack_id: row.attack_id,
-                absolute_start: row.absolute_start,
-                absolute_end: row.absolute_end,
-                staff: row.staff,
-                technical_lane: row.technical_lane,
-            })
-            .collect::<Vec<_>>();
-        let baseline =
-            crate::structural_write_authority::build_frozen_serialization_voice_channels_for_canonical(
-                &canonical,
-                &frozen_attacks,
-            )
-            .expect("baseline voice channels");
+        let baseline = fixture_baseline_voice_channels(&xml, &source_rows);
         let mut projection =
             build_notation_voice_pre_serialization_constraint_closure_audit_projection(
                 &xml,
@@ -5053,47 +5044,7 @@ mod tests {
         {
             row.pre_lane_voice = voice.to_string();
         }
-        let evidence = source_rows
-            .iter()
-            .enumerate()
-            .map(|(index, row)| crate::structural_write_authority::VoiceFreeFinalChordEvidenceRow {
-                fragment_id: index.saturating_add(1),
-                source_event_id: row.source_event_id,
-                attack_id: row.attack_id,
-                measure: row.measure,
-                raw_note_index: index,
-                onset: row.semantic_onset,
-                duration: 24,
-                pitch: row.pitch_midi,
-                staff: row.staff,
-                chord_syntax: false,
-                tie_start: false,
-                tie_stop: false,
-            })
-            .collect::<Vec<_>>();
-        let (canonical, _) =
-            crate::structural_write_authority::plan_canonical_final_chord_structure_once(
-                &xml,
-                &evidence,
-            )
-            .expect("canonical FinalChord plan");
-        let frozen_attacks = source_rows
-            .iter()
-            .map(|row| crate::structural_write_authority::FrozenVoiceAttackEvidenceRow {
-                source_event_id: row.source_event_id,
-                attack_id: row.attack_id,
-                absolute_start: row.absolute_start,
-                absolute_end: row.absolute_end,
-                staff: row.staff,
-                technical_lane: row.technical_lane,
-            })
-            .collect::<Vec<_>>();
-        let baseline =
-            crate::structural_write_authority::build_frozen_serialization_voice_channels_for_canonical(
-                &canonical,
-                &frozen_attacks,
-            )
-            .expect("baseline voice channels");
+        let baseline = fixture_baseline_voice_channels(&xml, &source_rows);
         let mut projection =
             build_notation_voice_pre_serialization_constraint_closure_audit_projection(
                 &xml,
@@ -5125,28 +5076,7 @@ mod tests {
     fn materialization_safety_conjunction_proves_uniform_split_metric_line_without_write() {
         let (xml, source_rows, occurrence_rows, occupancy_rows) =
             clean_fixture(["1", "3", "1", "3"]);
-        let baseline = vec![
-            MaterializationSafetyBaselineBindingRow {
-                source_event_id: 0,
-                channel: 1,
-                role_label: "upper_primary_run".to_string(),
-            },
-            MaterializationSafetyBaselineBindingRow {
-                source_event_id: 1,
-                channel: 2,
-                role_label: "upper_secondary_run".to_string(),
-            },
-            MaterializationSafetyBaselineBindingRow {
-                source_event_id: 2,
-                channel: 1,
-                role_label: "upper_primary_run".to_string(),
-            },
-            MaterializationSafetyBaselineBindingRow {
-                source_event_id: 3,
-                channel: 2,
-                role_label: "upper_secondary_run".to_string(),
-            },
-        ];
+        let baseline = fixture_materialization_safety_baseline();
         let mut projection =
             build_notation_voice_pre_serialization_constraint_closure_audit_projection(
                 &xml,
@@ -5200,28 +5130,7 @@ mod tests {
         let (xml, mut source_rows, occurrence_rows, occupancy_rows) =
             clean_fixture(["1", "3", "1", "3"]);
         source_rows[1].pre_lane_voice = "2".to_string();
-        let baseline = vec![
-            MaterializationSafetyBaselineBindingRow {
-                source_event_id: 0,
-                channel: 1,
-                role_label: "upper_primary_run".to_string(),
-            },
-            MaterializationSafetyBaselineBindingRow {
-                source_event_id: 1,
-                channel: 2,
-                role_label: "upper_secondary_run".to_string(),
-            },
-            MaterializationSafetyBaselineBindingRow {
-                source_event_id: 2,
-                channel: 1,
-                role_label: "upper_primary_run".to_string(),
-            },
-            MaterializationSafetyBaselineBindingRow {
-                source_event_id: 3,
-                channel: 2,
-                role_label: "upper_secondary_run".to_string(),
-            },
-        ];
+        let baseline = fixture_materialization_safety_baseline();
         let mut projection =
             build_notation_voice_pre_serialization_constraint_closure_audit_projection(
                 &xml,

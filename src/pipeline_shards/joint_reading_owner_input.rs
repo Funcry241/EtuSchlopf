@@ -5,6 +5,7 @@ pub(crate) struct JointReadingOwnerInput {
     source: std::sync::Arc<str>,
     heads: Vec<JointReadingOwnerHead>,
     groups: Vec<JointReadingOwnerGroup>,
+    opening_tonality: SeedOpeningTonality,
     tonal: TonalSpellingDecision,
     unknown_groups: BTreeMap<String, String>,
 }
@@ -35,6 +36,16 @@ pub(crate) struct JointReadingOwnerHead {
     pub(crate) diatonic: i32,
     pub(crate) continuation: bool,
     source_span: std::ops::Range<usize>,
+    early_diatonic: Option<EarlyDiatonicSpellings>,
+    // Recorded only when the same bound Render input is observed by C3.
+    // Existing receipt continuations carry this span as report evidence.
+    u1a_c3_span: Option<std::ops::Range<usize>>,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct EarlyDiatonicSpellings {
+    original: (&'static str, i32, i32),
+    target: (&'static str, i32, i32),
 }
 
 impl JointReadingOwnerInput {
@@ -126,16 +137,9 @@ impl JointReadingOwnerInput {
             .filter(|attack| attack.exists).count(), "Joint reading retained source binding is ambiguous");
         anyhow::ensure!(retained.values().map(|(_, attack)| *attack).collect::<BTreeSet<_>>().len() == retained.len(),
             "Joint reading retained attack binding is ambiguous");
-        let tonal = derive_tonal_spelling_decision(source, &notes);
-        let spelling = tonal.selected_profile
-            .filter(|_| tonal.scorewide_attempted || tonal.final_section.is_some())
-            .map(|profile| {
-            functional_respelling_plans_for_tonal_frame_from_measure(source,
-                profile.fifths, profile.tonic, profile.minor,
-                tonal.final_section.as_ref().map(|section| section.boundary_measure))
-        }).unwrap_or_default();
-        let by_spelling = spelling.iter().map(|plan| (plan.note_start, plan)).collect::<BTreeMap<_, _>>();
-        anyhow::ensure!(by_spelling.len() == spelling.len(), "Joint reading spelling plan is ambiguous");
+        let seed = &candidate.midi_seed_stats.rhythmic_courses;
+        let opening_tonality = seed.opening_tonality().clone();
+        let tonal = derive_carried_tonal_spelling_decision(source, &notes, &opening_tonality);
         let mut heads = Vec::new();
         let mut by_start = BTreeMap::new();
         for (note, fragment) in notes.iter().zip(&observed) {
@@ -144,6 +148,8 @@ impl JointReadingOwnerInput {
                 .ok_or_else(|| anyhow!("Joint reading pitched container has no received source occurrence"))?;
             let (source_event_id, attack_id) = *retained.get(&original_source)
                 .ok_or_else(|| anyhow!("Joint reading original source has no retained attack identity"))?;
+            let early_diatonic = seed.early_diatonic_spelling(original_source)
+                .map(|(original, target)| EarlyDiatonicSpellings { original, target });
             use crate::midi::notation_time::NotationEventKind;
             let grace_host = match candidate.midi_seed_stats.notation_time.event(original_source)?.kind {
                 NotationEventKind::Grace { host } if fragment.is_grace && fragment.duration == 0 =>
@@ -151,15 +157,7 @@ impl JointReadingOwnerInput {
                 NotationEventKind::Regular if !fragment.is_grace && fragment.duration > 0 => None,
                 _ => anyhow::bail!("Joint reading fragment disagrees with its received grace or rhythmic role"),
             };
-            let (step, octave) = if let Some(plan) = by_spelling.get(&note.note_start) {
-                anyhow::ensure!(plan.note_end == note.note_end,
-                    "Joint reading spelling plan belongs to another note container");
-                (plan.step, plan.octave)
-            } else { (pitch.step.as_str(), pitch.octave) };
-            let step = match step { "C" => 0, "D" => 1, "E" => 2, "F" => 3,
-                "G" => 4, "A" => 5, "B" => 6, _ => anyhow::bail!("Unknown diatonic spelling") };
-            let diatonic = octave.checked_mul(7).and_then(|v| v.checked_add(step))
-                .ok_or_else(|| anyhow!("Joint reading diatonic position overflow"))?;
+            let diatonic = render_diatonic_position(&pitch.step, pitch.octave)?;
             anyhow::ensure!(by_start.insert(note.note_start, heads.len()).is_none(),
                 "Joint reading source note container is ambiguous");
             heads.push(JointReadingOwnerHead { source_event_id, grace_host, attack_id,
@@ -167,15 +165,41 @@ impl JointReadingOwnerInput {
                     .ok_or_else(|| anyhow!("Joint reading note has no structural measure"))?,
                 onset: fragment.onset, duration: fragment.duration,
                 staff: fragment.staff.clone(), visible: fragment.visible, diatonic,
-                continuation: fragment.tie_stop, source_span: note.note_start..note.note_end });
+                continuation: fragment.tie_stop, source_span: note.note_start..note.note_end,
+                early_diatonic, u1a_c3_span: None });
         }
         anyhow::ensure!(by_origin.is_empty(), "Joint reading original pitched occurrence was not consumed");
-        Ok(Self { source: std::sync::Arc::from(source), heads, groups: Vec::new(), tonal,
-            unknown_groups: BTreeMap::new() })
+        let mut input = Self { source: std::sync::Arc::from(source), heads, groups: Vec::new(), opening_tonality, tonal,
+            unknown_groups: BTreeMap::new() };
+        if let Some(profile) = input.tonal.selected_profile
+            .filter(|_| input.tonal.scorewide_attempted || input.tonal.final_section.is_some())
+        {
+            use crate::arrangement::representation_transport::RepresentationStep;
+
+            // Read the original spelling only after the actual Master heads
+            // and their source attacks are bound. The plan changes positions
+            // for C3's comparison; the bound document and spans stay intact.
+            let step = RepresentationStep::recorded(source, source, Vec::new());
+            let planning_notes = tonal_planning_notes(&step, Some(&input))?;
+            let spelling = functional_respelling_plans_from_notes(source, &planning_notes,
+                profile.fifths, profile.tonic, profile.minor,
+                input.tonal.final_section.as_ref().map(|section| section.boundary_measure), None);
+            for plan in spelling {
+                let index = by_start.remove(&plan.note_start)
+                    .ok_or_else(|| anyhow!("Joint reading spelling plan is ambiguous or has no original head"))?;
+                let head = &mut input.heads[index];
+                anyhow::ensure!(head.source_span.end == plan.note_end,
+                    "Joint reading spelling plan belongs to another note container");
+                head.diatonic = render_diatonic_position(plan.step, plan.octave)?;
+            }
+        }
+        Ok(input)
     }
 
     fn from_candidate(candidate: &SolverCandidate) -> anyhow::Result<Self> {
         let mut input = Self::from_carried_material(candidate)?;
+        anyhow::ensure!(input.tonal.decision.reason != "seed_opening_carrier_mismatch",
+            "C3 cannot bind the carried Seed opening tonality to the current Master document");
         let capture = candidate.master_state.actual_beam_capture()
             .ok_or_else(|| anyhow!("Joint reading actual beam producer has not executed"))?
             .as_ref().map_err(|reason| anyhow!("Joint reading beam custody unavailable: {reason}"))?;

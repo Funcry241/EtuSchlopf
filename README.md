@@ -12,24 +12,17 @@ MuseScore-Partitur entstehen.
 
 ## Stand der Notenausgabe
 
-Der Quellstand **r2086 / 0.10.1839** bündelt die technischen Ausgaben des
-Launchers unter `target/etuschlopf_outputs/`. Alle 58 PDF-Seiten des
-Windows-Vollkorpus sind pixelgleich mit der Galerie r2082. EtuSchlopf
-richtet Notenhälse in belegten Halteketten und bei freien Vierteln und
-Halben aus. Eindeutig geordnete Einzelköpfe verschiedener Stimmen
-erhalten getrennte Hälse.
-[Windows-Abnahme r2086](docs/evidence/r2086/README.md) ·
-[Änderungsprotokoll](CHANGELOG.md#r2086--0101839) ·
-[Vorher-Nachher-Ausschnitte für Schubert und Mozart](docs/images/forum/README.md#halsrichtung-in-r2077-und-r2078)
+Der Quellstand **r2097 / 0.10.1839** ist unter Windows geprüft. Die
+Galerie enthält die 15 Partituren mit 58 Seiten aus diesem Lauf.
+Bei Schuberts Deutschem Tanz in As-Dur zeigen die Hälse der gebundenen
+Melodienote im Auftakt und am Beginn des ersten Volltakts nach unten.
 
-[![Schubert, geänderte Notenhälse in Halteketten](docs/images/forum/schubert-halsrichtung-r2076-r2077.png)](docs/images/forum/README.md#halsrichtung-in-r2077-und-r2078)
-
-Die Galerie zeigt 15 Partituren aus der Windows-Abnahme **r2082**.
-Die Windows-Vorschau hat den geprüften Stand **r2082**.
 [Galerie](docs/examples/README.md#notenbilder) ·
-[Windows-Vorschau r2082](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2082-windows-preview) ·
-[Prüfnachweis zur Windows-EXE](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2082-windows-preview/Windows-Pruefnachweis-r2082.json) ·
-[Frühere Prüfbelege](docs/examples/README.md#ältere-stände)
+[Windows-Vollkorpus](docs/evidence/r2097/README.md) ·
+[Windows-x64-Vorschau](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2097-windows-preview) ·
+[Prüfnachweis zur Windows-EXE](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2097-windows-preview/Windows-Pruefnachweis-r2097.json)
+
+[![Schubert, Deutscher Tanz in As-Dur](docs/images/schubert-d783-no15-p18-r2097-seite1.png)](docs/examples/schubert-d783-no15-p18-r2097.pdf)
 
 <a name="dein-erstes-stück"></a>
 

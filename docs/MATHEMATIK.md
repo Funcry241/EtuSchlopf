@@ -372,15 +372,22 @@ Am rechten Rand muss ein belegter Einsatz dieselbe Linie fortsetzen. EtuSchlopf 
 
 ### 6.4 Welche Stimmfortsetzung ist erzwungen?
 
-Die endenden Linien A, B und C sollen je eine andere neue Note aus X, Y und Z erhalten. A kann alle drei erreichen. B und C können jeweils nur Y und Z erreichen. Diese beiden Linien brauchen Y und Z zusammen, also ist A → X erzwungen. B erhält je nach zulässigem Plan Y oder Z. Der endliche Heiratssatz von Philip Hall erklärt diese Belegung.<a name="beleg-6-4-hall"></a><sup><a href="#quelle-hall">[5]</a></sup>
+Drei Linien enden auf A, B und C. An derselben Grenze setzen X, Y und Z ein. A kann jede neue Note erreichen. Die gebundenen Rollen erlauben B und C jeweils Y oder Z. Ein *perfektes Matching* ordnet jeder endenden Linie genau eine neue Note zu und umgekehrt.
 
-Sei $P$ die Menge der zulässigen Stimmpläne und $E(p)$ die Menge der Anschlüsse eines Plans.
+| Zulässige Paarung | Anschluss von A | Anschluss von B | Anschluss von C |
+|---|---|---|---|
+| 1 | X | Y | Z |
+| 2 | X | Z | Y |
+
+B und C schöpfen mit Y und Z ihre gemeinsame Nachbarmenge aus. Damit ist A → X erzwungen, wie der endliche Heiratssatz von Philip Hall zeigt.<a name="beleg-6-4-hall"></a><sup><a href="#quelle-hall">[5]</a></sup> Die Tabelle belegt beide Fortsetzungen für B. Überspannt eine Note mehrere Einsätze, gelten die Zeit- und Randbedingungen der ganzen Passage für denselben Plan.
+
+Sei $P$ die Menge aller im lokalen Modell zulässigen Stimmpläne und $E(p)$ die Menge der darin realisierten Anschlüsse. Für eine Beziehung $e$ gilt
 
 ```math
 e\text{ ist im Modell erzwungen}\quad\Longleftrightarrow\quad P\ne\varnothing\ \land\ \forall p\in P:\ e\in E(p).
 ```
 
-Die lokale Suche hält die Umgebung fest und prüft Zeit, Rollen, Pausen, Verbindungen und gebundene Randnachbarn. Für einen Zwang braucht sie einen zulässigen Plan mit dem Anschluss und eine abgeschlossene Suche ohne Gegenplan. Zwei gegensätzliche Zeugen genügen bei Mehrdeutigkeit. Eine leere Lösungsmenge oder ein ausgeschöpftes Budget lässt den Zwang offen. Der Suchkern verwirft widersprüchliche Teilpläne per Backtracking.<a name="beleg-6-4-suche"></a><sup><a href="#quelle-backtrack">[8]</a></sup> [Suchkern und synthetische Gegenprobe](../src/structural_write_authority/exact_voice_passages.rs) · [Modellgrenzen](selector_derivation_contract_exact_voice_passages.md)
+Die lokale Suche hält die Umgebung fest und prüft für zwei gebundene Noten beide Belegungen, im selben oder in verschiedenen Ausgabekanälen. Sie berücksichtigt notierte und klingende Zeit, Rollen, Pausen, vorhandene Verbindungen und gebundene Randnachbarn. Zwei gegensätzliche Zeugen belegen Mehrdeutigkeit. Zwang verlangt einen positiven Zeugen und den vollständigen Ausschluss von Gegenplänen. Bei leerer Lösungsmenge oder ausgeschöpftem Suchbudget bleibt der Zwang offen. Backtracking erweitert Teilpläne und kehrt bei einem Widerspruch zum letzten Entscheidungspunkt zurück.<a name="beleg-6-4-suche"></a><sup><a href="#quelle-backtrack">[8]</a></sup> [Suchkern und synthetische Gegenprobe](../src/structural_write_authority/exact_voice_passages.rs) · [Modellgrenzen](selector_derivation_contract_exact_voice_passages.md)
 
 <a name="kapitel-6-5"></a>
 <a name="notationszeit-haltebögen-und-handzuordnung"></a>
@@ -718,7 +725,7 @@ Der Korpusnachweis unterscheidet zwischen einer beobachteten Render-Materialisie
 
 ## 8 Stimmfortsetzungen prüfen
 
-Zwei zeitlich gebundene Noten können im selben Ausgabekanal liegen, wenn eine zulässige Stimmzuordnung beide verbindet. Die Gegenprobe hält den Kontext der Passage fest und sucht jeweils nach einer Lösung mit gleichem und mit unterschiedlichem Kanal. Ein erzwungener Anschluss verlangt einen gültigen Zeugen für die Verbindung und einen vollständigen Ausschluss der Gegenlage. Die zuständige musikalische Regel prüft die Übernahme und den Erhalt bereits gebundener Anschlüsse. [Suchraum und Prüfung positiver Zeugen](selector_derivation_contract_exact_voice_passages.md)
+Zwei zeitlich gebundene Noten können denselben Ausgabekanal belegen, wenn eine zulässige Stimmzuordnung beide verbindet. Die Gegenprobe und ihre Beweisgrenzen stehen in [Kapitel 6.4](#kapitel-6-4). Die zuständige musikalische Regel prüft die Übernahme und den Erhalt bereits gebundener Anschlüsse. [Suchraum und Prüfung positiver Zeugen](selector_derivation_contract_exact_voice_passages.md)
 
 <a name="kapitel-9"></a>
 <a name="korpusprüfung-und-grenzen"></a>
@@ -748,7 +755,11 @@ Welche Anschlüsse bleiben bei verändertem Tempo und veränderter Artikulation 
 
 ### 10.2 Stimme und Hand über eine Passage
 
-Welche Stimmfortsetzungen und Handzuordnungen kommen in jedem zulässigen gemeinsamen Plan vor? Für eine erzwungene Zuordnung braucht es einen vollständigen Plan und den Ausschluss aller Gegenpläne. Zwei zulässige Pläne mit entgegengesetzter Zuordnung belegen Mehrdeutigkeit. [Bestehende Prüfung lokaler Stimmfortsetzungen](#kapitel-6-4)<a name="beleg-10-2-stimmen"></a><a name="beleg-10-2-satz"></a><a name="beleg-10-2-matching"></a><a name="beleg-10-2-zertifikate"></a><sup> <a href="#quelle-cluster-and-separate">[37]</a> <a href="#quelle-engravinggnn">[38]</a> <a href="#quelle-openai-113">[41]</a> <a href="#quelle-koops">[18]</a> <a href="#quelle-flippo-sidorov">[19]</a></sup>
+Offen ist, welche Stimmfortsetzungen erhalten bleiben, wenn die Handzuordnung über eine ganze Passage mitgeprüft wird.
+
+Für Anschlüsse im zeitlichen Belegungsgraphen sollen die Nachweise aus [Kapitel 6.4](#kapitel-6-4) als prüfbare Zertifikate vorliegen. Koops und Mitautoren behandeln Nachweise für Optimalität und Unlösbarkeit in der pseudo-booleschen Optimierung, Flippo, Sidorov und Mitautoren in Constraint-Programmen.<a name="beleg-10-2-zertifikate"></a><sup><a href="#quelle-koops">[18]</a> <a href="#quelle-flippo-sidorov">[19]</a></sup>
+
+Foscarin, Karystinaios und ihre Mitautoren unterscheiden Akkordzugehörigkeit, Stimmfortsetzung und Notensystem.<a name="beleg-10-2-stimmen"></a><sup><a href="#quelle-cluster-and-separate">[37]</a></sup> Eine Folgearbeit betrachtet mehrere Satzentscheidungen gemeinsam.<a name="beleg-10-2-satz"></a><sup><a href="#quelle-engravinggnn">[38]</a></sup> Das OpenAI-Manuskript approximiert die Anzahl perfekter Matchings.<a name="beleg-10-2-matching"></a><sup><a href="#quelle-openai-113">[41]</a></sup> Für einzelne Linien ist entscheidend, welche Kanten alle zulässigen Pläne gemeinsam haben.
 
 <a name="kapitel-10-3"></a>
 
