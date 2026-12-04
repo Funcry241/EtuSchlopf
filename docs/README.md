@@ -23,6 +23,6 @@ Unter Windows wurde **r2067 / 0.10.1839** im Vollkorpus mit 15 Partituren und 58
 | Sicherheitslücke melden | [Sicherheitsrichtlinie](SECURITY.md) |
 | Umgang miteinander und Moderation | [Verhaltenskodex](CODE_OF_CONDUCT.md) |
 | Bedienhürden und bekannte Grenzen | [Barrierefreiheit](ACCESSIBILITY.md) |
-| Welche Mathematik wo genutzt wird und was das Notenbild ändert | [Kapitelübersicht](MATHEMATIK.md) · [Native Pausenlage](MATHEMATIK.md#native-pausenlage-r2070) · [Nebenstimmenpausen](MATHEMATIK.md#kapitel-6-20) |
+| Welche Mathematik wo genutzt wird und was das Notenbild ändert | [Kapitelübersicht](MATHEMATIK.md) · [Native Pausenlage](MATHEMATIK.md#kapitel-6-21) · [Nebenstimmenpausen](MATHEMATIK.md#kapitel-6-20) |
 | Quellstand, Vollkorpus und Windows-Abnahme prüfen | [Vollkorpus r2076](evidence/r2076/README.md) · [Einzelbeleg r2070](evidence/r2070/README.md) · [Vollkorpus r2067](evidence/r2067/README.md) |
 | Lizenzen und Fremdkomponenten | [Fremdlizenzhinweise](THIRD_PARTY_NOTICES.md) und [Musikquellen](examples/README.md#quellen-und-rechte) |
