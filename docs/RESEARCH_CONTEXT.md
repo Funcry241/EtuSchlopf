@@ -76,3 +76,12 @@ Die [mathematischen Verfahren](MATHEMATIK.md) zeigen getrennt,
 welche Optimierungen, symbolischen Bedingungen und Herkunftsprüfungen im Code
 stehen. Aktuelle Forschung ist hier eine überprüfte Einordnung mit expliziter
 Rollenangabe, keine rückwirkend erfundene Entstehungsgeschichte.
+
+<a name="fermate"></a>
+
+<details>
+<summary>Ein Versuch mit zwei Gläsern</summary>
+
+Klopfe mit einem Löffel zweimal gegen dasselbe Glas. Beim zweiten Mal halte den Rand mit der Hand fest. Schon hast du zwei hörbar verschiedene Antworten auf denselben kleinen Schlag.
+
+</details>

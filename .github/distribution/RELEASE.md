@@ -14,10 +14,10 @@ Dateiprüfsummen für alle Stücke.
 
 Das [Windows-Paket](../workflows/windows-download-r2097.yml) verwendet
 2.386 Dateien anhand des veröffentlichten Quellinventars. Der Build prüft
-die Quelldateien gegen die Windows-Abnahme und die sechs redaktionellen
-Begleitdateien gegen die ausgewiesenen öffentlichen Fassungen. Für die
-öffentliche Mathematik-Seite überprüft er außerdem die einzelne Anpassung
-der Prüfsumme in der Änderungsliste.
+die Quelldateien gegen die Windows-Abnahme und die redaktionellen
+Begleitdateien gegen die im Abnahmebeleg ausgewiesenen öffentlichen
+Fassungen. Für die öffentliche Mathematik-Seite überprüft er außerdem
+die einzelne Anpassung der Prüfsumme in der Änderungsliste.
 Es baut mit Rust 1.98.0 für
 `x86_64-pc-windows-msvc` auf dem Runner `windows-2025`. Der Prüfnachweis
 bindet den getesteten Commit, das Inventar, den angenommenen Take,
@@ -52,3 +52,12 @@ Das Startpaket enthält MIDI und WAV aus dem bisherigen öffentlichen
 Beispiel. Der Workflow prüft die SHA-256-Prüfsumme des Eingabearchivs
 und erzeugt das Beispiel-PDF mit der geprüften EXE. [Erster Start](../README.md#dein-erstes-stück) ·
 [Skript für das Startbeispiel](start-example.ps1)
+
+<a name="fermate"></a>
+
+<details>
+<summary>Die Generalpause vor dem ersten Ton</summary>
+
+Deckel auf. Bank zurechtrücken. Einmal tief Luft holen. Das kleine Stück vor dem Stück steht in keinem Download.
+
+</details>

@@ -161,11 +161,21 @@
     }
   },
   "public_document_substitutions": {
-    "README.md": "405c3afd4cfd3674be6693edaa501796a371ed7a843988d7617ea289c2c90245",
-    "docs/MATHEMATIK.md": "ce91870ea1574173bf07dc45c4c1e01a4de3fbe2fd8c91b3114b5048da764a77",
-    "docs/README.md": "759bbfaf7b8fed25efc1571b10d417bea2a62a3a90f6b3080184c26c886e2d6a",
-    "docs/THIRD_PARTY_NOTICES.md": "a3fa2558383f78a81caf75123d6cdc5c422ee85e1df59b6ec42f031b47bcfef1",
+    "README.md": "85b94a511488d8af1797021fea659d7b93cb63c553ea4659355284deaa9592d2",
+    "docs/ACCESSIBILITY.md": "050873dfe4ddb588b80f81fad329dcf598ea3b2366b6fd7f22cec56a779de936",
+    "docs/CODE_OF_CONDUCT.md": "475230871b65095ad2fc151c093562f9e2d9b4b0031cf13bf358ce809b1365ea",
+    "docs/CONTRIBUTING.md": "b365c792d91bb4370ac1a665a7e13c46d2597fab3357835b29a10b5b8a151168",
+    "docs/MATHEMATIK-VOLLKORPUS.md": "93b8ef0ba78ac471c86ad88aac5bac2ab6845cc5a46a98d6ddd018120ce59f92",
+    "docs/MATHEMATIK.md": "b9c2b0e0381fd2178531b589d04f26f02ff43e20a5b830eae1ee376870e554a8",
+    "docs/README.md": "8d7ab7b5bf453d839ef8857bdb8ffc6a052f65bdf8e3f8d1541341e86e857c9a",
+    "docs/SECURITY.md": "352764b37f1be00e9cf95dac286dc4772150ff0ab0f91549dbf2762ee658e987",
+    "docs/THIRD_PARTY_NOTICES.md": "932ac0b5c6dd3239b8f63e24023e01cd5c3f4463c60d40d605cbb3896ca3df49",
     "docs/assistant_memory/050_aktueller_stand.md": "3ac8b4e50f8e9ab51d8ca328efb1876c4a32c11ac558ef8f1191cfad306fe18d",
-    "docs/community/repository_description.txt": "82b4d100b110d124deeff8b6b7d5bb58153d5d6bd7b623982f13d040e4ba9c12"
+    "docs/community/GITHUB_PUBLISHING.md": "443bca2708712c6a21d1c4cbb7b249582bc1eece65609142f40fef0520ed3bf8",
+    "docs/community/repository_description.txt": "82b4d100b110d124deeff8b6b7d5bb58153d5d6bd7b623982f13d040e4ba9c12",
+    "tools/assistant_diagnostics/DIAGNOSE_CHECKLISTE.md": "70de704d478dfd284de5125232ef9fd050cdd423e5a5d53952e1d6930b4f40b5",
+    "tools/assistant_diagnostics/README.md": "ebe56b20e802dc168fcb53db91e99405241c5ff7c77aaabb4c59f1ea6a190b1d",
+    "tools/assistant_diagnostics/engraving_check/README.md": "984da3096a5d988b49f28e73d66c9a722166a77edcf51db482b01b3f6b9ed33d",
+    "tools/satzfix_renderer/README.md": "d648cb905c5009c2dcc6737fb4c810757f3d81617f9e0d2c88f969b3c0bd26b1"
   }
 }

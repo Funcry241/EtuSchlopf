@@ -29,11 +29,15 @@ Die auf GitHub gepflegte Mathe-Seite hat eine eigene redaktionelle Fassung.
 Der Build prüft diese Fassung mit ihrem FNV-1a-64-Wert. In der
 Änderungsliste des öffentlichen Checkouts ist dafür genau ein Wert angepasst.
 Die Änderungsliste des angenommenen Pakets ist im Beleg unverändert enthalten.
+Der Windows-Download verweist auf den geprüften Git-Tag. Auf `main`
+sind zusätzlich die musikalischen Fermaten in den Dokumentseiten enthalten.
 
 | Mathe-Datei | FNV-1a 64 |
 | --- | --- |
 | Angenommenes Paket | `ed4e0d73c6927e00` |
-| Öffentlicher Checkout | `361fa44c478a8adf` |
+| Git-Tag des Windows-Downloads | `361fa44c478a8adf` |
+| `main` mit Fermaten | `a7925ba3098e14d1` |
 
 [Originale Änderungsliste](accepted-take-change-class.txt) ·
-[Vergleich der Änderungslisten](public-math-change-class.diff)
+[Vergleich der Änderungslisten für `main`](public-math-change-class.diff) ·
+[Beleg am Git-Tag](https://github.com/Funcry241/EtuSchlopf/blob/v0.10.1839-r2097-windows-preview/docs/evidence/r2097/README.md)

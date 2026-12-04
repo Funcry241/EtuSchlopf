@@ -101,6 +101,18 @@ RELEASE_PUBLIC_DOCUMENTS = {
     "docs/assistant_memory/050_aktueller_stand.md",
     "docs/community/repository_description.txt",
 }
+R2097_FERMATE_DOCUMENTS = {
+    "docs/ACCESSIBILITY.md",
+    "docs/CODE_OF_CONDUCT.md",
+    "docs/CONTRIBUTING.md",
+    "docs/MATHEMATIK-VOLLKORPUS.md",
+    "docs/SECURITY.md",
+    "docs/community/GITHUB_PUBLISHING.md",
+    "tools/assistant_diagnostics/DIAGNOSE_CHECKLISTE.md",
+    "tools/assistant_diagnostics/README.md",
+    "tools/assistant_diagnostics/engraving_check/README.md",
+    "tools/satzfix_renderer/README.md",
+}
 TAKE_CHANGE_CLASS = "src/build_gate/take_change_class.txt"
 
 
@@ -128,9 +140,12 @@ def verified_r2097_change_class(public, expected_checksum, math_public):
 
 
 def verified_public_files(public, revision, expected, substitutions):
+    allowed_documents = RELEASE_PUBLIC_DOCUMENTS
+    if revision == "r2097":
+        allowed_documents = RELEASE_PUBLIC_DOCUMENTS | R2097_FERMATE_DOCUMENTS
     if (revision not in {"r2082", "r2097"} or expected is None
             or not isinstance(substitutions, dict)
-            or set(substitutions) != RELEASE_PUBLIC_DOCUMENTS
+            or set(substitutions) != allowed_documents
             or not substitutions.keys() <= expected.keys()):
         raise ValueError("Unexpected public document substitutions")
     files = {}

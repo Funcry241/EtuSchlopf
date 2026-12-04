@@ -570,3 +570,12 @@ Die Grundlagenwerke erklären die Verfahren. Die verlinkten Implementierungen un
 - **Handspanne, Klaviaturgröße und EMG:** Ju-Yang Chi et al., „Interaction between hand span and different sizes of keyboards on EMG activity in pianists: An observational study“, *Applied Ergonomics* 97, 103518 (2021), [DOI: 10.1016/j.apergo.2021.103518](https://doi.org/10.1016/j.apergo.2021.103518). Weiterer empirischer Kontext; daraus folgt kein universeller Spannweiten- oder Löschgrenzwert für EtuSchlopf.
 
 Die konkrete Einbindung des Audiomodells und der beiden Handspannenstudien ist zusätzlich unter [Forschungsbezüge und ihre tatsächliche Rolle](https://github.com/Funcry241/EtuSchlopf/blob/main/docs/RESEARCH_CONTEXT.md) dokumentiert. Die Projektbegriffe und selbst gesetzten Kosten werden durch diese Literatur nicht nachträglich zu extern bestätigten mathematischen oder musikalischen Gesetzen.
+
+<a name="fermate"></a>
+
+<details>
+<summary>Ein Takt für den Heimweg</summary>
+
+Eine Viertelnote, zwei Achtelnoten, eine halbe Note. Klopfe die vier Einsätze und zähle dabei gleichmäßig bis vier. Der letzte Ton bekommt die Hälfte des Taktes für sich.
+
+</details>

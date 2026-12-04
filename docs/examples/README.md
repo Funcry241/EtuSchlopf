@@ -87,3 +87,14 @@ Der zurückgestellte Stresstest umfasst das Andantino bis zum Schlussakkord. Die
 ## Weitergabe
 
 Bei der Weitergabe von Material unter CC BY 4.0 gehören die Namensnennung, die Quelle, der Lizenzlink und ein Hinweis auf Bearbeitungen zum Paket. Bereits vorhandene Lizenz- und Änderungshinweise bleiben erhalten. Das gilt auch, wenn die Referenzdateien einzeln weitergegeben werden. [Lizenzbedingungen, Abschnitt 3](https://creativecommons.org/licenses/by/4.0/legalcode).
+
+<a name="fermate"></a>
+
+<details>
+<summary>Der Zettel auf dem Notenpult</summary>
+
+<img src="../images/fermate/vier-viertel.png" width="288" alt="Violinschlüssel, vier Viertel. Mittlere Linie mit Be, Zwischenraum darunter, Zwischenraum darüber, mittlere Linie mit Auflösungszeichen.">
+
+Jemand hat seinen Namen mit vier Tönen unterschrieben. Wie heißt er, wenn du die deutschen Notennamen liest? [Die Auflösung steht am Rand des Rechenblatts.](../MATHEMATIK.md#fermate)
+
+</details>

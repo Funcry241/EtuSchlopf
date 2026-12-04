@@ -20,3 +20,12 @@ Die Galerie zeigt die 15 Partituren mit 58 Seiten aus diesem Lauf.
 | Welche Mathematik wo genutzt wird und was das Notenbild ändert | [Kapitelübersicht](MATHEMATIK.md) · [Native Pausenlage](MATHEMATIK.md#kapitel-6-21) · [Nebenstimmenpausen](MATHEMATIK.md#kapitel-6-20) |
 | Quellstand, Vollkorpus und Windows-Abnahme prüfen | [Windows-Vollkorpus](evidence/r2097/README.md) |
 | Lizenzen und Fremdkomponenten | [Fremdlizenzhinweise](THIRD_PARTY_NOTICES.md) und [Musikquellen](examples/README.md#quellen-und-rechte) |
+
+<a name="fermate"></a>
+
+<details>
+<summary>Wohin zeigt das Wiederholungszeichen?</summary>
+
+Der Dachs hat zwei Pfeile aufgestellt: *Da capo* führt zum Anfang, *Dal segno* führt zum Zeichen. Der Otter folgt dem [Weg zurück zur ersten Fermate](../.github/README.md#fermate). Dort ist noch Platz auf der Bank.
+
+</details>

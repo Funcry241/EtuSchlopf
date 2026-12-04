@@ -931,3 +931,14 @@ Jeder Eintrag nennt den Beitrag der Quelle zur verlinkten Aussage. Die Pfeile f�
 <a name="quelle-beams"></a>**[47]** EtuSchlopf, *Ursprüngliche Gegenstimmen und verbundene Primärbalkenpaare*. Die Rücklesung identifiziert die beiden Endnoten jeder Verbindung vor und nach einem Stimmenwechsel. [Rücklesung](../src/structural_write_authority/primary_beam_pair_readback.rs) · [↑ 6.3](#beleg-6-3-balken)
 
 <a name="quelle-speicher"></a>**[48]** EtuSchlopf, *Speicherabschätzung für den parallelen Korpuslauf*. Die Konstanten für Reserve, Prozess und Worker stammen aus der Projektplanung. [Berechnung und Voraussetzungen](../src/pipeline_shards/corpus_memory_capacity.rs) · [↑ 6.15](#beleg-6-15-speicher) · [↑ 4](#beleg-4-verfahren-38)
+
+<a name="fermate"></a>
+
+<details>
+<summary>Am Rand des Rechenblatts</summary>
+
+**B – A – C – H.** Auf der mittleren Linie im Violinschlüssel sitzt das H. Das Be macht beim ersten Ton ein B daraus. Beim letzten hebt das Auflösungszeichen das Be wieder auf.
+
+Der Otter schreibt die drei Tonschritte in Halbtönen darunter: **−1, +3, −1**. Spiel sie von einem beliebigen anderen Ton aus. Die kleine Melodie zieht mit, der Name bleibt hier. [Unter der Klavierbank liegt noch etwas.](../README.md#fermate)
+
+</details>

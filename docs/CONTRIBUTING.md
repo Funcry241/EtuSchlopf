@@ -81,3 +81,12 @@ so tun, als sei er bereits ein angenommener Take.
 
 Die Veröffentlichung von GitHub-spezifischen Vorlagen ist im
 [Veröffentlichungsablauf](community/GITHUB_PUBLISHING.md) beschrieben.
+
+<a name="fermate"></a>
+
+<details>
+<summary>Für vier Hände</summary>
+
+Klopfe einen kurzen Rhythmus auf die linke Tischkante. Wer rechts sitzt, übernimmt ihn und hängt einen Schlag an. Die Maus ist inzwischen bei sieben Schlägen. Der Dachs hätte mit einem kürzeren Motiv angefangen.
+
+</details>
