@@ -593,6 +593,49 @@ fn an_opening_companion_moves_only_with_free_bass_room_for_the_complete_beat() {
 }
 
 #[test]
+fn early_neighbor_report_projects_opening_moves_with_the_selected_voices() {
+    let (_, mut seed) = emitted(&[(36, 0, 96), (72, 0, 96)]);
+    let course = |staff| {
+        seed.courses.iter().find(|entry| entry.staff == staff).unwrap().creation
+    };
+    let upper = course(1);
+    let lower = course(2);
+    let note = |course, interval, source, pitch, voice, independent, tie_stop| {
+        PlannedSeedOccurrence {
+            course,
+            interval,
+            source: Some(source),
+            pitch: Some(pitch),
+            chord: false,
+            independent,
+            opposite_stem: false,
+            source_voice: Some(voice),
+            tie_stop,
+            tie_start: false,
+        }
+    };
+    seed.planned = vec![
+        note(upper, 0..96, 0, 72, 1, false, true),
+        note(upper, 0..48, 1, 50, 3, true, false),
+        note(upper, 48..96, 2, 52, 3, true, false),
+        note(lower, 0..96, 3, 36, 2, false, false),
+    ];
+    let neighbors = EarlyRestNeighbors::bind(&seed);
+    let measures = BTreeSet::from([0]);
+    let voice_assignments = BTreeMap::from([(1, 4), (2, 4)]);
+    let moves = opening_staff_transfers(&seed, None, &voice_assignments);
+    let mut report = String::new();
+    neighbors.report_selected_seed_input(&measures, &voice_assignments, &moves, &mut report);
+    assert!(report.contains("from_staff=1; to_staff=2; fields=tick,voice,end,source; predicted=[(0, 4, 48, Some(1)), (48, 4, 96, Some(2))]; native_binding=unresolved"), "{report}");
+
+    let voice_assignments = BTreeMap::from([(1, 4), (2, 4), (3, 4)]);
+    let moves = opening_staff_transfers(&seed, None, &voice_assignments);
+    let mut report = String::new();
+    neighbors.report_selected_seed_input(&measures, &voice_assignments, &moves, &mut report);
+    assert!(report.contains("predicted=[]; native_binding=unresolved"), "{report}");
+}
+
+#[test]
 fn adjacent_sounding_fragments_transfer_one_whole_external_cursor() {
     let (_, mut seed) = emitted(&[(35, 0, 192), (48, 48, 24), (50, 96, 72)]);
     let mut group = plan(&seed).remove(0);

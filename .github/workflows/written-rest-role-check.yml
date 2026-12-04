@@ -1,0 +1,35 @@
+name: Written rest role check
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/midi_seed/interior_rest_role.rs'
+      - 'src/midi_seed/interior_rest_role/**'
+      - 'tests/unit/written_interior_rest_role.rs'
+      - '.github/workflows/written-rest-role-check.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: written-rest-role-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  written-rest-role:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    env:
+      ETUSCHLOPF_LOW_RAM: '1'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust and Clippy
+        run: rustup toolchain install 1.98.0 --profile minimal --component clippy
+      - name: Check Rust warnings
+        run: cargo +1.98.0 clippy --locked --bin etuschlopf -- -D warnings
+      - name: Check the written rest role and neighbor report
+        run: cargo +1.98.0 test --locked --bin etuschlopf midi_seed::interior_rest_role::tests

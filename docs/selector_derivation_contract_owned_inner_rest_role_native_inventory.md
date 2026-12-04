@@ -31,4 +31,6 @@ Für eine offene Geometrieentscheidung meldet der Owner vor dem Schreiben die Zi
 
 Nach der gemeinsamen Wahl der zulässigen Ausgangsstimmen erfasst der Owner die Stimmen je Zeile im gesamten Part und alle geschriebenen Vorkommen in den betroffenen Takten. Die Stimme folgt dabei derselben Vorrangfolge wie die Emission. Eine übernommene Rollenzuweisung geht vor der Quellenstimme. Als Standard gilt die Stimme der jeweiligen Ausgangszeile. Die Identität und die Aufteilung später importierter nativer Stimmspuren bleiben offen.
 
+Für diese Takte berechnet der Owner außerdem die mögliche Verlegung der einleitenden Begleitung von der oberen auf die untere Notenzeile. Er verwendet die bereits ausgewählten Stimmen und dieselbe Satzregel wie das spätere Arrangement. Der Bericht nennt Beginn, Stimme, Ende und Quellvorkommen jedes Kandidaten. Die tatsächliche Ausführung der Verlegung und die weitere Nachbargeometrie bleiben offen.
+
 Die synthetischen Abnahmefälle prüfen die unveränderte Gruppenausgabe bei offenem Geometrienachweis und den im tatsächlichen MIDI-Seed geschriebenen Vorschlag im Pausensegment. Bei einer unabhängigen zweiten Gruppe gilt dieselbe Prüfung je Gruppe. Die Zulassung einer neuen Höhe setzt weiterhin den vollständigen Vorabnachweis aus dem angenommenen Klassenvertrag voraus.
