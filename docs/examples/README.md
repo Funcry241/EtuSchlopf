@@ -23,6 +23,10 @@ geprüften Stand **r2082**.
 [SHA-256-Prüfsummen](../evidence/r2082/score-sha256.txt) ·
 [Windows-Vorschau r2082](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2082-windows-preview)
 
+**Zu meinen zehn Etüden**
+
+Ich habe diese Etüden nach Gehör komponiert und Ton für Ton eingegeben. In den WAV-Dateien hört ihr meine Stücke auf einem simulierten Klavier. Die Notenbilder hat EtuSchlopf aus den zugehörigen MIDI- und WAV-Dateien erzeugt.
+
 | Stück | Seiten | Partitur | Druckquelle | Vorschau |
 | --- | ---: | --- | --- | --- |
 | Bach · Fuge c-Moll BWV 847 | 3 | [PDF](bwv847-fuge-r2082.pdf) | [MusicXML (Render)](bwv847-fuge-r2082.render.musicxml) | [Erste Seite](../images/bwv847-fuge-r2082-seite1.png) |
