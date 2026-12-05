@@ -32,6 +32,8 @@ geschriebener Dauer. Die Kapitelnummern bleiben als Verweise stabil.
   - [6.8 Quadratische Verteilungskosten](#kapitel-6-8)
   - [6.9 Tonartprofil und Schreibweise](#kapitel-6-9)
     - [6.9.1 Gebundene Schreibung der Durterz](#kapitel-6-9-1)
+    - [6.9.2 Diatonische Schreibung aus der Vorzeichnung](#kapitel-6-9-2)
+    - [6.9.3 Chromatische Schreibung im Quintenvergleich](#kapitel-6-9-3)
   - [6.10 Separater Schlüsselplan und gemeinsamer Registerkurs sind verschiedene Zielfunktionen](#kapitel-6-10)
   - [6.11 Graphzeugen der Spielformel](#kapitel-6-11)
   - [6.12 Audio: Pulsanalyse und Goertzel-Rekurrenz](#kapitel-6-12)
@@ -67,7 +69,7 @@ geschriebener Dauer. Die Kapitelnummern bleiben als Verweise stabil.
 
 [Notendauern](#kapitel-3) · [Verfahren](#kapitel-4) · [Formeln](#kapitel-6) ·
 [Korpusprüfung](#kapitel-9) · [Notenbeispiele und Druckvorlagen](examples/README.md#aktuelle-referenzen) ·
-[Nächste Vorhaben](#kapitel-10)
+[Nächste Vorhaben](#kapitel-10) · [Chromatische Schreibungen](#kapitel-6-9-3)
 
 <a name="kapitel-1"></a>
 <a name="wie-die-aussagen-zu-lesen-sind"></a>
@@ -490,6 +492,30 @@ Durdreiklang und Dominantseptakkord haben die Klassen $\{0,4,7\}$ und $\{0,4,7,1
 
 In Chopin p02, Takt 9 belegt die Folge Fis-Dur über Cis, H7 und E-Dur drei Schreibungen als Ais. Die vollständige Gruppe muss im Master und in der Render-Fassung belegt sein. Eine uneindeutige Zuordnung oder ein ungeklärter Vorzeichenkonflikt hält die Gruppe offen. Das Modell kennt außerdem die [Fortsetzung in eine französische übermäßige Sexte](selector_derivation_contract_bound_chromatic_chord_third_implementation.md). [Regel für die Doppeldominante](selector_derivation_contract_bound_dominant_continuation_implementation.md)
 
+<a name="kapitel-6-9-2"></a>
+
+#### 6.9.2 Diatonische Schreibung aus der Vorzeichnung
+
+Cis und Des liegen auf derselben Klaviertaste. Schuberts Deutscher Tanz in As-Dur verwendet hier Des, weil es zur Tonleiter gehört. [Stück und Druckvorlage](examples/README.md#schubert--deutscher-tanz-as-dur-d-783-nr-15-aufführung-p18) · [Prüfbeleg](evidence/tonschreibung.md#des-im-schubert-beispiel)
+
+Für die MIDI-Tonhöhe $m$ sei $n_s$ die Tonklasse des Stammtons $s$ und $a_k(s)$ seine Veränderung durch die gebundene Vorzeichnung $k$ in Halbtönen. EtuSchlopf sucht unter den sieben Stammtönen denjenigen, für den gilt
+
+```math
+(n_s+a_k(s))\bmod 12 = m\bmod 12.
+```
+
+Für jede diatonische Tonklasse ist der Buchstabe eindeutig. EtuSchlopf bindet die Schreibung an den ursprünglichen Anschlag und seine belegten Haltefortsetzungen. Bei offener Vorzeichnung oder Konflikt mit einer belegten lokalen Schreibweise gilt die bisherige Fassung. [Buchstabe, Vorzeichen und Oktave im Programm](../src/model/key_spelling.rs) · [Geltungsbereich der Regel](selector_derivation_contract_bound_key_diatonic_spelling.md)
+
+<a name="kapitel-6-9-3"></a>
+
+#### 6.9.3 Chromatische Schreibung im Quintenvergleich
+
+Der Quintenvergleich wertet die erste MusicXML-Fassung aus. Auf der Quintenachse liegen F, C, G, D, A, E und H auf den Positionen $-1$ bis $5$. Ein Kreuz verschiebt einen Buchstaben um sieben Positionen nach rechts, ein ♭ um sieben nach links. Zählt $k$ die Kreuze positiv und die ♭ negativ, liegen die diatonischen Schreibungen im Intervall $[k-1,k+5]$ mit Mitte $k+2$.
+
+Die Regel $R$ sucht für dieselbe MIDI-Tonhöhe die Quintenposition mit dem kleinsten Abstand zur Mitte. Bei Gleichstand, offener Vorzeichnung, ungebundenem Anschlag oder nötigem Doppelvorzeichen gilt die vorhandene Schreibung. Die Variante $R'$ beschränkt den Vorschlag auf den Wechsel zwischen einfachem Kreuz und einfachem ♭. Vor einem möglichen absteigenden Halbton an der nächsten Einsatzstelle derselben geschriebenen Stimme und Notenzeile setzt sie ein Kreuz nur bei einem eindeutig übereinstimmenden harmonischen Ziel aus dem Laufbericht.
+
+Im Windows-Vollkorpus r2096 schlägt $R$ 174 Änderungen vor, $R'$ 169. Die fünf zusätzlichen Vorschläge schreiben C als His der nächsttieferen geschriebenen Oktave. Die MIDI-Tonhöhe bleibt gleich. Für eine Übernahme in den Satzlauf braucht jede Änderung einen melodischen oder harmonischen Beleg. [Auswertung je Partitur und synthetische Gegenproben](evidence/tonschreibung.md)
+
 <a name="kapitel-6-10"></a>
 <a name="separater-schlüsselplan-und-gemeinsamer-registerkurs-sind-verschiedene-zielfunktionen"></a>
 
@@ -665,6 +691,8 @@ Die Rollenprüfung fasst Haltefragmente zu halboffenen Klangintervallen zusammen
 Bei freien Einzelköpfen mit eindeutiger Drucklage bestimmt die Mittellinie die Richtung. Der Hals zeigt oberhalb der mittleren Linie nach unten und unterhalb nach oben. Auf der mittleren Linie lässt die Regel die Richtung offen. Für Halteketten über den Taktstrich müssen alle Fragmente demselben Quellanschlag zugeordnet sein und dieselbe Richtung ergeben. Im direkt gedruckten Master erfasst die Regel freie, ungebundene Viertel und Halbe ohne konkurrierende Stimme. [Vertrag zur Mittellinienregel](selector_derivation_contract_final_stem_direction.md)
 
 Zwei freie Einzelköpfe mit gleichem notiertem Intervall können auf derselben Zeile je einen eigenen Hals erhalten, wenn sie zu verschiedenen Stimmen gehören, ihre Höhen eindeutig geordnet sind und keine weitere Gruppe überlappt. Der obere Kopf weist nach oben, der untere nach unten. Bei gleicher Höhe oder unklarer Rollenbindung bleibt die vorhandene Darstellung. Ist ein Kopf Teil einer Haltekette, muss die ganze Kette belegt sein. Ihre anderen Fragmente behalten die Richtung aus ihrem eigenen Stimmenkontext. [Vertrag für gleichzeitige Einzelköpfe](selector_derivation_contract_simultaneous_stem_pair_implementation.md)
+
+Im Auftakt von Schuberts Deutschem Tanz D 783 Nr. 15 zeigen die Hälse des C und seiner angebundenen Fortsetzung nach unten. [Befund in der Render-MusicXML](evidence/tonschreibung.md#des-im-schubert-beispiel)
 
 #### Belege zu 6.19
 
