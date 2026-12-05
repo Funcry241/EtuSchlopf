@@ -1,6 +1,6 @@
 # Notenbilder und Musikquellen
 
-Hier stehen die Quellen und Rechte der Musikreferenzen von EtuSchlopf. Die [Fremdlizenzhinweise zum Programm](../THIRD_PARTY_NOTICES.md) führen zu dieser Seite. Für die Referenzdateien gelten die unten genannten Rechte und Lizenzen.
+Die Galerie zeigt Notenbilder und nennt die Quellen und Rechte der Musikreferenzen. [Fremdlizenzen des Programms](../THIRD_PARTY_NOTICES.md)
 
 ## Aktuelle Referenzen
 
@@ -16,8 +16,7 @@ Der Windows-Vollkorpus enthält auch Mozarts KV 331. Chopins Ballade op. 38 ist 
 ## Notenbilder
 
 Die Galerie zeigt 15 Partituren mit 58 Seiten aus der Windows-Abnahme
-**r2097 / 0.10.1839**. Der veröffentlichte Windows-Download hat den
-geprüften Stand **r2097**.
+**r2097 / 0.10.1839**.
 [Windows-Abnahme r2097](../evidence/r2097/README.md) ·
 [Druckquellen](../evidence/r2097/score-source.tsv) ·
 [SHA-256-Prüfsummen](../evidence/r2097/score-sha256.txt) ·
@@ -69,7 +68,7 @@ Die unveränderte Aufnahme und das Performance-MIDI dieser Einspielung stammen e
 
 ### Mozart · Klaviersonate A-Dur KV 331, Andante grazioso, Einspielung p01
 
-**Mozart, Klaviersonate A-Dur KV 331, Andante grazioso, Einspielung p01.** Quelle der Performance-MIDI und WAV ist Werner Goebl, *The Vienna 4×22 Piano Corpus*, Version 1.0 (2017), mdw – Universität für Musik und darstellende Kunst Wien. [Datensatz](https://doi.org/10.21939/4X22) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). EtuSchlopf hat daraus den Notensatz erzeugt. Die unveränderte MIDI und WAV der mdw bilden die Eingaben.
+EtuSchlopf erzeugte den Notensatz aus unverändertem Performance-MIDI und WAV von Werner Goebl, *The Vienna 4×22 Piano Corpus*, Version 1.0 (2017), mdw – Universität für Musik und darstellende Kunst Wien. [Datensatz](https://doi.org/10.21939/4X22) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 [EtuSchlopf-PDF r2097](mozart-k331-p01-r2097.pdf)
 

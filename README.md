@@ -1,10 +1,8 @@
 # EtuSchlopf
 
-EtuSchlopf macht Klaviernoten aus MIDI. Das Quellprojekt verarbeitet die
-MIDI-Datei mit optionaler WAV derselben Einspielung und erzeugt ein Noten-PDF,
-MusicXML für die Weiterbearbeitung und einen Laufbericht. Bei nachgewiesenen
-Pausenkorrekturen kann die PDF-Ausgabe aus einer mitgelieferten, editierbaren
-MuseScore-Partitur entstehen.
+EtuSchlopf erzeugt aus MIDI mit optionaler WAV derselben Einspielung ein PDF,
+MusicXML und einen Laufbericht. Bei bestätigter nativer Ausgabe liefert es
+auch die editierbare MuseScore-Druckquelle.
 
 [Erster Start mit der Windows-EXE](.github/README.md#dein-erstes-stück) ·
 [Notenbilder](docs/examples/README.md#notenbilder) ·
@@ -12,8 +10,8 @@ MuseScore-Partitur entstehen.
 
 ## Stand der Notenausgabe
 
-Der Quellstand **r2109 / 0.10.1839** ist unter Windows geprüft. Die 58
-PDF-Seiten des Windows-Vollkorpus stimmen im Druckbild mit der Galerie überein.
+Der unter Windows geprüfte Quellstand **r2109 / 0.10.1839** liefert auf allen 58
+PDF-Seiten dasselbe Druckbild wie die Galerie r2097.
 
 [Galerie](docs/examples/README.md#notenbilder) ·
 [Windows-Abnahme des Quellstands](docs/DEVELOPMENT.md#windows-abnahme) ·
@@ -27,12 +25,10 @@ PDF-Seiten des Windows-Vollkorpus stimmen im Druckbild mit der Galerie überein.
 ## Aus dem Quellcode starten
 
 Installiere [Rust 1.98.0 mit Clippy und rustfmt](rust-toolchain.toml) und
-[MuseScore](https://musescore.org/de/download) für die PDF-Ausgabe. Lege
-`Mein Projekt.mid` im Projektordner ab. Du kannst eine gleichnamige WAV derselben
-Einspielung dazulegen. Ohne WAV leitet EtuSchlopf den Zeitplan aus der MIDI-Datei
-ab. Gelingt das nicht, endet der Lauf mit einer Meldung zur Ursache.
-
-Führe im Projektordner den passenden Befehl aus.
+[MuseScore](https://musescore.org/de/download) für den PDF-Export. Lege
+`Mein Projekt.mid` im Projektordner ab. Eine gleichnamige WAV derselben
+Einspielung ist optional. Ohne WAV nutzt EtuSchlopf die MIDI-Zeitdaten.
+Scheitert die Ableitung, meldet der Lauf die Ursache.
 
 | Aufgabe | Windows-Aufruf |
 | --- | --- |
@@ -41,21 +37,18 @@ Führe im Projektordner den passenden Befehl aus.
 | Den Korpuslauf im Browser verfolgen | `.\run.cmd --watch --all` |
 | Einen passenden Take einspielen und den Korpus prüfen | `.\run.cmd --take --all` |
 
-Der Launcher koordiniert Build, Strict-Prüfungen und Export. EtuSchlopf Watch
-zeigt Fortschritt, Laufzeiten und die Links zu den erzeugten PDFs.
+Watch zeigt Fortschritt, Laufzeiten und PDF-Links.
 
 ## Vollständige Aufrufreferenz
 
-Die [technische Referenz](docs/DEVELOPMENT.md#vollständige-aufrufreferenz)
-enthält alle Launcher- und Programmoptionen, die Renderer-Konfiguration und
-Beispiele für Diagnoseaufrufe.
+[Launcher- und Programmoptionen, Renderer und Diagnoseaufrufe](docs/DEVELOPMENT.md#vollständige-aufrufreferenz)
 
 ## Ausgaben
 
-Nach einem angenommenen Vollkorpus-Take übernimmt der nächste reguläre
-Start die geprüften Notenpaare in `Noten/`. Der Quellprojekt-Launcher
-schreibt die laufbezogenen Partituren und Berichte einschließlich
-`corpus_emergence.result.txt` unter `target/etuschlopf_outputs/`.
+Partituren und Berichte liegen unter `target/etuschlopf_outputs/`. Dazu
+gehört im Vollkorpuslauf `corpus_emergence.result.txt`. Nach einem
+angenommenen Vollkorpus-Take übernimmt der nächste Start die geprüften
+Notenpaare in `Noten/`.
 
 | Datei oder Ordner | Inhalt |
 | --- | --- |
@@ -66,9 +59,8 @@ schreibt die laufbezogenen Partituren und Berichte einschließlich
 | `Mein Projekt.musicxml` | Musikalischer Master für die Analyse. Zum Ansehen dient das PDF. |
 | `Mein Projekt.result.txt` | Laufbericht und Prüfbefunde |
 
-Für den Vollkorpus erstellt `--all` zusätzlich `assistant_export_latest.zip`
-im Projektordner. Der Export enthält den Laufstatus und die verfügbaren
-Prüfbelege.
+`--all` legt Laufstatus und verfügbare Prüfbelege als
+`assistant_export_latest.zip` im Projektordner ab.
 
 ## Dokumentation und Beiträge
 

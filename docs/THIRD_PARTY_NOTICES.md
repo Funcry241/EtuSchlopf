@@ -6,17 +6,15 @@ von Fremdkomponenten. Deren Lizenztexte und Urheberrechtshinweise bleiben gülti
 
 ## Rust-Pakete
 
-Die [Paketliste](license_inventory.md) ordnet 189 unterschiedliche
-Registry-Paketversionen aus drei Lockdateien und zwei Prüf-Snapshots ihren
-Lizenztexten zu. Sie umfasst auch optionale und plattformspezifische
-Abhängigkeiten. Die Lockdatei des Quellprojekts enthält 45 Registry-Paketversionen,
-die des Windows-Launchers neun und die von EtuSchlopf Watch keine.
-Gemeinsame Paketversionen erscheinen im Inventar einmal.
+Die [Paketliste](license_inventory.md) erfasst 189 Registry-Paketversionen aus
+drei Lockdateien und zwei Prüf-Snapshots, einschließlich optionaler und
+plattformspezifischer Pakete. Die Lockdateien des Quellprojekts, des
+Windows-Launchers und von EtuSchlopf Watch enthalten 45, neun beziehungsweise
+keine Registry-Paketversionen.
 
-Die Originalarchive wurden gegen die SHA-256-Prüfsummen der Lockfiles geprüft.
-Ihre Lizenz- und NOTICE-Dateien liegen unter [licenses/rust](licenses/rust).
-Die [maschinelle Bestandsaufnahme](license_inventory.json) enthält die
-Prüfsummen, Quellarchive, Lizenztexte und die Zuordnung zu den Lockfiles.
+Die [maschinelle Bestandsaufnahme](license_inventory.json) dokumentiert den
+SHA-256-Abgleich von Originalarchiven und Lockdateien und ordnet die
+[Originaltexte und NOTICE-Dateien](licenses/rust) den Paketversionen zu.
 `MIT/Apache-2.0` und `Unlicense/MIT` sind unverändert übernommene ältere
 Paketangaben für alternative Lizenzen. Bei alternativen Lizenzen kann eine
 zulässige Alternative gewählt werden; mit `AND` verbundene Bedingungen gelten
@@ -90,11 +88,8 @@ enthaltenen Hinweise bei.
 
 - [Upstream-Lizenzinformationen](https://pypdfium2-team.github.io/pypdfium2/readme.html#licensing)
 
-Die früheren Diagnoseversionen mit PyMuPDF bleiben im Git-Verlauf sichtbar.
-Für diese Kombination waren zusätzlich die AGPL- oder kommerziellen Bedingungen
-von PyMuPDF maßgeblich. Die MIT-Lizenz eigener Dateien allein macht sie nicht
-unzulässig, ersetzt aber auch nicht diese zusätzlichen Bedingungen. Die aktuelle
-Diagnoseimplementierung importiert PyMuPDF nicht mehr.
+Für die früheren Diagnoseversionen mit PyMuPDF galten zusätzlich dessen
+AGPL- oder kommerzielle Bedingungen. Diese Fassungen stehen im Git-Verlauf.
 
 ## Basic Pitch
 
@@ -127,13 +122,12 @@ Die [Quellen, Bearbeitungen und Lizenzangaben für Bach, Chopin, Mozart und Schu
 
 ### Lizenzhinweise zur Windows-Vorschau r2097
 
-Das aktualisierte [Rust-Lizenzinventar](license_inventory.md) erfasst die
+Das [Rust-Lizenzinventar](license_inventory.md) erfasst die
 Paketversionen aus den Lockdateien der
 [Engine](https://github.com/Funcry241/EtuSchlopf/blob/v0.10.1839-r2097-windows-preview/Cargo.lock)
 und des
 [Windows-Launchers](https://github.com/Funcry241/EtuSchlopf/blob/v0.10.1839-r2097-windows-preview/.github/distribution/Cargo.lock)
 am Release-Tag. Die Liste verlinkt auf die Originaltexte zu jeder Paketversion.
-Die Inventardateien sind hier im Repository verfügbar.
 
 ### Chopin, Etüde E-Dur op. 10 Nr. 3, Aufführung p01
 
@@ -178,7 +172,7 @@ kenntlich zu machen. [CC BY 4.0, Abschnitt 3](https://creativecommons.org/licens
 
 ### Mozart, KV 331, Andante grazioso, Einspielung p01
 
-**Mozart, Klaviersonate A-Dur KV 331, Andante grazioso, Einspielung p01.** Quelle der Performance-MIDI und WAV ist Werner Goebl, *The Vienna 4×22 Piano Corpus*, Version 1.0 (2017), mdw – Universität für Musik und darstellende Kunst Wien. [Datensatz](https://doi.org/10.21939/4X22) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). EtuSchlopf hat daraus den Notensatz und dessen Vorschaubild erzeugt.
+EtuSchlopf erzeugte Notensatz und Vorschaubild aus Performance-MIDI und WAV von Werner Goebl, *The Vienna 4×22 Piano Corpus*, Version 1.0 (2017), mdw – Universität für Musik und darstellende Kunst Wien. [Datensatz](https://doi.org/10.21939/4X22) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 ### Chopin, Ballade Nr. 2 F-Dur op. 38, Andantino, Einspielung p01
 
