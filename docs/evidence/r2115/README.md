@@ -1,9 +1,9 @@
 # Windows-Prüfnachweis für EtuSchlopf r2115
 
 Windows nahm **r2115 / 0.10.1839** am 5. Dezember 2026 mit
-`.\run.cmd --take --all` an. Die Galerie zeigt die 15 PDFs mit 58 Seiten
-und eine Vorschau pro Stück.
-[Notengalerie](../../examples/README.md#notenbilder) · [Dateiprüfsummen](score-sha256.txt)
+`.\run.cmd --take --all` an. Die Galerie zeigt die 15 PDFs mit 58 Seiten,
+je eine Vorschau und die zugehörigen bearbeitbaren Druckquellen dieses Laufs.
+[Notengalerie](../../examples/README.md#notenbilder) · [Druckquellen](score-source.tsv) · [Dateiprüfsummen](score-sha256.txt)
 
 | Prüfung | Ergebnis |
 | --- | --- |
