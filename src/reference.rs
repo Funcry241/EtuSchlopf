@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 #[derive(Debug, Clone, Default)]
 pub struct ReferenceReport {
     pub wav: Option<WavReference>,
+    midi_timing_admitted: bool,
 }
 #[derive(Debug, Clone)]
 pub struct WavReference {
@@ -14,66 +15,21 @@ pub struct WavReference {
     pub seconds: Option<f64>,
 }
 impl ReferenceReport {
+    /// Set at the successful project timing admission, after MIDI time is established.
+    pub(crate) fn with_admitted_midi_timing(mut self) -> Self {
+        self.midi_timing_admitted = true;
+        self
+    }
+
     pub fn guard_active(&self) -> bool {
-        self.wav.is_some()
+        self.midi_timing_admitted
     }
 }
-pub fn inspect_reference_files(
-    input: &Path,
-    explicit_wav: Option<&Path>,
-) -> ReferenceReport {
-    let dirs = candidate_dirs(input);
-    let wav_path = resolve_reference_file(&dirs, explicit_wav, "wav");
+pub(crate) fn inspect_reference_wav(wav_path: Option<&Path>) -> ReferenceReport {
     ReferenceReport {
-        wav: wav_path.map(|path| inspect_wav(path.as_path())),
+        wav: wav_path.map(inspect_wav),
+        midi_timing_admitted: false,
     }
-}
-fn candidate_dirs(input: &Path) -> Vec<PathBuf> {
-    let mut dirs = Vec::new();
-    if let Some(parent) = input.parent()
-        && !parent.as_os_str().is_empty()
-    {
-        dirs.push(parent.to_path_buf());
-    }
-    if let Ok(current) = std::env::current_dir()
-        && !dirs.iter().any(|dir| same_pathish(dir, &current))
-    {
-        dirs.push(current);
-    }
-    dirs
-}
-fn same_pathish(a: &Path, b: &Path) -> bool {
-    let a_text = a.to_string_lossy().replace('\\', "/").to_ascii_lowercase();
-    let b_text = b.to_string_lossy().replace('\\', "/").to_ascii_lowercase();
-    a_text == b_text
-}
-fn resolve_reference_file(
-    dirs: &[PathBuf],
-    explicit: Option<&Path>,
-    extension: &str,
-) -> Option<PathBuf> {
-    if let Some(path) = explicit {
-        return path.exists().then(|| path.to_path_buf());
-    }
-    let mut found = Vec::new();
-    for dir in dirs {
-        let Ok(entries) = fs::read_dir(dir) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path
-                .extension()
-                .and_then(|ext| ext.to_str())
-                .is_some_and(|ext| ext.eq_ignore_ascii_case(extension))
-            {
-                found.push(path);
-            }
-        }
-    }
-    found.sort_by(|a, b| a.file_name().cmp(&b.file_name()));
-    found.dedup_by(|a, b| same_pathish(a.as_path(), b.as_path()));
-    (found.len() == 1).then(|| found.remove(0))
 }
 fn inspect_wav(path: &Path) -> WavReference {
     let data = fs::read(path).unwrap_or_default();
@@ -177,21 +133,21 @@ pub fn check_reference_fidelity(
     } else {
         None
     };
-    let verdict = if !signature.wav_authoritative {
-        FidelityVerdict::Check
-    } else {
-        match retained_note_percent {
-            Some(value) if value < 55.0 => FidelityVerdict::Critical,
-            Some(value) if value < 68.0 => FidelityVerdict::Check,
-            Some(_) => FidelityVerdict::Plausible,
-            None => FidelityVerdict::Check,
-        }
+    let verdict = match retained_note_percent {
+        Some(value) if value < 55.0 => FidelityVerdict::Critical,
+        Some(value) if value < 68.0 => FidelityVerdict::Check,
+        Some(_) => FidelityVerdict::Plausible,
+        None => FidelityVerdict::Check,
     };
     FidelityCheck {
         retained_note_percent,
         verdict,
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/reference_midi_retention.rs"]
+mod reference_midi_retention_tests;
 fn score_quarter_signature(score: &Score) -> (usize, f64) {
     let Some(part) = score.parts.first() else {
         return (0, 0.0);

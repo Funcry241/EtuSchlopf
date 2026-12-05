@@ -1,12 +1,35 @@
 # Technische Referenz und Quellenarbeit
 
-Unter Windows wurde **r2067 / 0.10.1839** im Vollkorpus mit
-15 Partituren und 58 PDF-Seiten abgenommen. Strict Clippy lief ohne Warnungen.
-Gegenüber r2064 sind alle 30 Master- und Render-MusicXML-Dateien bytegleich
-und alle 58 PDF-Seiten bei 144 dpi pixelgleich.
-[Windows-Prüfbelege](evidence/r2067/README.md) · [Notenbilder r2067](examples/README.md#notenbilder)
+<a name="windows-abnahme"></a>
 
-Die veröffentlichte Windows-EXE hat den Stand **r2067**. [Windows-Download](../.github/README.md#dein-erstes-stück) · [Prüfnachweis des Downloadpakets](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2067-windows-preview/Windows-Pruefnachweis-r2067.json)
+## Windows-Abnahme des Quellstands
+
+Windows nahm **r2109 / 0.10.1839** am 5. Dezember 2026 mit
+`.\run.cmd --take --all` an. Der Lauf endete mit Exitcode 0.
+
+| Prüfung | Ergebnis |
+| --- | --- |
+| Eingabeform des Vollkorpus | **15 von 15 Projekten mit MIDI und WAV** |
+| Ausgabe | 15 Partituren mit 58 PDF-Seiten |
+| Galerievergleich | 58 von 58 Seiten bei 144 und 300 dpi pixelgleich |
+| Strict Clippy | Exitcode 0, keine Warnungen |
+| Strict-Tests | 3.473 bestanden, 0 fehlgeschlagen, 10 ignoriert |
+| SHA-256 des angenommenen Quellpakets | `dbb514701937540c05b4ebbb40a37026ec6b3237af8ef44b82396ba2064c46c9` |
+
+## Lokale Einzelproben ohne WAV
+
+Fünf lokale Linux-Einzelproben liefen mit **MIDI ohne WAV** bis zu
+Master- und Render-MusicXML, PDF und Laufbericht. Geprüft wurden Bachs Fuge
+BWV 847, Chopins Etüde op. 10 Nr. 3 p01, Etüde Nr. 1, Mozarts KV 331 p01 und
+Schuberts Deutscher Tanz D 783 Nr. 15. Bei Mozart weist der Laufbericht das
+freie MIDI-Raster aus. Die vier anderen Proben nutzen den direkten MIDI-Import.
+
+## Portabler Windows-Download
+
+Die verfügbare portable Windows-EXE hat den Stand **r2097** und setzt eine
+gleichnamige WAV derselben Einspielung voraus. Auch die Notengalerie zeigt
+den abgenommenen Stand r2097.
+[Windows-Download](../.github/README.md#dein-erstes-stück) · [Prüfnachweis des Downloadpakets r2097](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2097-windows-preview/Windows-Pruefnachweis-r2097.json) · [Notenbilder r2097](examples/README.md#notenbilder)
 
 Das Projekt hat zwei eng verbundene Gegenstände:
 
@@ -32,7 +55,8 @@ Programme und bleiben Gegenstand von Gegenbeispielen und Prüfung.
 # EtuSchlopf
 
 EtuSchlopf ist ein **experimentelles, privat gepflegtes Rust-Projekt**, das
-zusammengehörige WAV- und MIDI-Dateien zu einer Klavierfassung verarbeitet.
+MIDI-Dateien zu einer Klavierfassung verarbeitet. Eine passende WAV-Aufnahme
+kann die Einspielung ergänzen.
 Die Ergebnisse sind MusicXML, eine gesonderte Renderfassung, ein PDF über einen
 externen MuseScore-Renderer und ein Laufbericht. Der gepflegte Einstieg ist der
 Windows-Launcher `run.cmd`; eigene geeignete Eingaben sind erforderlich.
@@ -65,17 +89,20 @@ Das Repository enthält den Maschinenraum. Die Musik muss man selbst mitbringen.
 
 ## Die Eingänge
 
-Ein Projekt beginnt im regulären Ablauf mit zwei gleichnamigen Dateien:
+Ein Projekt braucht eine MIDI-Datei, zum Beispiel `Mein Projekt.mid`. Eine
+gleichnamige `Mein Projekt.wav` aus derselben Einspielung ist optional. Fehlt
+sie, nutzt EtuSchlopf den direkten MIDI-Import oder leitet bei ausreichender
+MIDI-Evidenz ein freies Notationsraster ab.
 
-```text
-Mein Projekt.wav
-Mein Projekt.mid
-```
+EtuSchlopf meldet einen Eingabefehler, wenn die automatische Suche mehrere
+gleichnamige WAV-Dateien findet oder eine zugeordnete WAV unlesbar ist. Beim
+freien Raster führt ein gescheiterter Audioabgleich zur Ablehnung. Ein
+ausdrücklich angegebener WAV-Pfad muss erreichbar sein.
 
-Die zeitliche und musikalische Ereignisstruktur und die beobachtete Klangspur
-werden in der Verarbeitung miteinander in Beziehung gesetzt. Ihre Rollen bleiben
-unterscheidbar. Ein Hinweis aus einer Beobachtung wird erst durch die jeweils
-zuständige Verarbeitung zu einer zulässigen Entscheidung.
+Mit WAV werden die zeitliche und musikalische Ereignisstruktur und die
+beobachtete Klangspur in der Verarbeitung miteinander in Beziehung gesetzt.
+Ihre Rollen bleiben unterscheidbar. Ein Hinweis aus einer Beobachtung wird
+erst durch die jeweils zuständige Verarbeitung zu einer zulässigen Entscheidung.
 
 Der Quellprojekt-Launcher schreibt die laufbezogenen Notendateien und
 Berichte nach `target/etuschlopf_outputs/`. Dazu gehören die folgenden
@@ -100,6 +127,12 @@ Die beiden XML-Fassungen haben verschiedene Aufgaben. Ein Unterschied zwischen
 ihnen braucht einen erklärbaren Übergang. Die PDF zeigt, was der Renderer daraus
 macht. Der Bericht hält fest, was der Lauf tatsächlich beobachten konnte.
 
+Im Bericht nennt `ProjectInputForm` die Eingabeform `midi_only` oder
+`midi_wav`. `NotationTimeInput` zeigt den Importpfad. `midi_free_performance`
+steht für das freie Raster ohne WAV. Vollständig leise Anschlagsgruppen bleiben
+dort `PlaybackOnly`. Die `QuietCluster`-Zeilen nennen Quellordinal und
+Velocity und kennzeichnen die Anschläge als akustisch unbestätigt.
+
 ## Eine Maschine in Gang setzen
 
 Der gepflegte Einstieg ist der Windows-Launcher `run.cmd`. Das Projekt verwendet
@@ -115,7 +148,8 @@ für ihren Renderer-Vorabcheck **MuseScore 4.7.4**. Ihre Einrichtung steht in
 
 1. Repository klonen und in den Projektordner wechseln.
 2. Rust mit `rustup` bereitstellen und die festgelegte Toolchain verfügbar machen.
-3. Die eigenen gleichnamigen WAV-/MIDI-Eingaben in den Projektordner legen.
+3. Die eigene MIDI-Datei in den Projektordner legen. Eine passende gleichnamige
+   WAV-Datei kann danebenliegen.
 4. Ein Projekt starten:
 
 ```cmd
@@ -127,6 +161,10 @@ Alle erkannten Projekte im Ordner verarbeiten:
 ```cmd
 .\run.cmd --all
 ```
+
+Der Ordnerlauf verwendet die jeweils zugeordnete WAV, wenn eine vorhanden ist.
+Für eine Einzelprobe ohne WAV lege die MIDI-Datei in einen eigenen Ordner ohne
+gleichnamige WAV-Aufnahme und gib beim Einzelaufruf den MIDI-Pfad an.
 
 Die Projektdateien des ursprünglichen Evaluationskorpus werden hier nicht
 mitgeliefert. Die genannten Befehle setzen eigene geeignete Eingaben voraus.
@@ -194,9 +232,9 @@ anzugeben. `--clippy-deep` ist ein eigenständiger Diagnosemodus.
 
 | Option / Argument | Wirkung und Standard |
 | --- | --- |
-| `"Projektname"` | Verarbeitet das gleichnamige WAV-/MIDI-Paar. Namen mit Leerzeichen in Anführungszeichen setzen. |
+| `"Projektname"` | Verarbeitet die MIDI des Projekts und verwendet eine gegebenenfalls vorhandene gleichnamige WAV. Namen mit Leerzeichen in Anführungszeichen setzen. |
 | `--project "Projektname"`, `--project="Projektname"` | Explizite Projektauswahl; der Launcher übersetzt sie in das positionale Programmargument. |
-| `--all` | Verarbeitet alle erkannten WAV-/MIDI-Paare und erstellt den Korpusbericht sowie gebundene Korpusbelege. Aliase: `-all`, `/all`. |
+| `--all` | Verarbeitet die Projekte im Ordner mit den jeweils zugeordneten Eingaben und erstellt den Korpusbericht sowie gebundene Korpusbelege. Aliase: `-all`, `/all`. |
 | `--watch` | Startet die lokale Watch-GUI für den Lauf. Standard: aus. Aliase: `--show`, `--display`. |
 | `--strict` | Kompatibilitätsschalter: Strict samt regulärem Clippy- und Testvertrag ist bereits der Standard. `strict.cmd` ruft `run.cmd --strict` auf. |
 | `--force` | Erzwingt einen Build statt der Wiederverwendung eines verifizierten Programm-Binarys. Im Visual-Preflight erzwingt es außerdem erneutes Rendern statt Renderer-Wiederverwendung. Beim Take kann es auch die erneute Übernahme eines gleichen Versionsstands verlangen. Gates bleiben wirksam. |
@@ -226,8 +264,8 @@ lautet `etuschlopf [OPTIONS] [INPUT]`.
 
 | Option / Argument | Wirkung und Standard |
 | --- | --- |
-| `[INPUT]` | Projektname bzw. Projektpfad zur Ermittlung des WAV-/MIDI-Paars. |
-| `--all` | Ordner-Batch mit eigenen Ausgaben pro Projekt und anschließendem Korpusbericht. Aliase: `-all`, `/all`. |
+| `[INPUT]` | Projektname oder Eingabepfad (`.mid`, `.midi`, `.wav`). Für ein Projekt muss eine MIDI-Datei verfügbar sein. |
+| `--all` | Ordnerlauf mit den jeweils zugeordneten Eingaben, eigenen Ausgaben pro Projekt und anschließendem Korpusbericht. Aliase: `-all`, `/all`. |
 | `--corpus-emergence` | Wertet vorhandene `*.result.txt` zu einem Korpusbericht mit PassOrder-/Obstruction-Audit aus, ohne Musikmutation. Für diesen Modus ohne Projekt den direkten Programmaufruf verwenden. |
 | `--output-dir <ORDNER>` | Gemeinsames Ausgabeverzeichnis für Projektdateien beim direkten Programmaufruf. Der Quellprojekt-Launcher setzt `target/etuschlopf_outputs/`. |
 | `--corpus-out <PFAD>` | Pfad des Korpus-/Mathematikberichts. Standard ist `corpus_emergence.result.txt` im Arbeitsverzeichnis. Bei direktem `--all` mit eigenem `--output-dir` gib einen Berichtspfad unmittelbar in diesem Ordner an. |
@@ -235,7 +273,7 @@ lautet `etuschlopf [OPTIONS] [INPUT]`.
 | `--out <PFAD>` | Pfad des Ergebnisberichts. Standard: `<Projekt>.result.txt`. |
 | `--musicxml-out <PFAD>` | Pfad der erzeugten Master-MusicXML-Datei. Standard: `<Projekt>.musicxml`; die Renderfassung wird separat abgeleitet. Die Ausgabe ist keine alternative Eingabequelle. |
 | `--pdf-out <PFAD>` | Pfad der PDF-Ausgabe bei verfügbarem Renderer. Standard: `<Projekt>.pdf`. |
-| `--reference-wav <PFAD>` | Explizite WAV-Referenz. Ohne Angabe erfolgt die eindeutige Suche im Eingabeordner. |
+| `--reference-wav <PFAD>` | Explizite WAV-Referenz für den Einzellauf. Eine nicht erreichbare Datei führt zum Abbruch. Ohne Angabe sucht das Programm nach einer gleichnamigen WAV im Eingabeordner. Fehlt sie, kann der Lauf aus der MIDI allein arbeiten. |
 | `--no-pdf` | Überspringt die PDF-Erzeugung. Standard: PDF-Erzeugung anfordern. |
 | `--renderer-available` | Interne, nur lesende Startabfrage der Download-EXE über die vorhandene MuseScore-Suche. Exit 0: ausführbare Renderer-Datei gefunden; Exit 3: nicht gefunden. Kein Projektlauf und keine PDF-Erzeugung; im normalen Programm-Hilfetext ausgeblendet. |
 | `--layout-pages <ANZAHL>` | Feste Zielseitenzahl. Ohne Angabe bestimmt das Programm sie anhand der Dichte. |

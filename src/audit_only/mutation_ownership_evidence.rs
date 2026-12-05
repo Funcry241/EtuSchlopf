@@ -9,6 +9,7 @@ pub(crate) struct RestArticulationRepairLoopInvocationEvidence {
     pub(crate) fragmented_rest_invoked: bool,
     pub(crate) fragmented_rest_adopted: usize,
     pub(crate) fragmented_rest_written: bool,
+    pub(crate) initial_hidden_chord_carrier_rest_chains: Option<usize>,
     pub(crate) staccato_primary_invoked: bool,
     pub(crate) staccato_primary_candidates: usize,
     pub(crate) staccato_primary_written: bool,

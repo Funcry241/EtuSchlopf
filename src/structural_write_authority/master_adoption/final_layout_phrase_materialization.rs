@@ -149,3 +149,59 @@ fn transport_fault(phase: u8, path: &Path) -> Result<()> {
     std::fs::write(path, "wrong E007 readback")?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::master_state_identity::{MasterLineage, tests::synthetic_genesis_for_tests};
+    use crate::structural_write_authority::{
+        HorizontalSystemBreakMaterialization, MasterAdoptedState,
+        write_pruned_pdf_render_trial_authorized,
+    };
+
+    #[test]
+    fn final_render_report_uses_the_committed_layout_of_its_exact_document() {
+        let _guard = crate::registernotation::sperre_fuer_tests();
+        for label in [7, 103] {
+            assert_report_for_synthetic_layout(label);
+        }
+    }
+
+    fn assert_report_for_synthetic_layout(label: usize) {
+        let xml = format!(
+            concat!(
+                "<score-partwise><part id=\"P1\"><measure number=\"{label}\">",
+                "<attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>",
+                "<note><pitch><step>D</step><octave>4</octave></pitch><duration>4</duration></note>",
+                "</measure></part></score-partwise>",
+            ),
+            label = label,
+        );
+        let xml = xml.as_str();
+        let path = std::env::temp_dir().join(format!(
+            "etuschlopf-layout-report-{}-{}.render.musicxml",
+            std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos(),
+        ));
+        let master = MasterAdoptedState::adopt_genesis_state(
+            xml.to_owned(), MasterLineage::lineage_from_genesis(synthetic_genesis_for_tests(xml)),
+        );
+        let mut render = RenderSovereignState::begin_project_render(&path, &master);
+        render.adopt_transition(
+            render.initial_trial_root(true), xml, RenderTransitionReceipts::new(),
+            RenderSinkKind::PrunedPdfTrial,
+            |path, before, after| (write_pruned_pdf_render_trial_authorized(before, after, path), None),
+        ).unwrap();
+
+        let directives = [HorizontalLayoutMaterializationDirective {
+            explicit_width: Some("901".to_owned()),
+            system_break: HorizontalSystemBreakMaterialization::None,
+            starts_new_page: false,
+        }];
+        crate::pipeline::assert_final_render_report_tracks_committed_layout(xml, || {
+            adopt_final_layout_phrase_projection(&mut render, &directives, &[]).unwrap();
+            render.document().unwrap().to_owned()
+        });
+        std::fs::remove_file(path).unwrap();
+    }
+}

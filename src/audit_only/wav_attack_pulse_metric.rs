@@ -5,7 +5,7 @@
 //! This module owns no productive source, pitch, staff/hand, phrase or writer authority.
 
 use crate::audit_only::wav_observation_legacy_oracle::{
-    load_canonical_legacy_unique_onsets_for_score_title,
+    load_canonical_legacy_unique_onsets,
 };
 use crate::audit_only::wav_signal_decode::{DecodedWavSignalAudit, ReportWav};
 use std::collections::{BTreeMap, BTreeSet};
@@ -286,7 +286,7 @@ pub(crate) fn build_for_report(wav: &ReportWav<'_>) -> Option<WavAttackPulseMetr
             )
         });
 
-    let legacy_onsets = match load_canonical_legacy_unique_onsets_for_score_title(wav.title) {
+    let legacy_onsets = match load_canonical_legacy_unique_onsets(wav.midi_path) {
         Ok(onsets) => onsets,
         Err(reason) => {
             let mut audit = audio.into_audit(

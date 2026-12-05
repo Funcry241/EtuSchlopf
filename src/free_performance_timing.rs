@@ -1,4 +1,4 @@
-//! Read-only evidence for deriving written time from a MIDI/WAV performance.
+//! Read-only evidence for deriving written time from a MIDI performance with optional WAV verification.
 use super::{NotationEvent, NotationEventKind, WrittenHoldProposal};
 use crate::midi::source_time::WRITTEN_NOTE_VALUES;
 use crate::midi::{DecodedMidiSource, MidiKeySignature};
@@ -26,6 +26,9 @@ pub(super) struct FreePerformance {
     pub(super) key: Option<MidiKeySignature>,
     pub(super) events: Vec<NotationEvent>,
     pub(super) open_durations: BTreeSet<usize>,
+    // Absent when WAV validation succeeded. MIDI-only inference retains
+    // the source ordinal and velocity of each playback-only attack.
+    pub(super) unconfirmed_playback_attacks: Option<Vec<(usize, u8)>>,
 }
 
 fn median(mut values: Vec<f64>) -> f64 {
@@ -1819,6 +1822,17 @@ pub(super) fn infer_performance(
     samples: &[f32],
     sample_rate: u32,
 ) -> Result<FreePerformance> {
+    infer_with_optional_audio(source, Some((samples, sample_rate)))
+}
+
+pub(super) fn infer_performance_from_midi(source: &DecodedMidiSource) -> Result<FreePerformance> {
+    infer_with_optional_audio(source, None)
+}
+
+fn infer_with_optional_audio(
+    source: &DecodedMidiSource,
+    audio: Option<(&[f32], u32)>,
+) -> Result<FreePerformance> {
     ensure!(
         source.notes.len() <= 1024,
         "Freies Performanceraster ist fuer diese Eingabegroesse nicht belegt"
@@ -1829,7 +1843,9 @@ pub(super) fn infer_performance(
         groups.len() >= 32,
         "Zu wenige getrennte Einsatzgruppen fuer freies Performanceraster"
     );
-    validate_audio(&groups, &quiet, samples, sample_rate)?;
+    if let Some((samples, sample_rate)) = audio {
+        validate_audio(&groups, &quiet, samples, sample_rate)?;
+    }
     let repetitions = repeated_phrases(&groups);
     ensure!(
         !repetitions.is_empty(),
@@ -1909,6 +1925,9 @@ pub(super) fn infer_performance(
             kind: NotationEventKind::Grace { host },
         });
     }
+    let unconfirmed_playback_attacks = audio.is_none().then(|| {
+        quiet.iter().map(|attack| (attack.id, attack.velocity)).collect()
+    });
     for attack in quiet {
         events.push(NotationEvent {
             source_ordinal: attack.id,
@@ -1933,6 +1952,7 @@ pub(super) fn infer_performance(
         key,
         events,
         open_durations,
+        unconfirmed_playback_attacks,
     })
 }
 

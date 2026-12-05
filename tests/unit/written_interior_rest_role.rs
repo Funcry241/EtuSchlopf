@@ -1,4 +1,5 @@
 use super::*;
+use super::super::tonal_spelling::SeedPitchPlan;
 use crate::midi_seed::{
     midi_seed_solver_profiles, midi_to_musicxml_seed_with_profile_and_hotspots,
 };
@@ -542,7 +543,7 @@ fn a_tie_may_fill_an_external_cursor_only_for_its_complete_interval() {
         });
     state.planned[cursor_slot].interval = original_end..end + 72;
     assert!(accompanying_cursor_voices(&state, group).is_none());
-    assert!(admitted_presentation(&state, None, &mut String::new())
+    assert!(admitted_presentation(&state, SeedPitchPlan::base(None), &mut String::new())
             .unwrap()
             .0
             .is_empty());
@@ -674,7 +675,7 @@ fn a_group_without_a_geometry_proof_gets_one_outcome_and_no_voice_change() {
     let (_, seed) = emitted(&attacks);
     let mut report = String::new();
     let (bound, presentation) =
-        admitted_presentation_with(&seed, None, &mut report, |group, _| {
+        admitted_presentation_with(&seed, SeedPitchPlan::base(None), &mut report, |group, _| {
             (seed.planned[group.pauses[0][1]].interval.start >= 384)
                 .then_some(())
                 .ok_or(NativeGeometryGap::NativeEngravingUnbound)
@@ -788,7 +789,9 @@ fn a_rest_linked_isolated_note_preserves_the_baseline_binding() {
     assert!(group.baseline_orientation);
 
     let mut report = String::new();
-    let (bound, presentation) = admitted_presentation(&seed, None, &mut report).unwrap();
+    let (bound, presentation) = admitted_presentation(
+        &seed, SeedPitchPlan::base(None), &mut report,
+    ).unwrap();
     assert_eq!(bound.len(), 1, "{report}");
     assert_eq!(
         presentation[&pause_slot],

@@ -1216,6 +1216,7 @@ struct CarrierPreservingInitialRestProjectionCandidate {
     rest: RenderXmlRestConsolidationCandidate,
     parts: Vec<i32>,
     insertion_pos: usize,
+    has_initial_hidden_chord_carrier: bool,
 }
 
 fn hidden_chord_carrier_group_end(
@@ -1315,6 +1316,7 @@ fn build_carrier_preserving_initial_rest_projection_candidates(
             continue;
         };
         let mut has_carrier = false;
+        let mut has_initial_hidden_chord_carrier = false;
         let mut insertion_pos = chain.last().map_or(first.end, |span| span.end);
         let mut carrier_safe = true;
         for span in &chain {
@@ -1326,6 +1328,7 @@ fn build_carrier_preserving_initial_rest_projection_candidates(
                 carrier_safe = false;
                 break;
             };
+            has_initial_hidden_chord_carrier |= span.start == first.start;
             if chain
                 .last()
                 .is_some_and(|last| last.start == span.start && last.end == span.end)
@@ -1382,6 +1385,7 @@ fn build_carrier_preserving_initial_rest_projection_candidates(
             },
             parts,
             insertion_pos,
+            has_initial_hidden_chord_carrier,
         });
     }
     out.sort_by(|a, b| {
@@ -1621,6 +1625,14 @@ fn build_fragmented_rest_chain_transactional_write_trial(
     let mut actions: Vec<RenderXmlPianisticRestRepairAction> = Vec::new();
     let mut carrier_candidates =
         build_carrier_preserving_initial_rest_projection_candidates(&current_xml).into_iter();
+    // Observe the E022 input candidates once, before any consolidation or refresh.
+    trial.initial_hidden_chord_carrier_rest_chains = Some(
+        carrier_candidates
+            .as_slice()
+            .iter()
+            .filter(|candidate| candidate.has_initial_hidden_chord_carrier)
+            .count(),
+    );
     let initial_balanced_candidates = build_rest_consolidation_candidates(&current_xml);
     trial.consolidation_candidates_seen =
         carrier_candidates.len().saturating_add(initial_balanced_candidates.len());
@@ -3084,6 +3096,21 @@ mod canonical_measure_rest_single_owner_architecture_tests {
         assert_eq!(candidates[0].rest.total_duration, 216);
         assert_eq!(candidates[0].rest.spans.len(), 8);
         assert!(candidates[0].insertion_pos > candidates[0].rest.spans.last().expect("last span").end);
+        assert!(!candidates[0].has_initial_hidden_chord_carrier);
+
+        let first_rest = rest(24, "16th");
+        let first_chord = chord("E", 24, "16th");
+        let first_with_carrier = format!("{first_rest}{first_chord}");
+        let xml_with_initial_carrier = xml.replacen(&first_rest, &first_with_carrier, 1);
+        let candidates =
+            build_carrier_preserving_initial_rest_projection_candidates(&xml_with_initial_carrier);
+        assert_eq!(candidates.len(), 1);
+        assert!(candidates[0].has_initial_hidden_chord_carrier);
+
+        let visible_chord = first_chord.replace(" print-object=\"no\"", "");
+        let xml_with_visible_chord = xml_with_initial_carrier.replacen(&first_chord, &visible_chord, 1);
+        assert!(build_carrier_preserving_initial_rest_projection_candidates(&xml_with_visible_chord)
+            .is_empty());
     }
 
 }

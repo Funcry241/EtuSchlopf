@@ -9,7 +9,7 @@ use crate::rule_id::{
 };
 use crate::StaticNamedReportLineV766;
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone)]
 pub struct PdfFileFingerprintReport {
@@ -61,11 +61,13 @@ fn append_wav_pitch_external_sensor_benchmark(
         audit.reason,
     ));
     out.push_format_args(format_args!(
-        "Provenance: PackageFingerprint {}; ModelFingerprint {}; FeatureSchema {}; SourceWavFingerprint {}; SensorOutputFreeze {}; OriginalFrameMapping {}.\n",
+        "Provenance: PackageFingerprint {}; ExecutableFingerprint {}; ModelFingerprint {}; FeatureSchema {}; SourceWavFingerprint {}; SourceMidiFingerprint {}; SensorOutputFreeze {}; OriginalFrameMapping {}.\n",
         audit.package_fingerprint_sha256,
+        audit.executable_sha256,
         audit.model_fingerprint_sha256,
         audit.feature_schema,
         audit.source_wav_sha256,
+        audit.source_midi_sha256,
         audit.freeze_sha256,
         audit.original_frame_mapping,
     ));
@@ -115,10 +117,8 @@ fn append_wav_pitch_external_sensor_benchmark(
     audit.frozen_projection
 }
 
-fn append_wav_pitch_sensor_qualification_boundary(out: &mut String, report: &CheckReport) {
-    let Some(audit) = crate::audit_only::wav_pitch_sensor_qualification::build_for_score_title(
-        report.score_title.as_deref(),
-    ) else {
+fn append_wav_pitch_sensor_qualification_boundary(out: &mut String, wav: &ReportWav<'_>) {
+    let Some(audit) = crate::audit_only::wav_pitch_sensor_qualification::build_for_report(wav) else {
         return;
     };
     let contract = audit.contract;
@@ -170,10 +170,8 @@ fn yes_no(value: bool) -> &'static str {
     if value { "ja" } else { "nein" }
 }
 
-fn append_wav_observation_legacy_oracle_qualification(out: &mut String, report: &CheckReport) {
-    let Some(audit) = crate::audit_only::wav_observation_legacy_oracle::build_for_score_title(
-        report.score_title.as_deref(),
-    ) else {
+fn append_wav_observation_legacy_oracle_qualification(out: &mut String, wav: &ReportWav<'_>) {
+    let Some(audit) = crate::audit_only::wav_observation_legacy_oracle::build_for_report(wav) else {
         return;
     };
     let wav = &audit.wav;
@@ -668,7 +666,12 @@ fn report_section_timing(title: Option<&str>, section: &str, started: std::time:
     std::time::Instant::now()
 }
 
-pub fn write_text_report(report: &CheckReport, options: &ReportOptions) -> String {
+pub fn write_text_report(
+    report: &CheckReport,
+    options: &ReportOptions,
+    bound_wav: Option<&Path>,
+    bound_midi: Option<&Path>,
+) -> String {
     let mut out = String::new();
     out.push_str("ETUSCHLOPF-ERGEBNIS\n");
     out.push_str("==================\n\n");
@@ -696,18 +699,18 @@ pub fn write_text_report(report: &CheckReport, options: &ReportOptions) -> Strin
     let mut section_clock = std::time::Instant::now();
     append_rule_severity_authority_audit(&mut out, report);
     section_clock = report_section_timing(report.score_title.as_deref(), "rule_severity_authority", section_clock);
-    let wav = ReportWav::new(report.score_title.as_deref());
+    let wav = ReportWav::new(report.score_title.as_deref(), bound_wav, bound_midi);
     let frozen_projection = append_wav_pitch_external_sensor_benchmark(&mut out, &wav);
     section_clock = report_section_timing(report.score_title.as_deref(), "wav_pitch_external_sensor_benchmark", section_clock);
-    append_wav_observation_legacy_oracle_qualification(&mut out, report);
+    append_wav_observation_legacy_oracle_qualification(&mut out, &wav);
     section_clock = report_section_timing(report.score_title.as_deref(), "wav_observation_legacy_oracle", section_clock);
     append_wav_attack_pulse_metric_reconstruction(&mut out, &wav);
     section_clock = report_section_timing(report.score_title.as_deref(), "wav_attack_pulse_metric", section_clock);
     append_wav_pitch_harmonic_evidence_probe(&mut out, &wav, frozen_projection.as_deref());
     drop(frozen_projection);
     section_clock = report_section_timing(report.score_title.as_deref(), "wav_pitch_harmonic_evidence", section_clock);
+    append_wav_pitch_sensor_qualification_boundary(&mut out, &wav);
     drop(wav);
-    append_wav_pitch_sensor_qualification_boundary(&mut out, report);
     section_clock = report_section_timing(report.score_title.as_deref(), "wav_pitch_sensor_boundary", section_clock);
     crate::audit_only::phrase_boundary_evidence::append_report_section(&mut out);
     section_clock = report_section_timing(report.score_title.as_deref(), "phrase_boundary_evidence", section_clock);

@@ -43,6 +43,7 @@ verdict: String, class_counts: BTreeMap<String, usize>, action_counts: BTreeMap<
 struct RenderXmlVisibleRestScopeAudit { scope: usize, staff: String, voice: String, visible_pitched: usize, visible_rests: usize, note_duration: i32, rest_duration: i32, expected_duration: i32, ledger_duration: i32,
 missing_rest_duration: i32, short_rests: usize, rest_chains: usize, max_chain_len: usize, rest_note_ratio_milli: i64, fragmentation_score: i64, pianistic_orientation_score: i64, visual_benefit_score: i64, mutation_risk: String,
 classification: String, action_candidate: String, score: i64, } #[derive(Debug, Clone, Default)] struct RenderXmlPianisticRestRepairTrial { done_fragment: String, pipeline_line: String, source_label: String, attempted: bool, written: bool,
+initial_hidden_chord_carrier_rest_chains: Option<usize>,
 missing_candidates_seen: usize, missing_inserted: usize, consolidation_candidates_seen: usize, consolidation_attempted: usize, consolidation_adopted: usize, consolidation_rejected: usize, visible_pitched_before: usize,
 visible_pitched_after: usize, visible_rests_before: usize, visible_rests_after: usize, hidden_pitched_before: usize, hidden_pitched_after: usize, hidden_rests_before: usize, hidden_rests_after: usize, sounding_signature_before: u64,
 sounding_signature_after: u64, visible_signature_after: u64, sounding_signature_stable: bool, visible_rest_delta: i64, backup_forward_before_ok: bool, backup_forward_after_ok: bool, parse_before_ok: bool,

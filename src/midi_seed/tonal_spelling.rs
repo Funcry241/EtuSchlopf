@@ -1,11 +1,12 @@
 use super::{
-    MidiKeySignature, MidiSeedRhythmicCourses, bound_duration, interior_rest_role,
+    MidiKeySignature, MidiSeedRhythmicCourses, bound_duration, chromatic_spelling, interior_rest_role,
     written_seed_pitch,
 };
 use crate::model::key_spelling;
 use crate::pipeline::{SeedOpeningTonality, seed_opening_tonality};
 use anyhow::{Context, Result, ensure};
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -14,6 +15,30 @@ pub(crate) type SeedDiatonicSpelling = (SeedPitch, SeedPitch);
 
 #[derive(Debug)]
 pub(crate) struct SeedDiatonicSpellings(BTreeMap<usize, SeedDiatonicSpelling>);
+
+#[derive(Clone, Debug)]
+pub(super) struct ChromaticSpellingOutcome {
+    sources: usize,
+    groups: usize,
+    applied: bool,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct SeedPitchPlan<'a> {
+    key: Option<MidiKeySignature>,
+    chromatic: Option<&'a BTreeMap<usize, SeedPitch>>,
+}
+
+impl SeedPitchPlan<'_> {
+    pub(super) fn base(key: Option<MidiKeySignature>) -> Self {
+        Self { key, chromatic: None }
+    }
+
+    pub(super) fn pitch(self, source: Option<usize>, midi: i32) -> SeedPitch {
+        source.and_then(|source| self.chromatic?.get(&source).copied())
+            .unwrap_or_else(|| written_seed_pitch(midi, self.key))
+    }
+}
 
 impl MidiSeedRhythmicCourses {
     pub(crate) fn opening_tonality(&self) -> &SeedOpeningTonality {
@@ -54,50 +79,78 @@ impl MidiSeedRhythmicCourses {
         // course. In particular, its spelling cannot depend on the result.
         let mut opening =
             seed_opening_tonality(&reference, self.tonal_opening_allowed && declared.is_none());
-        let Some(fifths) = opening.inferred_fifths() else {
-            self.seal_emission(&reference, declared)?;
+        let inferred = opening.inferred_fifths();
+        let spelling_key = if let Some(fifths) = inferred {
+            // Pitch spelling uses the fifths, independent of the mode metadata.
+            Some(MidiKeySignature { fifths: fifths.try_into()?, minor: false })
+        } else {
+            declared
+        };
+        let Some(spelling_key) = spelling_key else {
+            self.seal_emission(&reference, SeedPitchPlan::base(declared))?;
             self.opening_tonality = opening;
             return Ok(reference);
         };
-        let open_fifths = open_fifths.context("Seed profile has no open signature slot")?;
-        ensure!(
-            reference.get(open_fifths.clone()) == Some("0"),
-            "Seed profile signature lost its original slot"
-        );
-
-        let spellings = self
+        let open_fifths = inferred.map(|_| -> Result<_> {
+            let span = open_fifths.context("Seed profile has no open signature slot")?;
+            ensure!(reference.get(span.clone()) == Some("0"), "Seed profile signature lost its original slot");
+            Ok(span)
+        }).transpose()?;
+        let diatonic = self
             .sources
             .iter()
             .filter_map(|source| {
                 let original = written_seed_pitch(source.midi, declared);
-                let target = key_spelling::diatonic_pitch(fifths, source.midi)?;
+                let target = key_spelling::diatonic_pitch(inferred?, source.midi)?;
                 (original != target).then_some((source.source_ordinal, (original, target)))
             })
             .collect::<BTreeMap<_, _>>();
 
-        // The written-interval verifier uses only the fifths for target pitch
-        // spelling. This parameter is not a MIDI declaration or an XML mode.
-        let spelling_key = MidiKeySignature {
-            fifths: fifths.try_into()?,
-            minor: false,
-        };
-        if !self.bound_written_sections.is_empty() {
+        let base = SeedPitchPlan::base(Some(spelling_key));
+        self.validate_occurrences(&reference)?;
+        if inferred.is_some() && !self.bound_written_sections.is_empty() {
             bound_duration::verify_written_intervals(
                 &reference,
                 &self.metric,
                 &self.planned,
                 &self.bound_written_sections,
-                declared,
+                SeedPitchPlan::base(declared),
             )?;
         }
-        if !spellings.is_empty() && !self.presentation_voices.is_empty() {
-            self.verify_opening_role_geometry(declared, spelling_key)?;
+        if !diatonic.is_empty() && !self.presentation_voices.is_empty() {
+            ensure!(self.role_geometry_preserved(SeedPitchPlan::base(declared), base)?,
+                "Seed tonal spelling changes a previously admitted presentation or interior role");
         }
+        let chromatic = chromatic_spelling::planned_spellings(self, i32::from(spelling_key.fifths))?;
+        ensure!(chromatic.targets.keys().all(|source| !diatonic.contains_key(source)),
+            "Seed chromatic and diatonic spelling conflict at an original source");
+        let proposed = SeedPitchPlan { chromatic: Some(&chromatic.targets), ..base };
+        // All overlapping geometry dependencies are evaluated on one immutable plan.
+        let admitted = chromatic.targets.is_empty() || (self.role_geometry_preserved(base, proposed)?
+            && self.opening_staff_transfer_preserved(declared, proposed));
+        let spelling = if admitted { proposed } else { base };
+        let outcome = (!chromatic.targets.is_empty()).then_some(ChromaticSpellingOutcome {
+            sources: chromatic.targets.len(), groups: chromatic.components.len(), applied: admitted,
+        });
+        if open_fifths.is_none() && spelling.chromatic.is_none_or(BTreeMap::is_empty) {
+            self.seal_emission(&reference, base)?;
+            self.chromatic_spelling = outcome;
+            self.opening_tonality = opening;
+            return Ok(reference);
+        }
+        let changes = self.sources.iter().filter_map(|source| {
+            let original = written_seed_pitch(source.midi, declared);
+            let target = spelling.pitch(Some(source.source_ordinal), source.midi);
+            (original != target).then_some((source.source_ordinal, (original, target)))
+        }).collect::<BTreeMap<_, _>>();
 
         let mut xml = String::with_capacity(reference.len());
-        xml.push_str(&reference[..open_fifths.start]);
-        xml.push_str(&fifths.to_string());
-        let mut cursor = open_fifths.end;
+        let mut cursor = 0;
+        if let Some(span) = open_fifths {
+            xml.push_str(&reference[..span.start]);
+            xml.push_str(&spelling_key.fifths.to_string());
+            cursor = span.end;
+        }
         let mut ranges = Vec::with_capacity(self.occurrences.len());
         let mut seen = BTreeSet::new();
         for occurrence in &self.occurrences {
@@ -111,7 +164,7 @@ impl MidiSeedRhythmicCourses {
                 .get(occurrence.bytes.clone())
                 .context("Missing original Seed occurrence")?;
             if let Some(source) = occurrence.source
-                && let Some(&(original, target)) = spellings.get(&source)
+                && let Some(&(original, target)) = changes.get(&source)
             {
                 let mut old_pitch = String::new();
                 append_reference_pitch(&mut old_pitch, original);
@@ -135,46 +188,60 @@ impl MidiSeedRhythmicCourses {
         }
         xml.push_str(&reference[cursor..]);
         ensure!(
-            seen.iter().eq(spellings.keys()),
-            "Seed diatonic spelling lost an original source"
+            seen.iter().eq(changes.keys()),
+            "Seed spelling lost an original source"
         );
 
         for (occurrence, range) in self.occurrences.iter_mut().zip(ranges) {
             occurrence.bytes = range;
         }
-        self.seal_emission(&xml, Some(spelling_key))?;
-        opening.record_diatonic_emission(!spellings.is_empty());
-        self.early_diatonic_spellings = (!spellings.is_empty()).then(|| Arc::new(SeedDiatonicSpellings(spellings)));
+        self.seal_emission(&xml, spelling)?;
+        self.chromatic_spelling = outcome;
+        opening.record_diatonic_emission(!diatonic.is_empty());
+        self.early_diatonic_spellings = (!diatonic.is_empty()).then(|| Arc::new(SeedDiatonicSpellings(diatonic)));
         self.opening_tonality = opening;
         Ok(xml)
     }
 
-    fn verify_opening_role_geometry(
+    pub(super) fn append_chromatic_spelling_report(&self, report: &mut String) {
+        if let Some(outcome) = &self.chromatic_spelling {
+            let _ = writeln!(report,
+                "K2aSeedSpelling: sources={}; groups={}; applied={}; disposition={}",
+                outcome.sources, outcome.groups, if outcome.applied { outcome.sources } else { 0 },
+                if outcome.applied { "admitted" } else { "unproved_role_geometry" });
+        }
+    }
+
+    fn role_geometry_preserved(
         &self,
-        declared: Option<MidiKeySignature>,
-        spelling_key: MidiKeySignature,
-    ) -> Result<()> {
+        reference: SeedPitchPlan<'_>,
+        proposed: SeedPitchPlan<'_>,
+    ) -> Result<bool> {
         let (before, reference_voices) =
-            interior_rest_role::admitted_presentation(self, declared, &mut String::new())?;
+            interior_rest_role::admitted_presentation(self, reference, &mut String::new())?;
         let (after, final_voices) = interior_rest_role::admitted_presentation(
             self,
-            Some(spelling_key),
+            proposed,
             &mut String::new(),
         )?;
-        ensure!(
-            reference_voices == self.presentation_voices && final_voices == reference_voices,
-            "Seed tonal spelling changes a previously admitted presentation"
-        );
-        ensure!(
-            before.len() == after.len()
+        Ok(reference_voices == self.presentation_voices && final_voices == reference_voices
+            && before.len() == after.len()
                 && before.iter().zip(&after).all(|(original, final_role)| {
                     original.staff_number() == final_role.staff_number()
                         && original.member_slots() == final_role.member_slots()
                         && original.pause_slots() == final_role.pause_slots()
-                }),
-            "Seed tonal spelling changes a previously admitted interior role"
-        );
-        Ok(())
+                }))
+    }
+
+    fn opening_staff_transfer_preserved(
+        &self,
+        declared: Option<MidiKeySignature>,
+        proposed: SeedPitchPlan<'_>,
+    ) -> bool {
+        // The arrangement reads original geometry for previously adopted diatonic spellings.
+        !self.preserve_attacks || self.source_voices
+            || interior_rest_role::opening_staff_transfers(self, SeedPitchPlan::base(declared), &self.presentation_voices)
+                == interior_rest_role::opening_staff_transfers(self, SeedPitchPlan { key: declared, ..proposed }, &self.presentation_voices)
     }
 }
 

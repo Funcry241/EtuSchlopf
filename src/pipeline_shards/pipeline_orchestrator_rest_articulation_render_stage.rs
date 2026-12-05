@@ -86,6 +86,8 @@ fn run_rest_and_articulation_render_stage(
         fragmented_rest_chain_transactional_write_trial.consolidation_adopted;
     repair_loop_invocation_evidence.fragmented_rest_written =
         fragmented_rest_chain_transactional_write_trial.written;
+    repair_loop_invocation_evidence.initial_hidden_chord_carrier_rest_chains =
+        fragmented_rest_chain_transactional_write_trial.initial_hidden_chord_carrier_rest_chains;
     let piano_final_rest_glyph_canonical_height_write_audit = if final_render_source_available {
         let root = render_state.require_state_root("RestArticulation current State");
         let interior = render_state.interior_reads_for_root(&root)?;

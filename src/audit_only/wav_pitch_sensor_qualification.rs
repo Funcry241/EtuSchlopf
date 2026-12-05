@@ -89,15 +89,10 @@ pub(crate) struct WavPitchSensorQualificationBoundaryAudit {
     pub(crate) productive_sensor_selected: bool,
 }
 
-pub(crate) fn build_for_score_title(
-    score_title: Option<&str>,
+pub(crate) fn build_for_report(
+    inputs: &super::ReportWav<'_>,
 ) -> Option<WavPitchSensorQualificationBoundaryAudit> {
-    let title = score_title?.trim();
-    if title.is_empty() {
-        return None;
-    }
-    let current = std::env::current_dir().ok()?;
-    let wav_present = current.join(format!("{title}.wav")).is_file();
+    let wav_present = inputs.wav_path?.is_file();
     if !wav_present {
         return None;
     }

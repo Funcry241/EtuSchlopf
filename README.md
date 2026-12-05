@@ -1,8 +1,8 @@
 # EtuSchlopf
 
-EtuSchlopf macht Klaviernoten aus einer Einspielung. Aus einer passenden
-MIDI-Datei und WAV-Aufnahme erzeugt das Rust-Programm ein Noten-PDF, MusicXML
-für die Weiterbearbeitung und einen Laufbericht. Bei nachgewiesenen
+EtuSchlopf macht Klaviernoten aus MIDI. Das Quellprojekt verarbeitet die
+MIDI-Datei mit optionaler WAV derselben Einspielung und erzeugt ein Noten-PDF,
+MusicXML für die Weiterbearbeitung und einen Laufbericht. Bei nachgewiesenen
 Pausenkorrekturen kann die PDF-Ausgabe aus einer mitgelieferten, editierbaren
 MuseScore-Partitur entstehen.
 
@@ -12,13 +12,11 @@ MuseScore-Partitur entstehen.
 
 ## Stand der Notenausgabe
 
-Der Quellstand **r2097 / 0.10.1839** ist unter Windows geprüft. Die
-Galerie enthält die 15 Partituren mit 58 Seiten aus diesem Lauf.
-Bei Schuberts Deutschem Tanz in As-Dur zeigen die Hälse der gebundenen
-Melodienote im Auftakt und am Beginn des ersten Volltakts nach unten.
+Der Quellstand **r2109 / 0.10.1839** ist unter Windows geprüft. Die 58
+PDF-Seiten des Windows-Vollkorpus stimmen im Druckbild mit der Galerie überein.
 
 [Galerie](docs/examples/README.md#notenbilder) ·
-[Windows-Vollkorpus](docs/evidence/r2097/README.md) ·
+[Windows-Abnahme des Quellstands](docs/DEVELOPMENT.md#windows-abnahme) ·
 [Windows-x64-Vorschau](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2097-windows-preview) ·
 [Prüfnachweis zur Windows-EXE](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2097-windows-preview/Windows-Pruefnachweis-r2097.json)
 
@@ -30,8 +28,9 @@ Melodienote im Auftakt und am Beginn des ersten Volltakts nach unten.
 
 Installiere [Rust 1.98.0 mit Clippy und rustfmt](rust-toolchain.toml) und
 [MuseScore](https://musescore.org/de/download) für die PDF-Ausgabe. Lege
-`Mein Projekt.mid` und `Mein Projekt.wav` im Projektordner ab. Beide Dateien
-müssen zur selben Einspielung gehören.
+`Mein Projekt.mid` im Projektordner ab. Du kannst eine gleichnamige WAV derselben
+Einspielung dazulegen. Ohne WAV leitet EtuSchlopf den Zeitplan aus der MIDI-Datei
+ab. Gelingt das nicht, endet der Lauf mit einer Meldung zur Ursache.
 
 Führe im Projektordner den passenden Befehl aus.
 

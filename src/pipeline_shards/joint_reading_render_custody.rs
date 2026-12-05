@@ -337,7 +337,7 @@ type CommittedMajorThirdTargets =
 struct CommittedRenderMajorThird {
     decision: RenderMajorThirdDecision,
     targets: CommittedMajorThirdTargets,
-    final_layout_material: Option<JointReadingOwnerInput>,
+    final_layout_material: Option<std::sync::Arc<JointReadingOwnerInput>>,
 }
 
 #[derive(Debug)]
@@ -354,6 +354,7 @@ struct JointRenderCustodyState {
     master_beam_safety: Option<InitialMasterBeamSafetyInput>,
     beams: Option<Result<std::sync::Arc<ActualCanonicalBeamCapture>, String>>,
     major_third: Option<CommittedRenderMajorThird>,
+    final_layout_material: Option<std::sync::Arc<JointReadingOwnerInput>>,
     u1a_c3: Option<std::sync::Arc<U1aC3RenderTrace>>,
 }
 #[derive(Debug, Clone)]
@@ -381,6 +382,7 @@ fn begin_joint_reading_render_custody(candidate: &SolverCandidate) -> JointReadi
         master_beam_safety,
         beams: None,
         major_third: None,
+        final_layout_material: None,
         u1a_c3: None,
     }));
     let custody = JointReadingRenderCustody(state);
@@ -542,9 +544,26 @@ fn u0_final_render_fragment_snapshot(
 ) -> Option<BTreeMap<(usize, usize), Vec<U0RenderFinalFragment>>> {
     let context = joint_render_custody_context()?;
     let state = context.recorder.lock().unwrap_or_else(|error| error.into_inner());
-    // The existing custody fallback itself requires a committed original
-    // FinalLayout observation, not an alignment against a similar document.
+    let material = state.final_layout_material.as_deref()?;
+    if state.source != source || !material.binds(source) {
+        return None;
+    }
+    render_fragment_snapshot(source, material)
+}
+
+fn u1a_final_render_fragment_snapshot(
+    source: &str,
+) -> Option<BTreeMap<(usize, usize), Vec<U0RenderFinalFragment>>> {
+    let context = joint_render_custody_context()?;
+    let state = context.recorder.lock().unwrap_or_else(|error| error.into_inner());
     let material = state.bound_major_third_material(source).ok()?;
+    render_fragment_snapshot(source, material)
+}
+
+fn render_fragment_snapshot(
+    source: &str,
+    material: &JointReadingOwnerInput,
+) -> Option<BTreeMap<(usize, usize), Vec<U0RenderFinalFragment>>> {
     let notes = parse_atomic_notes(source).into_iter().filter_map(|note| {
         note.pitch.map(|pitch| ((note.note_start, note.note_end), pitch))
     }).collect::<BTreeMap<_, _>>();
@@ -572,14 +591,24 @@ pub(crate) fn observe_committed_joint_render_custody(context: JointRenderCustody
     beams: Option<Result<std::sync::Arc<ActualCanonicalBeamCapture>, String>>) {
     let mut state = context.recorder.lock().unwrap_or_else(|error| error.into_inner());
     let material = material.unwrap_or_else(|| Err("Missing original Render material context".into()));
-    if material.is_err() && let Ok(previous) = &state.material && state.major_third.is_some()
-        && let Some(observation) = crate::master_state_identity::committed_final_layout_observation(
-            source, crate::ssc_evidence_proof::SscAdoptionDomain::Render)
-        && observation.documents() == (state.source.as_str(), source)
-        && let Ok(carried) = previous.continue_render_committed_final_layout(&observation)
+    // The report reads the original E007 commit and its actual Render predecessor.
+    // It does not contribute material to any writer or later lineage decision.
+    let final_layout_material = state.material.as_ref().ok().and_then(|previous| {
+        let observation = crate::master_state_identity::committed_final_layout_observation(
+            source, crate::ssc_evidence_proof::SscAdoptionDomain::Render)?;
+        if observation.documents() != (state.source.as_str(), source) {
+            return None;
+        }
+        previous.continue_render_committed_final_layout(&observation).ok().map(std::sync::Arc::new)
+    });
+    if material.is_err()
         && let Some(major_third) = &mut state.major_third
+        && let Some(carried) = &final_layout_material
     {
-        major_third.final_layout_material = Some(carried);
+        major_third.final_layout_material = Some(carried.clone());
+    }
+    if final_layout_material.is_some() || state.source != source {
+        state.final_layout_material = final_layout_material;
     }
     state.source = source.to_owned();
     state.material = material
@@ -636,7 +665,7 @@ impl JointRenderCustodyState {
         anyhow::ensure!(self.source == source,
             "Major-third readback does not use the committed Render document");
         if let Some(carried) = self.major_third.as_ref()
-            .and_then(|committed| committed.final_layout_material.as_ref())
+            .and_then(|committed| committed.final_layout_material.as_deref())
             .filter(|carried| carried.binds(source))
         {
             return Ok(carried);
@@ -669,6 +698,72 @@ fn verify_render_major_third_targets(
     }
     anyhow::ensure!(observed.len() == targets.len(), "An adopted Render major-third attack was lost");
     Ok(())
+}
+
+#[cfg(test)]
+pub(crate) fn assert_final_render_report_tracks_committed_layout(
+    xml: &str,
+    layout: impl FnOnce() -> String,
+) {
+    let notes = parse_atomic_notes(xml);
+    let [note] = notes.as_slice() else { panic!("expected one synthetic note") };
+    let pitch = note.pitch.as_ref().expect("expected a pitched note");
+    let opening_tonality = SeedOpeningTonality::default();
+    let material = JointReadingOwnerInput {
+        source: std::sync::Arc::from(xml),
+        heads: vec![JointReadingOwnerHead {
+            source_event_id: MaterialSourceEventId(8),
+            attack_id: SoundingAttackId(13),
+            grace_host: None,
+            measure: 1,
+            onset: note.start,
+            duration: note.duration,
+            staff: note.staff.clone(),
+            visible: true,
+            diatonic: render_diatonic_position(&pitch.step, pitch.octave).unwrap(),
+            continuation: false,
+            source_span: note.note_start..note.note_end,
+            early_diatonic: None,
+            u1a_c3_span: None,
+        }],
+        groups: Vec::new(),
+        tonal: derive_carried_tonal_spelling_decision(xml, &notes, &opening_tonality),
+        opening_tonality: opening_tonality.clone(),
+        unknown_groups: BTreeMap::new(),
+    };
+    let custody = JointReadingRenderCustody(std::sync::Arc::new(std::sync::Mutex::new(
+        JointRenderCustodyState {
+            source: xml.to_owned(),
+            opening_tonality,
+            material: Ok(std::sync::Arc::new(material)),
+            master_beam_safety: None,
+            beams: None,
+            major_third: None,
+            final_layout_material: None,
+            u1a_c3: None,
+        },
+    )));
+    JOINT_RENDER_CUSTODY.with(|slot| *slot.borrow_mut() = Some(custody));
+    assert!(u0_final_render_fragment_snapshot(xml).is_none());
+    assert!(u1a_final_render_fragment_snapshot(xml).is_some());
+
+    let post = layout();
+    assert_ne!(post, xml);
+    let fragments = u0_final_render_fragment_snapshot(&post).expect("exact layout proof");
+    let [head] = &fragments[&(8, 13)][..] else {
+        panic!("expected exactly one continued original head");
+    };
+    assert_eq!(
+        (head.step.as_str(), head.alter, head.octave),
+        (pitch.step.as_str(), pitch.alter, pitch.octave),
+    );
+    assert_eq!(head.measure, 1, "structural position of the sole measure");
+    assert!(u0_final_render_fragment_snapshot(&format!("{post}<!--different bytes-->")).is_none());
+    observe_committed_joint_render_custody(
+        joint_render_custody_context().unwrap(), &post, None, None,
+    );
+    assert!(u0_final_render_fragment_snapshot(&post).is_some());
+    reset_joint_render_custody();
 }
 
 #[cfg(test)]

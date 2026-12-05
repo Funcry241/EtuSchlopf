@@ -9,12 +9,12 @@ use std::path::PathBuf;
 #[derive(Debug, Parser)]
 #[command(name = "etuschlopf")]
 #[command(version)]
-#[command(about = "MIDI/WAV-Projektpipeline: aus WAV/MIDI-Paaren Klavierfassungen erzeugen und Korpus-Emergenz auswerten", long_about = None)]
+#[command(about = "Aus MIDI und optionaler WAV-Referenz Klavierfassungen erzeugen und Korpus-Emergenz auswerten", long_about = None)]
 pub struct Cli {
-    /// Projektname, z. B. "Etüde Nr. 6". Erwartet "Etüde Nr. 6.wav" und "Etüde Nr. 6.mid". Für Ordner-Batch ausdrücklich run.cmd --all verwenden.
+    /// Projektname oder MIDI-Pfad. Ohne WAV muss die Notationszeit aus MIDI bestimmbar sein. Für Ordner-Batch run.cmd --all verwenden.
     pub input: Option<PathBuf>,
 
-    /// Ordner-Batch: findet alle gleichnamigen WAV/MIDI-Paare, erzeugt pro Projekt eigene Ausgaben und schreibt anschließend corpus_emergence.result.txt.
+    /// Ordner-Batch für MIDI-Projekte mit oder ohne WAV. Prüft alle Eingaben vor der Ausgabe und schreibt corpus_emergence.result.txt.
     #[arg(long)]
     pub all: bool,
 
@@ -42,9 +42,13 @@ pub struct Cli {
     #[arg(long)]
     pub pdf_out: Option<PathBuf>,
 
-    /// Explizite WAV-Referenz. Wenn nicht gesetzt, sucht EtuSchlopf eindeutig im Eingabeordner.
+    /// Explizite WAV-Referenz. Ohne Angabe gehört die gleichnamige WAV im Eingabeordner zum Projekt, falls vorhanden.
     #[arg(long)]
     pub reference_wav: Option<PathBuf>,
+
+    /// Internal corpus admission. Reject a WAV that appeared after batch preflight.
+    #[arg(long, hide = true, conflicts_with = "reference_wav")]
+    pub internal_expect_no_wav: bool,
 
 
     /// PDF-Erzeugung überspringen.

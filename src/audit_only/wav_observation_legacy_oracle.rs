@@ -4,7 +4,7 @@
 //! observe exact WAV bytes and canonical MIDI note events for qualification evidence,
 //! but owns no pitch, metric, source-event, hand/staff, phrase or writer authority.
 
-use crate::audit_only::wav_signal_decode::decode_wav_sample;
+use crate::audit_only::wav_signal_decode::{ReportWav, decode_wav_sample};
 use crate::midi::read_standard_midi;
 use crate::source_event::{project_source_events, CANONICAL_DIVISIONS};
 #[cfg(test)]
@@ -52,22 +52,12 @@ pub(crate) struct WavObservationLegacyOracleQualificationAudit {
     pub(crate) legacy: FrozenLegacySourceOracleAudit,
 }
 
-pub(crate) fn build_for_score_title(
-    score_title: Option<&str>,
+pub(crate) fn build_for_report(
+    inputs: &ReportWav<'_>,
 ) -> Option<WavObservationLegacyOracleQualificationAudit> {
-    let title = score_title?.trim();
-    if title.is_empty() {
-        return None;
-    }
-    let current = std::env::current_dir().ok()?;
-    let wav_path = current.join(format!("{title}.wav"));
-    let midi_path = current.join(format!("{title}.mid"));
-    if !wav_path.is_file() && !midi_path.is_file() {
-        return None;
-    }
     Some(WavObservationLegacyOracleQualificationAudit {
-        wav: inspect_wav_observation(&wav_path),
-        legacy: inspect_frozen_legacy_source_oracle(&midi_path),
+        wav: inspect_wav_observation(inputs.wav_path?),
+        legacy: inspect_frozen_legacy_source_oracle(inputs.midi_path?),
     })
 }
 
@@ -318,16 +308,11 @@ pub(crate) struct CanonicalLegacyPitchEventAudit {
     pub(crate) midi: i32,
 }
 
-pub(crate) fn load_canonical_legacy_pitch_events_for_score_title(
-    score_title: Option<&str>,
+pub(crate) fn load_canonical_legacy_pitch_events(
+    midi_path: Option<&Path>,
 ) -> Result<Vec<CanonicalLegacyPitchEventAudit>, &'static str> {
-    let title = score_title.ok_or("score_title_missing")?.trim();
-    if title.is_empty() {
-        return Err("score_title_empty");
-    }
-    let current = std::env::current_dir().map_err(|_| "current_dir_unavailable")?;
-    let path = current.join(format!("{title}.mid"));
-    let decoded = read_standard_midi(&path).map_err(|_| "midi_file_unreadable")?;
+    let path = midi_path.ok_or("midi_input_absent")?;
+    let decoded = read_standard_midi(path).map_err(|_| "midi_file_unreadable")?;
     Ok(decoded
         .notes
         .into_iter()
@@ -339,16 +324,11 @@ pub(crate) fn load_canonical_legacy_pitch_events_for_score_title(
         .collect())
 }
 
-pub(crate) fn load_canonical_legacy_unique_onsets_for_score_title(
-    score_title: Option<&str>,
+pub(crate) fn load_canonical_legacy_unique_onsets(
+    midi_path: Option<&Path>,
 ) -> Result<Vec<i64>, &'static str> {
-    let title = score_title.ok_or("score_title_missing")?.trim();
-    if title.is_empty() {
-        return Err("score_title_empty");
-    }
-    let current = std::env::current_dir().map_err(|_| "current_dir_unavailable")?;
-    let path = current.join(format!("{title}.mid"));
-    let decoded = read_standard_midi(&path).map_err(|_| "midi_file_unreadable")?;
+    let path = midi_path.ok_or("midi_input_absent")?;
+    let decoded = read_standard_midi(path).map_err(|_| "midi_file_unreadable")?;
     let mut onsets: Vec<i64> = decoded.notes.into_iter().map(|event| event.pos).collect();
     onsets.sort_unstable();
     onsets.dedup();
