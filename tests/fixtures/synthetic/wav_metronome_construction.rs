@@ -1,200 +1,196 @@
 //! Corpus-independent functional tests; compiled only by the cfg(test) module.
-fn insert_tempo(xml: &mut String, bpm: u32, staff: &str) -> usize {
-    let locator = crate::structural_write_authority::first_structural_measure_locator(xml).unwrap();
-    super::insert_tempo_words_direction_into_measure(xml, &locator, bpm, staff).0
-}
+use crate::reference::{OpeningTempoDecision, TempoMark};
 
-fn synthetic_score() -> crate::model::Score {
-    use crate::model::{ExpectedDuration, Measure, Part, Score};
-    Score {
-        title: Some("Synthetic Tempo".to_string()),
-        parts: vec![Part {
-            id: "SyntheticPart".to_string(),
-            name: "Synthetic Instrument".to_string(),
-            measures: [(12, 4, 4), (96, 6, 8)]
-                .into_iter()
-                .enumerate()
-                .map(|(index, (divisions, beats, beat_type))| Measure {
-                    number: (index + 17).to_string(),
-                    divisions,
-                    beats,
-                    beat_type,
-                    expected: ExpectedDuration::new(divisions, beats, beat_type),
-                    cursor_min: 0,
-                    cursor_max: 0,
-                    events: Vec::new(),
-                    covered_cross_staff_chord_members: Vec::new(),
-                })
-                .collect(),
-        }],
+fn quarter_mark(per_minute: u32) -> TempoMark {
+    TempoMark {
+        beat_unit: "quarter",
+        dotted: false,
+        per_minute,
+        quarter_bpm: f64::from(per_minute),
+        approximate: false,
     }
 }
 
-fn synthetic_reference(seconds: Option<f64>) -> crate::reference::ReferenceReport {
-    let mut reference = crate::reference::ReferenceReport::default();
-    reference.wav = Some(crate::reference::WavReference {
-        path: std::path::PathBuf::from("synthetic.wav"),
-        seconds,
-    });
-    reference
+fn insert_tempo(xml: &mut String, mark: &TempoMark) -> usize {
+    let locator = crate::structural_write_authority::first_structural_measure_locator(xml).unwrap();
+    super::insert_tempo_words_direction_into_measure(xml, &locator, mark).0
 }
 
-fn synthetic_empty_xml() -> String {
-    let score = synthetic_score();
-    let first = &score.parts[0].measures[0].number;
-    format!(
-        "<score-partwise><part id=\"Synthetic\"><measure number=\"{first}\"><attributes/></measure></part></score-partwise>"
-    )
+fn synthetic_opening_xml(direction: &str) -> String {
+    let opening = 17;
+    format!("<score-partwise><part id=\"Synthetic\"><measure number=\"{opening}\"><attributes/>{direction}</measure></part></score-partwise>")
 }
 
-// Independent parsed oracle: one container must own both semantics.
-fn assert_coherent_initial_tempo(xml: &str, bpm: u32) {
+fn dotted_mark() -> TempoMark {
+    TempoMark {
+        beat_unit: "quarter",
+        dotted: true,
+        per_minute: 42,
+        quarter_bpm: 62.4,
+        approximate: true,
+    }
+}
+
+fn assert_coherent_initial_tempo(xml: &str, mark: &TempoMark) {
     let doc = roxmltree::Document::parse(xml).unwrap();
-    let first = doc
-        .descendants()
-        .find(|node| node.has_tag_name("measure"))
-        .unwrap();
-    let sound = first
-        .descendants()
-        .filter(|node| node.has_tag_name("sound") && node.attribute("tempo").is_some())
-        .collect::<Vec<_>>();
-    assert_eq!(sound.len(), 1);
-    let value = bpm.to_string();
-    assert_eq!(sound[0].attribute("tempo"), Some(value.as_str()));
-    let direction = sound[0].parent().unwrap();
+    let first = doc.descendants().find(|node| node.has_tag_name("measure")).unwrap();
+    let mut sounds = doc.descendants().filter(|n| n.has_tag_name("sound")).filter_map(|n| {
+        n.attribute("tempo").and_then(|value| value.parse::<f64>().ok()).map(|value| (n, value))
+    });
+    let (sound, tempo) = sounds.next().unwrap();
+    assert_eq!(tempo, mark.quarter_bpm);
+    assert!(sounds.next().is_none());
+    let direction = sound.parent().unwrap();
     assert!(direction.has_tag_name("direction"));
-    let words = direction
-        .descendants()
-        .find(|node| node.has_tag_name("words"))
-        .unwrap()
-        .text()
-        .unwrap();
-    assert_eq!(words, format!("♩ = {bpm}"));
-    assert_eq!(
-        first
-            .children()
-            .filter(|node| node.has_tag_name("direction"))
-            .count(),
-        1
-    );
-    assert_eq!(
-        doc.descendants()
-            .filter(|node| node.has_tag_name("sound") && node.attribute("tempo").is_some())
-            .count(),
-        1
-    );
+    assert_eq!(direction.parent(), Some(first));
+    let metronome = direction.descendants().find(|n| n.has_tag_name("metronome")).unwrap();
+    let field = |name| metronome.children().find(|n| n.has_tag_name(name)).and_then(|n| n.text());
+    assert_eq!(field("beat-unit"), Some(mark.beat_unit));
+    assert_eq!(metronome.children().any(|n| n.has_tag_name("beat-unit-dot")), mark.dotted);
+    let per_minute = if mark.approximate {
+        format!("ca. {}", mark.per_minute)
+    } else {
+        mark.per_minute.to_string()
+    };
+    assert_eq!(field("per-minute"), Some(per_minute.as_str()));
 }
 
 #[test]
 fn coherent_tempo_preserves_notes_and_unrelated_measure_under_renaming_and_relocation() {
-    for (part, number) in [("SyntheticAlpha", "17"), ("SyntheticBeta", "43")] {
+    let mark = quarter_mark(105);
+    for (part, number) in [("SyntheticAlpha", 17), ("SyntheticBeta", 43)] {
         for unrelated in [
             "",
             "<direction><direction-type><words>synthetic annotation</words></direction-type></direction>",
         ] {
             let note = "<note><pitch><step>D</step><octave>4</octave></pitch><duration>12</duration><voice>1</voice><staff>1</staff></note>";
-            let next = number.parse::<usize>().unwrap() + 1;
+            let next = number + 1;
             let other = format!("<measure number=\"{next}\">{unrelated}{note}{note}</measure>");
             let mut xml = format!(
                 "<score-partwise><part id=\"{part}\"><measure number=\"{number}\"><attributes><divisions>12</divisions></attributes>{note}</measure>{other}</part></score-partwise>"
             );
-            assert_eq!(insert_tempo(&mut xml, 105, "1"), 1);
-            assert_coherent_initial_tempo(&xml, 105);
+            assert_eq!(insert_tempo(&mut xml, &mark), 1);
+            assert_coherent_initial_tempo(&xml, &mark);
             assert!(xml.contains(&other));
             assert_eq!(xml.matches(note).count(), 3);
             let once = xml.clone();
-            assert_eq!(insert_tempo(&mut xml, 105, "1"), 0);
+            assert_eq!(insert_tempo(&mut xml, &mark), 0);
             assert_eq!(xml, once);
         }
     }
 }
 
 #[test]
-fn real_duration_signature_feeds_the_expression_wrapper_with_unchanged_clamps() {
-    let score = synthetic_score(); // 4/4 plus 6/8 = seven quarter notes.
-    for (seconds, expected) in [(4.0, 105), (60.0, 40), (1.0, 220)] {
-        let signature = crate::reference::build_reference_signature(
-            &synthetic_reference(Some(seconds)),
-            &score,
-        );
-        assert_eq!(signature.estimated_bpm, Some(420.0 / seconds));
-        let mut xml = synthetic_empty_xml();
-        super::apply_expression_polish(&mut xml, signature.estimated_bpm, None).unwrap();
-        let doc = roxmltree::Document::parse(&xml).unwrap();
-        let sound = doc
-            .descendants()
-            .filter(|node| node.has_tag_name("sound") && node.attribute("tempo").is_some())
-            .collect::<Vec<_>>();
-        assert_eq!(sound.len(), 1);
-        let value = expected.to_string();
-        assert_eq!(sound[0].attribute("tempo"), Some(value.as_str()));
-        assert!(
-            sound[0]
-                .parent()
-                .unwrap()
-                .descendants()
-                .any(|node| node.has_tag_name("words")
-                    && node.text() == Some(format!("♩ = {expected}").as_str()))
-        );
+fn writer_preserves_the_owner_rate_and_adds_no_mark_without_decision() {
+    for mark in [
+        TempoMark { quarter_bpm: 30.25, approximate: true, ..quarter_mark(30) },
+        TempoMark { quarter_bpm: 220.5, approximate: true, ..quarter_mark(221) },
+        TempoMark {
+            beat_unit: "quarter",
+            dotted: true,
+            per_minute: 42,
+            quarter_bpm: 62.4,
+            approximate: true,
+        },
+        TempoMark {
+            beat_unit: "eighth",
+            dotted: true,
+            per_minute: 80,
+            quarter_bpm: 60.0,
+            approximate: false,
+        },
+    ] {
+        let mut xml = synthetic_opening_xml("");
+        assert_eq!(insert_tempo(&mut xml, &mark), 1);
+        assert_coherent_initial_tempo(&xml, &mark);
+    }
+
+    for candidate in [None, Some(OpeningTempoDecision::Missing("insufficient_anchors"))] {
+        let mut xml = synthetic_opening_xml("");
+        let before = xml.clone();
+        let receipts = super::apply_expression_polish(&mut xml, candidate.as_ref(), None).unwrap();
+        assert_eq!(receipts.len(), 0);
+        assert_eq!(xml, before);
     }
 }
 
 #[test]
-fn expression_rounds_before_clamping_and_rejects_absent_tempo() {
-    for (estimate, expected) in [(100.49, 100), (100.5, 101), (39.49, 40), (220.5, 220)] {
-        let mut xml = synthetic_empty_xml();
-        super::apply_expression_polish(&mut xml, Some(estimate), None).unwrap();
-        let doc = roxmltree::Document::parse(&xml).unwrap();
-        let sound = doc
-            .descendants()
-            .find(|node| node.has_tag_name("sound") && node.attribute("tempo").is_some())
-            .unwrap();
-        let value = expected.to_string();
-        assert_eq!(sound.attribute("tempo"), Some(value.as_str()));
-    }
-    for seconds in [None, Some(0.0), Some(-1.0)] {
-        let signature = crate::reference::build_reference_signature(
-            &synthetic_reference(seconds),
-            &synthetic_score(),
-        );
-        assert_eq!(signature.estimated_bpm, None);
-        let mut xml = synthetic_empty_xml();
-        super::apply_expression_polish(&mut xml, signature.estimated_bpm, None).unwrap();
-        let doc = roxmltree::Document::parse(&xml).unwrap();
-        assert!(
-            !doc.descendants()
-                .any(|node| node.has_tag_name("sound") && node.attribute("tempo").is_some())
-        );
-    }
-    let mut absent = "<score-partwise/>".to_string();
-    super::apply_expression_polish(&mut absent, Some(105.0), None).unwrap();
-    assert_eq!(absent, "<score-partwise/>");
+fn equivalent_dotted_mark_and_raw_sound_are_preserved_on_replay() {
+    let mut xml = synthetic_opening_xml("<direction><direction-type><metronome><beat-unit>quarter</beat-unit><beat-unit-dot/><per-minute>ca. 42</per-minute></metronome></direction-type><staff>1</staff><sound tempo=\"62.4\"/></direction>");
+    let before = xml.clone();
+    assert_eq!(insert_tempo(&mut xml, &dotted_mark()), 0);
+    assert_eq!(insert_tempo(&mut xml, &dotted_mark()), 0);
+    assert_eq!(xml, before);
 }
 
 #[test]
-fn signature_uses_first_part_and_scales_with_actual_duration_not_part_count() {
-    let mut score = synthetic_score();
-    let reference = synthetic_reference(Some(4.0));
-    let before = crate::reference::build_reference_signature(&reference, &score).estimated_bpm;
-    let mut independent = score.parts[0].clone();
-    independent.id = "IndependentSyntheticPart".to_string();
-    score.parts.push(independent);
-    score.title = Some("Renamed Synthetic".to_string());
-    assert_eq!(
-        crate::reference::build_reference_signature(&reference, &score).estimated_bpm,
-        before
-    );
-    let repeated = score.parts[0].measures.clone();
-    score.parts[0].measures.extend(repeated);
-    assert_eq!(
-        crate::reference::build_reference_signature(&reference, &score).estimated_bpm,
-        Some(210.0)
-    );
-    score.parts.clear();
-    assert_eq!(
-        crate::reference::build_reference_signature(&reference, &score).estimated_bpm,
-        None
-    );
+fn equal_numeric_visible_native_mark_already_owns_implicit_playback() {
+    let mut xml = synthetic_opening_xml("<direction><direction-type><metronome><beat-unit>quarter</beat-unit><beat-unit-dot/><per-minute>42.0</per-minute></metronome></direction-type></direction>");
+    let before = xml.clone();
+    let mark = TempoMark { quarter_bpm: 63.0, approximate: false, ..dotted_mark() };
+    assert_eq!(insert_tempo(&mut xml, &mark), 0);
+    assert_eq!(xml, before);
+}
+
+#[test]
+fn equivalent_dotted_visible_words_gain_only_raw_sound() {
+    let existing = "<direction><direction-type><words>&#x2669;. = ca. 42</words></direction-type><staff>2</staff></direction>";
+    let mut xml = synthetic_opening_xml(existing);
+    assert_eq!(insert_tempo(&mut xml, &dotted_mark()), 1);
+    assert_eq!(xml.matches("<sound tempo=\"62.4\"/>").count(), 1);
+    assert!(!xml.contains("<metronome"));
+    assert!(xml.contains(existing));
+    let once = xml.clone();
+    assert_eq!(insert_tempo(&mut xml, &dotted_mark()), 0);
+    assert_eq!(xml, once);
+}
+
+#[test]
+fn equivalent_raw_sound_gains_only_dotted_visible_mark() {
+    let mut xml = synthetic_opening_xml("<direction><direction-type><words></words></direction-type><sound tempo=\"62.4\"/></direction>");
+    assert_eq!(insert_tempo(&mut xml, &dotted_mark()), 1);
+    assert_eq!(xml.matches("<sound tempo=\"62.4\"/>").count(), 1);
+    assert_eq!(xml.matches("<beat-unit-dot/>").count(), 1);
+    assert_eq!(xml.matches("<per-minute>ca. 42</per-minute>").count(), 1);
+    let once = xml.clone();
+    assert_eq!(insert_tempo(&mut xml, &dotted_mark()), 0);
+    assert_eq!(xml, once);
+}
+
+#[test]
+fn conflicting_visible_or_playback_marks_are_preserved() {
+    for direction in [
+        "<direction><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>42</per-minute></metronome></direction-type></direction>",
+        "<direction><direction-type><words>&#x2669;. = ca. 42</words></direction-type><sound tempo=\"63\"/></direction>",
+        "<sound tempo=\"96\"/>",
+    ] {
+        let mut xml = synthetic_opening_xml(direction);
+        let before = xml.clone();
+        assert_eq!(insert_tempo(&mut xml, &dotted_mark()), 0);
+        assert_eq!(xml, before);
+    }
+}
+
+#[test]
+fn authored_direction_retains_words_and_owns_both_representations() {
+    let mut xml = synthetic_opening_xml("");
+    let authored = super::AuthoredOpeningTempo {
+        unit: "half",
+        dotted: true,
+        rate: 52,
+        words: "Tempo & Ausdruck".into(),
+    };
+    let no_measured_tempo = OpeningTempoDecision::Missing("insufficient_anchors");
+    let receipts =
+        super::apply_expression_polish(&mut xml, Some(&no_measured_tempo), Some(&authored)).unwrap();
+    assert_eq!(receipts.len(), 1);
+    let doc = roxmltree::Document::parse(&xml).unwrap();
+    assert!(doc.descendants().any(|node| {
+        node.has_tag_name("words") && node.text() == Some("Tempo & Ausdruck")
+    }));
+    assert_coherent_initial_tempo(&xml, &TempoMark {
+        beat_unit: "half", dotted: true, per_minute: 52, quarter_bpm: 156.0, approximate: false
+    });
 }
 
 #[test]
@@ -202,64 +198,22 @@ fn combined_direction_has_one_receipt_and_survives_real_master_adoption() {
     use crate::master_state_identity::MasterLineage;
     use crate::master_state_identity::tests::synthetic_genesis_for_tests;
     use crate::structural_write_authority::MasterAdoptedState;
-    let xml = synthetic_empty_xml();
+    let xml = synthetic_opening_xml("");
     let lineage = MasterLineage::lineage_from_genesis(synthetic_genesis_for_tests(&xml));
     let mut adopted = MasterAdoptedState::adopt_genesis_state(xml, lineage);
-    let count = adopted.adopt_in_place_transformation("SyntheticTempoConstruction", |xml| {
-        let locator =
-            crate::structural_write_authority::first_structural_measure_locator(xml).unwrap();
-        let (count, receipts) =
-            super::insert_tempo_words_direction_into_measure(xml, &locator, 105, "1");
-        assert_eq!(receipts.len(), 1);
-        (count, receipts)
-    });
-    assert_eq!(count, 1);
-    assert_coherent_initial_tempo(adopted.document(), 105);
-    assert!(
-        adopted
-            .lineage()
-            .lineage_continuity_holds(adopted.document())
-    );
-    let before = adopted.document().to_string();
-    adopted.adopt_in_place_transformation("SyntheticTempoRepeated", |xml| {
-        let locator =
-            crate::structural_write_authority::first_structural_measure_locator(xml).unwrap();
-        let (count, receipts) =
-            super::insert_tempo_words_direction_into_measure(xml, &locator, 105, "1");
-        assert_eq!(count, 0);
-        assert_eq!(receipts.len(), 0);
-        ((), receipts)
-    });
-    assert_eq!(adopted.document(), before);
-    assert!(
-        adopted
-            .lineage()
-            .lineage_continuity_holds(adopted.document())
-    );
-}
-
-#[test]
-fn expression_owner_preserves_existing_marks_and_adds_only_measured_tempo() {
-    let mark = "<direction placement=\"below\"><direction-type><dynamics><p/></dynamics></direction-type><staff>1</staff></direction>";
-    for additional_measures in [0, 7] {
-        for existing_mark in ["", mark] {
-            let mut xml = synthetic_empty_xml()
-                .replacen("</measure>", &format!("{existing_mark}</measure>"), 1);
-            let extension = (0..additional_measures)
-                .map(|index| format!("<measure number=\"{}\"></measure>", index + 20))
-                .collect::<String>();
-            xml = xml.replace("</part>", &format!("{extension}</part>"));
-            let before = xml.clone();
-            super::apply_expression_polish(&mut xml, None, None).unwrap();
-            assert_eq!(xml, before);
-            super::apply_expression_polish(&mut xml, Some(83.0), None).unwrap();
-            let parsed = roxmltree::Document::parse(&xml).unwrap();
-            assert!(parsed.descendants().any(|node| node.has_tag_name("words")
-                && node.text() == Some("♩ = 83")));
-            assert!(!xml.contains("non legato"));
-            assert_eq!(xml.matches("<dynamics>").count(), usize::from(!existing_mark.is_empty()));
-            assert!(xml.contains(existing_mark));
-        }
+    let mark = dotted_mark();
+    for expected in [1, 0] {
+        let count = adopted.adopt_in_place_transformation("SyntheticTempoConstruction", |xml| {
+            let locator =
+                crate::structural_write_authority::first_structural_measure_locator(xml).unwrap();
+            let (count, receipts) =
+                super::insert_tempo_words_direction_into_measure(xml, &locator, &mark);
+            assert_eq!(receipts.len(), expected);
+            (count, receipts)
+        });
+        assert_eq!(count, expected);
+        assert_coherent_initial_tempo(adopted.document(), &mark);
+        assert!(adopted.lineage().lineage_continuity_holds(adopted.document()));
     }
 }
 
@@ -481,7 +435,7 @@ mod batch_input_admission_tests {
         let admit = || validate_project_input_files(&scan_batch_projects(&fixture.0).unwrap().projects[0].source);
 
         let midi_only = admit().unwrap();
-        let (_, midi_plan) = midi_only.prepared_timing.source_and_plan();
+        let (midi_source, midi_plan) = midi_only.prepared_timing.source_and_plan();
         assert!(midi_plan.uses_unconfirmed_midi_performance());
         assert!(!midi_plan.uses_wav_alignment());
         let &[(quiet_ordinal, velocity)] = midi_plan.unconfirmed_playback_attacks() else {
@@ -496,7 +450,7 @@ mod batch_input_admission_tests {
 
         write_synthetic_recording(&wav, &audible_notes);
         let with_wav = admit().unwrap();
-        let (_, wav_plan) = with_wav.prepared_timing.source_and_plan();
+        let (wav_source, wav_plan) = with_wav.prepared_timing.source_and_plan();
         assert!(wav_plan.uses_wav_alignment());
         assert!(!wav_plan.uses_unconfirmed_midi_performance());
         assert!(wav_plan.unconfirmed_playback_attacks().is_empty());
@@ -505,5 +459,12 @@ mod batch_input_admission_tests {
         assert_eq!(midi_plan.metric, wav_plan.metric);
         let midi_meter = midi_plan.metric.measure(0).unwrap();
         assert_eq!((midi_meter.beats, midi_meter.beat_type), (6, 8));
+        let from_midi = crate::reference::opening_tempo(midi_source, &midi_plan);
+        let from_wav = crate::reference::opening_tempo(wav_source, &wav_plan);
+        let crate::reference::OpeningTempoDecision::Measured { mark, .. } = &from_midi else {
+            panic!("Das vollständige Eingangsbeispiel hat reguläre Tempoanker");
+        };
+        assert_eq!(from_midi.report(), from_wav.report());
+        assert_eq!((mark.beat_unit, mark.dotted, mark.approximate), ("quarter", true, true));
     }
 }

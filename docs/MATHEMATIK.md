@@ -19,6 +19,7 @@ geschriebener Dauer. Die Kapitelnummern bleiben als Verweise stabil.
   - [3.2 Folgeeinsatz oder Akkordende](#kapitel-3-2)
     - [3.2a Ende am Folgeeinsatz derselben Linie](#kapitel-3-2a)
   - [3.3 Ein Quellton über mehrere geschriebene Fragmente](#kapitel-3-3)
+  - [3.4 Eröffnungstempo aus der MIDI-Spielzeit](#kapitel-3-4)
 - [4 Vom Quellereignis zum Notenbild](#kapitel-4)
 - [5 Lokale Entscheidungen zu Pausen und Stimmen](#kapitel-5)
 - [6 Zentrale Formeln und ihre Beweisgrenzen](#kapitel-6)
@@ -294,6 +295,36 @@ Dadurch hat ein bei 72 beginnender Ton mit Dauer 96 auch dann sein Ende bei 168,
 
 Die annotierte Zuordnung aus dem Vienna-4×22-Korpus dient beim Vergleich zur Prüfung der Ausgabe.<a name="beleg-3-3-korpus"></a><sup><a href="#quelle-goebl">[43]</a></sup> Der Erhalt der gewählten Intervalle und die Übereinstimmung dieser Wahl mit der musikalischen Referenz sind getrennt messbar.
 
+<a name="kapitel-3-4"></a>
+
+### 3.4 Eröffnungstempo aus der MIDI-Spielzeit
+
+Eine gültige Partitur-Tempovorgabe hat Vorrang. Für eine berechnete Marke bindet
+EtuSchlopf den ersten und letzten regulären Anschlag jeweils an MIDI-Tick und
+notierte Position. Sei $Q$ der Abstand der notierten Positionen in Vierteln
+und $P$ die MIDI-Auflösung in Ticks pro Viertel. Im halboffenen Intervall
+zwischen den Anschlägen hat jeder Tempoabschnitt $i$ eine Länge $\Delta t_i$
+in Ticks und einen Tempowert $\mu_i$ in Mikrosekunden pro Viertel. Daraus folgen
+die Spielzeit $S$ in Sekunden und die Viertelrate $B$ pro Minute.
+
+```math
+S=\frac{\sum_i\Delta t_i\mu_i}{10^6P},\qquad B=\frac{60Q}{S}.
+```
+
+Tickgebundene Notationszeit braucht am ersten Anschlag ein bereits wirksames
+MIDI-Tempo. Eine darüber konstant belegte Rate ergibt eine exakte Marke.
+Wechselnde Tempoabschnitte oder erschlossene Notationszeit ergeben einen
+Durchschnitt mit „ca.“. Die Berechnung braucht zwei eindeutig gebundene
+Anschläge mit positivem Abstand in beiden Zeitmaßen.
+
+Ist $u$ der notierte Zählwert in Vierteln, rundet EtuSchlopf $B/u$ einmal für
+die Anzeige. Im 6/8-Takt gilt beispielsweise $u=3/2$ für die punktierte Viertel.
+MusicXML verwendet die berechnete Viertelrate $B$ als Dezimalwert für die
+Wiedergabe. Für seine eigene Zeitrechnung rundet der Ausführungsaudit diesen
+Wert auf das nächste Tausendstel BPM. Bei exakt einem halben Tausendstel rundet
+er auf. Der Audit liest die ausgegebene Partitur.
+[Berechnung im Quellcode](../src/reference.rs) · [Kausalvertrag](selector_derivation_contract_bound_opening_tempo_midi_clock.md) · [Ausführungsaudit](../src/audit_only/pianistic_execution_score.rs)
+
 <a name="kapitel-4"></a>
 <a name="verfahrensfamilien-der-bestandsaufnahme"></a>
 <a name="verfahrensfamilien-im-aktuellen-quellstand"></a>
@@ -304,6 +335,7 @@ Die annotierte Zuordnung aus dem Vienna-4×22-Korpus dient beim Vergleich zur Pr
 | --- | --- | --- |
 | Einspielung prüfen | MIDI liefert die Tonereignisse. Getrennte WAV-Prüfungen messen Puls<a name="beleg-4-verfahren-22"></a><sup><a href="#quelle-dixon">[28]</a></sup> und Frequenzenergie<a name="beleg-4-verfahren-24"></a><sup><a href="#quelle-goertzel">[30]</a></sup>. Basic Pitch dient als Vergleichssensor.<a name="beleg-4-verfahren-25"></a><sup><a href="#quelle-basic">[32]</a></sup> | [Audioanalyse](#kapitel-6-12) |
 | Notenwerte schreiben | Rationale Zeitwerte bilden ein gemeinsames Raster.<a name="beleg-4-verfahren-1"></a><sup><a href="#quelle-euklid">[1]</a></sup> Quellereignisse und Metrik begründen die geschriebenen Dauern und Haltefortsetzungen.<a name="beleg-4-verfahren-35"></a><sup><a href="#quelle-zeit">[44]</a></sup> | [Notendauern](#kapitel-3) · [Haltebögen](#kapitel-6-5) |
+| Eröffnungstempo setzen | Die MIDI-Tempokarte liefert die Spielzeit zwischen zwei gebundenen Anschlägen. Notierte Viertel und Eröffnungstaktart bestimmen die sichtbare Tempomarke. | [Eröffnungstempo](#kapitel-3-4) |
 | Stimmen prüfen | Ein Intervallgraph bestimmt die Mindestzahl der Stimmen im gewählten Modell.<a name="beleg-4-verfahren-6"></a><sup><a href="#quelle-golumbic">[7]</a></sup> Eine lokale Suche prüft, welche Fortsetzungen in allen zulässigen Belegungen vorkommen.<a name="beleg-4-verfahren-39"></a><sup><a href="#quelle-backtrack">[8]</a></sup> | [Stimmenbedarf](#kapitel-6-2) · [Stimmfortsetzung](#kapitel-6-4) |
 | Pausen und Notenhälse setzen | Belegte Zeitintervalle und metrische Gruppen bestimmen die Pausenzerlegung. Für Notenhälse und Balken zählen die sichtbaren Stimmen am Einsatz und bereits belegte Gruppen. | [Lokale Regeln](#kapitel-5) · [Balken](#kapitel-6-3) |
 | Tonart, Schreibweise und Harmonik bewerten | Gewichtete Tonklassen und Vorzeichenkosten bewerten Tonart und Schreibweisen. Bei Harmonik-Kandidaten berücksichtigt der Pareto-Vergleich mehrere Kriterien zugleich.<a name="beleg-4-verfahren-16"></a><sup><a href="#quelle-pareto">[10]</a></sup> | [Tonart und Schreibweise](#kapitel-6-9) · [Kandidatenwahl](#kapitel-6-6) |
@@ -760,7 +792,7 @@ Zwei zeitlich gebundene Noten können denselben Ausgabekanal belegen, wenn eine 
 
 ## 9 Korpusprüfung und Grenzen
 
-Der Korpus umfasst 15 Partituren mit 58 PDF-Seiten. Beim Prüflauf werden MusicXML und Druckausgabe für jedes Stück erfasst. Im musikalischen Referenzvergleich zählen zusätzlich Einsatz, Tonhöhe, geschriebene Dauer und Notation. [Stücke und Druckquellen](examples/README.md#notenbilder)
+Der Korpus umfasst 15 Partituren mit 58 PDF-Seiten. Beim Prüflauf werden MusicXML und Druckausgabe für jedes Stück erfasst. Im musikalischen Referenzvergleich zählen zusätzlich Einsatz, Tonhöhe, geschriebene Dauer und Notation. [Stücke und Notenbilder](examples/README.md#notenbilder)
 
 Im r2097-Beleg bezeichnet `main` mit Fermaten den damaligen Commit
 `32338bd` mit dem FNV-1a-64-Wert `a7925ba3098e14d1`. Der Release-Tag für

@@ -1,12 +1,20 @@
 # Änderungsprotokoll
 
+## r2115 · 0.10.1839
+
+- EtuSchlopf berechnet die Eröffnungstempomarke aus der MIDI-Spielzeit und den notierten Vierteln zwischen zwei gebundenen Anschlägen. Die sichtbare Marke verwendet den Zählwert der Eröffnungstaktart.
+- Der Ausführungsaudit liest die Dezimalwerte aus MusicXML und rundet sie für seine Zeitrechnung auf Tausendstel BPM. Elf Stücke haben vollständige Audit-Abdeckung. In vier Stücken meldet das Modell Vorschlagsnoten als offene Grenze.
+- Die Windows-Abnahme mit MIDI und WAV umfasst 15 Stücke mit 58 PDF-Seiten und 3.480 bestandenen Tests. Der Windows-Vollkorpus r2115 ohne WAV lieferte für alle 15 Stücke dieselben Master- und Render-MusicXML-Dateien.
+
+[Windows-Abnahme und MIDI-Gegenprobe](docs/evidence/r2115/README.md) · [Galerie](docs/examples/README.md#notenbilder) · [Mathematik des Eröffnungstempos](docs/MATHEMATIK.md#kapitel-3-4)
+
 ## r2097 · 0.10.1839
 
 - Die Windows-Abnahme umfasst 15 Stücke mit 58 PDF-Seiten und 3.444 bestandenen Tests.
 - Im Bericht steht die Legende für Balkenanker einmal vor den jeweiligen Ausgaben für Master und Render. Mehrere Tests teilen sich die Vorbereitung ihrer Eingabedaten.
 - Die Mathematik-Seite erklärt den Beleg für erzwungene Stimmfortsetzungen in §6.4.
 
-[Windows-Vollkorpus](docs/evidence/r2097/README.md) · [Galerie](docs/examples/README.md#notenbilder)
+[Windows-Vollkorpus](docs/evidence/r2097/README.md) · [Galerie r2097](https://github.com/Funcry241/EtuSchlopf/blob/v0.10.1839-r2097-windows-preview/docs/examples/README.md#notenbilder)
 
 ## r2086 · 0.10.1839
 
@@ -32,7 +40,7 @@
 
 - Die Windows-Vorschau r2076 enthält die geprüfte x64-EXE und das Startbeispiel. Der Paketlauf bestätigt sechs MusicXML-Dateien aus drei öffentlichen Eingabepaaren. MuseScore öffnet separat die 15 Druckquellen der Galerie erneut.
 
-[Windows-Download und Prüfsummen](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2076-windows-preview) · [Windows-Prüfbeleg und Abnahmekette bis r2076](docs/evidence/r2076/README.md) · [Partituren und Druckquellen](docs/examples/README.md#notenbilder)
+[Windows-Download und Prüfsummen](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2076-windows-preview) · [Windows-Prüfbeleg und Abnahmekette bis r2076](docs/evidence/r2076/README.md) · [Galerie r2076](https://github.com/Funcry241/EtuSchlopf/blob/v0.10.1839-r2076-windows-preview/docs/examples/README.md#notenbilder)
 
 ## Vorangegangene Änderungen bis r2075
 

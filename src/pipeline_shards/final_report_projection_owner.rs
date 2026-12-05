@@ -295,10 +295,27 @@ fn append_u1a_diatonic_comparison(
             let _ = writeln!(out, "NotationTimeInput: {timing}");
             let _ = writeln!(out, "MidiNotationAdmitted: {}", best.reference_signature.active);
             let _ = writeln!(out, "WavReferenceAvailable: {}", best.reference_signature.wav_authoritative);
+            let decision = best.reference_signature.opening_tempo.as_ref();
+            let tempo = decision.map_or_else(
+                || crate::reference::OpeningTempoDecision::Missing("decision_unavailable").report(),
+                crate::reference::OpeningTempoDecision::report,
+            );
+            let representation = if let Some(crate::reference::OpeningTempoDecision::Measured { mark, .. }) = decision {
+                match read_opening_tempo_surface(best.layout_xml(), mark) {
+                    OpeningTempoSurface::Bound { visible: true, playback: true } => "written",
+                    OpeningTempoSurface::Bound { .. } => "not_written",
+                    OpeningTempoSurface::Conflict => "conflicting_existing_mark_preserved",
+                    OpeningTempoSurface::Unbound => "opening_measure_unbound",
+                }
+            } else if matches!(decision, Some(crate::reference::OpeningTempoDecision::Authored { .. })) {
+                "authored"
+            } else {
+                "no_mark"
+            };
+            let _ = writeln!(out, "TempoDecision: {tempo} output={representation}");
             out.push_str(concat!(
                 "WavReaderRole: ProjectInputValidation | admission | selected_wav\n",
                 "WavReaderRole: FreePerformanceTiming | timing_admission | selected_wav_on_midi_fallback\n",
-                "WavReaderRole: ReferenceDuration | optional_tempo_estimate | selected_wav_when_no_authored_opening_tempo\n",
                 "WavReaderRole: WavMidiPerformanceAlignment | diagnostic | selected_wav\n",
                 "WavReaderRole: CondensationPreview | diagnostic | selected_wav\n",
                 "WavReaderRole: ExternalPitchSensor | diagnostic | selected_wav\n",

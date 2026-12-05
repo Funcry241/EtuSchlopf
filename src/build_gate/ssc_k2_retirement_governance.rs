@@ -16,6 +16,8 @@ pub(crate) mod cursor_temporal;
 pub(crate) mod checkpoint_prepare;
 #[path = "c3_original_render_note_admission.rs"]
 mod original_render_notes;
+#[path = "ssc_opening_tempo_admission.rs"]
+mod opening_tempo;
 pub(crate) const PATH: &str = "src/build_gate/ssc_k2_retirement_governance_contract_v1.txt";
 const CONTRACT: &str = include_str!("ssc_k2_retirement_governance_contract_v1.txt");
 // V2 stays a frozen historical document; the installed proof surface is V3.
@@ -87,6 +89,7 @@ const DOCUMENTS: &[(&str, &str)] = &[
 ];
 // E1 uses these parent-compiled bytes, not a candidate-updated TA checksum.
 const CODE: &[(&str, &[u8])] = &[
+    ("src/build_gate/ssc_opening_tempo_admission.rs", include_bytes!("ssc_opening_tempo_admission.rs")),
     ("src/build_gate/c3_original_render_note_admission.rs", include_bytes!("c3_original_render_note_admission.rs")),
     ("src/build_gate/ssc_c3_render_block_struct_r1568.txt", include_bytes!("ssc_c3_render_block_struct_r1568.txt")),
     ("src/build_gate/ssc_c3_render_block_impl_r1568.txt", include_bytes!("ssc_c3_render_block_impl_r1568.txt")),
@@ -746,6 +749,10 @@ fn validate_wav_metronome_positive(
     sources: &[(String, String)],
     runtime_proven: bool,
 ) -> Result<(), String> {
+    if opening_tempo::midi_bound_installed(root)? {
+        return opening_tempo::validate_midi_bound(root, sources, runtime_proven);
+    }
+    opening_tempo::reject_mixed_legacy_scope(sources)?;
     // The separate score-tempo owner is admitted as one exact construction.
     // The duration estimate and its existing writer remain bound below.
     let authored_path = "src/pipeline_shards/authored_opening_tempo.rs";
@@ -1881,6 +1888,11 @@ fn validate_anchor_scope(parent: &Path, child: &Path, class: &str) -> Result<(),
                 lost.insert(id.clone());
             }
         }
+    }
+    // A verified, one-time owner input cutover is not a retirement-only take.
+    // Every other lost obligation still needs its usual retirement proof.
+    if opening_tempo::validate_transition(parent, child, class)? {
+        lost.remove("wav_metronome");
     }
     if lost.is_empty() {
         return Ok(());

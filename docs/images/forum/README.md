@@ -29,7 +29,7 @@ korrigierten Pausen. Die Bildbearbeitung umfasst Zuschnitt und Beschriftung.
 Die Bildpaare stammen aus den jeweiligen Windows-PDFs. Beide Fassungen
 eines Bildpaares stehen im selben Maßstab. Die Beschriftung nennt die
 beiden Revisionen. [Windows-Abnahme r2076](../../evidence/r2076/README.md) ·
-[Aktuelle Galerie mit Druckquellen](../../examples/README.md#notenbilder)
+[Aktuelle Notengalerie](../../examples/README.md#notenbilder)
 
 | Ausschnitt | Revisionen | Befund |
 | --- | --- | --- |

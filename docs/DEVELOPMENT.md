@@ -4,32 +4,33 @@
 
 ## Windows-Abnahme des Quellstands
 
-Windows nahm **r2109 / 0.10.1839** am 5. Dezember 2026 mit
+Windows nahm **r2115 / 0.10.1839** am 5. Dezember 2026 mit
 `.\run.cmd --take --all` an. Der Lauf endete mit Exitcode 0.
 
 | Prüfung | Ergebnis |
 | --- | --- |
 | Eingabeform des Vollkorpus | **15 von 15 Projekten mit MIDI und WAV** |
 | Ausgabe | 15 Partituren mit 58 PDF-Seiten |
-| Galerievergleich | 58 von 58 Seiten bei 144 und 300 dpi pixelgleich |
-| Strict Clippy | Exitcode 0, keine Warnungen |
-| Strict-Tests | 3.473 bestanden, 0 fehlgeschlagen, 10 ignoriert |
-| SHA-256 des angenommenen Quellpakets | `dbb514701937540c05b4ebbb40a37026ec6b3237af8ef44b82396ba2064c46c9` |
+| Strict Clippy | Exitcode 0 |
+| Strict-Tests | 3.480 bestanden, 0 fehlgeschlagen, 10 ignoriert |
+| Ausführungsaudit | 11 Stücke vollständig, 4 mit Modellgrenze bei Vorschlagsnoten |
+| SHA-256 des angenommenen Quellpakets | `46ddc93087c51ff72890215a1f0e2549ae47b709b8e880df491851d3a25fd0bd` |
 
-## Lokale Einzelproben ohne WAV
+[Abnahmebeleg](evidence/r2115/README.md) · [Notenbilder](examples/README.md#notenbilder)
 
-Fünf lokale Linux-Einzelproben liefen mit **MIDI ohne WAV** bis zu
-Master- und Render-MusicXML, PDF und Laufbericht. Geprüft wurden Bachs Fuge
-BWV 847, Chopins Etüde op. 10 Nr. 3 p01, Etüde Nr. 1, Mozarts KV 331 p01 und
-Schuberts Deutscher Tanz D 783 Nr. 15. Bei Mozart weist der Laufbericht das
-freie MIDI-Raster aus. Die vier anderen Proben nutzen den direkten MIDI-Import.
+## Vollkorpus-Gegenprobe ohne WAV
+
+Unter Windows lief r2115 für alle 15 Stücke auch mit **MIDI ohne WAV**.
+Im Vergleich zum Windows-Lauf mit WAV sind alle 15 Master- und 15
+Render-MusicXML bytegleich. Alle 58 PDF-Seiten sind bei 144 dpi pixelgleich.
+Die Galerie verwendet die PDFs aus dem Windows-Lauf mit WAV.
+[Prüfumfang und Herkunft](evidence/r2115/README.md#gegenprobe-ohne-wav)
 
 ## Portabler Windows-Download
 
 Die verfügbare portable Windows-EXE hat den Stand **r2097** und setzt eine
-gleichnamige WAV derselben Einspielung voraus. Auch die Notengalerie zeigt
-den abgenommenen Stand r2097.
-[Windows-Download](../.github/README.md#dein-erstes-stück) · [Prüfnachweis des Downloadpakets r2097](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2097-windows-preview/Windows-Pruefnachweis-r2097.json) · [Notenbilder r2097](examples/README.md#notenbilder)
+gleichnamige WAV derselben Einspielung voraus.
+[Windows-Download](../.github/README.md#dein-erstes-stück) · [Prüfnachweis des Downloadpakets r2097](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2097-windows-preview/Windows-Pruefnachweis-r2097.json) · [Notenbilder r2097](https://github.com/Funcry241/EtuSchlopf/blob/v0.10.1839-r2097-windows-preview/docs/examples/README.md#notenbilder)
 
 Nach Angabe des Projektinhabers entsteht der Code vollständig mit KI-Assistenten.
 Zielsetzung, Gegenprüfung und Abnahme liegen beim Menschen.

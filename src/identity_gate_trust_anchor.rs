@@ -491,10 +491,12 @@ const _: () = assert!(SSC_CONTRACT_6_FNV1A64 == 0x2d1738807d14f4ce);
 // r1242 compiled governance additions
 const K2_CLOSED_0_BYTES: &[u8] = include_bytes!("build_gate/ssc_k2_retirement_governance.rs");
 const K2_CLOSED_0_FNV1A64: u64 = fnv1a64(K2_CLOSED_0_BYTES);
-const _: () = assert!(K2_CLOSED_0_FNV1A64 == 0x58bd0caa064f29f5);
+const _: () = assert!(K2_CLOSED_0_FNV1A64 == 0x6eb73aa081d2c9ee);
 const K2_CLOSED_1_BYTES: &[u8] = include_bytes!("build_gate/ssc_k2_retirement_governance_tests.rs");
 const K2_CLOSED_1_FNV1A64: u64 = fnv1a64(K2_CLOSED_1_BYTES);
-const _: () = assert!(K2_CLOSED_1_FNV1A64 == 0x1476dab404b2232c);
+const _: () = assert!(K2_CLOSED_1_FNV1A64 == 0xd7b69ec51a59a39c);
+const K2_OPENING_TEMPO_BYTES: &[u8] = include_bytes!("build_gate/ssc_opening_tempo_admission.rs");
+const _: () = assert!(fnv1a64(K2_OPENING_TEMPO_BYTES) == 0x4b2dc3821da93021);
 const K2_CLOSED_2_BYTES: &[u8] = include_bytes!("build_gate/ssc_structural_erasure.rs");
 const K2_CLOSED_2_FNV1A64: u64 = fnv1a64(K2_CLOSED_2_BYTES);
 const _: () = assert!(K2_CLOSED_2_FNV1A64 == 0x0b85f088d45e4e26);

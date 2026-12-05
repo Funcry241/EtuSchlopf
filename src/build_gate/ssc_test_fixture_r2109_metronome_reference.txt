@@ -1,0 +1,32 @@
+pub struct ReferenceSignature {
+    pub active: bool,
+    pub wav_authoritative: bool,
+    pub measures: usize,
+    pub estimated_bpm: Option<f64>,
+}
+pub fn build_reference_signature(reference: &ReferenceReport, score: &Score) -> ReferenceSignature {
+    let (measures, total_quarters) = score_quarter_signature(score);
+    let wav_seconds = reference.wav.as_ref().and_then(|wav| wav.seconds);
+    let estimated_bpm = match (wav_seconds, total_quarters > 0.0) {
+        (Some(seconds), true) if seconds > 0.0 => Some(total_quarters * 60.0 / seconds),
+        _ => None,
+    };
+    ReferenceSignature {
+        active: reference.guard_active(),
+        wav_authoritative: reference.wav.is_some(),
+        measures,
+        estimated_bpm,
+    }
+}
+fn score_quarter_signature(score: &Score) -> (usize, f64) {
+    let Some(part) = score.parts.first() else {
+        return (0, 0.0);
+    };
+    let mut quarters = 0.0;
+    for measure in &part.measures {
+        let divisions = measure.divisions.max(1) as f64;
+        let expected_divisions = measure.expected.numerator as f64 / measure.expected.denominator as f64;
+        quarters += expected_divisions / divisions;
+    }
+    (part.measures.len(), quarters)
+}

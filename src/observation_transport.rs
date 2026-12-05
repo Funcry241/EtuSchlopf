@@ -14,6 +14,8 @@ pub struct SnapshotDatagramPublisher {
     immediate_socket: Option<UdpSocket>,
     target: SocketAddr,
     latest: Arc<Mutex<Vec<u8>>>,
+    #[cfg(test)]
+    reannouncement_worker: Option<std::thread::JoinHandle<()>>,
 }
 
 impl SnapshotDatagramPublisher {
@@ -25,6 +27,8 @@ impl SnapshotDatagramPublisher {
                 SOURCE_SNAPSHOT_LOOPBACK_PORT,
             )),
             SOURCE_SNAPSHOT_REANNOUNCE_INTERVAL,
+            #[cfg(test)]
+            None,
         )
     }
 
@@ -50,11 +54,15 @@ impl SnapshotDatagramPublisher {
         owner: &SourceStateOwner,
         target: SocketAddr,
         reannounce_interval: Duration,
+        #[cfg(test)] prebound_sender: Option<UdpSocket>,
     ) -> Self {
         let latest = Arc::new(Mutex::new(encoded_snapshot(owner).unwrap_or_default()));
-        let immediate_socket = UdpSocket::bind(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0))
-            .ok()
-            .and_then(|socket| socket.set_nonblocking(true).ok().map(|()| socket));
+        #[cfg(not(test))]
+        let immediate_socket = bind_snapshot_sender();
+        #[cfg(test)]
+        let immediate_socket = prebound_sender.or_else(bind_snapshot_sender);
+        #[cfg(test)]
+        let mut reannouncement_worker = None;
 
         if let Some(socket) = &immediate_socket {
             let initial = latest
@@ -65,12 +73,18 @@ impl SnapshotDatagramPublisher {
                 let _ = socket.send_to(&initial, target);
             }
             if let Ok(reannounce_socket) = socket.try_clone() {
-                spawn_reannouncement(
+                let worker = spawn_reannouncement(
                     Arc::downgrade(&latest),
                     reannounce_socket,
                     target,
                     reannounce_interval,
                 );
+                #[cfg(not(test))]
+                drop(worker);
+                #[cfg(test)]
+                {
+                    reannouncement_worker = worker.ok();
+                }
             }
         }
 
@@ -78,8 +92,30 @@ impl SnapshotDatagramPublisher {
             immediate_socket,
             target,
             latest,
+            #[cfg(test)]
+            reannouncement_worker,
         }
     }
+}
+
+#[cfg(test)]
+impl Drop for SnapshotDatagramPublisher {
+    fn drop(&mut self) {
+        if let Some(worker) = self.reannouncement_worker.take() {
+            // Expire the worker's weak state before waiting for its last send.
+            drop(std::mem::take(&mut self.latest));
+            let stopped = worker.join();
+            if !std::thread::panicking() {
+                stopped.expect("join snapshot reannouncement worker");
+            }
+        }
+    }
+}
+
+fn bind_snapshot_sender() -> Option<UdpSocket> {
+    UdpSocket::bind(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0))
+        .ok()
+        .and_then(|socket| socket.set_nonblocking(true).ok().map(|()| socket))
 }
 
 fn encoded_snapshot(owner: &SourceStateOwner) -> Option<Vec<u8>> {
@@ -93,32 +129,31 @@ fn spawn_reannouncement(
     socket: UdpSocket,
     target: SocketAddr,
     interval: Duration,
-) {
-    drop(
-        std::thread::Builder::new()
-            .name("etuschlopf-observation-reannounce".to_string())
-            .spawn(move || loop {
-                std::thread::sleep(interval);
-                let Some(latest) = latest.upgrade() else {
-                    break;
-                };
-                let bytes = latest
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .clone();
-                if !bytes.is_empty() {
-                    let _ = socket.send_to(&bytes, target);
-                }
-            }),
-    );
+) -> std::io::Result<std::thread::JoinHandle<()>> {
+    std::thread::Builder::new()
+        .name("etuschlopf-observation-reannounce".to_string())
+        .spawn(move || loop {
+            std::thread::sleep(interval);
+            let Some(latest) = latest.upgrade() else {
+                break;
+            };
+            let bytes = latest
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .clone();
+            if !bytes.is_empty() {
+                let _ = socket.send_to(&bytes, target);
+            }
+        })
 }
 
 #[cfg(test)]
 mod tests {
-    use super::SnapshotDatagramPublisher;
-    use crate::observation_protocol::SOURCE_SNAPSHOT_MAX_DATAGRAM_BYTES;
+    use super::{SnapshotDatagramPublisher, bind_snapshot_sender};
     use crate::observation::{ProjectStage, SourceStateOwner};
-    use crate::observation_protocol::SourceSnapshotV2;
+    use crate::observation_protocol::{
+        SOURCE_SNAPSHOT_MAX_DATAGRAM_BYTES, SourceSnapshotV2, lock_loopback_udp_tests,
+    };
     use std::net::{Ipv4Addr, SocketAddrV4, UdpSocket};
     use std::time::Duration;
 
@@ -130,14 +165,22 @@ mod tests {
 
     #[test]
     fn absent_receiver_cannot_turn_observation_into_pipeline_failure() {
+        let _loopback = lock_loopback_udp_tests();
+        // Bind the sender first so its local port cannot become the missing target.
+        let sender = bind_snapshot_sender().expect("bind snapshot sender");
         let probe = UdpSocket::bind(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0))
             .expect("bind temporary receiver");
         let target = probe.local_addr().expect("temporary receiver address");
         drop(probe);
 
         let mut owner = SourceStateOwner::project(Some("Synthetic Project Nr. 6".to_string()));
-        let publisher =
-            SnapshotDatagramPublisher::new_with_target(&owner, target, Duration::from_millis(10));
+        let publisher = SnapshotDatagramPublisher::new_with_target(
+            &owner,
+            target,
+            Duration::from_millis(10),
+            Some(sender),
+        );
+        assert!(publisher.reannouncement_worker.is_some());
         owner.enter_project_stage(ProjectStage::ArrangementSolver);
         publisher.publish_current(&owner);
         owner.mark_completed();
@@ -146,6 +189,7 @@ mod tests {
 
     #[test]
     fn latest_snapshot_is_reannounced_without_revision_change() {
+        let _loopback = lock_loopback_udp_tests();
         let receiver = UdpSocket::bind(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0))
             .expect("bind receiver");
         receiver
@@ -155,7 +199,7 @@ mod tests {
 
         let mut owner = SourceStateOwner::project(Some("Synthetic Project Nr. 6".to_string()));
         let publisher =
-            SnapshotDatagramPublisher::new_with_target(&owner, target, Duration::from_millis(20));
+            SnapshotDatagramPublisher::new_with_target(&owner, target, Duration::from_millis(20), None);
         let initial = receive_snapshot(&receiver);
         assert_eq!(initial.revision, 1);
 

@@ -90,7 +90,7 @@ mod tests {
     use super::HeadlessSnapshotDatagramReceiver;
     use crate::observation_protocol::{
         SnapshotSourceRoleV2, SnapshotSourceStatusV2, SnapshotStageV2, SourceSnapshotV2,
-        SOURCE_SNAPSHOT_PROTOCOL_VERSION,
+        SOURCE_SNAPSHOT_PROTOCOL_VERSION, lock_loopback_udp_tests,
     };
     use crate::observation_session_aggregator::SessionAggregator;
     use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, UdpSocket};
@@ -174,6 +174,7 @@ mod tests {
 
     #[test]
     fn receiver_decodes_and_converges_when_datagrams_arrive_out_of_order() {
+        let _loopback = lock_loopback_udp_tests();
         let receiver = bind_ephemeral_receiver();
         let target = receiver.local_addr().expect("receiver address");
         let sender = UdpSocket::bind(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0))
@@ -211,6 +212,7 @@ mod tests {
 
     #[test]
     fn malformed_datagram_is_observed_but_does_not_poison_aggregator() {
+        let _loopback = lock_loopback_udp_tests();
         let receiver = bind_ephemeral_receiver();
         let address = receiver.local_addr().expect("receiver address");
         let sender = UdpSocket::bind(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0))

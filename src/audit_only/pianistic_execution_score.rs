@@ -635,18 +635,22 @@ fn parse_milli_bpm(raw: &str) -> Result<u64, String> {
         return Err(format!("invalid-tempo:{raw}"));
     }
     let (whole, fraction) = raw.split_once('.').unwrap_or((raw, ""));
-    if fraction.len() > 3 || !whole.chars().all(|ch| ch.is_ascii_digit()) || !fraction.chars().all(|ch| ch.is_ascii_digit()) {
+    if !whole.chars().all(|ch| ch.is_ascii_digit()) || !fraction.chars().all(|ch| ch.is_ascii_digit()) {
         return Err(format!("invalid-tempo:{raw}"));
     }
     let whole = whole.parse::<u64>().map_err(|_| format!("invalid-tempo:{raw}"))?;
     let mut milli = whole.checked_mul(1_000).ok_or_else(|| "tempo-overflow".to_string())?;
-    let fraction_value = if fraction.is_empty() {
-        0
-    } else {
-        let parsed = fraction.parse::<u64>().map_err(|_| format!("invalid-tempo:{raw}"))?;
-        parsed * 10u64.pow(u32::try_from(3usize.saturating_sub(fraction.len())).unwrap_or(0))
-    };
-    milli = milli.checked_add(fraction_value).ok_or_else(|| "tempo-overflow".to_string())?;
+    let digits = fraction.as_bytes();
+    let mut fraction_value = 0;
+    for i in 0..3 {
+        fraction_value *= 10;
+        if let Some(&digit) = digits.get(i) {
+            fraction_value += u64::from(digit - b'0');
+        }
+    }
+    // MusicXML decimal values can carry more precision than this milli-BPM model.
+    let round_up = u64::from(digits.get(3).is_some_and(|&digit| digit >= b'5'));
+    milli = milli.checked_add(fraction_value + round_up).ok_or_else(|| "tempo-overflow".to_string())?;
     if milli == 0 {
         return Err("tempo-must-be-positive".to_string());
     }
@@ -784,6 +788,42 @@ mod tests {
         assert_eq!(projection.execution_events[0].attack_time_us_floor, 0);
         assert_eq!(projection.execution_events[0].release_time_us_floor, 500_000);
         assert_eq!(projection.terminal_physical_time_us_floor, Some(500_000));
+    }
+
+    #[test]
+    fn exact_decimal_tempo_preserves_execution_coverage_after_milli_projection() {
+        let source_path = PathBuf::from("x.musicxml");
+        let body = note("C", 4, 96, "");
+        let detailed = project_xml(source_path.clone(), &score(&body, "129.9995000001"));
+        let rounded = project_xml(source_path, &score(&body, "130"));
+        assert_eq!(detailed.status, ProjectionStatus::Complete);
+        assert_eq!(detailed.tempo_points, rounded.tempo_points);
+        assert_eq!(detailed.tempo_points[0].milli_bpm, 130_000);
+        assert_eq!(detailed.execution_events, rounded.execution_events);
+        assert_eq!(detailed.execution_events.len(), 1);
+        assert_eq!(detailed.musical_execution_fingerprint_sha256, rounded.musical_execution_fingerprint_sha256);
+    }
+
+    #[test]
+    fn decimal_tempo_projection_checks_rounding_and_range() {
+        for (decimal, milli) in [
+            ("130.00013000013", 130_000),
+            ("60.00049", 60_000),
+            ("60.0005", 60_001),
+            ("29.67440582497596", 29_674),
+            ("64", 64_000),
+        ] {
+            assert_eq!(parse_milli_bpm(decimal), Ok(milli));
+        }
+        assert_eq!(parse_milli_bpm("62.4044999"), Ok(62_404));
+        assert_eq!(parse_milli_bpm("62.4045000"), Ok(62_405));
+        assert_eq!(parse_milli_bpm("0.0005"), Ok(1));
+        assert_eq!(parse_milli_bpm("0.0004999"), Err("tempo-must-be-positive".to_string()));
+        assert_eq!(parse_milli_bpm("18446744073709551.6154"), Ok(u64::MAX));
+        assert_eq!(parse_milli_bpm("18446744073709551.6155"), Err("tempo-overflow".to_string()));
+        for malformed in ["62..404", "62.4e1", "62.40x4", "-62.4", "+62.4"] {
+            assert!(parse_milli_bpm(malformed).is_err());
+        }
     }
 
     #[test]
