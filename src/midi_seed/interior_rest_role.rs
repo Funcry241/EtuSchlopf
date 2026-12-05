@@ -719,7 +719,7 @@ fn retain_compatible_claims(
 /// already uses. The immutable seed supplies the exact occurrences and spelling.
 pub(super) fn admitted_presentation(
     input: &MidiSeedRhythmicCourses,
-    key: Option<super::MidiKeySignature>,
+    spelling: super::tonal_spelling::SeedPitchPlan<'_>,
     report: &mut String,
 ) -> anyhow::Result<(Vec<PlannedRole>, BTreeMap<usize, usize>)> {
     let slur_paint = crate::pipeline::PhraseSvgPreview::default().wants_slur_paint();
@@ -731,10 +731,10 @@ pub(super) fn admitted_presentation(
     // require a native envelope for the actual engraving.
     let neighbors = std::cell::OnceCell::new();
     let mut open_measures = BTreeSet::new();
-    let selected = admitted_presentation_with(input, key, report, |group, report| {
+    let selected = admitted_presentation_with(input, spelling, report, |group, report| {
         if !slur_paint
             && group.baseline_orientation
-            && super::interior_rest_band::unique_for_group(input, group, key)
+            && super::interior_rest_band::unique_for_group(input, group, spelling)
         {
             Ok(())
         } else {
@@ -753,7 +753,7 @@ pub(super) fn admitted_presentation(
 
 fn admitted_presentation_with(
     input: &MidiSeedRhythmicCourses,
-    key: Option<super::MidiKeySignature>,
+    spelling: super::tonal_spelling::SeedPitchPlan<'_>,
     report: &mut String,
     mut geometry_proof: impl FnMut(&PlannedRole, &mut String) -> Result<(), NativeGeometryGap>,
 ) -> anyhow::Result<(Vec<PlannedRole>, BTreeMap<usize, usize>)> {
@@ -789,10 +789,10 @@ fn admitted_presentation_with(
         report_admission(input, &groups, &voices, report);
         return Ok((groups, voices));
     }
-    let base_moves = opening_staff_transfers(input, key, &BTreeMap::new());
+    let base_moves = opening_staff_transfers(input, spelling, &BTreeMap::new());
     loop {
         let voices = presentation_voices(input, &groups)?;
-        let proposed_moves = opening_staff_transfers(input, key, &voices);
+        let proposed_moves = opening_staff_transfers(input, spelling, &voices);
         let moved = base_moves
             .union(&proposed_moves)
             .copied()
@@ -868,9 +868,9 @@ fn report_admission(
     );
 }
 
-fn opening_staff_transfers(
+pub(super) fn opening_staff_transfers(
     input: &MidiSeedRhythmicCourses,
-    key: Option<super::MidiKeySignature>,
+    spelling: super::tonal_spelling::SeedPitchPlan<'_>,
     voices: &BTreeMap<usize, usize>,
 ) -> BTreeSet<usize> {
     use crate::arrangement::{OpeningCourseNote, opening_accompaniment_staff_moves};
@@ -902,7 +902,7 @@ fn opening_staff_transfers(
             continue;
         };
         let pitch = row.pitch.and_then(|midi| {
-            let (step, _, octave) = super::written_seed_pitch(midi, key);
+            let (step, _, octave) = spelling.pitch(row.source, midi);
             observe_written_pitch(step, i64::from(octave))
         });
         bars.entry(ordinal).or_default().push(OpeningCourseNote {

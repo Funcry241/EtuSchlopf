@@ -4,7 +4,7 @@ Der abgenommene Stand **EtuSchlopf 0.10.1839 r1998** erzeugte unter Windows 15 P
 
 Im oberen System von Bach BWV 847, Takt 25, verbindet ein gemeinsamer Balken F–D–C. Das H trägt sein eigenes Fähnchen. Beide Achtelpausen bleiben sichtbar. Die Regel überprüft ursprüngliche Balkengruppen, vollständige Zeitintervalle und die Fortsetzung der musikalischen Linie. [Mathematische Herleitung](../../MATHEMATIK.md#kapitel-6-3)
 
-Der Vergleich mit r1997 ergab 58 pixelgleiche Seiten bei 144 dpi. Die Abweichung auf Bach-Seite 3 liegt im geprüften Takt und betrifft 860 Pixel. Alle 15 Master-MusicXML-Dateien sind bytegleich. Die einzige Abweichung in den Render-MusicXML-Dateien sind vier technische Stimmenzuordnungen im geprüften Bach-Takt. [Notenbilder](../../examples/README.md#notenbilder) · [PDF-Prüfsummen](score-sha256.txt)
+Der Vergleich mit r1997 ergab 58 pixelgleiche Seiten bei 144 dpi. Die Abweichung auf Bach-Seite 3 liegt im geprüften Takt und betrifft 860 Pixel. Alle 15 Master-MusicXML-Dateien sind bytegleich. Die einzige Abweichung in den Render-MusicXML-Dateien sind vier technische Stimmenzuordnungen im geprüften Bach-Takt. [Notenbilder im Git-Archiv](https://github.com/Funcry241/EtuSchlopf/tree/ef6835e2c19dd352567f2bfc273fa74ab98ec77e/docs/examples) · [PDF-Prüfsummen](score-sha256.txt)
 
 | Abnahmenachweis | Wert |
 | --- | --- |

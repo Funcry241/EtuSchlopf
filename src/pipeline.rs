@@ -49,13 +49,16 @@ mod source {
         report_out: Option<&std::path::Path>,
         musicxml_out: Option<&std::path::Path>,
         pdf_out: Option<&std::path::Path>,
+        explicit_wav: Option<&std::path::Path>,
     ) -> anyhow::Result<SourcePlan> {
-        let plan = crate::source::resolve_source_plan(
+        let mut plan = crate::source::resolve_source_plan_with_wav_override(
             raw_input,
             report_out,
             musicxml_out,
             pdf_out,
+            explicit_wav,
         )?;
+        plan.bind_wav_input(explicit_wav, raw_input)?;
         super::persisted_schema_validation::register_final_artifacts(
             &plan.musicxml_out,
             &plan.render_musicxml_out,

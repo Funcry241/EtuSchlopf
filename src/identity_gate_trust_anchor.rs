@@ -281,7 +281,7 @@ const _: () = assert!(KODEX_BUILD_CONTEXT_FNV1A64 == 0xe86d6de3cee803ab);
 const _: () = assert!(KODEX_BOUNDARY_ADVERSARIAL_MATRIX_FNV1A64 == 0xd2be3ea82578cb94);
 const _: () = assert!(DEAD_CODE_DETECTION_INTEGRITY_FNV1A64 == 0x3bb4846591cc67d3);
 const _: () = assert!(DEAD_CODE_SUPPRESSION_DEBT_CEILING_FNV1A64 == 0xebbc1501b56f37d7);
-const _: () = assert!(TAKE_CHANGE_CONTROL_FNV1A64 == 0x734aff4751191c95);
+const _: () = assert!(TAKE_CHANGE_CONTROL_FNV1A64 == 0xbbdc67075702adcc);
 const _: () = assert!(MANAGED_SOURCE_TREE_DEFINITION_FNV1A64 == 0x5f659e9bbc1086e8);
 const _: () = assert!(MULTI_REVISION_EVASION_FNV1A64 == 0xf98f0a2f26197655);
 const _: () = assert!(SHARED_SHA256_FNV1A64 == 0xcbf211b6ba70da9c);
@@ -307,7 +307,7 @@ const _: () = assert!(TAKE_BOOTSTRAP_FNV1A64 == 0x27b08e1c9eee388c);
 const _: () = assert!(LAUNCHER_FNV1A64 == 0x16f88aa7d62d0416);
 const _: () = assert!(LAUNCHER_ASSISTANT_EXPORT_FNV1A64 == 0xe40c03ac61d100e3);
 const _: () = assert!(LAUNCHER_INVENTORY_EXPORT_FNV1A64 == 0x57e121ec614b372e);
-const _: () = assert!(PUBLIC_ARTIFACT_RECOVERY_FNV1A64 == 0x3242cc0b2ef38857);
+const _: () = assert!(PUBLIC_ARTIFACT_RECOVERY_FNV1A64 == 0xe43e7b5445de988b);
 const _: () = assert!(FORMAL_GREEN_CONTRACT_FNV1A64 == 0xd59a1810a0692951);
 const _: () = assert!(RUN_CMD_FNV1A64 == 0x328e31fa9abcd7f7);
 

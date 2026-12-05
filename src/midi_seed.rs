@@ -27,12 +27,17 @@ use std::path::Path;
 mod bound_duration;
 #[path = "midi_seed/boundary_rest_role.rs"]
 pub(crate) mod boundary_rest_role;
+#[path = "midi_seed/chromatic_spelling.rs"]
+mod chromatic_spelling;
 #[path = "midi_seed/interior_rest_band.rs"]
 mod interior_rest_band;
 #[path = "midi_seed/interior_rest_role.rs"]
 pub(crate) mod interior_rest_role;
 #[path = "midi_seed/local_voice_rest.rs"]
 pub(crate) mod local_voice_rest;
+#[path = "midi_seed/tonal_spelling.rs"]
+mod tonal_spelling;
+pub(crate) use tonal_spelling::SeedDiatonicSpellings;
 
 const DIVISIONS: i64 = 96;
 #[cfg(test)]
@@ -225,6 +230,10 @@ pub(crate) struct MidiSeedRhythmicCourses {
     pub(crate) local_voice_rests: Vec<local_voice_rest::BoundLocalVoiceRest>,
     metric: MetricTimeline,
     emission_snapshot: Option<String>,
+    tonal_opening_allowed: bool,
+    opening_tonality: crate::pipeline::SeedOpeningTonality,
+    early_diatonic_spellings: Option<std::sync::Arc<SeedDiatonicSpellings>>,
+    chromatic_spelling: Option<tonal_spelling::ChromaticSpellingOutcome>,
     source_voices: bool,
     bound_written_sections: BTreeSet<(usize, u8)>,
     preserve_attacks: bool,
@@ -249,6 +258,16 @@ pub(crate) struct SeedArrangementOccurrence {
 pub(crate) struct SeedArrangementInventory {
     pub(crate) courses: Vec<SeedArrangementCourse>,
     pub(crate) occurrences: Vec<SeedArrangementOccurrence>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct SeedSpellingObservation {
+    pub(crate) source_ordinal: usize,
+    pub(crate) interval: std::ops::Range<i64>,
+    pub(crate) bytes: std::ops::Range<usize>,
+    pub(crate) staff: u8,
+    pub(crate) raw_xml_staff: Option<String>,
+    pub(crate) written: (String, i32, i32),
 }
 
 /// A uniquely held source may occupy the independent lane when the
@@ -1123,6 +1142,48 @@ impl MidiSeedRhythmicCourses {
             }).collect(),
         })
     }
+
+    /// Returns the sealed document to which the Seed observation ranges belong.
+    pub(crate) fn spelling_seed_snapshot(&self) -> Option<&str> {
+        self.emission_snapshot.as_deref()
+    }
+
+    /// Reads the spelling of each pitched fragment from its sealed Seed span.
+    pub(crate) fn spelling_seed_observations(&self) -> anyhow::Result<Vec<SeedSpellingObservation>> {
+        let xml = self.spelling_seed_snapshot().context("Missing sealed Seed emission")?;
+        let staff_by_course = self.courses.iter().map(|course| (course.creation, course.staff))
+            .collect::<BTreeMap<_, _>>();
+        self.occurrences.iter().filter_map(|occurrence|
+            occurrence.source.map(|source_ordinal| (occurrence, source_ordinal)))
+            .map(|(occurrence, source_ordinal)| {
+                let staff = *staff_by_course.get(&occurrence.course)
+                    .context("Seed spelling occurrence has no bound course")?;
+                let block = xml.get(occurrence.bytes.clone())
+                    .context("Seed spelling occurrence has an invalid emission span")?;
+                let document = roxmltree::Document::parse(block)?;
+                let note = document.root_element();
+                anyhow::ensure!(note.has_tag_name("note"), "Seed spelling span has no note");
+                let raw_xml_staff = note.children().find(|child| child.has_tag_name("staff"))
+                    .and_then(|child| child.text()).map(str::to_owned);
+                let pitch = note.children().find(|child| child.has_tag_name("pitch"))
+                    .context("Bound Seed note has no written pitch")?;
+                let pitch_field = |name| pitch.children().find(|child| child.has_tag_name(name))
+                    .and_then(|child| child.text()).map(str::trim);
+                let step = pitch_field("step").filter(|step| key_spelling::natural_pitch_class(step).is_some())
+                    .context("Bound Seed pitch has no written step")?;
+                let alter = pitch_field("alter").map(str::parse).transpose()?.unwrap_or(0);
+                let octave = pitch_field("octave").context("Bound Seed pitch has no written octave")?.parse()?;
+                Ok(SeedSpellingObservation {
+                    source_ordinal,
+                    interval: occurrence.interval.clone(),
+                    bytes: occurrence.bytes.clone(),
+                    staff,
+                    raw_xml_staff,
+                    written: (step.to_owned(), alter, octave),
+                })
+            }).collect()
+    }
+
     #[cfg(test)]
     fn create_primary_presentations(
         sources: &[MidiSeedNote], measures: usize, measure_duration: i64,
@@ -1153,6 +1214,7 @@ impl MidiSeedRhythmicCourses {
         bound_time: Option<&NotationTimePlan>,
         inferred_time: Option<(&NotationTimePlan, &crate::midi::DecodedMidiSource)>,
     ) -> anyhow::Result<Self> {
+        let tonal_opening_allowed = inferred_time.is_some_and(|(_, source)| !source.has_key_signature_events);
         let measures = metric.len();
         let end = metric.measure(measures.saturating_sub(1))
             .ok_or_else(|| anyhow!("Invalid primary notation domain"))?.end;
@@ -1204,6 +1266,8 @@ impl MidiSeedRhythmicCourses {
             return Ok(Self {
                 courses, sources: sources.to_vec(), planned, occurrences: Vec::new(),
                 metric: metric.clone(), emission_snapshot: None, interior_roles: Vec::new(), boundary_rests: Vec::new(), local_voice_rests: Vec::new(), presentation_voices: BTreeMap::new(), source_voices: true, bound_written_sections: BTreeSet::new(), preserve_attacks,
+                tonal_opening_allowed, opening_tonality: Default::default(), early_diatonic_spellings: None,
+                chromatic_spelling: None,
             });
         }
         if let Some(time) = bound_time {
@@ -1214,6 +1278,8 @@ impl MidiSeedRhythmicCourses {
                 courses, sources: sources.to_vec(), planned, occurrences: Vec::new(),
                 metric: metric.clone(), emission_snapshot: None, interior_roles: Vec::new(), boundary_rests: Vec::new(), local_voice_rests: Vec::new(), presentation_voices: BTreeMap::new(), source_voices: false,
                 bound_written_sections, preserve_attacks,
+                tonal_opening_allowed, opening_tonality: Default::default(), early_diatonic_spellings: None,
+                chromatic_spelling: None,
             });
         }
         let mut grouped = BTreeMap::<(i64, u8), BTreeMap<i64, Vec<MidiSeedNote>>>::new();
@@ -1452,6 +1518,8 @@ impl MidiSeedRhythmicCourses {
         Ok(Self {
             courses, sources, planned, occurrences: Vec::new(),
             metric: metric.clone(), emission_snapshot: None, interior_roles: Vec::new(), boundary_rests: Vec::new(), local_voice_rests: Vec::new(), presentation_voices: BTreeMap::new(), source_voices: false, bound_written_sections, preserve_attacks,
+            tonal_opening_allowed, opening_tonality: Default::default(), early_diatonic_spellings: None,
+            chromatic_spelling: None,
         })
     }
 
@@ -1545,7 +1613,7 @@ impl MidiSeedRhythmicCourses {
     fn seal_emission(
         &mut self,
         xml: &str,
-        opening_key_signature: Option<MidiKeySignature>,
+        spelling: tonal_spelling::SeedPitchPlan<'_>,
     ) -> anyhow::Result<()> {
         if self.emission_snapshot.is_some() {
             return Err(anyhow!("Rhythmic seed already emitted"));
@@ -1553,7 +1621,7 @@ impl MidiSeedRhythmicCourses {
         self.validate_occurrences(xml)?;
         if !self.bound_written_sections.is_empty() {
             bound_duration::verify_written_intervals(
-                xml, &self.metric, &self.planned, &self.bound_written_sections, opening_key_signature,
+                xml, &self.metric, &self.planned, &self.bound_written_sections, spelling,
             )?;
         }
         self.emission_snapshot = Some(xml.to_owned());
@@ -2003,7 +2071,8 @@ pub fn midi_to_musicxml_seed_with_profile_and_hotspots(
 
     let mut stats = stats;
     let (proposed_roles, presentation) = interior_rest_role::admitted_presentation(
-        &stats.rhythmic_courses, decoded.opening_key_signature, &mut stats.written_role_report,
+        &stats.rhythmic_courses, tonal_spelling::SeedPitchPlan::base(decoded.opening_key_signature),
+        &mut stats.written_role_report,
     )?;
     let boundary_rests = boundary_rest_role::plan(
         &stats.rhythmic_courses,
@@ -2019,6 +2088,7 @@ pub fn midi_to_musicxml_seed_with_profile_and_hotspots(
     );
     let (xml, measure_raw_note_counts, serialized_source_identity_rows) =
         build_musicxml(title, &notes, measures, &mut stats.rhythmic_courses, decoded.opening_key_signature)?;
+    stats.rhythmic_courses.append_chromatic_spelling_report(&mut stats.written_role_report);
     stats.rhythmic_courses.interior_roles = interior_rest_role::bind_emitted(&stats.rhythmic_courses, proposed_roles)?;
     stats.rhythmic_courses.boundary_rests =
         boundary_rest_role::bind_emitted(&stats.rhythmic_courses, boundary_rests)?;
@@ -3691,6 +3761,7 @@ fn build_musicxml(
     let mut serialized_source_identity_rows =
         Vec::<MidiSeedSerializedSourceIdentityRow>::with_capacity(notes.len());
     let mut measure_raw_note_counts = Vec::<usize>::with_capacity(measures);
+    let mut open_fifths_span = None;
     xml.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
     xml.push_str("<score-partwise version=\"4.0\">\n");
     xml.push_str(&format!("  <movement-title>{}</movement-title>\n", escape_xml(title)));
@@ -3719,7 +3790,11 @@ fn build_musicxml(
                 let mode = if key.minor { "minor" } else { "major" };
                 xml.push_str(&format!("        <key><fifths>{}</fifths><mode>{mode}</mode></key>\n", key.fifths));
             } else {
-                xml.push_str("        <key><fifths>0</fifths></key>\n");
+                xml.push_str("        <key><fifths>");
+                let start = xml.len();
+                xml.push('0');
+                open_fifths_span = Some(start..xml.len());
+                xml.push_str("</fifths></key>\n");
             }
             let bar = rhythmic_courses.metric.measure(idx)
                 .ok_or_else(|| anyhow!("Missing initial meter"))?;
@@ -3781,7 +3856,7 @@ fn build_musicxml(
     }
 
     xml.push_str("  </part>\n</score-partwise>\n");
-    rhythmic_courses.seal_emission(&xml, opening_key_signature)?;
+    let xml = rhythmic_courses.finish_opening_emission(xml, open_fifths_span, opening_key_signature)?;
     Ok((
         xml,
         measure_raw_note_counts,
@@ -3910,7 +3985,7 @@ fn append_rest(xml: &mut String, duration: i64, staff: u8, voice: &str) {
 
 fn append_note(
     xml: &mut String,
-    (step, alter, octave): (&str, i32, i32),
+    pitch: (&'static str, i32, i32),
     duration: i64,
     staff: u8,
     voice: &str,
@@ -3922,13 +3997,7 @@ fn append_note(
     if occurrence.chord {
         xml.push_str("        <chord/>\n");
     }
-    xml.push_str("        <pitch>\n");
-    xml.push_str(&format!("          <step>{step}</step>\n"));
-    if alter != 0 {
-        xml.push_str(&format!("          <alter>{alter}</alter>\n"));
-    }
-    xml.push_str(&format!("          <octave>{octave}</octave>\n"));
-    xml.push_str("        </pitch>\n");
+    tonal_spelling::append_reference_pitch(xml, pitch);
     if duration > 0 { xml.push_str(&format!("        <duration>{duration}</duration>\n")); }
     if occurrence.tie_stop { xml.push_str("        <tie type=\"stop\"/>\n"); }
     if occurrence.tie_start { xml.push_str("        <tie type=\"start\"/>\n"); }

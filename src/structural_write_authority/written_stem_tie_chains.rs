@@ -1,9 +1,10 @@
 //! Bind printed tie chains to the current final-PDF source occurrence course.
 
 use super::{
-    FinalChordEncodingNote, FinalPdfSourceOccurrenceContinuation,
+    FinalChordBindingMeasure, FinalChordEncodingNote, FinalPdfSourceOccurrenceContinuation,
     final_chord_parse_binding_measures,
 };
+use crate::midi::source_time::MetricTimeline;
 use anyhow::{Context, Result, ensure};
 use roxmltree::{Document, Node};
 use std::collections::{BTreeMap, BTreeSet};
@@ -62,28 +63,71 @@ struct WrittenNote<'a> {
     ties: Option<TieEnds>,
 }
 
+fn bound_bar_duration(
+    metric: &MetricTimeline,
+    index: usize,
+    measure: &FinalChordBindingMeasure,
+    node: Node<'_, '_>,
+) -> Option<i64> {
+    let bar = metric.measure(index)?;
+    let duration = bar.end.checked_sub(bar.start)?;
+    let nominal = metric.divisions.checked_mul(i64::from(bar.beats))?.checked_mul(4)?;
+    let beat_type = i64::from(bar.beat_type);
+    if metric.divisions != measure.divisions
+        || beat_type <= 0
+        || nominal % beat_type != 0
+        || nominal / beat_type != measure.expected_duration
+        || duration <= 0
+        || duration > measure.expected_duration
+    {
+        return None;
+    }
+    if duration < measure.expected_duration
+        && (node.attribute("implicit") != Some("yes")
+            || measure.end_cursor != duration
+            || measure.notes.iter().any(|note| {
+                note.onset < 0 || note.onset.saturating_add(note.duration) > duration
+            }))
+    {
+        return None;
+    }
+    Some(duration)
+}
+
 impl FinalPdfSourceOccurrenceContinuation {
     /// This projection has no write authority. Ranges refer to this continuation's
     /// exact XML. Their membership comes from owned Source/Attack/Fragment rows.
     pub(crate) fn authenticated_tie_stem_chains(&self) -> Result<Vec<Vec<Range<usize>>>> {
+        self.authenticated_tie_stem_chains_with_metric(None)
+    }
+
+    pub(crate) fn authenticated_tie_stem_chains_with_metric(
+        &self,
+        metric: Option<&MetricTimeline>,
+    ) -> Result<Vec<Vec<Range<usize>>>> {
         let document = Document::parse(self.xml())?;
-        let parts = document
+        let mut parts = document
             .root_element()
             .children()
             .filter(|node| node.has_tag_name("part"));
-        if parts.count() != 1 {
+        let (Some(part), None) = (parts.next(), parts.next()) else {
             return Ok(Vec::new());
-        }
+        };
         let nodes: BTreeMap<_, _> = document
             .descendants()
             .filter(|node| node.has_tag_name("note"))
             .map(|node| (node.range().start, node))
             .collect();
         let measures = final_chord_parse_binding_measures(self.xml())?;
+        let metric = metric.filter(|timeline| timeline.len() == measures.len());
+        let measure_elements = part.children().filter(|node| node.has_tag_name("measure"));
         let mut notes = BTreeMap::new();
         let mut attacks = BTreeMap::new();
         let mut releases = BTreeMap::new();
-        for (index, measure) in measures.iter().enumerate() {
+        for (index, (measure, element)) in measures.iter().zip(measure_elements).enumerate() {
+            let bar_duration = metric
+                .and_then(|timeline| bound_bar_duration(timeline, index, measure, element))
+                .unwrap_or(measure.expected_duration);
             let pitched = measure
                 .notes
                 .iter()
@@ -97,7 +141,7 @@ impl FinalPdfSourceOccurrenceContinuation {
                     .checked_add(note.duration)
                     .context("written tie timing overflow")?;
                 let start = (index, note.onset);
-                let end = if end_tick == measure.expected_duration {
+                let end = if end_tick == bar_duration {
                     (index + 1, 0)
                 } else {
                     (index, end_tick)
@@ -111,7 +155,7 @@ impl FinalPdfSourceOccurrenceContinuation {
                 );
                 let ties = if note.onset >= 0
                     && note.duration > 0
-                    && end_tick <= measure.expected_duration
+                    && end_tick <= bar_duration
                 {
                     TieEnds::from_note(*node)
                 } else {
@@ -216,6 +260,14 @@ mod tests {
         tail: &str,
         same_attack: bool,
     ) -> FinalPdfSourceOccurrenceContinuation {
+        observed_xml(labels, written_score(labels, tail), same_attack)
+    }
+
+    fn observed_xml(
+        labels: [usize; 2],
+        xml: String,
+        same_attack: bool,
+    ) -> FinalPdfSourceOccurrenceContinuation {
         let occurrences = labels
             .into_iter()
             .enumerate()
@@ -233,7 +285,7 @@ mod tests {
             )
             .collect();
         FinalPdfSourceOccurrenceContinuation::from_original_transport(
-            written_score(labels, tail),
+            xml,
             FinalChordTransactionLocalOutputAlphaReceipt {
                 rest_bridge_extension_course: None,
                 phrase_origin: Default::default(),
@@ -262,6 +314,65 @@ mod tests {
 
         let foreign = observed([7, 12], TIE_STOP, false);
         assert!(foreign.authenticated_tie_stem_chains().unwrap().is_empty());
+    }
+
+    fn metric_score(labels: [usize; 2], implicit: bool, duration: i64, stem: &str) -> String {
+        let [first, last] = labels;
+        let implicit = if implicit { " implicit=\"yes\"" } else { "" };
+        let head = |side: &str, duration: i64| {
+            let (kind, dot) = match duration {
+                48 => ("eighth", ""),
+                96 => ("quarter", ""),
+                288 => ("half", "<dot/>"),
+                _ => panic!("unsupported synthetic note duration"),
+            };
+            format!(
+                r#"<note><pitch><step>C</step><octave>5</octave></pitch><duration>{duration}</duration><tie type="{side}"/><voice>1</voice><type>{kind}</type>{dot}<stem>{stem}</stem><staff>1</staff><notations><tied type="{side}"/></notations></note>"#
+            )
+        };
+        format!(
+            r#"<score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1"><measure number="{first}"{implicit}><attributes><divisions>96</divisions><time><beats>3</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>{}</measure><measure number="{last}">{}</measure></part></score-partwise>"#,
+            head("start", duration), head("stop", 96)
+        )
+    }
+
+    #[test]
+    fn committed_short_bar_binds_whole_chain_without_using_printed_labels() {
+        let metric = MetricTimeline::from_written_meter(3, 4, 96, 384).unwrap();
+        for labels in [[1, 2], [17, 91]] {
+            let above = metric_score(labels, true, 96, "up");
+            let below = metric_score(labels, true, 96, "down").replace(
+                "<step>C</step><octave>5</octave>", "<step>G</step><octave>4</octave>",
+            );
+            for xml in [above, below] {
+                let source = observed_xml(labels, xml.clone(), true);
+                assert!(source.authenticated_tie_stem_chains().unwrap().is_empty());
+                let chains = source.authenticated_tie_stem_chains_with_metric(Some(&metric)).unwrap();
+                assert_eq!((chains.len(), chains[0].len()), (1, 2));
+                assert_eq!(crate::pipeline::tied_stem_plan_counts(&xml, &chains), (1, 2));
+            }
+        }
+    }
+
+    #[test]
+    fn short_bar_needs_corroboration_and_full_bar_preserves_existing_binding() {
+        let labels = [8, 12];
+        let short = MetricTimeline::from_written_meter(3, 4, 96, 384).unwrap();
+        let wrong = MetricTimeline::from_written_meter(3, 4, 144, 432).unwrap();
+        let full = MetricTimeline::from_written_meter(3, 4, 0, 576).unwrap();
+        let source = observed_xml(labels, metric_score(labels, true, 96, "up"), true);
+        assert!(source.authenticated_tie_stem_chains_with_metric(Some(&wrong)).unwrap().is_empty());
+        let missing_marker = observed_xml(labels, metric_score(labels, false, 96, "up"), true);
+        assert!(missing_marker.authenticated_tie_stem_chains_with_metric(Some(&short)).unwrap().is_empty());
+        let gap = metric_score(labels, true, 48, "up").replacen(
+            "</note></measure>", "</note><forward><duration>48</duration></forward></measure>", 1,
+        );
+        let gap = observed_xml(labels, gap, true);
+        assert!(gap.authenticated_tie_stem_chains_with_metric(Some(&short)).unwrap().is_empty());
+        let regular = observed_xml(labels, metric_score(labels, false, 288, "up"), true);
+        let existing = regular.authenticated_tie_stem_chains().unwrap();
+        assert_eq!((existing.len(), existing[0].len()), (1, 2));
+        assert_eq!(regular.authenticated_tie_stem_chains_with_metric(Some(&full)).unwrap(), existing);
     }
 
     #[test]

@@ -2,9 +2,7 @@
 //! unscaled Leland 16th rest opposite a simultaneous ordinary notehead.
 //! The font's 2048-unit em spans four staff spaces. Negative y points up.
 use super::interior_rest_role::{PlannedRole, WrittenRole};
-use super::{
-    MidiKeySignature, MidiSeedRhythmicCourses, type_and_dots_for_duration, written_seed_pitch,
-};
+use super::{MidiSeedRhythmicCourses, tonal_spelling::SeedPitchPlan, type_and_dots_for_duration};
 use crate::clef_readability_observation::{PianoClef, observe_written_pitch};
 
 const SPACE: i64 = 512;
@@ -50,7 +48,7 @@ fn unique_anchor(diatonic: i64, side: WrittenRole, half_note: bool) -> Option<i6
 pub(super) fn unique_for_group(
     plan: &MidiSeedRhythmicCourses,
     group: &PlannedRole,
-    key: Option<MidiKeySignature>,
+    spelling: SeedPitchPlan<'_>,
 ) -> bool {
     let Some(clef) = (match group.staff_number() {
         1 => Some(PianoClef::TrebleG2),
@@ -94,7 +92,7 @@ pub(super) fn unique_for_group(
         ) {
             return false;
         }
-        let (step, _, octave) = written_seed_pitch(note.pitch.expect("sounding cover"), key);
+        let (step, _, octave) = spelling.pitch(note.source, note.pitch.expect("sounding cover"));
         let Some(pitch) = observe_written_pitch(step, i64::from(octave)) else {
             return false;
         };

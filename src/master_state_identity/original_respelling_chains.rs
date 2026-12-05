@@ -3,13 +3,24 @@
 use super::*;
 use crate::arrangement::OwnedRhythmicContinuation;
 use std::ops::Range;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 #[derive(Clone)]
 pub(crate) struct OriginalFunctionalRespellingChains {
     received: Result<Arc<OwnedRhythmicContinuation>, String>,
     epoch: OriginalChainEpoch,
+    trace: Option<Arc<Mutex<OriginalRespellingTrace>>>,
 }
+
+#[derive(Default)]
+struct OriginalRespellingTrace {
+    components: Vec<Vec<(Range<usize>, String)>>,
+    families: Option<Vec<OriginalRespellingFamilyRow>>,
+    keyed_sha256: Option<String>,
+    veto: Option<&'static str>,
+}
+
+type OriginalRespellingFamilyRow = ((usize, usize), &'static str, [String; 2]);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum OriginalChainEpoch { Received, FinalChord, MasterExport }
@@ -23,7 +34,110 @@ impl std::fmt::Debug for OriginalFunctionalRespellingChains {
 
 impl OriginalFunctionalRespellingChains {
     pub(crate) fn received(received: Result<Arc<OwnedRhythmicContinuation>, String>) -> Self {
-        Self { received, epoch: OriginalChainEpoch::Received }
+        Self { received, epoch: OriginalChainEpoch::Received, trace: None }
+    }
+
+    /// Binding readback of the supplied Master snapshot, including already
+    /// encoded complete pitched fragments. It grants no spelling authority.
+    pub(crate) fn spelling_master_occurrences(&self, xml: &str)
+        -> anyhow::Result<Vec<(usize, Range<usize>)>> {
+        self.received.as_ref().map_err(|error| anyhow::anyhow!("{error}"))?
+            .spelling_master_occurrences(xml)
+    }
+
+    pub(crate) fn enable_original_respelling_trace(&mut self) {
+        self.trace = Some(Arc::new(Mutex::new(OriginalRespellingTrace::default())));
+    }
+
+    /// The #60 owner observes only note edits that actually changed its exact output.
+    pub(crate) fn observe_original_respelling_families(
+        &self, keyed_sha256: Option<String>, rows: Vec<OriginalRespellingFamilyRow>,
+    ) {
+        if let Some(mut trace) = self.trace.as_ref().and_then(|trace| trace.lock().ok()) {
+            trace.families = Some(rows);
+            trace.keyed_sha256 = keyed_sha256;
+        }
+    }
+
+    pub(crate) fn observe_original_respelling_veto(&self, reason: &'static str) {
+        if let Some(mut trace) = self.trace.as_ref().and_then(|trace| trace.lock().ok()) {
+            trace.veto = Some(reason);
+        }
+    }
+
+    pub(crate) fn adopted_original_respelling_evidence(
+        &self, before: &str, render_bound: bool,
+        fifths: Option<&ExactTransformationReceipt>, respelling: Option<&ExactTransformationReceipt>,
+    ) -> String {
+        use std::collections::{BTreeMap, BTreeSet};
+        use std::fmt::Write;
+        let before_sha = crate::sha256::hex(before.as_bytes());
+        let mut out = String::new();
+        if !render_bound {
+            let _ = writeln!(out, "U0Stage\tmaster_59\tnot_applicable\t{before_sha}\t{before_sha}\tno_bound_render");
+            let _ = writeln!(out, "U0Stage\tmaster_60\tnot_applicable\t{before_sha}\t{before_sha}\tno_bound_render");
+            return out;
+        }
+        let adopted_fifths = fifths.and_then(|receipt| receipt.realize_post_document(before));
+        if fifths.is_some() && adopted_fifths.is_none() {
+            let _ = writeln!(out, "U0Stage\tmaster_59\tunknown\t{before_sha}\t?\treceipt_readback_failed");
+            let _ = writeln!(out, "U0Stage\tmaster_60\tunknown\t?\t?\tmissing_master_59_readback");
+            return out;
+        }
+        let before_respelling = adopted_fifths.as_deref().unwrap_or(before);
+        let before_respelling_sha = adopted_fifths.as_ref().map_or_else(|| before_sha.clone(),
+            |xml| crate::sha256::hex(xml.as_bytes()));
+        let fifths_verdict = if fifths.is_some() { "adopted" } else { "evaluated_noop" };
+        let _ = writeln!(out, "U0Stage\tmaster_59\t{fifths_verdict}\t{before_sha}\t{before_respelling_sha}");
+        let trace = self.trace.as_ref().and_then(|trace| trace.lock().ok());
+        let families = trace.as_ref().and_then(|trace| trace.families.as_ref());
+        let Some(receipt) = respelling else {
+            let (status, reason) = if let Some(reason) = trace.as_ref().and_then(|trace| trace.veto) {
+                ("vetoed", reason)
+            } else if families.is_some_and(Vec::is_empty) {
+                ("evaluated_noop", "no_effective_exact_edit")
+            } else {
+                ("unknown", "evaluation_evidence_missing")
+            };
+            let _ = writeln!(out, "U0Stage\tmaster_60\t{status}\t{before_respelling_sha}\t{before_respelling_sha}\t{reason}");
+            return out;
+        };
+        let Some(after_respelling) = receipt.realize_post_document(before_respelling)
+            .filter(|_| receipt.minted_by::<crate::pipeline::FunctionalRespellingExactMint>()) else {
+            let _ = writeln!(out, "U0Stage\tmaster_60\tunknown\t{before_respelling_sha}\t?\treceipt_readback_failed");
+            return out;
+        };
+        let after_sha = crate::sha256::hex(after_respelling.as_bytes());
+        let _ = writeln!(out, "U0Stage\tmaster_60\tadopted\t{before_respelling_sha}\t{after_sha}");
+        let (Some(trace), Some(families)) = (trace.as_ref(), families) else {
+            out.push_str("U0Master60Families\tunknown\tfamily_evidence_missing\n");
+            return out;
+        };
+        let by_range = families.iter().map(|(range, family, pitch)| (*range, (*family, pitch)))
+            .collect::<BTreeMap<_, _>>();
+        let known_ranges = trace.components.iter().flatten().map(|(range, _)| (range.start, range.end))
+            .collect::<BTreeSet<_>>();
+        if by_range.len() != families.len() || !by_range.keys().all(|range| known_ranges.contains(range)) {
+            out.push_str("U0Master60Families\tunknown\tinconsistent_original_ranges\n");
+            return out;
+        }
+        let mut counts = BTreeMap::<_, usize>::new();
+        for &(family, _) in by_range.values() { *counts.entry(family).or_default() += 1; }
+        if let Some(keyed_sha256) = trace.keyed_sha256.as_deref() {
+            let _ = writeln!(out, "U0Master60FragmentScope\t{keyed_sha256}");
+        }
+        let _ = writeln!(out, "U0Master60Families\tadopted\t{}", by_range.len());
+        for (family, count) in counts { let _ = writeln!(out, "U0Master60Family\t{family}\t{count}"); }
+        out.push_str("U0Master60FragmentColumns\tcomponent\tkeyed_span\tfamily\tpitch_before\tpitch_after\tsource\tcourse\tinterval\tstaff\tties\n");
+        for (index, component) in trace.components.iter().enumerate() {
+            if !component.iter().any(|(range, _)| by_range.contains_key(&(range.start, range.end))) { continue; }
+            for (range, facts) in component {
+                let (family, old_pitch, new_pitch) = by_range.get(&(range.start, range.end))
+                    .map_or(("unchanged", "?", "?"), |(family, pitch)| (*family, pitch[0].as_str(), pitch[1].as_str()));
+                let _ = writeln!(out, "U0Master60Fragment\t{index}\t{}:{}\t{family}\t{old_pitch}\t{new_pitch}\t{facts}", range.start, range.end);
+            }
+        }
+        out
     }
 
     /// Same received course, before encoding; no respelling stage is advanced.
@@ -72,7 +186,7 @@ impl OriginalFunctionalRespellingChains {
             next.validate_binding(after)?;
             Ok(Arc::new(next))
         })().map_err(|error| error.to_string());
-        Self { received, epoch: OriginalChainEpoch::FinalChord }
+        Self { received, epoch: OriginalChainEpoch::FinalChord, trace: self.trace.clone() }
     }
 
     pub(crate) fn append_final_chord_notation_obligations(&self, xml: &str, out: &mut String)
@@ -98,7 +212,7 @@ impl OriginalFunctionalRespellingChains {
             next.validate_binding(after)?;
             Ok(Arc::new(next))
         })().map_err(|error| error.to_string());
-        Self { received, epoch: self.epoch }
+        Self { received, epoch: self.epoch, trace: self.trace.clone() }
     }
 
     pub(crate) fn after_original_master_export(
@@ -122,7 +236,7 @@ impl OriginalFunctionalRespellingChains {
             next.validate_binding(after)?;
             Ok(Arc::new(next))
         })().map_err(|error| error.to_string());
-        Self { received, epoch: OriginalChainEpoch::MasterExport }
+        Self { received, epoch: OriginalChainEpoch::MasterExport, trace: self.trace.clone() }
     }
 
     /// The #60 owner's own key operations transport pre-existing ranges. This
@@ -133,24 +247,37 @@ impl OriginalFunctionalRespellingChains {
         let state = self.received.as_ref().map_err(|error| anyhow::anyhow!("{error}"))?;
         ensure!(self.epoch == OriginalChainEpoch::MasterExport, "Original chain input lacks its Master-export epoch");
         state.validate_binding(before)?;
-        if edits.is_empty() {
-            ensure!(before == after, "Unrecorded key operation before original chain repair");
-            return state.original_respelling_components(|range| Ok(requested.contains(&(range.start, range.end))));
-        }
-        ensure!(exact_edits_reproduce(before, after, edits), "Original key operations do not reproduce their post");
-        let readback = ExactOperationReadback {
-            pre_document: before, post_document: after.to_owned(), edits,
+        let mut facts = Vec::new();
+        let mut observe = |observation: std::fmt::Arguments<'_>| {
+            if self.trace.is_some() { facts.push(observation.to_string()); }
         };
-        let components = state.original_respelling_components(|range| {
-            let carried = readback.carry_range(range.clone())?;
-            Ok(requested.contains(&(carried.start, carried.end)))
-        })?;
-        components.into_iter().map(|component| component.into_iter().map(|range| {
-            let carried = readback.carry_range(range.clone())?;
-            ensure!(before.get(range) == after.get(carried.clone()),
-                "Original key operations changed a complete pitched occurrence");
-            Ok(carried)
-        }).collect()).collect()
+        let components = if edits.is_empty() {
+            ensure!(before == after, "Unrecorded key operation before original chain repair");
+            state.original_respelling_components(
+                |range| Ok(requested.contains(&(range.start, range.end))), &mut observe,
+            )?
+        } else {
+            ensure!(exact_edits_reproduce(before, after, edits), "Original key operations do not reproduce their post");
+            let readback = ExactOperationReadback {
+                pre_document: before, post_document: after.to_owned(), edits,
+            };
+            let components = state.original_respelling_components(|range| {
+                let carried = readback.carry_range(range.clone())?;
+                Ok(requested.contains(&(carried.start, carried.end)))
+            }, &mut observe)?;
+            components.into_iter().map(|component| component.into_iter().map(|range| {
+                let carried = readback.carry_range(range.clone())?;
+                ensure!(before.get(range) == after.get(carried.clone()),
+                    "Original key operations changed a complete pitched occurrence");
+                Ok(carried)
+            }).collect()).collect::<anyhow::Result<Vec<_>>>()?
+        };
+        if let Some(mut trace) = self.trace.as_ref().and_then(|trace| trace.lock().ok()) {
+            let mut observed = facts.into_iter();
+            trace.components = components.iter().map(|component| component.iter().cloned()
+                .zip(observed.by_ref()).collect()).collect();
+        }
+        Ok(components)
     }
 }
 

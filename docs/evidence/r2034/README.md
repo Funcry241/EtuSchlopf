@@ -2,7 +2,7 @@
 
 EtuSchlopf **0.10.1839 r2034 „Bassstimmrollen“** erzeugte im Windows-Vollkorpus 15 Partituren mit zusammen 58 PDF-Seiten. Alle 15 Projekte meldeten null Blocker, Warnungen und Hinweise. Build, Strict Clippy und der Vollkorpus endeten mit Exitcode 0. Im zuvor abgenommenen Einzellauf bestanden 3.275 Tests, zehn wurden übersprungen. Für den Vollkorpus verwendete der Launcher denselben an Quelle, Toolchain und Binary gebundenen Testbeleg erneut.
 
-[Galerie](../../examples/README.md#notenbilder) · [Tatsächlich verwendete PDF-Quellen](score-source.tsv) · [Prüfsummen der Galerie](score-sha256.txt)
+[Notenbilder im Git-Archiv](https://github.com/Funcry241/EtuSchlopf/tree/ef6835e2c19dd352567f2bfc273fa74ab98ec77e/docs/examples) · [Tatsächlich verwendete PDF-Quellen](score-source.tsv) · [Prüfsummen der Galerie](score-sha256.txt)
 
 ## Vergleich der Notenausgabe
 

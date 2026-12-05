@@ -53,6 +53,12 @@ struct KeySignatureEnharmonicSpellingRenderWriteAudit {
     chromatic_passing_respellings: usize,
     augmented_sixth_respellings: usize,
     secondary_dominant_respellings: usize,
+    complete_major_third_respellings: usize,
+    major_third_decision: Option<RenderMajorThirdDecision>,
+    u0: U0RenderTonalTrace,
+    diatonic_trace: DiatonicDecisionTrace,
+    u1a_witness: Option<U1aC3RenderWitness>,
+    master_original_respelling_evidence: String,
     first_visible_pitch_before: String,
     first_visible_pitch_after: String,
     last_visible_pitch_before: String,
@@ -119,6 +125,12 @@ impl Default for KeySignatureEnharmonicSpellingRenderWriteAudit {
             chromatic_passing_respellings: 0,
             augmented_sixth_respellings: 0,
             secondary_dominant_respellings: 0,
+            complete_major_third_respellings: 0,
+            major_third_decision: None,
+            u0: U0RenderTonalTrace::default(),
+            diatonic_trace: DiatonicDecisionTrace::default(),
+            u1a_witness: None,
+            master_original_respelling_evidence: String::new(),
             first_visible_pitch_before: "unbound".to_string(),
             first_visible_pitch_after: "unbound".to_string(),
             last_visible_pitch_before: "unbound".to_string(),
@@ -150,6 +162,244 @@ impl Default for KeySignatureEnharmonicSpellingRenderWriteAudit {
     }
 }
 
+#[derive(Debug, Clone, Default)]
+struct U0RenderTonalTrace {
+    input_sha256: Option<String>,
+    keyed_sha256: Option<String>,
+    output_sha256: Option<String>,
+    material: Option<&'static str>,
+    selection: Option<&'static str>,
+    producer_reason: Option<&'static str>,
+    veto: Option<&'static str>,
+    planned_key_operations: usize,
+    receipt_key_operations: usize,
+    receipt_note_operations: usize,
+    major_third_route_enabled: bool,
+    original_receipt: bool,
+    adopted: bool,
+    unchanged_bytes: bool,
+    input_material_heads: usize,
+    fragments: Vec<U0RenderTonalFragment>,
+    candidates: Vec<U0RenderTonalCandidate>,
+}
+
+#[derive(Debug, Clone)]
+struct U0RenderTonalFragment {
+    original: U0RenderTonalOrigin,
+    post: Option<U0RenderTonalHead>,
+}
+
+#[derive(Debug, Clone)]
+struct U0RenderTonalCandidate {
+    keyed_span: std::ops::Range<usize>,
+    family: &'static str,
+    target: (&'static str, i32, i32),
+    original: Option<U0RenderTonalOrigin>,
+    original_operation: bool,
+    post: Option<U0RenderTonalHead>,
+}
+
+#[derive(Debug, Clone)]
+struct U0RenderTonalOrigin {
+    source_event: usize,
+    attack: usize,
+    input: U0RenderTonalHead,
+}
+
+#[derive(Debug, Clone)]
+struct U0RenderTonalHead {
+    span: std::ops::Range<usize>,
+    staff: String,
+    step: String,
+    alter: i32,
+    octave: i32,
+    midi: i32,
+}
+
+impl U0RenderTonalHead {
+    fn at_range(notes: &[AtomicNote], span: std::ops::Range<usize>) -> Option<Self> {
+        let index = notes.binary_search_by_key(&(span.start, span.end), |note| {
+            (note.note_start, note.note_end)
+        }).ok()?;
+        let note = &notes[index];
+        let pitch = note.pitch.as_ref()?;
+        Some(Self { span, staff: note.staff.clone(), step: pitch.step.clone(),
+            alter: pitch.alter, octave: pitch.octave, midi: pitch.midi })
+    }
+
+    fn label(&self) -> String {
+        format!("{}:{}\t{}\t{}:{}:{}\t{}", self.span.start, self.span.end, self.staff,
+            self.step, self.alter, self.octave, self.midi)
+    }
+}
+
+impl U0RenderTonalTrace {
+    fn observe_inputs(&mut self, material: Option<&JointReadingOwnerInput>, notes: &[AtomicNote]) {
+        let Some(material) = material else { return; };
+        self.input_material_heads = material.heads().len();
+        self.fragments = material.heads().iter().filter_map(|head| {
+            Some(U0RenderTonalFragment {
+                original: U0RenderTonalOrigin {
+                    source_event: head.source_event_id.0,
+                    attack: head.attack_id.0,
+                    input: U0RenderTonalHead::at_range(notes, head.source_span.clone())?,
+                },
+                post: None,
+            })
+        }).collect();
+    }
+
+    fn observe_candidates(
+        &mut self,
+        key_step: &crate::arrangement::representation_transport::RepresentationStep,
+        material: Option<&JointReadingOwnerInput>,
+        before_notes: &[AtomicNote],
+        plans: &[FunctionalRespellingPlan],
+    ) {
+        if plans.is_empty() {
+            return;
+        }
+        let originals = material.and_then(|material| {
+            let spans = material.heads().iter().map(|head| head.source_span.clone());
+            let keyed_spans = key_step.carry_original_ranges(spans).ok()?;
+            Some(keyed_spans.into_iter().zip(material.heads()).map(|(range, head)| {
+                ((range.start, range.end), head)
+            }).collect::<BTreeMap<_, _>>())
+        });
+        self.candidates = plans.iter().map(|plan| U0RenderTonalCandidate {
+            keyed_span: plan.note_start..plan.note_end,
+            family: plan.kind.u0_label(),
+            target: (plan.step, plan.alter, plan.octave),
+            original: originals.as_ref()
+                .and_then(|by_range| by_range.get(&(plan.note_start, plan.note_end)))
+                .and_then(|head| Some(U0RenderTonalOrigin {
+                    source_event: head.source_event_id.0,
+                    attack: head.attack_id.0,
+                    input: U0RenderTonalHead::at_range(before_notes, head.source_span.clone())?,
+                })),
+            original_operation: false,
+            post: None,
+        }).collect();
+    }
+
+    fn observe_original_operations(
+        &mut self,
+        key_step: &crate::arrangement::representation_transport::RepresentationStep,
+        note_step: &crate::arrangement::representation_transport::RepresentationStep,
+        after_notes: &[AtomicNote],
+    ) {
+        self.receipt_key_operations = key_step.original_operations().len();
+        self.receipt_note_operations = note_step.original_operations().len();
+        let written = note_step.original_operations().iter()
+            .map(|(range, _)| (range.start, range.end)).collect::<BTreeSet<_>>();
+        for candidate in &mut self.candidates {
+            candidate.original_operation = written.contains(&(candidate.keyed_span.start, candidate.keyed_span.end));
+        }
+        let Ok(keyed_ranges) = key_step.carry_original_ranges(
+            self.fragments.iter().map(|fragment| fragment.original.input.span.clone()),
+        ) else { return; };
+        let Ok(post_ranges) = note_step.carry_original_ranges(keyed_ranges) else { return; };
+        for (fragment, range) in self.fragments.iter_mut().zip(post_ranges) {
+            fragment.post = U0RenderTonalHead::at_range(after_notes, range);
+        }
+        let by_original_range = self.fragments.iter().filter_map(|fragment| {
+            let span = &fragment.original.input.span;
+            fragment.post.as_ref().map(|post| ((span.start, span.end), post))
+        }).collect::<BTreeMap<_, _>>();
+        for candidate in self.candidates.iter_mut().filter(|candidate| candidate.original_operation) {
+            candidate.post = candidate.original.as_ref().and_then(|origin| {
+                let span = &origin.input.span;
+                by_original_range.get(&(span.start, span.end)).map(|&post| post.clone())
+            });
+        }
+    }
+}
+
+fn append_u0_render_tonal_trace(out: &mut String, trace: &U0RenderTonalTrace) {
+    if trace.input_sha256.is_none() {
+        out.push_str("U0Stage\t#66\tnot_applicable\t?\t?\tnot_applicable\tnot_applicable\n");
+        return;
+    }
+    const UNKNOWN_HEAD: &str = "?\t?\t?\t?";
+    out.push_format_args(format_args!(
+        "U0Stage\t#66\t{}\t{}\t{}\t{}\t{}\n",
+        trace.material.unwrap_or("not_observed"),
+        trace.input_sha256.as_deref().unwrap_or("?"),
+        trace.output_sha256.as_deref().unwrap_or("?"),
+        trace.selection.unwrap_or("not_observed"),
+        trace.producer_reason.unwrap_or("not_observed"),
+    ));
+    out.push_format_args(format_args!(
+        "U0Receipt\t#66\t{}\t{}\t{}\t{}\t{}\t{}\n",
+        trace.original_receipt, trace.adopted, trace.planned_key_operations,
+        trace.receipt_key_operations, trace.receipt_note_operations,
+        trace.veto.unwrap_or("none"),
+    ));
+    let major_third = trace.candidates.iter()
+        .filter(|candidate| candidate.family == FunctionalRespellingKind::CompleteMajorThird.u0_label());
+    let major_third_selected = major_third.clone().count();
+    out.push_format_args(format_args!(
+        "U0E1eFreeze\t#66\t{}\t{}\t{}\t{}\t{}\tindividual_veto=unavailable\n",
+        trace.keyed_sha256.as_deref().unwrap_or("?"), trace.major_third_route_enabled,
+        trace.candidates.len() - major_third_selected, major_third_selected,
+        major_third.filter(|candidate| candidate.original_operation).count(),
+    ));
+    let unchanged = trace.unchanged_bytes;
+    let receipt_adopted = trace.original_receipt && trace.adopted;
+    let post_head_count = if unchanged {
+        trace.fragments.len()
+    } else if receipt_adopted {
+        trace.fragments.iter().filter(|fragment| fragment.post.is_some()).count()
+    } else {
+        0
+    };
+    let fragment_reason = if trace.material != Some("bound") {
+        "missing_original_material"
+    } else if trace.fragments.len() != trace.input_material_heads {
+        "incomplete_input_fragment_binding"
+    } else if post_head_count != trace.fragments.len() {
+        "missing_adopted_post_fragment"
+    } else if unchanged {
+        "unchanged_document"
+    } else {
+        "bound_original_receipt"
+    };
+    out.push_format_args(format_args!(
+        "U0FragmentCount\t#66\t{}\t{}\t{}\t{fragment_reason}\n",
+        trace.input_material_heads, trace.fragments.len(), post_head_count,
+    ));
+    for fragment in &trace.fragments {
+        let U0RenderTonalOrigin { source_event, attack, input } = &fragment.original;
+        let post = if unchanged {
+            Some(input)
+        } else {
+            fragment.post.as_ref().filter(|_| receipt_adopted)
+        };
+        let status = match (unchanged, post.is_some()) {
+            (true, _) => "identical_input",
+            (false, true) => "bound_receipt",
+            (false, false) => "unknown",
+        };
+        let post = post.map_or_else(|| UNKNOWN_HEAD.to_owned(), U0RenderTonalHead::label);
+        out.push_format_args(format_args!(
+            "U0RenderFragment\t#66\t{source_event}\t{attack}\t{}\t{status}\t{post}\n",
+            input.label(),
+        ));
+    }
+    for candidate in &trace.candidates {
+        let U0RenderTonalCandidate { keyed_span, family, target: (step, alter, octave), original, original_operation, post } = candidate;
+        let origin = original.as_ref().map_or_else(|| format!("unknown\t?\t?\t{UNKNOWN_HEAD}"), |origin| {
+            format!("bound\t{}\t{}\t{}", origin.source_event, origin.attack, origin.input.label())
+        });
+        let post = post.as_ref().filter(|_| trace.original_receipt && trace.adopted)
+            .map_or_else(|| UNKNOWN_HEAD.to_owned(), U0RenderTonalHead::label);
+        out.push_format_args(format_args!(
+            "U0Candidate\t#66\t{family}\t{}:{}\t{step}:{alter}:{octave}\t{origin}\t{original_operation}\t{post}\n",
+            keyed_span.start, keyed_span.end,
+        ));
+    }
+}
+
 // Shared pure decision of the existing tonal owner. No write or receipt is
 // issued here; the original writer still owns adoption and postconditions.
 #[derive(Debug, Clone)]
@@ -163,8 +413,151 @@ struct TonalSpellingDecision {
     selected_measure: Option<usize>,
 }
 
+/// Opening-key decision made on the original Seed spelling and carried by the
+/// chosen Seed. The profile keeps its mode even though the generated key tag
+/// is a plain signature without a MusicXML mode.
+#[derive(Debug, Clone)]
+pub(crate) struct SeedOpeningTonality {
+    decision: ScorewideTonalKeySignatureDecision,
+    diatonic_emission: bool,
+}
+
+impl Default for SeedOpeningTonality {
+    fn default() -> Self {
+        Self {
+            decision: ScorewideTonalKeySignatureDecision {
+                reason: "seed_opening_not_observed",
+                ..ScorewideTonalKeySignatureDecision::default()
+            },
+            diatonic_emission: false,
+        }
+    }
+}
+
+impl SeedOpeningTonality {
+    pub(crate) fn inferred_fifths(&self) -> Option<i32> {
+        self.decision.candidate.map(|profile| profile.fifths)
+    }
+
+    pub(crate) fn record_diatonic_emission(&mut self, emitted: bool) {
+        self.diatonic_emission = emitted;
+    }
+}
+
+pub(crate) fn seed_opening_tonality(xml: &str, profile_allowed: bool) -> SeedOpeningTonality {
+    let profile_allowed = profile_allowed
+        && plain_single_part_opening_key(xml).is_some_and(|(_, fifths)| fifths == 0);
+    let notes = parse_atomic_notes(xml);
+    SeedOpeningTonality {
+        decision: scorewide_tonal_key_signature_decision_with_bass(
+            xml,
+            &notes,
+            scorewide_terminal_bass_pitch_class,
+            profile_allowed,
+        ),
+        diatonic_emission: false,
+    }
+}
+
+#[derive(Debug, Clone)]
+struct DiatonicDecisionObservation {
+    position: Option<i32>,
+    decision: &'static str,
+}
+
+#[derive(Debug, Clone)]
+struct DiatonicDecisionTrace {
+    target_fifths: Option<i32>,
+    scope: &'static str,
+    reason: &'static str,
+    observations: BTreeMap<(usize, usize), DiatonicDecisionObservation>,
+    verified_seed_outputs: BTreeSet<(usize, usize)>,
+    unbound_candidates: usize,
+}
+
+impl Default for DiatonicDecisionTrace {
+    fn default() -> Self {
+        Self {
+            target_fifths: None,
+            scope: "not_observed",
+            reason: "owner_not_reached",
+            observations: BTreeMap::new(),
+            verified_seed_outputs: BTreeSet::new(),
+            unbound_candidates: 0,
+        }
+    }
+}
+
+impl DiatonicDecisionTrace {
+    fn for_tonal(tonal: &TonalSpellingDecision) -> Self {
+        Self {
+            target_fifths: tonal.target_fifths.filter(|_| tonal.scorewide_attempted),
+            scope: if tonal.scorewide_attempted { "scorewide_key" } else { "not_applicable" },
+            reason: tonal.decision.reason,
+            ..Self::default()
+        }
+    }
+
+    fn record_at_plan_input(
+        &mut self,
+        key_step: &crate::arrangement::representation_transport::RepresentationStep,
+    ) {
+        let notes = parse_atomic_notes(key_step.original_documents().0);
+        let ranges = notes.iter().filter(|note| note.pitch.is_some())
+            .map(|note| note.note_start..note.note_end).collect::<Vec<_>>();
+        let mut keyed = std::mem::take(&mut self.observations);
+        if let Ok(transported) = key_step.carry_original_ranges(ranges.iter().cloned()) {
+            self.observations = ranges.into_iter().zip(transported).filter_map(|(before, after)| {
+                let observation = keyed.remove(&(after.start, after.end))?;
+                Some(((before.start, before.end), observation))
+            }).collect();
+        }
+        self.unbound_candidates = keyed.len();
+    }
+
+    fn record_plan_outcome(&mut self, plan: &FunctionalRespellingPlan, outcome: &'static str) {
+        if plan.kind == FunctionalRespellingKind::Diatonic
+            && let Some(observation) = self.observations.get_mut(&(plan.note_start, plan.note_end))
+        {
+            observation.decision = outcome;
+        }
+    }
+}
+
+#[cfg(test)]
 fn derive_tonal_spelling_decision(xml: &str, notes: &[AtomicNote]) -> TonalSpellingDecision {
-    let decision = scorewide_tonal_key_signature_decision(xml, notes);
+    compose_tonal_spelling_decision(xml, notes, scorewide_tonal_key_signature_decision(xml, notes))
+}
+
+fn derive_carried_tonal_spelling_decision(
+    xml: &str,
+    notes: &[AtomicNote],
+    choice: &SeedOpeningTonality,
+) -> TonalSpellingDecision {
+    let mut decision = choice.decision.clone();
+    if let Some(profile) = decision.candidate
+        && plain_single_part_opening_key(xml) != decision.opening_measure.map(|measure| (measure, profile.fifths))
+    {
+        decision.candidate = None;
+        decision.reason = "seed_opening_carrier_mismatch";
+        return TonalSpellingDecision {
+            decision,
+            scorewide_scope_bound: false,
+            scorewide_attempted: false,
+            final_section: None,
+            selected_profile: None,
+            target_fifths: None,
+            selected_measure: None,
+        };
+    }
+    compose_tonal_spelling_decision(xml, notes, decision)
+}
+
+fn compose_tonal_spelling_decision(
+    xml: &str,
+    notes: &[AtomicNote],
+    decision: ScorewideTonalKeySignatureDecision,
+) -> TonalSpellingDecision {
     let scorewide_target = decision.candidate.map(|profile| profile.fifths);
     let scorewide_scope_bound = decision.candidate.is_some()
         && decision.opening_measure.is_some()
@@ -189,12 +582,52 @@ fn derive_tonal_spelling_decision(xml: &str, notes: &[AtomicNote]) -> TonalSpell
     TonalSpellingDecision { decision, scorewide_scope_bound, scorewide_attempted, final_section, selected_profile, target_fifths, selected_measure }
 }
 
+fn plain_single_part_opening_key(xml: &str) -> Option<(usize, i32)> {
+    let document = roxmltree::Document::parse(xml).ok()?;
+    let mut parts = document.root_element().children().filter(|node| node.has_tag_name("part"));
+    let part = parts.next()?;
+    if parts.next().is_some() {
+        return None;
+    }
+    let opening = part.children().find(|node| node.has_tag_name("measure"))?;
+    let number = opening.attribute("number")?.parse().ok()?;
+    let mut keys = opening.children()
+        .take_while(|node| !matches!(node.tag_name().name(), "note" | "forward" | "backup"))
+        .filter(|node| node.has_tag_name("attributes"))
+        .flat_map(|attributes| attributes.children().filter(|node| node.has_tag_name("key")));
+    let key = keys.next()?;
+    if keys.next().is_some() || key.attributes().len() != 0 {
+        return None;
+    }
+    let mut fields = key.children().filter(roxmltree::Node::is_element);
+    let fifths = fields.next().filter(|node| node.has_tag_name("fifths"))?
+        .text()?.trim().parse().ok()?;
+    fields.next().is_none().then_some((number, fifths))
+}
+
 // The selector here owns only spellings in one already bound, traditional
 // signature. Existing selection of a new signature keeps its separate route.
 fn bound_key_diatonic_plans(
     xml: &str,
     notes: &[AtomicNote],
     material: Option<&JointReadingOwnerInput>,
+) -> Option<(Vec<FunctionalRespellingPlan>, i32)> {
+    bound_key_spelling_plans(xml, notes, material, false)
+}
+
+fn bound_key_render_spelling_plans(
+    xml: &str,
+    notes: &[AtomicNote],
+    material: Option<&JointReadingOwnerInput>,
+) -> Option<(Vec<FunctionalRespellingPlan>, i32)> {
+    bound_key_spelling_plans(xml, notes, material, true)
+}
+
+fn bound_key_spelling_plans(
+    xml: &str,
+    notes: &[AtomicNote],
+    material: Option<&JointReadingOwnerInput>,
+    include_complete_major_third: bool,
 ) -> Option<(Vec<FunctionalRespellingPlan>, i32)> {
     use std::collections::BTreeMap;
     let document = roxmltree::Document::parse(xml).ok()?;
@@ -224,9 +657,13 @@ fn bound_key_diatonic_plans(
     let original_ranges = material.map(|material|
         material.heads().iter().map(|head| head.source_span.clone()).collect::<Vec<_>>());
     let coherent = coherent_render_respelling_plans(
-        notes, &nodes, plans, material.zip(original_ranges.as_deref()),
+        notes, &nodes, plans, material.zip(original_ranges.as_deref()), None,
     );
-    Some((retain_complete_harmonic_groups(coherent, groups), fifths))
+    let mut settled = retain_complete_harmonic_groups(coherent, groups);
+    if include_complete_major_third {
+        extend_major_third_plans(*part, notes, &nodes, fifths, &mut settled);
+    }
+    Some((settled, fifths))
 }
 
 fn bound_single_key_signature(part: roxmltree::Node<'_, '_>) -> Option<(i32, bool)> {
@@ -261,15 +698,155 @@ fn insert_bound_harmonic_groups(
     nodes: &BTreeMap<usize, roxmltree::Node<'_, '_>>, fifths: i32,
     plans: &mut BTreeMap<usize, FunctionalRespellingPlan>,
 ) -> Vec<Vec<usize>> {
+    insert_harmonic_group_plans(bound_harmonic_groups(part, notes, nodes, fifths), nodes, plans)
+}
+
+fn extend_major_third_plans(
+    part: roxmltree::Node<'_, '_>, notes: &[AtomicNote],
+    nodes: &BTreeMap<usize, roxmltree::Node<'_, '_>>, fifths: i32,
+    plans: &mut Vec<FunctionalRespellingPlan>,
+) {
+    let established = plans.iter().map(|plan| (plan.note_start, plan)).collect::<BTreeMap<_, _>>();
+    // Each major-third group reads the same independently settled tonal plan.
+    let groups = part.children().filter(|node| node.has_tag_name("measure"))
+        .flat_map(|measure| {
+            // Raw cursor ticks are comparable only under one divisions
+            // value across the complete local written clock.
+            if measure.children().skip_while(|node| !matches!(node.tag_name().name(), "note" | "backup" | "forward"))
+                .any(|node| node.has_tag_name("attributes") && node.children().any(|child| child.has_tag_name("divisions")))
+            {
+                return Vec::new();
+            }
+            let range = measure.range();
+            let first = notes.partition_point(|note| note.note_start < range.start);
+            let last = notes.partition_point(|note| note.note_start < range.end);
+            let measure_notes = &notes[first..last];
+            complete_major_third_scope_groups(measure_notes, fifths, nodes, &established)
+                .into_iter().filter(|group| major_third_group_preserves_chords(
+                    measure_notes, &established, group))
+                .flatten().collect()
+        }).collect::<Vec<_>>();
+    plans.extend(groups);
+    plans.sort_unstable_by_key(|plan| std::cmp::Reverse(plan.note_start));
+}
+
+fn effective_render_spelling<'a>(
+    note: &AtomicNote, pitch: &'a Pitch, plans: &BTreeMap<usize, &'a FunctionalRespellingPlan>,
+) -> (&'a str, i32, i32) {
+    plans.get(&note.note_start).map_or((pitch.step.as_str(), pitch.alter, pitch.octave),
+        |plan| (plan.step, plan.alter, plan.octave))
+}
+
+fn major_third_group_preserves_chords(
+    notes: &[AtomicNote], established: &BTreeMap<usize, &FunctionalRespellingPlan>,
+    group: &[FunctionalRespellingPlan],
+) -> bool {
+    let local = group.iter().map(|plan| (plan.note_start, plan)).collect::<BTreeMap<_, _>>();
+    group.iter().all(|plan| {
+        let Ok(index) = notes.binary_search_by_key(&plan.note_start, |note| note.note_start)
+            else { return false; };
+        let Some(pitch) = &notes[index].pitch else { return false; };
+        let first = notes[..=index].iter().rposition(|note| !note.is_chord).unwrap_or(index);
+        let head_count = notes[index + 1..].iter().take_while(|note| note.is_chord).count();
+        notes[first..=index + head_count].iter().all(|note| {
+            let Some(peer) = note.pitch.as_ref().filter(|peer| peer.midi == pitch.midi)
+                else { return true; };
+            let spelling = local.get(&note.note_start).map_or_else(
+                || effective_render_spelling(note, peer, established),
+                |plan| (plan.step, plan.alter, plan.octave));
+            spelling == (plan.step, plan.alter, plan.octave)
+        })
+    })
+}
+
+fn complete_major_third_scope_groups(
+    notes: &[AtomicNote], fifths: i32,
+    nodes: &BTreeMap<usize, roxmltree::Node<'_, '_>>,
+    established: &BTreeMap<usize, &FunctionalRespellingPlan>,
+) -> Vec<Vec<FunctionalRespellingPlan>> {
+    // One wrong third can be part of two indivisible scopes: its sounding
+    // chord and the printed staff's measure-wide pitch-class spelling.
+    let groups = complete_major_third_groups(notes, fifths, nodes, established).into_iter()
+        .filter(|group| group.iter().all(|plan| harmonic_group_has_writable_head(plan, nodes)))
+        .collect::<Vec<_>>();
+    if groups.is_empty() {
+        return Vec::new();
+    }
+    let scope_by_note = notes.iter().filter(|note| note.visible).filter_map(|note| {
+        Some((note.note_start, (note.staff.as_str(), note.pitch.as_ref()?.midi.rem_euclid(12))))
+    }).collect::<BTreeMap<_, _>>();
+    let mut groups_by_scope = BTreeMap::<_, Vec<usize>>::new();
+    for (index, group) in groups.iter().enumerate() {
+        for plan in group {
+            groups_by_scope.entry(scope_by_note[&plan.note_start]).or_default().push(index);
+        }
+    }
+    let mut seen = BTreeSet::new();
+    let mut closed = Vec::new();
+    for index in 0..groups.len() {
+        if seen.contains(&index) {
+            continue;
+        }
+        let mut pending = vec![index];
+        let mut bundle = Vec::new();
+        while let Some(next) = pending.pop() {
+            if !seen.insert(next) {
+                continue;
+            }
+            for plan in &groups[next] {
+                let scope = scope_by_note[&plan.note_start];
+                pending.extend(&groups_by_scope[&scope]);
+                bundle.push(plan.clone());
+            }
+        }
+        let mut target_by_scope = BTreeMap::new();
+        if !bundle.iter().all(|plan| {
+            let scope = scope_by_note[&plan.note_start];
+            let target = (plan.step, plan.alter);
+            target_by_scope.insert(scope, target).is_none_or(|previous| previous == target)
+        }) {
+            continue;
+        }
+        let proposed = bundle.iter().map(|plan| plan.note_start).collect::<BTreeSet<_>>();
+        if notes.iter().filter(|note| note.visible).all(|note| {
+            let Some(pitch) = note.pitch.as_ref() else { return true; };
+            let scope = (note.staff.as_str(), pitch.midi.rem_euclid(12));
+            let (step, alter, _) = effective_render_spelling(note, pitch, established);
+            target_by_scope.get(&scope).is_none_or(|&target|
+                (step, alter) == target || proposed.contains(&note.note_start))
+        }) {
+            closed.push(bundle);
+        }
+    }
+    closed
+}
+
+fn harmonic_group_plan_eligible(
+    plan: &FunctionalRespellingPlan,
+    nodes: &BTreeMap<usize, roxmltree::Node<'_, '_>>,
+    established: &BTreeMap<usize, FunctionalRespellingPlan>,
+) -> bool {
+    !established.contains_key(&plan.note_start)
+        && harmonic_group_has_writable_head(plan, nodes)
+}
+
+fn harmonic_group_has_writable_head(
+    plan: &FunctionalRespellingPlan, nodes: &BTreeMap<usize, roxmltree::Node<'_, '_>>,
+) -> bool {
+    nodes.get(&plan.note_start).is_some_and(|note| note.range().end == plan.note_end
+            && !note.descendants().any(|node| matches!(node.tag_name().name(),
+                "tie" | "tied" | "accidental-mark" | "grace")
+                || node.has_tag_name("accidental") && node.attributes().len() != 0))
+}
+
+fn insert_harmonic_group_plans(
+    groups_in_score: Vec<Vec<FunctionalRespellingPlan>>,
+    nodes: &BTreeMap<usize, roxmltree::Node<'_, '_>>,
+    plans: &mut BTreeMap<usize, FunctionalRespellingPlan>,
+) -> Vec<Vec<usize>> {
     let mut groups = Vec::new();
-    let groups_in_score = bound_harmonic_groups(part, notes, nodes, fifths);
     for group in groups_in_score {
-        if group.iter().all(|plan| !plans.contains_key(&plan.note_start)
-            && nodes.get(&plan.note_start).is_some_and(|note| note.range().end == plan.note_end
-                && !note.descendants().any(|node| matches!(node.tag_name().name(),
-                    "tie" | "tied" | "accidental-mark" | "grace")
-                    || node.has_tag_name("accidental") && node.attributes().len() != 0)))
-        {
+        if group.iter().all(|plan| harmonic_group_plan_eligible(plan, nodes, plans)) {
             groups.push(group.iter().map(|plan| plan.note_start).collect::<Vec<_>>());
             plans.extend(group.into_iter().map(|plan| (plan.note_start, plan)));
         }
@@ -447,6 +1024,71 @@ fn sounding_at(notes: &[AtomicNote], at: i64) -> Vec<(&AtomicNote, &Pitch)> {
         .filter_map(|note| note.pitch.as_ref().map(|pitch| (note, pitch))).collect()
 }
 
+fn complete_major_third_groups(
+    notes: &[AtomicNote], fifths: i32,
+    nodes: &BTreeMap<usize, roxmltree::Node<'_, '_>>,
+    established: &BTreeMap<usize, &FunctionalRespellingPlan>,
+) -> Vec<Vec<FunctionalRespellingPlan>> {
+    const LETTERS: [&str; 7] = ["C", "D", "E", "F", "G", "A", "B"];
+    let attacks: BTreeSet<_> = notes.iter().filter(|note| note.visible && note.duration > 0
+        && note.pitch.as_ref().is_some_and(|pitch| functional_key_diatonic_spelling(fifths, pitch.midi).is_none()))
+        .map(|note| note.start).collect();
+    attacks.into_iter().filter_map(|at| {
+        let sounding = sounding_at(notes, at);
+        if sounding.iter().any(|(note, pitch)| !(0..=127).contains(&pitch.midi)
+            || nodes.get(&note.note_start).is_none_or(|node| node.range().end != note.note_end
+                || node.children().any(|child| child.has_tag_name("grace") || child.has_tag_name("cue"))))
+        {
+            return None;
+        }
+        let triad = pitch_mask(&[0, 4, 7]);
+        let root = (0..12).find(|&root| sounding_mask(&sounding, root) == triad)?;
+        let (root_step, root_alter) = functional_key_diatonic_spelling(fifths, root)?;
+        let root_index = LETTERS.iter().position(|&step| step == root_step)?;
+        let third = (root + 4).rem_euclid(12);
+        if functional_key_diatonic_spelling(fifths, third).is_some() {
+            return None;
+        }
+        let fifth = (root + 7).rem_euclid(12);
+        let third_step = LETTERS[(root_index + 2) % 7];
+        let fifth_step = LETTERS[(root_index + 4) % 7];
+        let chromatic_alter = |pitch_class: i32, step| {
+            let alter = (pitch_class - natural_pitch_class(step)? + 6).rem_euclid(12) - 6;
+            (-1..=1).contains(&alter).then_some(alter)
+        };
+        let third_alter = chromatic_alter(third, third_step)?;
+        let fifth_alter = chromatic_alter(fifth, fifth_step)?;
+        let proves_spelling = |pc, step, alter| {
+            sounding.iter().any(|(note, pitch)| note.visible && pitch.midi.rem_euclid(12) == pc)
+                && sounding.iter().filter(|(note, pitch)| note.visible && pitch.midi.rem_euclid(12) == pc)
+                    .all(|(note, pitch)| {
+                        let (written, accidental, _) = effective_render_spelling(note, pitch, established);
+                        (written, accidental) == (step, alter)
+                    })
+        };
+        if !proves_spelling(root, root_step, root_alter)
+            || !proves_spelling(fifth, fifth_step, fifth_alter)
+        {
+            return None;
+        }
+        let group = sounding.iter().filter(|(note, pitch)| {
+            let (step, alter, _) = effective_render_spelling(note, pitch, established);
+            pitch.midi.rem_euclid(12) == third && (step, alter) != (third_step, third_alter)
+        })
+            .map(|(note, pitch)| {
+                if !note.visible || note.start != at || note.tie_start || note.tie_stop
+                    || established.contains_key(&note.note_start)
+                {
+                    return None;
+                }
+                let octave = functional_respelling_octave(pitch.midi, third_step, third_alter, pitch.octave)?;
+                Some(FunctionalRespellingPlan { note_start: note.note_start, note_end: note.note_end,
+                    step: third_step, alter: third_alter, octave, kind: FunctionalRespellingKind::CompleteMajorThird })
+            }).collect::<Option<Vec<_>>>()?;
+        (!group.is_empty()).then_some(group)
+    }).collect()
+}
+
 fn lowest_sounding<'a>(sounding: &[(&'a AtomicNote, &'a Pitch)]) -> Option<(&'a AtomicNote, &'a Pitch)> {
     let lowest = sounding.iter().copied().min_by_key(|(_, pitch)| pitch.midi)?;
     (!sounding.iter().any(|(note, pitch)| pitch.midi == lowest.1.midi
@@ -611,9 +1253,17 @@ fn coherent_render_respelling_plans(
     nodes: &BTreeMap<usize, roxmltree::Node<'_, '_>>,
     mut plans: BTreeMap<usize, FunctionalRespellingPlan>,
     original: Option<(&JointReadingOwnerInput, &[std::ops::Range<usize>])>,
+    mut trace: Option<&mut DiatonicDecisionTrace>,
 ) -> Vec<FunctionalRespellingPlan> {
     let tied = |note: &AtomicNote| note.tie_start || note.tie_stop
         || nodes.get(&note.note_start).is_some_and(|node| node.descendants().any(|child| child.has_tag_name("tied")));
+    let mut reject = |plans: &mut BTreeMap<usize, FunctionalRespellingPlan>, start, reason| {
+        let removed = plans.remove(&start);
+        if let (Some(trace), Some(plan)) = (trace.as_deref_mut(), removed.as_ref()) {
+            trace.record_plan_outcome(plan, reason);
+        }
+        removed.is_some()
+    };
 
     let by_range = notes.iter().map(|note| ((note.note_start, note.note_end), note))
         .collect::<BTreeMap<_, _>>();
@@ -644,12 +1294,16 @@ fn coherent_render_respelling_plans(
                     .map(|note| note.note_start).collect::<Vec<_>>();
                 for start in &starts { chain_by_start.insert(*start, starts.clone()); }
             } else {
-                for note in chain { plans.remove(&note.note_start); }
+                for note in chain {
+                    reject(&mut plans, note.note_start, "veto_incoherent_tie_chain");
+                }
             }
         }
     }
     for note in notes.iter().filter(|note| tied(note)) {
-        if !chain_by_start.contains_key(&note.note_start) { plans.remove(&note.note_start); }
+        if !chain_by_start.contains_key(&note.note_start) {
+            reject(&mut plans, note.note_start, "veto_unbound_tie_chain");
+        }
     }
 
     // Test same-key spellings by the actual chord containers. Repeat only
@@ -673,9 +1327,11 @@ fn coherent_render_respelling_plans(
         let mut changed = false;
         for start in refused {
             if let Some(chain) = chain_by_start.get(&start) {
-                for member in chain { changed |= plans.remove(member).is_some(); }
+                for member in chain {
+                    changed |= reject(&mut plans, *member, "veto_chord_conflict_on_tie_chain");
+                }
             }
-            changed |= plans.remove(&start).is_some();
+            changed |= reject(&mut plans, start, "veto_chord_spelling_conflict");
         }
         if !changed { break; }
     }
@@ -688,27 +1344,30 @@ fn key_change_render_respelling_plans(
     material: Option<&JointReadingOwnerInput>,
     plans: Vec<FunctionalRespellingPlan>,
 ) -> Vec<FunctionalRespellingPlan> {
-    coherent_key_change_respelling(key_step, material, plans, None)
+    let notes = parse_atomic_notes(key_step.original_documents().1);
+    coherent_key_change_respelling(key_step, material, &notes, plans, None, None, None)
 }
 
 fn coherent_key_change_respelling(
     key_step: &crate::arrangement::representation_transport::RepresentationStep,
     material: Option<&JointReadingOwnerInput>,
+    notes: &[AtomicNote],
     plans: Vec<FunctionalRespellingPlan>,
     harmonic_fifths: Option<i32>,
+    major_third_fifths: Option<i32>,
+    trace: Option<&mut DiatonicDecisionTrace>,
 ) -> Vec<FunctionalRespellingPlan> {
     let (before, keyed) = key_step.original_documents();
     let Ok(document) = roxmltree::Document::parse(keyed) else { return Vec::new() };
     let nodes = document.descendants().filter(|note| note.has_tag_name("note"))
         .map(|note| (note.range().start, note)).collect();
-    let notes = parse_atomic_notes(keyed);
     let parts = document.root_element().children().filter(|node| node.has_tag_name("part"))
         .collect::<Vec<_>>();
     let mut plans = plans.into_iter().map(|plan| (plan.note_start, plan)).collect();
     let groups = if let (Some(fifths), [part]) = (harmonic_fifths, parts.as_slice())
         && (fifths != 0 || bound_single_key_signature(*part) == Some((0, false)))
     {
-        insert_bound_harmonic_groups(*part, &notes, &nodes, fifths, &mut plans)
+        insert_bound_harmonic_groups(*part, notes, &nodes, fifths, &mut plans)
     } else {
         Vec::new()
     };
@@ -716,21 +1375,94 @@ fn coherent_key_change_respelling(
     let ranges = material.and_then(|material| key_step.carry_original_ranges(
         material.heads().iter().map(|head| head.source_span.clone()),
     ).ok());
-    let coherent = coherent_render_respelling_plans(&notes, &nodes, plans, material.zip(ranges.as_deref()));
-    retain_complete_harmonic_groups(coherent, groups)
+    let coherent = coherent_render_respelling_plans(notes, &nodes, plans, material.zip(ranges.as_deref()), trace);
+    let mut settled = retain_complete_harmonic_groups(coherent, groups);
+    if let (Some(fifths), [part]) = (major_third_fifths, parts.as_slice()) {
+        extend_major_third_plans(*part, notes, &nodes, fifths, &mut settled);
+    }
+    settled
 }
 
+// The actual positioned heads keep their spans, rhythm and notation roles.
+// Existing local families also need the source spelling of seed-owned heads.
+fn tonal_planning_notes(
+    key_step: &crate::arrangement::representation_transport::RepresentationStep,
+    material: Option<&JointReadingOwnerInput>,
+) -> anyhow::Result<Vec<AtomicNote>> {
+    let (source, keyed) = key_step.original_documents();
+    let mut notes = parse_atomic_notes(keyed);
+    let Some(material) = material.filter(|material| material.binds(source)) else {
+        return Ok(notes);
+    };
+    let original = material.early_diatonic_original_pitches(source)?;
+    if original.is_empty() {
+        return Ok(notes);
+    }
+    let ranges = key_step.carry_original_ranges(original.keys().map(|&(start, end)| start..end))?;
+    let mut by_span = ranges.into_iter().zip(original.into_values()).map(|(range, pitch)|
+        ((range.start, range.end), pitch)).collect::<BTreeMap<_, _>>();
+    for note in &mut notes {
+        let Some(original) = by_span.remove(&(note.note_start, note.note_end)) else {
+            continue;
+        };
+        anyhow::ensure!(note.pitch.as_ref().is_some_and(|pitch| pitch.midi == original.midi),
+            "Seed diatonic spelling lost its sounding Render identity");
+        note.pitch = Some(original);
+    }
+    anyhow::ensure!(by_span.is_empty(), "Seed diatonic spelling has no current Render head");
+    Ok(notes)
+}
+
+fn observe_tonal_key_respelling_plans(
+    key_step: &crate::arrangement::representation_transport::RepresentationStep,
+    tonal: &TonalSpellingDecision,
+    material: Option<&JointReadingOwnerInput>,
+    include_complete_major_third: bool,
+) -> anyhow::Result<(Vec<FunctionalRespellingPlan>, DiatonicDecisionTrace, Vec<AtomicNote>)> {
+    let mut trace = DiatonicDecisionTrace::for_tonal(tonal);
+    let observed = tonal.scorewide_attempted.then_some(&mut trace);
+    let notes = tonal_planning_notes(key_step, material)?;
+    let plans = tonal_key_respelling_plans(key_step, tonal, material, &notes, include_complete_major_third, observed);
+    if tonal.scorewide_attempted {
+        trace.record_at_plan_input(key_step);
+    }
+    Ok((plans, trace, notes))
+}
+
+#[cfg(test)]
 fn render_tonal_key_respelling_plans(
     key_step: &crate::arrangement::representation_transport::RepresentationStep,
     tonal: &TonalSpellingDecision,
     material: Option<&JointReadingOwnerInput>,
 ) -> Vec<FunctionalRespellingPlan> {
+    let notes = parse_atomic_notes(key_step.original_documents().1);
+    tonal_key_respelling_plans(key_step, tonal, material, &notes, true, None)
+}
+
+fn regular_render_tonal_key_respelling_plans(
+    key_step: &crate::arrangement::representation_transport::RepresentationStep,
+    tonal: &TonalSpellingDecision,
+    material: Option<&JointReadingOwnerInput>,
+) -> Vec<FunctionalRespellingPlan> {
+    let notes = parse_atomic_notes(key_step.original_documents().1);
+    tonal_key_respelling_plans(key_step, tonal, material, &notes, false, None)
+}
+
+fn tonal_key_respelling_plans(
+    key_step: &crate::arrangement::representation_transport::RepresentationStep,
+    tonal: &TonalSpellingDecision,
+    material: Option<&JointReadingOwnerInput>,
+    notes: &[AtomicNote],
+    include_complete_major_third: bool,
+    mut trace: Option<&mut DiatonicDecisionTrace>,
+) -> Vec<FunctionalRespellingPlan> {
     let Some(profile) = tonal.selected_profile
         .filter(|_| tonal.scorewide_attempted || tonal.final_section.is_some())
     else { return Vec::new() };
-    let mut plans = functional_respelling_plans_for_tonal_frame_from_measure(
-        key_step.original_documents().1, profile.fifths, profile.tonic, profile.minor,
+    let mut plans = functional_respelling_plans_from_notes(
+        key_step.original_documents().1, notes, profile.fifths, profile.tonic, profile.minor,
         tonal.final_section.as_ref().map(|section| section.boundary_measure),
+        trace.as_deref_mut(),
     );
     // A new plain signature has no explicit minor mode. Its preview cannot
     // borrow the chromatic-figure permission of an existing modal signature.
@@ -738,7 +1470,17 @@ fn render_tonal_key_respelling_plans(
         && !plan.kind.bound_harmonic());
     let harmonic_fifths = (tonal.scorewide_attempted && !profile.minor)
         .then_some(profile.fifths);
-    coherent_key_change_respelling(key_step, material, plans, harmonic_fifths)
+    let major_third_fifths = (tonal.scorewide_attempted && include_complete_major_third)
+        .then_some(profile.fifths);
+    let settled = coherent_key_change_respelling(
+        key_step, material, notes, plans, harmonic_fifths, major_third_fifths, trace.as_deref_mut(),
+    );
+    if let Some(trace) = trace {
+        for plan in &settled {
+            trace.record_plan_outcome(plan, "selected");
+        }
+    }
+    settled
 }
 
 // The initial write scope uses one measure's unambiguous cursor geometry.
@@ -904,7 +1646,7 @@ fn apply_key_signature_enharmonic_spelling_render_write(
     use crate::arrangement::representation_transport::RepresentationStep;
     
     
-    let (output, steps) = {
+    let (mut output, steps) = {
     let (before_events, backup_forward_before_ok) = collect_render_xml_note_events(xml);
     let before_atomic = parse_atomic_notes(xml);
     let before_sounding = render_visible_sounding_signature(&before_events);
@@ -918,22 +1660,43 @@ fn apply_key_signature_enharmonic_spelling_render_write(
         .iter()
         .filter(|event| !event.is_hidden && event.is_rest)
         .count();
-    let tonal = derive_tonal_spelling_decision(xml, &before_atomic);
+    let carried = carried_render_opening_tonality(xml);
+    #[cfg(not(test))]
+    let use_seed_owner = true;
+    #[cfg(test)]
+    let use_seed_owner = carried.is_some();
+    let tonal = derive_carried_tonal_spelling_decision(xml, &before_atomic,
+        &carried.clone().unwrap_or_default());
+    #[cfg(test)]
+    let tonal = if use_seed_owner {
+        tonal
+    } else {
+        derive_tonal_spelling_decision(xml, &before_atomic)
+    };
     let TonalSpellingDecision { decision, scorewide_scope_bound, scorewide_attempted, final_section, selected_profile, target_fifths, selected_measure } =
         &tonal;
     let selected_profile_label = selected_profile
         .map_or_else(|| "none".to_string(), |profile| profile.name.to_string());
     let key_rewrite = *scorewide_attempted || final_section.is_some();
-    let material = joint_render_custody_context().and_then(|context| context.material.ok());
-    let bound_spelling = if key_rewrite { None } else {
-        bound_key_diatonic_plans(xml, &before_atomic, material.as_deref())
+    let seed_scorewide = use_seed_owner && *scorewide_attempted;
+    let write_key = key_rewrite && !seed_scorewide;
+    let carrier_green = !use_seed_owner || (carried.is_some()
+        && decision.reason != "seed_opening_carrier_mismatch");
+    let material = joint_render_custody_context().and_then(|context| context.material.ok())
+        .filter(|material| material.binds(xml));
+    let u1a_witness = u1a_c3_render_witness(xml, material.as_deref());
+    // A local edit needs the existing original-attack binding at adoption.
+    let local_scope_bound = material.is_some();
+    let bound_spelling = if key_rewrite || !carrier_green { None } else {
+        bound_key_spelling_plans(xml, &before_atomic, material.as_deref(), local_scope_bound)
     };
+    let bound_scope_available = bound_spelling.is_some();
     let spelling_attempted = bound_spelling.as_ref().is_some_and(|(plans, _)| !plans.is_empty());
     let structural_scope_bound = *scorewide_scope_bound || final_section.is_some() || spelling_attempted;
     let attempted = key_rewrite || spelling_attempted;
 
     let mut key_edits = Vec::new();
-    let keyed = selected_measure.zip(*target_fifths).filter(|_| key_rewrite)
+    let keyed = selected_measure.zip(*target_fifths).filter(|_| write_key)
         .inspect(|&(measure, fifths)| {
             key_edits = key_signature_for_measure_edits(xml, measure, fifths);
         })
@@ -942,21 +1705,84 @@ fn apply_key_signature_enharmonic_spelling_render_write(
     let key_step = RepresentationStep::recorded(xml, &keyed,
         key_edits.into_iter().rev().map(|(start, end, text)| (start..end, text)).collect());
     let key_candidate_xml = key_step.original_documents().1;
-    let mut note_edits = Vec::new();
-    let mut record_note = |range, text: &str| note_edits.push((range, text.to_owned()));
-    let (candidate_xml, respelling_stats) = if let Some(profile) = selected_profile.filter(|_| key_rewrite) {
-        let start_measure = final_section.as_ref().map(|section| section.boundary_measure);
-        let plans = render_tonal_key_respelling_plans(&key_step, &tonal, material.as_deref());
-        functional_enharmonic_candidate_with_edits(
-            key_candidate_xml, profile.fifths, profile.tonic, profile.minor,
-            start_measure, Some(plans), &mut record_note,
-        )
-    } else if let Some((plans, fifths)) = bound_spelling.filter(|_| spelling_attempted) {
-        functional_enharmonic_candidate_with_edits(
-            key_candidate_xml, fifths, 0, false, None, Some(plans), &mut record_note,
-        )
+    let mut diatonic_trace = DiatonicDecisionTrace::for_tonal(&tonal);
+    let mut planning_notes = None;
+    let mut planning_bound = carrier_green && (!seed_scorewide || material.is_some()
+        || !carried.as_ref().is_some_and(|choice| choice.diatonic_emission));
+    let planning = if let Some(profile) = selected_profile.filter(|_| key_rewrite) {
+        match observe_tonal_key_respelling_plans(&key_step, &tonal, material.as_deref(), local_scope_bound) {
+            Ok((plans, trace, notes)) => {
+                diatonic_trace = trace;
+                planning_notes = Some(notes);
+                Some((plans, profile.fifths))
+            }
+            Err(_) => {
+                planning_bound = false;
+                None
+            }
+        }
     } else {
-        (key_candidate_xml.to_owned(), FunctionalRespellingStats::default())
+        bound_spelling.filter(|_| spelling_attempted)
+    };
+    let mut u0 = U0RenderTonalTrace {
+        input_sha256: Some(crate::sha256::hex(xml.as_bytes())),
+        keyed_sha256: Some(crate::sha256::hex(key_candidate_xml.as_bytes())),
+        material: Some(if local_scope_bound { "bound" } else { "unknown" }),
+        selection: Some(if *scorewide_attempted {
+            "scorewide_key"
+        } else if final_section.is_some() {
+            "final_section_key"
+        } else if bound_scope_available {
+            "bound_key"
+        } else {
+            "unknown"
+        }),
+        producer_reason: Some(decision.reason),
+        planned_key_operations: key_step.original_operations().len(),
+        major_third_route_enabled: local_scope_bound && (*scorewide_attempted || bound_scope_available),
+        ..U0RenderTonalTrace::default()
+    };
+    u0.observe_inputs(material.as_deref(), &before_atomic);
+    let mut note_edits = Vec::new();
+    let (candidate_xml, respelling_stats, major_third_plans) = if let Some((mut plans, fifths)) = planning {
+        let major_third_plans = plans.iter().any(|plan| plan.kind == FunctionalRespellingKind::CompleteMajorThird)
+            .then(|| (fifths, plans.clone()));
+        if seed_scorewide {
+            let actual = parse_atomic_notes(key_candidate_xml).into_iter()
+                .map(|note| ((note.note_start, note.note_end), note.pitch)).collect::<BTreeMap<_, _>>();
+            let carried_spans = planning_notes.iter().flatten().filter_map(|note| {
+                let pitch = note.pitch.as_ref()?;
+                let span = (note.note_start, note.note_end);
+                let actual = actual.get(&span)?.as_ref()?;
+                ((pitch.step.as_str(), pitch.alter, pitch.octave)
+                    != (actual.step.as_str(), actual.alter, actual.octave)).then_some(span)
+            }).collect::<BTreeSet<_>>();
+            let planned_spans = plans.iter().filter(|plan| plan.kind == FunctionalRespellingKind::Diatonic)
+                .map(|plan| (plan.note_start, plan.note_end)).collect::<BTreeSet<_>>();
+            planning_bound &= carried_spans == planned_spans;
+            planning_bound &= plans.iter().filter(|plan| plan.kind == FunctionalRespellingKind::Diatonic)
+                .all(|plan| {
+                    let span = (plan.note_start, plan.note_end);
+                    actual.get(&span).and_then(Option::as_ref).is_some_and(|pitch|
+                        (pitch.step.as_str(), pitch.alter, pitch.octave) == (plan.step, plan.alter, plan.octave))
+                        && key_candidate_xml.get(span.0..span.1).is_some_and(|block|
+                            functional_child_block_range(block, "accidental").is_none())
+                });
+            if planning_bound {
+                diatonic_trace.verified_seed_outputs = planned_spans;
+            }
+            // These heads retain their logical place in the harmonic plan above.
+            // Detached or altered targets fail closed at the receiving boundary.
+            plans.retain(|plan| plan.kind != FunctionalRespellingKind::Diatonic);
+        }
+        u0.observe_candidates(&key_step, material.as_deref(), &before_atomic, &plans);
+        let (candidate, stats) = functional_enharmonic_candidate_with_edits(
+            key_candidate_xml, plans,
+            &mut |range, text| note_edits.push((range, text.to_owned())),
+        );
+        (candidate, stats, major_third_plans)
+    } else {
+        (key_candidate_xml.to_owned(), FunctionalRespellingStats::default(), None)
     };
 
     let (after_events, backup_forward_after_ok) = collect_render_xml_note_events(&candidate_xml);
@@ -979,6 +1805,7 @@ fn apply_key_signature_enharmonic_spelling_render_write(
         .zip(*target_fifths)
         .is_some_and(|(measure, fifths)| key_signature_measure_fifths(&candidate_xml, measure) == Some(fifths));
     let invariant_green = attempted
+        && planning_bound
         && parse_before_ok
         && parse_after_ok
         && backup_forward_before_ok
@@ -989,11 +1816,53 @@ fn apply_key_signature_enharmonic_spelling_render_write(
         && visible_rests_before == visible_rests_after
         && (key_written || spelling_attempted
             && functional_explicit_key_signatures(xml) == functional_explicit_key_signatures(&candidate_xml));
-    let written = invariant_green;
+    let (note_step, major_third_decision) = if invariant_green && candidate_xml != xml {
+        note_edits.reverse();
+        let step = RepresentationStep::recorded(key_candidate_xml, &candidate_xml, note_edits);
+        let adopted = match major_third_plans {
+            Some((fifths, plans)) => RenderMajorThirdDecision::from_owner_journal(
+                fifths, plans, &step, &after_atomic, planning_notes,
+            )
+                .ok().filter(|decision| decision.post_targets.len() == respelling_stats.complete_major_third)
+                .map(Some),
+            None if respelling_stats.complete_major_third == 0 => Some(None),
+            None => None,
+        };
+        match adopted {
+            Some(decision) => (Some(step), decision),
+            None => (None, None),
+        }
+    } else {
+        (None, None)
+    };
+    let written = note_step.is_some();
+    if let Some(step) = &note_step {
+        u0.observe_original_operations(&key_step, step, &after_atomic);
+    }
+    u0.output_sha256 = if written {
+        Some(crate::sha256::hex(candidate_xml.as_bytes()))
+    } else {
+        u0.input_sha256.clone()
+    };
+    u0.veto = if !planning_bound {
+        Some("seed_diatonic_spelling_unbound")
+    } else if written || invariant_green && candidate_xml == xml {
+        None
+    } else if !attempted {
+        Some(if bound_scope_available { "no_selected_operation" } else { "missing_tonal_scope" })
+    } else if !invariant_green {
+        Some("original_owner_invariants")
+    } else {
+        Some("original_major_third_journal")
+    };
     let render_xml_write = written;
     let final_section_mode = final_section.is_some();
-    let verdict = if written && respelling_stats.secondary_dominant > 0 {
+    let verdict = if !planning_bound {
+        "seed_diatonic_spelling_unbound"
+    } else if written && respelling_stats.secondary_dominant > 0 {
         "bound_secondary_dominant_respelling_render_write_green"
+    } else if written && respelling_stats.complete_major_third > 0 {
+        "bound_complete_major_third_respelling_render_write_green"
     } else if written && respelling_stats.augmented_sixth > 0 {
         "bound_augmented_sixth_respelling_render_write_green"
     } else if written && respelling_stats.chromatic_passing > 0 {
@@ -1004,6 +1873,8 @@ fn apply_key_signature_enharmonic_spelling_render_write(
         "final_section_tonal_key_signature_functional_respelling_render_write_green"
     } else if written {
         "scorewide_tonal_key_signature_functional_respelling_render_write_green"
+    } else if invariant_green {
+        "tonal_spelling_already_realized"
     } else if attempted {
         "tonal_key_signature_candidate_failed_invariants"
     } else {
@@ -1054,6 +1925,12 @@ fn apply_key_signature_enharmonic_spelling_render_write(
         chromatic_passing_respellings: respelling_stats.chromatic_passing,
         augmented_sixth_respellings: respelling_stats.augmented_sixth,
         secondary_dominant_respellings: respelling_stats.secondary_dominant,
+        complete_major_third_respellings: respelling_stats.complete_major_third,
+        major_third_decision,
+        u0,
+        diatonic_trace,
+        u1a_witness,
+        master_original_respelling_evidence: String::new(),
         first_visible_pitch_before: first_pitch.clone(),
         first_visible_pitch_after: first_pitch_after,
         last_visible_pitch_before: last_pitch,
@@ -1083,11 +1960,7 @@ fn apply_key_signature_enharmonic_spelling_render_write(
         verdict,
     };
 
-    if written {
-        note_edits.reverse();
-        let note_step = RepresentationStep::recorded(
-            key_step.original_documents().1, &candidate_xml, note_edits,
-        );
+    if let Some(note_step) = note_step {
         let steps = vec![key_step, note_step];
         ((candidate_xml, audit), steps)
     } else {
@@ -1098,6 +1971,20 @@ fn apply_key_signature_enharmonic_spelling_render_write(
     let receipt = Some(output.0.as_str()).filter(|post| *post != xml).map(|post| crate::master_state_identity::BlockTransformationReceipt::mint_block_receipt(RenderRow66BlockMint { _private: () }, xml, post, Some((0, xml.len()))).expect("frozen owner changed bytes without receipt"));
     let receipt = receipt.map(|receipt|
         receipt.with_original_respelling(&RenderRow66BlockMint { _private: () }, steps));
+    let trace = &mut output.1.u0;
+    trace.unchanged_bytes = output.0 == xml;
+    trace.original_receipt = receipt.as_ref()
+        .and_then(BlockTransformationReceipt::original_render_notes)
+        .is_some_and(Result::is_ok);
+    if output.1.written && !trace.original_receipt {
+        trace.veto = Some("missing_valid_original_receipt");
+        trace.receipt_key_operations = 0;
+        trace.receipt_note_operations = 0;
+        for candidate in &mut trace.candidates {
+            candidate.original_operation = false;
+            candidate.post = None;
+        }
+    }
     (output, receipt)
 }
 
@@ -1112,6 +1999,10 @@ fn append_key_signature_enharmonic_spelling_render_write_section(
     if audit.secondary_dominant_respellings > 0 {
         out.push_format_args(format_args!("BoundSecondaryDominantRespelling: {}\n",
             audit.secondary_dominant_respellings));
+    }
+    if audit.complete_major_third_respellings > 0 {
+        out.push_format_args(format_args!("BoundCompleteMajorThirdRespelling: {}\n",
+            audit.complete_major_third_respellings));
     }
     out.push_static_section_header_v795(
         "\nTONAL-KEY-SIGNATURE-FUNCTIONAL-RESPELLING-CANONICAL-MASTER-MIRROR",
@@ -1242,9 +2133,10 @@ struct FunctionalRespellingStats {
     chromatic_passing: usize,
     augmented_sixth: usize,
     secondary_dominant: usize,
+    complete_major_third: usize,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 struct FunctionalRespellingPlan {
     note_start: usize,
     note_end: usize,
@@ -1254,6 +2146,68 @@ struct FunctionalRespellingPlan {
     kind: FunctionalRespellingKind,
 }
 
+type RenderMajorThirdTarget = (std::ops::Range<usize>, (&'static str, i32, i32));
+
+/// Binds the local decision to the keyed input and the original Row 66 journal.
+/// The legacy spellings in this decision have already passed their own checks.
+#[derive(Debug, Clone)]
+pub(crate) struct RenderMajorThirdDecision {
+    keyed_source: std::sync::Arc<str>,
+    planning_notes: Option<Vec<AtomicNote>>,
+    fifths: i32,
+    settled: Vec<FunctionalRespellingPlan>,
+    selected: Vec<FunctionalRespellingPlan>,
+    post_targets: Vec<RenderMajorThirdTarget>,
+}
+
+impl RenderMajorThirdDecision {
+    fn from_owner_journal(
+        fifths: i32, plans: Vec<FunctionalRespellingPlan>,
+        step: &crate::arrangement::representation_transport::RepresentationStep,
+        after_notes: &[AtomicNote],
+        planning_notes: Option<Vec<AtomicNote>>,
+    ) -> anyhow::Result<Self> {
+        let (selected, settled): (Vec<_>, Vec<_>) = plans.into_iter().partition(|plan|
+            plan.kind == FunctionalRespellingKind::CompleteMajorThird);
+        anyhow::ensure!(!selected.is_empty(), "No local major-third selection to bind");
+        let source_ranges = selected.iter().map(|plan| plan.note_start..plan.note_end);
+        let post_ranges = step.carry_original_ranges(source_ranges)?;
+        let journal = step.original_operations().iter()
+            .map(|(range, _)| (range.start, range.end)).collect::<BTreeSet<_>>();
+        let post_targets = selected.iter().zip(post_ranges).map(|(plan, range)| {
+            anyhow::ensure!(journal.contains(&(plan.note_start, plan.note_end)),
+                "Selected major third has no original owner edit");
+            let target = (plan.step, plan.alter, plan.octave);
+            let pitch = after_notes.binary_search_by_key(&(range.start, range.end),
+                |note| (note.note_start, note.note_end)).ok().and_then(|index| after_notes[index].pitch.as_ref());
+            anyhow::ensure!(pitch.is_some_and(|pitch| (pitch.step.as_str(), pitch.alter, pitch.octave) == target),
+                "Original owner journal did not realize the selected major third");
+            Ok((range, target))
+        }).collect::<anyhow::Result<Vec<_>>>()?;
+        Ok(Self { keyed_source: std::sync::Arc::from(step.original_documents().0), planning_notes, fifths,
+            settled, selected, post_targets })
+    }
+
+    pub(crate) fn post_targets(&self) -> &[RenderMajorThirdTarget] {
+        &self.post_targets
+    }
+
+    pub(crate) fn verify_selection(&self) -> anyhow::Result<()> {
+        let document = roxmltree::Document::parse(&self.keyed_source)?;
+        let parts = document.root_element().children().filter(|node| node.has_tag_name("part"))
+            .collect::<Vec<_>>();
+        let [part] = parts.as_slice() else { anyhow::bail!("Frozen major-third input has no single part"); };
+        let notes = self.planning_notes.clone().unwrap_or_else(|| parse_atomic_notes(&self.keyed_source));
+        let nodes = part.descendants().filter(|node| node.has_tag_name("note"))
+            .map(|node| (node.range().start, node)).collect();
+        let mut plans = self.settled.clone();
+        extend_major_third_plans(*part, &notes, &nodes, self.fifths, &mut plans);
+        anyhow::ensure!(plans.iter().filter(|plan| plan.kind == FunctionalRespellingKind::CompleteMajorThird)
+            .eq(&self.selected), "Frozen input does not reproduce the original major-third selection");
+        Ok(())
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum FunctionalRespellingKind {
     Diatonic,
@@ -1261,11 +2215,23 @@ enum FunctionalRespellingKind {
     ChromaticPassing,
     AugmentedSixth,
     SecondaryDominant,
+    CompleteMajorThird,
 }
 
 impl FunctionalRespellingKind {
+    fn u0_label(self) -> &'static str {
+        match self {
+            Self::Diatonic => "diatonic",
+            Self::MinorLeading => "minor_leading",
+            Self::ChromaticPassing => "chromatic_passing",
+            Self::AugmentedSixth => "augmented_sixth",
+            Self::SecondaryDominant => "secondary_dominant",
+            Self::CompleteMajorThird => "complete_major_third",
+        }
+    }
+
     fn bound_harmonic(self) -> bool {
-        matches!(self, Self::AugmentedSixth | Self::SecondaryDominant)
+        matches!(self, Self::AugmentedSixth | Self::SecondaryDominant | Self::CompleteMajorThird)
     }
 }
 
@@ -1276,10 +2242,8 @@ fn functional_enharmonic_candidate_for_tonal_frame(
     tonic: i32,
     minor: bool,
 ) -> (String, FunctionalRespellingStats) {
-    functional_enharmonic_candidate_for_tonal_frame_from_measure(
-        xml, fifths, tonic, minor, None,
-        None,
-    )
+    let plans = functional_respelling_plans_for_tonal_frame_from_measure(xml, fifths, tonic, minor, None);
+    functional_enharmonic_candidate_from_plans(xml, plans)
 }
 
 fn functional_respelling_plans_for_tonal_frame_from_measure(
@@ -1289,7 +2253,30 @@ fn functional_respelling_plans_for_tonal_frame_from_measure(
     minor: bool,
     start_measure: Option<usize>,
 ) -> Vec<FunctionalRespellingPlan> {
+    functional_respelling_plans_with_diatonic_observer(xml, fifths, tonic, minor, start_measure, None)
+}
+
+fn functional_respelling_plans_with_diatonic_observer(
+    xml: &str,
+    fifths: i32,
+    tonic: i32,
+    minor: bool,
+    start_measure: Option<usize>,
+    trace: Option<&mut DiatonicDecisionTrace>,
+) -> Vec<FunctionalRespellingPlan> {
     let notes = parse_atomic_notes(xml);
+    functional_respelling_plans_from_notes(xml, &notes, fifths, tonic, minor, start_measure, trace)
+}
+
+fn functional_respelling_plans_from_notes(
+    xml: &str,
+    notes: &[AtomicNote],
+    fifths: i32,
+    tonic: i32,
+    minor: bool,
+    start_measure: Option<usize>,
+    mut trace: Option<&mut DiatonicDecisionTrace>,
+) -> Vec<FunctionalRespellingPlan> {
     let mut plans = Vec::<FunctionalRespellingPlan>::new();
 
     for note in notes
@@ -1309,8 +2296,21 @@ fn functional_respelling_plans_for_tonal_frame_from_measure(
         if pitch.step == step && pitch.alter == alter {
             continue;
         }
-        let Some(octave) = functional_respelling_octave(pitch.midi, step, alter, pitch.octave)
-        else {
+        let target_octave = functional_respelling_octave(pitch.midi, step, alter, pitch.octave);
+        if let Some(trace) = trace.as_deref_mut() {
+            trace.observations.insert(
+                (note.note_start, note.note_end),
+                DiatonicDecisionObservation {
+                    position: target_octave.and_then(|octave| render_diatonic_position(step, octave).ok()),
+                    decision: if target_octave.is_some() {
+                        "candidate_outcome_unavailable"
+                    } else {
+                        "veto_pitch_octave_not_representable"
+                    },
+                },
+            );
+        }
+        let Some(octave) = target_octave else {
             continue;
         };
         plans.push(FunctionalRespellingPlan {
@@ -1392,7 +2392,7 @@ fn functional_respelling_plans_for_tonal_frame_from_measure(
     }
 
     if start_measure.is_none() {
-        plans.extend(bound_minor_upper_approach_plans(xml, &notes, fifths));
+        plans.extend(bound_minor_upper_approach_plans(xml, notes, fifths));
         if !minor && tonic == (7 * fifths).rem_euclid(12)
             && let Ok(document) = roxmltree::Document::parse(xml)
         {
@@ -1404,7 +2404,7 @@ fn functional_respelling_plans_for_tonal_frame_from_measure(
                 let nodes = part.descendants().filter(|note| note.has_tag_name("note"))
                     .map(|note| (note.range().start, note)).collect();
                 let mut projected = BTreeMap::new();
-                insert_bound_harmonic_groups(*part, &notes, &nodes, fifths, &mut projected);
+                insert_bound_harmonic_groups(*part, notes, &nodes, fifths, &mut projected);
                 plans.extend(projected.into_values());
             }
         }
@@ -1417,6 +2417,15 @@ fn functional_respelling_plans_for_tonal_frame_from_measure(
             .then_with(|| right.note_end.cmp(&left.note_end))
     });
     plans.dedup_by_key(|plan| plan.note_start);
+    if let Some(trace) = trace {
+        for plan in &plans {
+            if plan.kind != FunctionalRespellingKind::Diatonic
+                && let Some(observation) = trace.observations.get_mut(&(plan.note_start, plan.note_end))
+            {
+                observation.decision = "veto_other_plan_precedence";
+            }
+        }
+    }
     plans
 }
 
@@ -1447,34 +2456,18 @@ fn functional_respelling_edits_for_tonal_frame_from_measure(
     .collect()
 }
 
-fn functional_enharmonic_candidate_for_tonal_frame_from_measure(
+fn functional_enharmonic_candidate_from_plans(
     xml: &str,
-    fifths: i32,
-    tonic: i32,
-    minor: bool,
-    start_measure: Option<usize>,
-    bound_plans: Option<Vec<FunctionalRespellingPlan>>,
+    plans: Vec<FunctionalRespellingPlan>,
 ) -> (String, FunctionalRespellingStats) {
-    functional_enharmonic_candidate_with_edits(xml, fifths, tonic, minor, start_measure, bound_plans, &mut |_, _| {})
+    functional_enharmonic_candidate_with_edits(xml, plans, &mut |_, _| {})
 }
 
 fn functional_enharmonic_candidate_with_edits(
     xml: &str,
-    fifths: i32,
-    tonic: i32,
-    minor: bool,
-    start_measure: Option<usize>,
-    bound_plans: Option<Vec<FunctionalRespellingPlan>>,
+    plans: Vec<FunctionalRespellingPlan>,
     record_note: &mut impl FnMut(std::ops::Range<usize>, &str),
 ) -> (String, FunctionalRespellingStats) {
-    let plans = bound_plans.unwrap_or_else(|| functional_respelling_plans_for_tonal_frame_from_measure(
-        xml,
-        fifths,
-        tonic,
-        minor,
-        start_measure,
-    ));
-
     let mut output = xml.to_string();
     let mut stats = FunctionalRespellingStats::default();
     for plan in plans {
@@ -1514,6 +2507,9 @@ fn functional_enharmonic_candidate_with_edits(
             }
             FunctionalRespellingKind::SecondaryDominant => {
                 stats.secondary_dominant = stats.secondary_dominant.saturating_add(1)
+            }
+            FunctionalRespellingKind::CompleteMajorThird => {
+                stats.complete_major_third = stats.complete_major_third.saturating_add(1)
             }
         }
     }
@@ -1807,9 +2803,12 @@ fn canonical_master_functional_respelling_from_render(
     let Some(tonal_frame) = TonalFrameFact::derive_from_render_snapshot(render_xml)
         .filter(|fact| fact.binds_snapshot(render_xml))
     else {
+        original_chains.observe_original_respelling_veto("render_tonal_frame_unbound");
         return (Err("functional master mirror lost render fifths".to_string()), None);
     };
     let mut edit_script: Option<Vec<crate::master_state_identity::ExactEdit>> = None;
+    let mut u0_written_families = Vec::new();
+    let mut u0_keyed_sha256 = None;
     let candidate = (|| -> Result<String, String> {
         let render_fifths = tonal_frame
             .opening_fifths
@@ -1858,27 +2857,13 @@ fn canonical_master_functional_respelling_from_render(
             if harmonic_ranges(&plans) != expected_harmonic_ranges {
                 return Err("functional master mirror bound harmonic group changed scope".to_string());
             }
-            edit_script = Some(
-                crate::master_state_identity::exact_script_from_descending_application(
-                    functional_respelling_edits_for_tonal_frame_from_measure(
-                        master_xml,
-                        render_fifths,
-                        tonic,
-                        minor,
-                        None,
-                        Some(&plans),
-                    ),
-                ),
+            let note_edits = functional_respelling_edits_for_tonal_frame_from_measure(
+                master_xml, render_fifths, tonic, minor, None, Some(&plans),
             );
-            functional_enharmonic_candidate_for_tonal_frame_from_measure(
-                master_xml,
-                render_fifths,
-                tonic,
-                minor,
-                None,
-                Some(plans),
-            )
-            .0
+            u0_written_families = u0_original_respelling_families(master_xml, &plans, &note_edits);
+            u0_keyed_sha256 = Some(crate::sha256::hex(master_xml.as_bytes()));
+            edit_script = Some(crate::master_state_identity::exact_script_from_descending_application(note_edits));
+            functional_enharmonic_candidate_from_plans(master_xml, plans).0
         } else if render_keys.len() == 1 {
             return Ok(master_xml.to_string());
         } else {
@@ -1934,20 +2919,14 @@ fn canonical_master_functional_respelling_from_render(
                 Some(*boundary_measure),
                 Some(&plans),
             );
+            u0_written_families = u0_original_respelling_families(&keyed, &plans, &note_edits);
+            u0_keyed_sha256 = Some(crate::sha256::hex(keyed.as_bytes()));
             edit_script = crate::master_state_identity::compose_exact_edit_scripts(
                 master_xml,
                 crate::master_state_identity::exact_script_from_descending_application(key_edits),
                 crate::master_state_identity::exact_script_from_descending_application(note_edits),
             );
-            functional_enharmonic_candidate_for_tonal_frame_from_measure(
-                &keyed,
-                *target_fifths,
-                tonic,
-                minor,
-                Some(*boundary_measure),
-                Some(plans),
-            )
-            .0
+            functional_enharmonic_candidate_from_plans(&keyed, plans).0
         };
 
         parse_musicxml(&candidate)
@@ -1973,9 +2952,13 @@ fn canonical_master_functional_respelling_from_render(
     })();
     let legacy_candidate = match candidate {
         Ok(legacy_candidate) => legacy_candidate,
-        Err(error) => return (Err(error), None),
+        Err(error) => {
+            original_chains.observe_original_respelling_veto("functional_plan_refused");
+            return (Err(error), None);
+        }
     };
     if legacy_candidate == master_xml {
+        original_chains.observe_original_respelling_families(None, Vec::new());
         return (Ok(legacy_candidate), None);
     }
     // Fail-closed equivalence: the receipt geometry bound at origin must
@@ -1989,12 +2972,34 @@ fn canonical_master_functional_respelling_from_render(
         )
     });
     if receipt.is_none() {
+        original_chains.observe_original_respelling_veto("exact_geometry_mismatch");
         return (
             Err("functional master mirror EXACT geometry diverges from the legacy respelling algorithm".to_string()),
             None,
         );
     }
+    original_chains.observe_original_respelling_families(u0_keyed_sha256, u0_written_families);
     (Ok(legacy_candidate), receipt)
+}
+
+type U0MasterRespellingFamily = ((usize, usize), &'static str, [String; 2]);
+
+fn u0_original_respelling_families(
+    keyed: &str,
+    plans: &[FunctionalRespellingPlan],
+    note_edits: &[(usize, usize, String)],
+) -> Vec<U0MasterRespellingFamily> {
+    let families = plans.iter().map(|plan| {
+        ((plan.note_start, plan.note_end), plan.kind.u0_label())
+    }).collect::<BTreeMap<_, _>>();
+    let written_pitch = |block| parse_pitch_from_note_block(block).map_or_else(|| "?".to_owned(),
+        |pitch| format!("{}:{}:{}", pitch.step, pitch.alter, pitch.octave));
+    note_edits.iter().filter_map(|(start, end, materialized)| {
+        let range = (*start, *end);
+        let family = *families.get(&range)?;
+        let original = keyed.get(*start..*end)?;
+        Some((range, family, [written_pitch(original), written_pitch(materialized)]))
+    }).collect()
 }
 
 fn first_last_visible_pitch_labels(notes: &[AtomicNote]) -> (String, String) {
@@ -2134,7 +3139,7 @@ const TONAL_EVIDENCE_PROFILES: [TonalEvidenceProfile; 24] = [
 ];
 
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 struct ScorewideTonalKeySignatureDecision {
     candidate: Option<TonalEvidenceProfile>,
     global_profile: Option<TonalEvidenceProfile>,
@@ -2148,9 +3153,19 @@ struct ScorewideTonalKeySignatureDecision {
     reason: &'static str,
 }
 
+#[cfg(test)]
 fn scorewide_tonal_key_signature_decision(
     xml: &str,
     notes: &[AtomicNote],
+) -> ScorewideTonalKeySignatureDecision {
+    scorewide_tonal_key_signature_decision_with_bass(xml, notes, scorewide_final_bass_pitch_class, true)
+}
+
+fn scorewide_tonal_key_signature_decision_with_bass(
+    xml: &str,
+    notes: &[AtomicNote],
+    final_bass: fn(&[&AtomicNote]) -> Option<i32>,
+    profile_allowed: bool,
 ) -> ScorewideTonalKeySignatureDecision {
     let opening_measure = tonal_evidence_measure_numbers_audit(xml).first().copied();
     let source_fifths = opening_measure
@@ -2159,7 +3174,7 @@ fn scorewide_tonal_key_signature_decision(
         .iter()
         .filter(|note| note.visible && note.pitch.is_some())
         .collect::<Vec<_>>();
-    let final_bass_pc = scorewide_final_bass_pitch_class(&visible);
+    let final_bass_pc = final_bass(&visible);
     let open_cost = scorewide_signature_accidental_cost(&visible, 0);
     let best_cost = (-5..=6)
         .map(|fifths| scorewide_signature_accidental_cost(&visible, fifths))
@@ -2200,6 +3215,9 @@ fn scorewide_tonal_key_signature_decision(
 
     if source_fifths != Some(0) {
         return fail("source_signature_not_open_fail_closed");
+    }
+    if !profile_allowed {
+        return fail("seed_opening_inference_not_authorized");
     }
     if visible.len() < 24 || opening_measure.is_none() || final_bass_pc.is_none() {
         return fail("insufficient_scorewide_tonal_evidence");
@@ -2310,6 +3328,23 @@ fn scorewide_final_bass_pitch_class(notes: &[&AtomicNote]) -> Option<i32> {
         .map(|pitch| pitch.midi.rem_euclid(12))
 }
 
+fn scorewide_terminal_bass_pitch_class(notes: &[&AtomicNote]) -> Option<i32> {
+    let release = |note: &AtomicNote| {
+        if note.duration <= 0 {
+            return None;
+        }
+        Some((note.measure.parse::<usize>().ok()?, note.start.checked_add(note.duration)?))
+    };
+    let (closing_measure, closing_time) = notes.iter().copied().filter_map(release).max()?;
+    notes.iter().copied()
+        .filter(|note| release(note).is_some_and(|(measure, end)|
+            measure == closing_measure && note.start < closing_time && closing_time <= end))
+        .filter_map(|note| note.pitch.as_ref())
+        .map(|pitch| pitch.midi)
+        .min()
+        .map(|midi| midi.rem_euclid(12))
+}
+
 fn scorewide_signature_accidental_cost(notes: &[&AtomicNote], fifths: i32) -> usize {
     let mut ordered = notes.to_vec();
     ordered.sort_by(|left, right| {
@@ -2408,14 +3443,14 @@ fn final_section_tonal_key_candidate(
     }
 
     let accidental_before = scorewide_signature_accidental_cost(&tail, 0);
-    let (spelled_xml, _) = functional_enharmonic_candidate_for_tonal_frame_from_measure(
+    let preview_plans = functional_respelling_plans_for_tonal_frame_from_measure(
         xml,
         row.candidate.fifths,
         row.candidate.tonic,
         row.candidate.minor,
         Some(row.boundary_measure),
-        None,
     );
+    let (spelled_xml, _) = functional_enharmonic_candidate_from_plans(xml, preview_plans);
     let spelled_notes = parse_atomic_notes(&spelled_xml);
     let spelled_tail = spelled_notes
         .iter()
@@ -3563,6 +4598,45 @@ mod functional_respelling_exact_receipt_tests {
     }
 
     #[test]
+    fn diatonic_observation_preserves_selection_and_binds_an_original_tie_veto() {
+        use crate::arrangement::representation_transport::RepresentationStep;
+
+        let tied = note("D", -1, 5).replace("<voice>", "<tie type=\"start\"/><voice>");
+        let notes = format!("{}{tied}{}", note("G", -1, 4), note("D", 0, 3));
+        let original_key = opening(-1);
+        let observed_key = opening(2);
+        let input = score(&[part("P1", &[format!("{original_key}{notes}")])]);
+        let keyed = score(&[part("P1", &[format!("{observed_key}{notes}")])]);
+        let start = input.find(&original_key).expect("synthetic key span");
+        let step = RepresentationStep::recorded(&input, &keyed, vec![
+            (start..start + original_key.len(), observed_key),
+        ]);
+        let unobserved = key_change_render_respelling_plans(
+            &step, None, functional_respelling_plans_for_tonal_frame_from_measure(
+                &keyed, 2, 2, false, None,
+            ),
+        );
+        let mut trace = DiatonicDecisionTrace::default();
+        let plans = functional_respelling_plans_with_diatonic_observer(
+            &keyed, 2, 2, false, None, Some(&mut trace),
+        );
+        let notes = parse_atomic_notes(step.original_documents().1);
+        let selected = coherent_key_change_respelling(&step, None, &notes, plans, None, None, Some(&mut trace));
+        assert_eq!(selected, unobserved);
+        assert_eq!(selected.len(), 1);
+        trace.record_plan_outcome(&selected[0], "selected");
+        trace.record_at_plan_input(&step);
+        let notes = parse_atomic_notes(&input);
+        let observation = |index: usize| {
+            trace.observations.get(&(notes[index].note_start, notes[index].note_end))
+        };
+        assert_eq!(observation(0).expect("bound candidate").decision, "selected");
+        assert_eq!(observation(1).expect("bound candidate").decision, "veto_unbound_tie_chain");
+        assert!(observation(2).is_none());
+        assert_eq!(trace.unbound_candidates, 0);
+    }
+
+    #[test]
     fn final_section_key_and_respelling_edits_compose_into_one_script() {
         for boundary_body in [String::new(), "<attributes><divisions>1</divisions></attributes>".to_string()] {
             let master = score(&[part(
@@ -3578,7 +4652,8 @@ mod functional_respelling_exact_receipt_tests {
             let (start, end, replacement) = key_edits[0].clone();
             let keyed = format!("{}{}{}", &master[..start], replacement, &master[end..]);
             assert_eq!(functional_explicit_key_signatures(&keyed), vec![(1, 0), (3, 2)]);
-            let legacy = functional_enharmonic_candidate_for_tonal_frame_from_measure(&keyed, 2, 2, false, Some(3), None).0;
+            let plans = functional_respelling_plans_for_tonal_frame_from_measure(&keyed, 2, 2, false, Some(3));
+            let legacy = functional_enharmonic_candidate_from_plans(&keyed, plans).0;
             assert!(legacy.contains("<step>F</step><alter>1</alter>"));
             let composed = crate::master_state_identity::compose_exact_edit_scripts(
                 &master,
@@ -3602,8 +4677,9 @@ mod functional_respelling_exact_receipt_tests {
         );
         let (before, _, capture) = actual_beam_owner_capture_tests::execute(&input);
         let mut edits = Vec::new();
+        let plans = functional_respelling_plans_for_tonal_frame_from_measure(&before, 2, 2, false, None);
         let (after, stats) = functional_enharmonic_candidate_with_edits(
-            &before, 2, 2, false, None, None, &mut |range, text| edits.push((range, text.to_owned())),
+            &before, plans, &mut |range, text| edits.push((range, text.to_owned())),
         );
         assert_eq!(stats.total, 1);
         let transport = |after: &str, edits| {
@@ -3684,3 +4760,135 @@ mod bound_augmented_sixth_spelling_tests;
 #[cfg(test)]
 #[path = "../../tests/unit/bound_secondary_dominant_spelling.rs"]
 mod bound_secondary_dominant_spelling_tests;
+#[cfg(test)]
+mod local_major_third_owner_tests {
+    use super::*;
+
+    fn head(step: &str, alter: i32, octave: u8, chord: bool, annotation: &str) -> String {
+        let attachment = if chord { "<chord/>" } else { "" };
+        let accidental = if alter == 0 { String::new() } else { format!("<alter>{alter}</alter>") };
+        format!("<note>{attachment}<pitch><step>{step}</step>{accidental}<octave>{octave}</octave></pitch><duration>4</duration>{annotation}<voice>1</voice><type>quarter</type><staff>1</staff></note>")
+    }
+
+    fn score(fifths: i32, bodies: &[String]) -> String {
+        let mut xml = "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Piano</part-name></score-part></part-list><part id=\"P1\">".to_string();
+        for (index, body) in bodies.iter().enumerate() {
+            let key = if index == 0 {
+                format!("<attributes><divisions>4</divisions><key><fifths>{fifths}</fifths><mode>major</mode></key><time><beats>4</beats><beat-type>4</beat-type></time></attributes>")
+            } else { String::new() };
+            xml.push_str(&format!("<measure number=\"{}\">{key}{body}</measure>", 7 + index * 19));
+        }
+        xml.push_str("</part></score-partwise>");
+        xml
+    }
+
+    fn e1e_planned_spellings(xml: &str) -> Vec<(&'static str, i32, i32)> {
+        let notes = parse_atomic_notes(xml);
+        let (plans, _) = bound_key_render_spelling_plans(xml, &notes, None).expect("bound synthetic key");
+        plans.into_iter().filter(|plan| plan.kind == FunctionalRespellingKind::CompleteMajorThird)
+            .map(|plan| (plan.step, plan.alter, plan.octave)).collect()
+    }
+
+    #[test]
+    fn full_chord_binds_the_third_in_inversion_transposition_and_independent_measures() {
+        let inverted = |third| format!("{}{third}{}", head("F", 1, 3, false, ""), head("B", 0, 4, true, ""));
+        let wrong = inverted(head("E", -1, 4, true, ""));
+        assert_eq!(e1e_planned_spellings(&score(2, &[wrong.clone(), wrong])), [("D", 1, 4); 2]);
+        let established = inverted(head("D", 1, 4, true, ""));
+        assert!(e1e_planned_spellings(&score(2, &[established.clone(), established])).is_empty());
+
+        let transposed = score(-3, &[format!("{}{}{}", head("G", 0, 4, false, ""), head("C", -1, 5, true, ""), head("D", 0, 5, true, ""))]);
+        assert_eq!(e1e_planned_spellings(&transposed), [("B", 0, 4)]);
+    }
+
+    #[test]
+    fn full_chord_does_not_justify_unproved_members_of_the_written_conflict_group() {
+        let root = head("B", 0, 3, false, "");
+        let third = head("E", -1, 4, true, "");
+        let fifth = head("F", 1, 4, true, "");
+        let blocked = score(2, &[format!("{root}{third}{fifth}{}", head("E", -1, 5, false, ""))]);
+        assert!(e1e_planned_spellings(&blocked).is_empty());
+        let held_target = score(2, &[format!("{root}{third}{fifth}{}", head("D", 1, 5, false, "<tie type=\"start\"/>"))]);
+        assert_eq!(e1e_planned_spellings(&held_target), [("D", 1, 4)]);
+    }
+
+    #[test]
+    fn independently_settled_leading_tone_can_witness_the_major_third_group() {
+        let body = format!("{}{}{}{}",
+            head("C", 1, 4, false, ""), head("F", 0, 4, true, ""),
+            head("G", 1, 4, true, ""), head("F", 0, 5, false, "<tie type=\"start\"/>"));
+        let xml = score(3, &[body]);
+        let notes = parse_atomic_notes(&xml);
+        let document = roxmltree::Document::parse(&xml).unwrap();
+        let part = document.root_element().children().find(|node| node.has_tag_name("part")).unwrap();
+        let nodes = part.descendants().filter(|node| node.has_tag_name("note"))
+            .map(|node| (node.range().start, node)).collect();
+        let tied = &notes[3];
+        let leading = FunctionalRespellingPlan { note_start: tied.note_start, note_end: tied.note_end,
+            step: "E", alter: 1, octave: 5, kind: FunctionalRespellingKind::MinorLeading };
+        let mut unbound = Vec::new();
+        extend_major_third_plans(part, &notes, &nodes, 3, &mut unbound);
+        assert!(unbound.is_empty());
+
+        let mut complete = vec![leading.clone()];
+        extend_major_third_plans(part, &notes, &nodes, 3, &mut complete);
+        assert_eq!(complete.iter().map(|plan| (plan.note_start, plan.kind, plan.step, plan.alter, plan.octave))
+            .collect::<Vec<_>>(), [
+                (tied.note_start, FunctionalRespellingKind::MinorLeading, "E", 1, 5),
+                (notes[1].note_start, FunctionalRespellingKind::CompleteMajorThird, "E", 1, 4),
+            ]);
+
+        let mut conflicting = vec![FunctionalRespellingPlan { step: "F", alter: 0, ..leading }];
+        extend_major_third_plans(part, &notes, &nodes, 3, &mut conflicting);
+        assert_eq!(conflicting.len(), 1);
+        assert_eq!(conflicting[0].kind, FunctionalRespellingKind::MinorLeading);
+    }
+
+    #[test]
+    fn major_third_readback_does_not_reopen_the_local_decision() {
+        use crate::arrangement::representation_transport::RepresentationStep;
+
+        let score_with_third = |step, alter| score(0, &[format!(
+            "{}<note><chord/><pitch><step>{step}</step><alter>{alter}</alter><octave>4</octave></pitch><duration>8</duration><voice>1</voice><type>half</type><staff>1</staff></note>{}{}{}",
+            head("D", 0, 4, false, ""), head("A", 0, 4, true, ""),
+            head("B", 0, 3, false, ""), head("E", -1, 4, true, ""),
+        )]);
+        let before = score_with_third("G", -1);
+        let after = score_with_third("F", 1);
+        let before_notes = parse_atomic_notes(&before);
+        let after_notes = parse_atomic_notes(&after);
+        let (plans, fifths) = bound_key_render_spelling_plans(&before, &before_notes, None).unwrap();
+        let [plan] = plans.as_slice() else { panic!("expected the independent D-major third"); };
+        assert_eq!((plan.note_start, plan.step, plan.alter), (before_notes[1].note_start, "F", 1));
+        let before_range = plan.note_start..plan.note_end;
+        let after_range = after_notes[1].note_start..after_notes[1].note_end;
+        let step = RepresentationStep::recorded(&before, &after,
+            vec![(before_range, after[after_range.clone()].to_owned())]);
+        let decision = RenderMajorThirdDecision::from_owner_journal(fifths, plans, &step, &after_notes, None).unwrap();
+        assert_eq!(decision.post_targets(), &[(after_range, ("F", 1, 4))]);
+        decision.verify_selection().unwrap();
+
+        let (new_plans, _) = bound_key_render_spelling_plans(&after, &after_notes, None).unwrap();
+        let [new_plan] = new_plans.as_slice() else { panic!("expected solitary new candidate"); };
+        assert_eq!((new_plan.note_start, new_plan.step, new_plan.alter), (after_notes[4].note_start, "D", 1));
+    }
+
+    #[test]
+    fn incomplete_overlapping_or_protected_evidence_keeps_the_current_letter() {
+        let root = head("B", 0, 3, false, "");
+        let third = head("E", -1, 4, true, "");
+        let fifth = head("F", 1, 4, true, "");
+        for body in [
+            format!("{root}{third}"),
+            format!("{root}{third}{}", head("A", 0, 4, true, "")),
+            format!("{root}{}{fifth}", head("E", -1, 4, true, "<tie type=\"start\"/>")),
+        ] {
+            let original = score(2, &[body]);
+            assert!(e1e_planned_spellings(&original).is_empty());
+        }
+        let at_release = score(2, &[format!("{root}{}{}", head("E", -1, 4, false, ""), fifth)]);
+        assert!(e1e_planned_spellings(&at_release).is_empty());
+        let non_diatonic_root = score(6, &[format!("{}{}{}", head("F", 0, 3, false, ""), head("G", 2, 4, true, ""), head("C", 0, 5, true, ""))]);
+        assert!(e1e_planned_spellings(&non_diatonic_root).is_empty());
+    }
+}

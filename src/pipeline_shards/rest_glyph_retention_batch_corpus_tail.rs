@@ -21,7 +21,7 @@ fn compact_current_report_preamble_v0101536(current_preamble: &str) -> String {
 }
 
 #[derive(Debug, Clone)]
-struct BatchProjectPair {
+struct BatchProject {
     project: String,
     source: source::SourcePlan,
 }
@@ -93,12 +93,12 @@ struct BatchProjectTask {
 }
 
 impl BatchProjectTask {
-    fn from_pair(project_index: usize, project_count: usize, pair: BatchProjectPair) -> Self {
+    fn from_project(project_index: usize, project_count: usize, project: BatchProject) -> Self {
         Self {
             project_index,
             project_count,
-            project: pair.project,
-            source: pair.source,
+            project: project.project,
+            source: project.source,
         }
     }
 
@@ -144,7 +144,7 @@ fn prioritize_batch_tasks_by_midi_size(
 
 #[cfg(test)]
 mod corpus_start_order_tests {
-    use super::{BatchProjectPair, BatchProjectTask, prioritize_batch_tasks_by_midi_size};
+    use super::{BatchProject, BatchProjectTask, prioritize_batch_tasks_by_midi_size};
     use std::{collections::{BTreeMap, VecDeque}, path::PathBuf};
 
     struct Fixture {
@@ -167,7 +167,7 @@ mod corpus_start_order_tests {
                     Some(&root.join(&project)), None, None, None,
                 ).unwrap();
                 std::fs::write(&source.expected_midi, vec![0; *size]).unwrap();
-                BatchProjectTask::from_pair(index + 1, sizes.len(), BatchProjectPair {
+                BatchProjectTask::from_project(index + 1, sizes.len(), BatchProject {
                     project, source,
                 })
             }).collect();
@@ -256,16 +256,16 @@ fn run_all_batch_orchestrator(corpus_out: &Path, jobs: &str, writer_trace: Optio
     {
         let _trace_validation = observed_corpus_try!(crate::audit_only::writer_trace::start(writer_trace, "batch", None).map_err(anyhow::Error::msg));
     }
-    let pairs = observed_corpus_try!(scan_wav_midi_pairs(Path::new(".")));
-    if pairs.is_empty() {
+    let scan = observed_corpus_try!(scan_batch_projects(Path::new(".")));
+    let project_count = scan.project_count();
+    if project_count == 0 {
         runtime_observation.mark_failed();
         runtime_observation_transport.publish_current(&runtime_observation);
-        println!("ETUSCHLOPF-BATCH: keine WAV/MIDI-Paare gefunden. Erwartet: <Projekt>.wav + <Projekt>.mid");
+        println!("ETUSCHLOPF-BATCH: keine Projekte gefunden. Erwartet: <Projekt>.mid oder <Projekt>.midi, mit passender WAV falls erforderlich.");
         return Ok(1);
     }
 
     let batch_started = Instant::now();
-    let project_count = pairs.len();
     let corpus_jobs_override = if jobs.eq_ignore_ascii_case("auto") {
         observed_corpus_try!(std::env::var("ETUSCHLOPF_CORPUS_JOBS")
             .map(Some)
@@ -280,15 +280,10 @@ fn run_all_batch_orchestrator(corpus_out: &Path, jobs: &str, writer_trace: Optio
         corpus_jobs_override.as_deref().unwrap_or(jobs), None,
     ));
     // Validate every selected input before any batch output or manifest is reset.
-    let mut input_paths = Vec::new();
-    let mut output_paths = vec![corpus_out.to_path_buf(), crate::source::output_file(CORPUS_RUN_MANIFEST_FILE)];
-    for pair in &pairs {
-        observed_corpus_try!(validate_project_input_files(&pair.source, None)
-            .with_context(|| format!("Korpus-Vorpruefung fuer Projekt '{}'", pair.project)));
-        input_paths.extend([pair.source.expected_midi.clone(), pair.source.expected_wav.clone()]);
-        output_paths.extend(pair.source.output_paths());
-    }
-    observed_corpus_try!(crate::source::validate_file_targets(&input_paths, &output_paths));
+    let projects = observed_corpus_try!(validate_batch_projects(scan, vec![
+        corpus_out.to_path_buf(),
+        crate::source::output_file(CORPUS_RUN_MANIFEST_FILE),
+    ]));
     let memory = parallel.requested.eq_ignore_ascii_case("auto").then(detect_corpus_memory);
     let execution_plan = CorpusExecutionPlan::bounded(project_count, &parallel, memory.as_ref());
     runtime_observation.enter_corpus_stage(
@@ -315,14 +310,14 @@ fn run_all_batch_orchestrator(corpus_out: &Path, jobs: &str, writer_trace: Optio
         env!("CARGO_PKG_VERSION"),
         corpus_run_id.clone(),
         run_started_unix_seconds,
-        pairs.iter().map(|pair| pair.project.clone()).collect(),
+        projects.iter().map(|project| project.project.clone()).collect(),
     );
     observed_corpus_try!(corpus_manifest
         .write_atomic(&manifest_path)
         .with_context(|| format!("Konnte Korpus-Laufmanifest nicht initialisieren: {}", manifest_path.display())));
 
     println!("ETUSCHLOPF-BATCH v{}", env!("CARGO_PKG_VERSION"));
-    println!("Modus: --all | Projekte: {} | pro Projekt eigene .musicxml/.render.musicxml/.pdf/.result.txt | Korpus-Emergenz am Ende", pairs.len());
+    println!("Modus: --all | Projekte: {} | pro Projekt eigene .musicxml/.render.musicxml/.pdf/.result.txt | Korpus-Emergenz am Ende", projects.len());
     if let Some(memory) = memory {
         println!("{}", memory.report());
     } else {
@@ -332,7 +327,7 @@ fn run_all_batch_orchestrator(corpus_out: &Path, jobs: &str, writer_trace: Optio
     println!("{}", execution_plan.report_line());
 
     let phases = [
-        "Paar prüfen",
+        "Eingaben prüfen",
         "alte Ausgaben bereinigen",
         "Einzelpipeline starten",
         "Ausgaben prüfen",
@@ -351,10 +346,10 @@ fn run_all_batch_orchestrator(corpus_out: &Path, jobs: &str, writer_trace: Optio
     let current_exe = observed_corpus_try!(
         std::env::current_exe().context("Konnte aktuellen etuschlopf.exe-Pfad nicht bestimmen")
     );
-    let mut pending = pairs
+    let mut pending = projects
         .into_iter()
         .enumerate()
-        .map(|(index, pair)| BatchProjectTask::from_pair(index + 1, project_count, pair))
+        .map(|(index, project)| BatchProjectTask::from_project(index + 1, project_count, project))
         .collect::<std::collections::VecDeque<_>>();
     let prioritized = prioritize_batch_tasks_by_midi_size(
         &mut pending,
@@ -367,7 +362,7 @@ fn run_all_batch_orchestrator(corpus_out: &Path, jobs: &str, writer_trace: Optio
     );
     let mut running: Vec<RunningBatchProject> = Vec::new();
 
-    println!("ETUSCHLOPF-BATCH: {} Projektpaar(e) erkannt. DATEI steht oben, GESAMT bleibt immer als bewegter unterer Balken sichtbar.", pending.len());
+    println!("ETUSCHLOPF-BATCH: {} Projekt(e) erkannt. DATEI steht oben, GESAMT bleibt immer als bewegter unterer Balken sichtbar.", pending.len());
 
     while !pending.is_empty() || !running.is_empty() {
         while running.len() < execution_plan.concurrent_projects {
@@ -395,6 +390,7 @@ fn run_all_batch_orchestrator(corpus_out: &Path, jobs: &str, writer_trace: Optio
                     &task.project,
                     execution_plan.solver_workers_per_project,
                     crate::source::registered_output_dir(),
+                    task.source.bound_wav(),
                 ))
                 .args(crate::audit_only::writer_trace::batch_child_trace_arguments())
                 .env(
@@ -725,15 +721,77 @@ fn batch_project_arguments(
     project: &str,
     solver_workers: usize,
     output_dir: Option<&Path>,
+    wav: Option<&Path>,
 ) -> Vec<std::ffi::OsString> {
     let mut args = vec![project.into(), "--jobs".into(), solver_workers.to_string().into()];
     if let Some(output_dir) = output_dir {
         args.extend(["--output-dir".into(), output_dir.as_os_str().to_owned()]);
     }
+    if let Some(wav) = wav {
+        args.extend(["--reference-wav".into(), wav.as_os_str().to_owned()]);
+    } else {
+        args.push("--internal-expect-no-wav".into());
+    }
     args
 }
 
-fn scan_wav_midi_pairs(dir: &Path) -> anyhow::Result<Vec<BatchProjectPair>> {
+#[derive(Default)]
+struct BatchProjectScan {
+    projects: Vec<BatchProject>,
+    wav_findings: Vec<(String, ProjectWavFinding)>,
+}
+
+impl BatchProjectScan {
+    fn project_count(&self) -> usize {
+        self.projects.len() + self.wav_findings.len()
+    }
+}
+
+#[derive(Debug)]
+struct BatchWavPreflightFailure {
+    project_count: usize,
+    findings: Vec<(String, ProjectWavFinding)>,
+}
+
+impl std::fmt::Display for BatchWavPreflightFailure {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(out, "{} von {} Projekten sind bereit.", self.project_count - self.findings.len(), self.project_count)?;
+        for (project, finding) in &self.findings {
+            write!(out, "\n- {project}: {finding}")?;
+        }
+        Ok(())
+    }
+}
+
+impl std::error::Error for BatchWavPreflightFailure {}
+
+fn validate_batch_projects(
+    mut scan: BatchProjectScan,
+    mut output_paths: Vec<PathBuf>,
+) -> anyhow::Result<Vec<BatchProject>> {
+    let project_count = scan.project_count();
+    let mut input_paths = Vec::new();
+    for project in &scan.projects {
+        if let Err(error) = validate_project_input_files(&project.source) {
+            let finding = error.downcast::<ProjectWavFinding>()
+                .with_context(|| format!("Korpus-Vorpruefung fuer Projekt '{}'", project.project))?;
+            scan.wav_findings.push((project.project.clone(), finding));
+            continue;
+        }
+        input_paths.extend(project.source.bound_input_paths());
+        output_paths.extend(project.source.output_paths());
+    }
+    if !scan.wav_findings.is_empty() {
+        scan.wav_findings.sort_by(|(a, _), (b, _)| {
+            natural_project_key(a).cmp(&natural_project_key(b)).then_with(|| a.cmp(b))
+        });
+        return Err(BatchWavPreflightFailure { project_count, findings: scan.wav_findings }.into());
+    }
+    crate::source::validate_file_targets(&input_paths, &output_paths)?;
+    Ok(scan.projects)
+}
+
+fn scan_batch_projects(dir: &Path) -> anyhow::Result<BatchProjectScan> {
     let mut stems = std::collections::BTreeMap::new();
     for entry in std::fs::read_dir(dir).with_context(|| format!("Konnte Ordner nicht lesen: {}", dir.display()))? {
         let path = entry?.path();
@@ -745,16 +803,20 @@ fn scan_wav_midi_pairs(dir: &Path) -> anyhow::Result<Vec<BatchProjectPair>> {
             stems.entry(key).or_insert_with(|| stem.to_string());
         }
     }
-    let mut pairs = Vec::new();
+    let mut scan = BatchProjectScan::default();
     for stem in stems.into_values() {
-        let source = crate::source::resolve_source_plan(Some(&dir.join(&stem)), None, None, None)?;
-        if !source.expected_midi.is_file() || !source.expected_wav.is_file() {
-            return Err(anyhow!("Unvollstaendiges Projekt '{stem}': benoetigt {} und {}. Vorhandene Ergebnisse bleiben erhalten.", source.expected_midi.display(), source.expected_wav.display()));
+        let mut source = crate::source::resolve_source_plan(Some(&dir.join(&stem)), None, None, None)?;
+        anyhow::ensure!(source.expected_midi.is_file(), "Unvollstaendiges Projekt '{stem}': MIDI fehlt oder ist keine regulaere Datei: {}. Vorhandene Ergebnisse bleiben erhalten.", source.expected_midi.display());
+        match source.bind_wav_input(None, None) {
+            Ok(()) => scan.projects.push(BatchProject { project: stem, source }),
+            Err(problem) => scan.wav_findings.push((stem, ProjectWavFinding::Unreadable {
+                path: source.expected_wav,
+                problem,
+            })),
         }
-        pairs.push(BatchProjectPair { project: stem, source });
     }
-    pairs.sort_by(|a, b| natural_project_key(&a.project).cmp(&natural_project_key(&b.project)).then_with(|| a.project.cmp(&b.project)));
-    Ok(pairs)
+    scan.projects.sort_by(|a, b| natural_project_key(&a.project).cmp(&natural_project_key(&b.project)).then_with(|| a.project.cmp(&b.project)));
+    Ok(scan)
 }
 
 fn natural_project_key(name: &str) -> Vec<NaturalSortPart> {
@@ -911,7 +973,11 @@ fn write_batch_failure_result(
             " batch_project_pipeline_failed_result_wrapper_created"
         }
     };
-    out.push_format_args(format_args!("WAV: {}\n", source.expected_wav.display()));
+    if let Some(wav) = source.bound_wav() {
+        out.push_format_args(format_args!("WAV: {}\n", wav.display()));
+    } else {
+        out.push_str("WAV: nicht gebunden\n");
+    }
     out.push_format_args(format_args!("MIDI: {}\n", source.expected_midi.display()));
     out.push_format_args(format_args!("Erwartet: {} | {} | {} | {}\n", source.musicxml_out.display(), source.render_musicxml_out.display(), source.pdf_out.display(), source.report_out.display()));
     if !missing_outputs.is_empty() {
@@ -1312,7 +1378,7 @@ fn write_corpus_emergence_report_for_run(
 
     if observations.is_empty() {
         out.push_str("KOMPAKT\n-------\n");
-        out.push_str("Keine projektbezogenen .result.txt-Dateien gefunden. Starte zuerst run.cmd --all im Ordner mit WAV/MIDI-Paaren.\n");
+        out.push_str("Keine projektbezogenen .result.txt-Dateien gefunden. Starte zuerst run.cmd --all im Ordner mit den MIDI-Projekten.\n");
         std::fs::write(out_path, out)
             .with_context(|| format!("Konnte Korpusbericht nicht schreiben: {}", out_path.display()))?;
         println!("CorpusEmergence: keine Result-Dateien gefunden -> {}", out_path.display());
@@ -1528,7 +1594,7 @@ fn write_corpus_emergence_report_for_run(
 
 #[cfg(test)]
 mod batch_input_admission_tests {
-    use super::{batch_project_arguments, scan_wav_midi_pairs};
+    use super::{batch_project_arguments, scan_batch_projects};
     use std::path::{Path, PathBuf};
 
     struct Fixture(PathBuf);
@@ -1544,16 +1610,17 @@ mod batch_input_admission_tests {
     }
 
     #[test]
-    fn batch_worker_receives_only_an_explicit_output_directory() {
+    fn batch_worker_receives_the_admitted_wav_binding_and_explicit_output_directory() {
         let project = "Synthetische Übung";
         assert_eq!(
-            batch_project_arguments(project, 2, None),
-            [project, "--jobs", "2"]
+            batch_project_arguments(project, 2, None, None),
+            [project, "--jobs", "2", "--internal-expect-no-wav"]
         );
         let output_dir = Path::new("Ausgaben für den Korpus");
+        let wav = Path::new("Eingabe/Synthetische Übung.WAV");
         assert_eq!(
-            batch_project_arguments(project, 2, Some(output_dir)),
-            [project, "--jobs", "2", "--output-dir", output_dir.to_str().unwrap()]
+            batch_project_arguments(project, 2, Some(output_dir), Some(wav)),
+            [project, "--jobs", "2", "--output-dir", output_dir.to_str().unwrap(), "--reference-wav", wav.to_str().unwrap()]
         );
     }
 
@@ -1563,12 +1630,13 @@ mod batch_input_admission_tests {
             let fixture = Fixture::new();
             std::fs::write(fixture.0.join("Complete.mid"), b"midi").unwrap();
             std::fs::write(fixture.0.join("Complete.wav"), b"wav").unwrap();
-            let incomplete = fixture.0.join("Incomplete.midi");
-            if directory_input { std::fs::create_dir(incomplete).unwrap(); }
-            else { std::fs::write(incomplete, b"midi").unwrap(); }
+            std::fs::write(fixture.0.join("Incomplete.wav"), b"wav").unwrap();
+            if directory_input {
+                std::fs::create_dir(fixture.0.join("Incomplete.midi")).unwrap();
+            }
             let output = fixture.0.join("Complete.pdf");
             std::fs::write(&output, b"previous good result").unwrap();
-            assert!(scan_wav_midi_pairs(&fixture.0).is_err());
+            assert!(scan_batch_projects(&fixture.0).is_err());
             assert_eq!(std::fs::read(output).unwrap(), b"previous good result");
         }
     }
@@ -1585,29 +1653,31 @@ mod batch_input_admission_tests {
             std::fs::write(archive.join(name), b"synthetic archived input").unwrap();
         }
 
-        let pairs = scan_wav_midi_pairs(&fixture.0).unwrap();
+        let pairs = scan_batch_projects(&fixture.0).unwrap().projects;
         assert_eq!(pairs.len(), 1);
         assert_eq!(pairs[0].project, "Active");
 
         for name in ["Deferred.midi", "Deferred.wav"] {
             std::fs::rename(archive.join(name), fixture.0.join(name)).unwrap();
         }
-        let pairs = scan_wav_midi_pairs(&fixture.0).unwrap();
+        let pairs = scan_batch_projects(&fixture.0).unwrap().projects;
         assert_eq!(pairs.len(), 2);
         assert_eq!(pairs[1].project, "Deferred");
     }
 
     #[test]
-    fn discovery_keeps_independent_pairs_with_long_and_uppercase_extensions() {
+    fn discovery_keeps_paired_and_midi_only_projects_with_long_and_uppercase_extensions() {
         let fixture = Fixture::new();
-        for name in ["Alpha.midi", "Alpha.WAV", "Other.mid", "Other.wav"] {
+        for name in ["Alpha.midi", "Alpha.WAV", "Other.mid", "Other.wav", "Solo.MIDI"] {
             std::fs::write(fixture.0.join(name), b"synthetic source").unwrap();
         }
-        let pairs = scan_wav_midi_pairs(&fixture.0).unwrap();
-        assert_eq!(pairs.len(), 2);
-        assert_eq!(pairs[0].project, "Alpha");
-        assert_eq!(pairs[0].source.expected_midi, fixture.0.join("Alpha.midi"));
-        assert_eq!(pairs[0].source.expected_wav, fixture.0.join("Alpha.WAV"));
-        assert_eq!(pairs[1].project, "Other");
+        let projects = scan_batch_projects(&fixture.0).unwrap().projects;
+        assert_eq!(projects.len(), 3);
+        assert_eq!(projects[0].project, "Alpha");
+        assert_eq!(projects[0].source.expected_midi, fixture.0.join("Alpha.midi"));
+        assert_eq!(projects[0].source.bound_wav(), Some(fixture.0.join("Alpha.WAV").as_path()));
+        assert_eq!(projects[1].project, "Other");
+        assert_eq!(projects[2].project, "Solo");
+        assert_eq!(projects[2].source.bound_input_paths(), [fixture.0.join("Solo.MIDI")]);
     }
 }

@@ -33,6 +33,11 @@ fn append_repair_loop_invocation_evidence_body(
         rest_articulation.fragmented_rest_adopted,
         u8::from(rest_articulation.fragmented_rest_written),
     ));
+    let hidden_carrier_chains = rest_articulation.initial_hidden_chord_carrier_rest_chains
+        .map_or_else(|| "unavailable".to_owned(), |count| count.to_string());
+    text.push_str(&format!(
+        "FragmentedRestChainInput: hidden_chord_carrier_at_first_rest {hidden_carrier_chains}.\n",
+    ));
     text.push_str(&format!(
         "StaccatoPrimary: invoked {}; candidates {}; written {}; persisted {}.\n",
         u8::from(rest_articulation.staccato_primary_invoked),
@@ -48,6 +53,141 @@ fn append_repair_loop_invocation_evidence_body(
     ));
     text.push_str("StaccatoPersistenceFallback: retired; productive secondary writer none; immediate primary persistence loss fails closed.\n");
     text.push_str("WriteAllowed: nein. MusicMutation: nein. Purpose: invocation evidence only.\n");
+}
+
+fn append_u1a_diatonic_comparison(
+    out: &mut String,
+    audit: &KeySignatureEnharmonicSpellingRenderWriteAudit,
+) {
+    use std::fmt::Write as _;
+
+    let span_key = |span: &std::ops::Range<usize>| (span.start, span.end);
+    let span_label = |span: Option<(usize, usize)>| {
+        span.map_or_else(|| "?".to_owned(), |(start, end)| format!("{start}:{end}"))
+    };
+    let number = |value: Option<i32>| value.map_or_else(|| "?".to_owned(), |v| v.to_string());
+    let identifier = |value: Option<usize>| value.map_or_else(|| "?".to_owned(), |v| v.to_string());
+    let witness = audit.u1a_witness.as_ref();
+    let early = witness.and_then(|witness| witness.early.tonal.as_ref());
+    let late = &audit.diatonic_trace;
+    let early_scope = early.map_or_else(
+        || if witness.is_some() { "not_applicable" } else { "unknown" },
+        |trace| trace.scope,
+    );
+    let early_fifths = early.and_then(|trace| trace.target_fifths);
+    let late_fifths = late.target_fifths;
+    let key_status = match (early_fifths, late_fifths) {
+        (Some(a), Some(b)) if a == b => "equal",
+        (Some(_), Some(_)) => "different",
+        (None, None) if audit.u0.input_sha256.is_none()
+            || (late.scope != "scorewide_key" && early_scope == "not_applicable") => {
+            "not_applicable"
+        }
+        _ => "not_comparable",
+    };
+    let _ = writeln!(out, "U1aVersion\t1");
+    let _ = writeln!(out, "U1aKey\t{key_status}\t{}\t{}\t{early_scope}\t{}\t{}\t{}",
+        witness.map_or("?", |witness| witness.early.source_sha256.as_str()),
+        audit.u0.input_sha256.as_deref().unwrap_or("?"), late.scope, number(early_fifths), number(late_fifths));
+    let _ = writeln!(out, "U1aCoverage\t{}\t{}\t{}\t{}",
+        early.map_or("?", |trace| trace.reason), late.reason,
+        identifier(early.map(|trace| trace.unbound_candidates)), late.unbound_candidates);
+
+    let early_heads = witness.into_iter().flat_map(|witness| witness.early.heads.iter())
+        .map(|head| (span_key(&head.span), head)).collect::<BTreeMap<_, _>>();
+    let late_heads = audit.u0.fragments.iter().map(|head| (span_key(&head.original.input.span), head))
+        .collect::<BTreeMap<_, _>>();
+    let late_written_diatonic = if audit.u0.adopted && audit.u0.original_receipt {
+        audit.u0.candidates.iter().filter(|plan| plan.family == "diatonic" && plan.original_operation)
+            .filter_map(|plan| plan.original.as_ref().map(|origin| span_key(&origin.input.span)))
+            .collect::<BTreeSet<_>>()
+    } else {
+        BTreeSet::new()
+    };
+    let late_position = |span| {
+        let head = late_heads.get(&span)?;
+        let written = if audit.u0.unchanged_bytes {
+            Some(&head.original.input)
+        } else if audit.u0.adopted && audit.u0.original_receipt {
+            head.post.as_ref()
+        } else {
+            None
+        }?;
+        render_diatonic_position(&written.step, written.octave).ok()
+    };
+    let mut early_seen = BTreeSet::new();
+    let mut late_seen = BTreeSet::new();
+    let mut counts = [0_usize; 3];
+    let _ = writeln!(out, "U1aColumns\tsource\tattack\tearly_span\tlate_span\tearly_decision\tlate_decision\tearly_position\tlate_position\tstatus\treason");
+    let mut row = |id: (Option<usize>, Option<usize>), early_span: Option<(usize, usize)>,
+        late_span: Option<(usize, usize)>, missing_origin: bool| {
+        let early_head = early_span.and_then(|span| early_heads.get(&span));
+        let early_decision = early_span.and_then(|span| early?.observations.get(&span));
+        let late_decision = late_span.and_then(|span| late.observations.get(&span));
+        let early_position = early_head.map(|head| head.position);
+        let late_written_position = late_span.and_then(late_position);
+        let (index, status, reason) = match (early_decision, late_decision, early_position, late_written_position) {
+            (_, _, _, _) if missing_origin && early_span.is_none() => {
+                (2, "not_comparable", "missing_c3_fragment_relation")
+            }
+            (_, _, _, _) if missing_origin => (2, "not_comparable", "missing_66_fragment_relation"),
+            (None, _, _, _) => (2, "not_comparable", "missing_c3_decision"),
+            (_, None, _, _) => (2, "not_comparable", "missing_66_decision"),
+            (Some(a), _, _, _) if a.decision == "candidate_outcome_unavailable" => {
+                (2, "not_comparable", "missing_c3_outcome")
+            }
+            (_, Some(b), _, _) if b.decision == "candidate_outcome_unavailable" => {
+                (2, "not_comparable", "missing_66_outcome")
+            }
+            (_, Some(b), _, _) if b.decision == "selected"
+                && !late_span.is_some_and(|span| late_written_diatonic.contains(&span)
+                    || late.verified_seed_outputs.contains(&span)) => {
+                (2, "not_comparable", audit.u0.veto.unwrap_or("missing_66_adopted_note_operation"))
+            }
+            (_, _, None, _) => (2, "not_comparable", "missing_c3_position"),
+            (_, _, _, None) => (2, "not_comparable", "missing_66_written_position"),
+            (Some(_), Some(_), Some(_), Some(_)) if early_fifths != late_fifths => (1, "different", "target_signature"),
+            (Some(a), Some(b), Some(_), Some(_)) if a.decision != b.decision => (1, "different", "decision_or_veto"),
+            (Some(a), Some(b), Some(_), Some(_)) if a.position != b.position => (1, "different", "planned_position"),
+            (_, _, Some(a), Some(b)) if a != b => (1, "different", "c3_read_vs_66_written_position"),
+            _ => (0, "equal", "same_bound_decision"),
+        };
+        counts[index] += 1;
+        let _ = writeln!(out, "U1aRow\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{status}\t{reason}",
+            identifier(id.0), identifier(id.1), span_label(early_span), span_label(late_span),
+            early_decision.map_or("?", |d| d.decision), late_decision.map_or("?", |d| d.decision),
+            number(early_position), number(late_written_position));
+    };
+
+    for head in witness.and_then(|witness| witness.late.as_ref()).into_iter().flatten() {
+        let late_span = span_key(&head.span);
+        let early_span = head.early_span.as_ref().map(span_key).filter(|span| {
+            early_heads.get(span).is_some_and(|earlier| {
+                (earlier.source_event, earlier.attack) == (head.source_event, head.attack)
+            })
+        });
+        let considered_early = early_span.is_some_and(|span| early.is_some_and(|trace| trace.observations.contains_key(&span)));
+        if considered_early || late.observations.contains_key(&late_span) {
+            early_seen.extend(early_span);
+            late_seen.insert(late_span);
+            row((Some(head.source_event), Some(head.attack)), early_span, Some(late_span), early_span.is_none());
+        }
+    }
+    for span in early.into_iter().flat_map(|trace| trace.observations.keys()) {
+        if !early_seen.contains(span) {
+            let id = early_heads.get(span).map_or((None, None), |head| (Some(head.source_event), Some(head.attack)));
+            row(id, Some(*span), None, true);
+        }
+    }
+    for span in late.observations.keys() {
+        if !late_seen.contains(span) {
+            let id = late_heads.get(span).map_or((None, None), |head| {
+                (Some(head.original.source_event), Some(head.original.attack))
+            });
+            row(id, None, Some(*span), true);
+        }
+    }
+    let _ = writeln!(out, "U1aCounts\t{}\t{}\t{}", counts[0], counts[1], counts[2]);
 }
 
 
@@ -66,7 +206,12 @@ fn append_repair_loop_invocation_evidence_body(
         + usize::from(render_write_pdf_source_adoption_truth_gate_blocks_release);
     let final_release_blocked = release_blocker_count > 0;
 
-    let mut report_preamble = write_text_report(&best.final_result, &report_options);
+    let mut report_preamble = write_text_report(
+        &best.final_result,
+        &report_options,
+        source.bound_wav(),
+        Some(source.expected_midi.as_path()),
+    );
     report_preamble.push_str(&format!("\nSourceTimeDomain: divisions={}; NotationDivisions=96; SourceTiming=exact_forward_provenance; NotationTiming=explicit_projection\nSourceMeterMap: {} measures\n",
         best.midi_seed_stats.notation_time.source_domain.divisions,
         best.midi_seed_stats.notation_time.metric.len()));
@@ -130,6 +275,46 @@ fn append_repair_loop_invocation_evidence_body(
 
     let mut text =
         DraftReport::new(report_preamble).compact(compact_current_report_preamble_v0101536);
+    text.project_owned_section(
+        "wav_reader_roles",
+        "WAV-EINGABEROLLEN",
+        "-----------------",
+        |out| {
+            use std::fmt::Write as _;
+
+            let input_form = if source.bound_wav().is_some() { "midi_wav" } else { "midi_only" };
+            let notation_time = &best.midi_seed_stats.notation_time;
+            let timing = if notation_time.uses_wav_alignment() {
+                "midi_wav_alignment"
+            } else if notation_time.uses_unconfirmed_midi_performance() {
+                "midi_free_performance"
+            } else {
+                "midi"
+            };
+            let _ = writeln!(out, "ProjectInputForm: {input_form}");
+            let _ = writeln!(out, "NotationTimeInput: {timing}");
+            let _ = writeln!(out, "MidiNotationAdmitted: {}", best.reference_signature.active);
+            let _ = writeln!(out, "WavReferenceAvailable: {}", best.reference_signature.wav_authoritative);
+            out.push_str(concat!(
+                "WavReaderRole: ProjectInputValidation | admission | selected_wav\n",
+                "WavReaderRole: FreePerformanceTiming | timing_admission | selected_wav_on_midi_fallback\n",
+                "WavReaderRole: ReferenceDuration | optional_tempo_estimate | selected_wav_when_no_authored_opening_tempo\n",
+                "WavReaderRole: WavMidiPerformanceAlignment | diagnostic | selected_wav\n",
+                "WavReaderRole: CondensationPreview | diagnostic | selected_wav\n",
+                "WavReaderRole: ExternalPitchSensor | diagnostic | selected_wav\n",
+                "WavReaderRole: WavObservationLegacyOracle | diagnostic | selected_wav\n",
+                "WavReaderRole: WavAttackPulseMetric | diagnostic | selected_wav\n",
+                "WavReaderRole: WavPitchHarmonicEvidence | diagnostic | selected_wav\n",
+                "WavReaderRole: WavPitchSensorQualification | diagnostic | selected_wav\n",
+                "WavReaderRole: NativeScoreOutputGuard | input_protection | selected_wav\n",
+            ));
+            for &(source_ordinal, velocity) in notation_time.unconfirmed_playback_attacks() {
+                let _ = writeln!(
+                    out, "QuietCluster: source_ordinal={source_ordinal} velocity={velocity} disposition=PlaybackOnly evidence=unconfirmed_no_wav"
+                );
+            }
+        },
+    )?;
     // The compact report now retains only the current result preamble. Every later
     // projection is forced through the exact-heading section ledger; retired historical
     // sections cannot recreate release gates by being absent from the standard report.
@@ -1632,6 +1817,188 @@ fn append_repair_loop_invocation_evidence_body(
                 &key_signature_enharmonic_spelling_render_write_audit,
             );
         },
+    )?;
+    let attacks = if best.material_lineage.authority_bound {
+        best.material_lineage.attacks.iter()
+            .map(|attack| (attack.source_event_id.0, attack.attack_id.0))
+            .collect::<BTreeMap<_, _>>()
+    } else {
+        BTreeMap::new()
+    };
+    let seed = &best.midi_seed_stats.rhythmic_courses;
+    let seed_snapshot = seed.spelling_seed_snapshot();
+    let seed_observations = seed.spelling_seed_observations();
+    text.project_owned_section(
+        "tonal_spelling_owner_observation",
+        "TONAL-SPELLING-OWNER-OBSERVATION",
+        "--------------------------------",
+        |out| {
+            use std::fmt::Write as _;
+
+            let _ = writeln!(out, "U0Version\t1");
+            let _ = writeln!(out, "U0FragmentScope\tbyte_span_within_stage_sha256");
+            let report_attack = |source| attacks.get(&source)
+                .map_or_else(|| "?".to_owned(), usize::to_string);
+            match (seed_snapshot, seed_observations.as_deref()) {
+                (Some(document), Ok(observations)) => {
+                    let sha = crate::sha256::hex(document.as_bytes());
+                    let _ = writeln!(out, "U0Stage\tseed\tobserved\t{sha}\t{}", observations.len());
+                    let _ = writeln!(out, "U0SeedColumns\tsource\tattack\tfragment_span\tinterval\tcourse_staff\txml_staff\twritten_pitch\te1e_scope");
+                    let mut seed_staffs = BTreeMap::<_, BTreeSet<_>>::new();
+                    for observation in observations {
+                        if let Some(&attack) = attacks.get(&observation.source_ordinal) {
+                            seed_staffs.entry((observation.source_ordinal, attack)).or_default()
+                                .insert(observation.staff.to_string());
+                        }
+                    }
+                    let audit = &key_signature_enharmonic_spelling_render_write_audit.u0;
+                    if audit.adopted && audit.original_receipt {
+                        for plan in audit.candidates.iter().filter(|plan| plan.family == "diatonic" && plan.original_operation) {
+                            let Some(origin) = &plan.original else { continue; };
+                            let staff = &origin.input.staff;
+                            let identity = (origin.source_event, origin.attack);
+                            let prior = seed_staffs.get(&identity);
+                            if !prior.is_some_and(|prior| prior.len() == 1 && prior.contains(staff)) {
+                                let labels = prior.map_or_else(|| "?".to_owned(), |prior| {
+                                    prior.iter().map(String::as_str).collect::<Vec<_>>().join(",")
+                                });
+                                let _ = writeln!(out, "U1aStaffWitness\t{}\t{}\t{}:{}\t{labels}\t{staff}",
+                                    identity.0, identity.1, origin.input.span.start, origin.input.span.end);
+                            }
+                        }
+                    }
+                    for observation in observations {
+                        let source = observation.source_ordinal;
+                        let attack = report_attack(source);
+                        let (step, alter, octave) = &observation.written;
+                        let _ = writeln!(out, "U0Seed\t{source}\t{attack}\t{}:{}\t{}:{}\t{}\t{}\t{step}:{alter}:{octave}\tunbound",
+                            observation.bytes.start, observation.bytes.end,
+                            observation.interval.start, observation.interval.end, observation.staff,
+                            observation.raw_xml_staff.as_deref().unwrap_or("?"));
+                    }
+                }
+                (_, Err(error)) => {
+                    let reason = error.to_string().replace(['\t', '\r', '\n'], " ");
+                    let _ = writeln!(out, "U0Stage\tseed\tunknown\t?\t?\t{reason}");
+                }
+                (None, Ok(_)) => {
+                    let _ = writeln!(out, "U0Stage\tseed\tunknown\t?\t?\tmissing_seed_snapshot");
+                }
+            }
+            append_u0_render_tonal_trace(out, &key_signature_enharmonic_spelling_render_write_audit.u0);
+            append_u1a_diatonic_comparison(out, &key_signature_enharmonic_spelling_render_write_audit);
+            out.push_str(&key_signature_enharmonic_spelling_render_write_audit.master_original_respelling_evidence);
+            let master = best.layout_xml();
+            let sha = crate::sha256::hex(master.as_bytes());
+            let _ = writeln!(out, "U0Artifact\tmaster\t{sha}");
+            let master_origins = best.master_state.original_respelling_input(master);
+            match master_origins.spelling_master_occurrences(master) {
+                Ok(occurrences) => {
+                    let _ = writeln!(out, "U0Stage\tfinal_master\tobserved\t{sha}\t{}", occurrences.len());
+                    let notes = parse_atomic_notes(master).into_iter()
+                        .map(|note| ((note.note_start, note.note_end), note))
+                        .collect::<BTreeMap<_, _>>();
+                    for (source, span) in occurrences {
+                        let attack = report_attack(source);
+                        if let Some((note, pitch)) = notes.get(&(span.start, span.end))
+                            .and_then(|note| note.pitch.as_ref().map(|pitch| (note, pitch)))
+                        {
+                            let _ = writeln!(out, "U0MasterFinal\t{source}\t{attack}\t{}:{}\t{}\t{}:{}:{}",
+                                span.start, span.end, note.staff, pitch.step, pitch.alter, pitch.octave);
+                        } else {
+                            let _ = writeln!(out, "U0MasterFinal\t{source}\t{attack}\t{}:{}\t?\t?",
+                                span.start, span.end);
+                        }
+                    }
+                }
+                Err(error) => {
+                    let reason = error.to_string().replace(['\t', '\r', '\n'], " ");
+                    let _ = writeln!(out, "U0Stage\tfinal_master\tunknown\t{sha}\t?\t{reason}");
+                }
+            }
+            if let Some(render) = render_musicxml_artifact_for_audit.as_deref() {
+                let sha = crate::sha256::hex(render.as_bytes());
+                let _ = writeln!(out, "U0Artifact\trender\t{sha}");
+                let final_layout_fragments = u0_final_render_fragment_snapshot(render);
+                if let Some(fragments) = &final_layout_fragments {
+                    let count = fragments.values().map(Vec::len).sum::<usize>();
+                    let _ = writeln!(out, "U0Stage\tfinal_render\tobserved\t{sha}\t{count}");
+                } else {
+                    let _ = writeln!(out, "U0Stage\tfinal_render\tunknown\t{sha}\t?\tno_bound_render_custody");
+                }
+                if let Some(fragments) = u1a_final_render_fragment_snapshot(render) {
+                    let audit = &key_signature_enharmonic_spelling_render_write_audit.u0;
+                    if audit.material == Some("bound") && audit.input_material_heads == audit.fragments.len()
+                        && (audit.unchanged_bytes || audit.adopted && audit.original_receipt
+                            && audit.fragments.iter().all(|head| head.post.is_some()))
+                    {
+                        let mut prior = BTreeMap::<_, usize>::new();
+                        for head in &audit.fragments {
+                            *prior.entry((head.original.source_event, head.original.attack)).or_default() += 1;
+                        }
+                        for (&(source, attack), rows) in &fragments {
+                            let before = prior.get(&(source, attack)).copied().unwrap_or_default();
+                            if rows.len() > before {
+                                let _ = writeln!(out, "U1aRenderGrowth\t{source}\t{attack}\t{before}\t{}", rows.len());
+                            }
+                        }
+                    }
+                }
+                if let Some(fragments) = final_layout_fragments {
+                    for ((source, attack), rows) in fragments {
+                        for row in rows {
+                            let _ = writeln!(out, "U0RenderFinal\t{source}\t{attack}\t{}:{}\t{}\t{}:{}:{}\t{}\t{}:{}:{}",
+                                row.span.start, row.span.end, row.staff, row.step, row.alter, row.octave,
+                                u8::from(row.visible), row.measure, row.onset, row.duration);
+                        }
+                    }
+                }
+            } else {
+                let _ = writeln!(out, "U0Artifact\trender\tnot_applicable");
+                let _ = writeln!(out, "U0Stage\tfinal_render\tnot_applicable\t?\t?\tno_render_artifact");
+            }
+        },
+    )?;
+    let (k2_report, k3_report) = {
+        use crate::audit_only::k2_seed_spelling::{self, Comparison, Spelling};
+
+        let audit = &key_signature_enharmonic_spelling_render_write_audit.u0;
+        let comparisons = audit.candidates.iter().filter_map(|plan| {
+            let original = plan.original.as_ref()?;
+            Some(Comparison {
+                source: original.source_event,
+                attack: original.attack,
+                spelling: Spelling::from_target(plan.target),
+                recorded: plan.original_operation && audit.original_receipt && audit.adopted,
+            })
+        }).collect::<Vec<_>>();
+        let reports = match (seed_snapshot, seed_observations.as_deref()) {
+            (Some(document), Ok(observations)) => k2_seed_spelling::reports(
+                document, observations, best.midi_seed_stats.notation_time.written_metric(),
+                &attacks, &comparisons, audit.material == Some("bound"),
+            ),
+            (_, Err(error)) => Err(anyhow!("{error}")),
+            (None, _) => Err(anyhow!("missing_seed_snapshot")),
+        };
+        match reports {
+            Ok(reports) => reports,
+            Err(error) => {
+                let reason = error.to_string().replace(['\t', '\r', '\n'], " ");
+                (format!("K2Status\toffen\t{reason}\n"), format!("K3Status\toffen\t{reason}\n"))
+            }
+        }
+    };
+    text.project_owned_section(
+        "k2_seed_spelling_observation",
+        "K2-0-SEED-SPELLING-OBSERVATION",
+        "------------------------------",
+        |out| out.push_str(&k2_report),
+    )?;
+    text.project_owned_section(
+        "k3_seed_spelling_observation",
+        "K3-0-SEED-SPELLING-OBSERVATION",
+        "------------------------------",
+        |out| out.push_str(&k3_report),
     )?;
     text.project_section(
         "tonal_segmentation_evidence_audit",

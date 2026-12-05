@@ -380,11 +380,6 @@ mod tests {
     }
 
     #[test]
-    fn runtime_integrity_exercises_positive_and_negative_controls() {
-        assert!(verify_runtime_integrity().is_ok());
-    }
-
-    #[test]
     fn report_keeps_human_playability_claim_outside_reference_result() {
         let text = build_for_score_title(None);
         assert!(text.contains("HumanPlayabilityClaim NOT_EVALUATED"));

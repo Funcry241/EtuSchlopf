@@ -1,10 +1,8 @@
 # EtuSchlopf
 
-EtuSchlopf macht Klaviernoten aus einer Einspielung. Aus einer passenden
-MIDI-Datei und WAV-Aufnahme erzeugt das Rust-Programm ein Noten-PDF, MusicXML
-für die Weiterbearbeitung und einen Laufbericht. Bei nachgewiesenen
-Pausenkorrekturen kann die PDF-Ausgabe aus einer mitgelieferten, editierbaren
-MuseScore-Partitur entstehen.
+EtuSchlopf erzeugt aus MIDI mit optionaler WAV derselben Einspielung ein PDF,
+MusicXML und einen Laufbericht. Bei bestätigter nativer Ausgabe liefert es
+auch die editierbare MuseScore-Druckquelle.
 
 [Erster Start mit der Windows-EXE](.github/README.md#dein-erstes-stück) ·
 [Notenbilder](docs/examples/README.md#notenbilder) ·
@@ -12,35 +10,25 @@ MuseScore-Partitur entstehen.
 
 ## Stand der Notenausgabe
 
-Der Quellstand **r2086 / 0.10.1839** bündelt die technischen Ausgaben des
-Launchers unter `target/etuschlopf_outputs/`. Alle 58 PDF-Seiten des
-Windows-Vollkorpus sind pixelgleich mit der Galerie r2082. EtuSchlopf
-richtet Notenhälse in belegten Halteketten und bei freien Vierteln und
-Halben aus. Eindeutig geordnete Einzelköpfe verschiedener Stimmen
-erhalten getrennte Hälse.
-[Windows-Abnahme r2086](docs/evidence/r2086/README.md) ·
-[Änderungsprotokoll](CHANGELOG.md#r2086--0101839) ·
-[Vorher-Nachher-Ausschnitte für Schubert und Mozart](docs/images/forum/README.md#halsrichtung-in-r2077-und-r2078)
+Der unter Windows geprüfte Quellstand **r2109 / 0.10.1839** liefert auf allen 58
+PDF-Seiten dasselbe Druckbild wie die Galerie r2097.
 
-[![Schubert, geänderte Notenhälse in Halteketten](docs/images/forum/schubert-halsrichtung-r2076-r2077.png)](docs/images/forum/README.md#halsrichtung-in-r2077-und-r2078)
-
-Die Galerie zeigt 15 Partituren aus der Windows-Abnahme **r2082**.
-Die Windows-Vorschau hat den geprüften Stand **r2082**.
 [Galerie](docs/examples/README.md#notenbilder) ·
-[Windows-Vorschau r2082](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2082-windows-preview) ·
-[Prüfnachweis zur Windows-EXE](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2082-windows-preview/Windows-Pruefnachweis-r2082.json) ·
-[Frühere Prüfbelege](docs/examples/README.md#ältere-stände)
+[Windows-Abnahme des Quellstands](docs/DEVELOPMENT.md#windows-abnahme) ·
+[Windows-x64-Vorschau](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2097-windows-preview) ·
+[Prüfnachweis zur Windows-EXE](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2097-windows-preview/Windows-Pruefnachweis-r2097.json)
+
+[![Schubert, Deutscher Tanz in As-Dur](docs/images/schubert-d783-no15-p18-r2097-seite1.png)](docs/examples/schubert-d783-no15-p18-r2097.pdf)
 
 <a name="dein-erstes-stück"></a>
 
 ## Aus dem Quellcode starten
 
 Installiere [Rust 1.98.0 mit Clippy und rustfmt](rust-toolchain.toml) und
-[MuseScore](https://musescore.org/de/download) für die PDF-Ausgabe. Lege
-`Mein Projekt.mid` und `Mein Projekt.wav` im Projektordner ab. Beide Dateien
-müssen zur selben Einspielung gehören.
-
-Führe im Projektordner den passenden Befehl aus.
+[MuseScore](https://musescore.org/de/download) für den PDF-Export. Lege
+`Mein Projekt.mid` im Projektordner ab. Eine gleichnamige WAV derselben
+Einspielung ist optional. Ohne WAV nutzt EtuSchlopf die MIDI-Zeitdaten.
+Scheitert die Ableitung, meldet der Lauf die Ursache.
 
 | Aufgabe | Windows-Aufruf |
 | --- | --- |
@@ -49,21 +37,18 @@ Führe im Projektordner den passenden Befehl aus.
 | Den Korpuslauf im Browser verfolgen | `.\run.cmd --watch --all` |
 | Einen passenden Take einspielen und den Korpus prüfen | `.\run.cmd --take --all` |
 
-Der Launcher koordiniert Build, Strict-Prüfungen und Export. EtuSchlopf Watch
-zeigt Fortschritt, Laufzeiten und die Links zu den erzeugten PDFs.
+Watch zeigt Fortschritt, Laufzeiten und PDF-Links.
 
 ## Vollständige Aufrufreferenz
 
-Die [technische Referenz](docs/DEVELOPMENT.md#vollständige-aufrufreferenz)
-enthält alle Launcher- und Programmoptionen, die Renderer-Konfiguration und
-Beispiele für Diagnoseaufrufe.
+[Launcher- und Programmoptionen, Renderer und Diagnoseaufrufe](docs/DEVELOPMENT.md#vollständige-aufrufreferenz)
 
 ## Ausgaben
 
-Nach einem angenommenen Vollkorpus-Take übernimmt der nächste reguläre
-Start die geprüften Notenpaare in `Noten/`. Der Quellprojekt-Launcher
-schreibt die laufbezogenen Partituren und Berichte einschließlich
-`corpus_emergence.result.txt` unter `target/etuschlopf_outputs/`.
+Partituren und Berichte liegen unter `target/etuschlopf_outputs/`. Dazu
+gehört im Vollkorpuslauf `corpus_emergence.result.txt`. Nach einem
+angenommenen Vollkorpus-Take übernimmt der nächste Start die geprüften
+Notenpaare in `Noten/`.
 
 | Datei oder Ordner | Inhalt |
 | --- | --- |
@@ -74,9 +59,8 @@ schreibt die laufbezogenen Partituren und Berichte einschließlich
 | `Mein Projekt.musicxml` | Musikalischer Master für die Analyse. Zum Ansehen dient das PDF. |
 | `Mein Projekt.result.txt` | Laufbericht und Prüfbefunde |
 
-Für den Vollkorpus erstellt `--all` zusätzlich `assistant_export_latest.zip`
-im Projektordner. Der Export enthält den Laufstatus und die verfügbaren
-Prüfbelege.
+`--all` legt Laufstatus und verfügbare Prüfbelege als
+`assistant_export_latest.zip` im Projektordner ab.
 
 ## Dokumentation und Beiträge
 
@@ -93,3 +77,14 @@ Der eigene EtuSchlopf-Code steht unter der
 [MIT-Lizenz](docs/licenses/EtuSchlopf-MIT.txt).
 [Fremdlizenzhinweise](docs/THIRD_PARTY_NOTICES.md) ·
 [Musikquellen und Rechte](docs/examples/README.md#quellen-und-rechte)
+
+<a name="fermate"></a>
+
+<details>
+<summary>Unter der Klavierbank</summary>
+
+Ein zweiter Zettel, diesmal verkehrt herum: **H – C – A – B**. Der Otter spielt von rechts nach links. Schon sitzt Bach wieder am Klavier.
+
+Auf der Rückseite steht nur [„Da capo“](.github/README.md#fermate).
+
+</details>

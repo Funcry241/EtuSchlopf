@@ -91,6 +91,7 @@ struct ParsedMidi {
 pub(crate) struct DecodedMidiSource {
     pub(crate) timing_markers: Vec<(u64, String)>,
     pub(crate) opening_key_signature: Option<MidiKeySignature>,
+    pub(crate) has_key_signature_events: bool,
     pub(crate) voice_roles: Vec<Option<MidiVoiceRole>>,
     pub(crate) time_domain: SourceTimeDomain,
     pub(crate) metric_timeline: MetricTimeline,
@@ -147,6 +148,7 @@ pub(super) fn decode_standard_midi_bytes(data: &[u8]) -> anyhow::Result<DecodedM
     Ok(DecodedMidiSource {
         timing_markers: parsed.notation.timing_markers,
         opening_key_signature,
+        has_key_signature_events: !parsed.notation.key_events.is_empty(),
         voice_roles: parsed.voice_roles,
         time_domain,
         metric_timeline,

@@ -107,7 +107,7 @@ pub(super) fn base_candidate() -> SolverCandidate {
         crate::arrangement::ArrangementProfile { rhythmic_courses: Some(&seed.rhythmic_courses), preserve_reference: true, ..Default::default() });
     let reference = ReferenceReport::default(); let score = parse_musicxml(&arrangement.xml).unwrap();
     let signature = build_reference_signature(&reference, &score);
-    let variant = evaluate_arrangement_variant("SyntheticBirth", arrangement, &reference, &signature,
+    let variant = evaluate_arrangement_variant("SyntheticBirth", arrangement, &seed.rhythmic_courses, (&reference, &signature),
         &CheckOptions { strict: true }, Some(2),
         (&crate::audit_only::performance_timings::BatchTimings::new(
             "Synthetic", "DirectTestCall", 0, ["TestPhase"; 9]), None)).unwrap();

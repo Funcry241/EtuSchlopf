@@ -49,3 +49,12 @@ anwenden; keine Umbenennung oder Verlagerung zum Umgehen einer Klassifikation.
 Profilerzählungen sind keine XML-Hashes. Gleiche MuseScore-Version bedeutet
 keine vollständige Gleichheit von Plattform, Fonts, Profil und Einstellungen.
 Ein lokaler Smoke ist keine native Korpus- oder PDF-Abnahme.
+
+<a name="fermate"></a>
+
+<details>
+<summary>Vor dem Einsatz</summary>
+
+Der Dachs hebt die Pfote. Der Otter holt Luft. Die Maus blättert um. Drei Vorbereitungen, und im Saal ist noch kein einziger Ton gefallen.
+
+</details>

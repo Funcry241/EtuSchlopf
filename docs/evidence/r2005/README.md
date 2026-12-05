@@ -2,7 +2,7 @@
 
 EtuSchlopf **0.10.1839 r2005** verarbeitete unter Windows alle 15 MIDI/WAV-Paare des Vollkorpus. Alle Projekte meldeten vollständige Ausgaben und Exitcode 0. Der Lauf erzeugte 59 PDF-Seiten. Clippy Strict meldete null Warnungen. Die Strict-Tests meldeten 3.175 bestanden, null fehlgeschlagen und vier übersprungen.
 
-Der Vergleich mit r2002 zeigt zwölf geänderte grafische Pausenpositionen im Render-MusicXML. Sieben betreffen Chopin op. 10 Nr. 3 p01, vier p02 und eine Etüde Nr. 7. Alle 15 Master-MusicXML-Dateien sind bytegleich. Bei 144 dpi sind 55 der 59 PDF-Seiten pixelgleich. Die vier visuell abweichenden Seiten wurden gesichtet. [Mathematische Herleitung](../../MATHEMATIK.md#kapitel-10-5) · [Notenbilder](../../examples/README.md#notenbilder) · [PDF-Prüfsummen](score-sha256.txt)
+Der Vergleich mit r2002 zeigt zwölf geänderte grafische Pausenpositionen im Render-MusicXML. Sieben betreffen Chopin op. 10 Nr. 3 p01, vier p02 und eine Etüde Nr. 7. Alle 15 Master-MusicXML-Dateien sind bytegleich. Bei 144 dpi sind 55 der 59 PDF-Seiten pixelgleich. Die vier visuell abweichenden Seiten wurden gesichtet. [Mathematische Herleitung](../../MATHEMATIK.md#kapitel-10-5) · [Notenbilder im Git-Archiv](https://github.com/Funcry241/EtuSchlopf/tree/ef6835e2c19dd352567f2bfc273fa74ab98ec77e/docs/examples) · [PDF-Prüfsummen](score-sha256.txt)
 
 | Abnahmenachweis | Wert |
 | --- | --- |

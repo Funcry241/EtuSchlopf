@@ -1,9 +1,26 @@
 
 
-fn decode_wav_mono_samples(path: &Path) -> Option<(Vec<f32>, u32)> {
-    let data = std::fs::read(path).ok()?;
+#[derive(Debug)]
+enum WavMonoReadError {
+    Io(std::io::Error),
+    Format(&'static str),
+}
+
+impl std::fmt::Display for WavMonoReadError {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Io(error) => write!(out, "Lesefehler: {error}"),
+            Self::Format(reason) => write!(out, "Formatfehler: {reason}"),
+        }
+    }
+}
+
+impl std::error::Error for WavMonoReadError {}
+
+fn decode_wav_mono_samples(path: &Path) -> Result<(Vec<f32>, u32), WavMonoReadError> {
+    let data = std::fs::read(path).map_err(WavMonoReadError::Io)?;
     if data.len() < 12 || &data[0..4] != b"RIFF" || &data[8..12] != b"WAVE" {
-        return None;
+        return Err(WavMonoReadError::Format("RIFF/WAVE-Kennung fehlt"));
     }
     let mut audio_format = 1_u16;
     let mut channels = 0_u16;
@@ -14,29 +31,35 @@ fn decode_wav_mono_samples(path: &Path) -> Option<(Vec<f32>, u32)> {
     let mut pos = 12_usize;
     while pos + 8 <= data.len() {
         let id = &data[pos..pos + 4];
-        let size = read_u32_le_local(&data[pos + 4..pos + 8])? as usize;
+        let size = read_u32_le_local(&data[pos + 4..pos + 8])
+            .ok_or(WavMonoReadError::Format("RIFF-Blockgröße fehlt"))? as usize;
         let body = pos + 8;
         if body + size > data.len() {
             break;
         }
         if id == b"fmt " && size >= 16 {
-            audio_format = read_u16_le_local(&data[body..body + 2])?;
-            channels = read_u16_le_local(&data[body + 2..body + 4])?;
-            sample_rate = read_u32_le_local(&data[body + 4..body + 8])?;
-            block_align = read_u16_le_local(&data[body + 12..body + 14])?;
-            bits_per_sample = read_u16_le_local(&data[body + 14..body + 16])?;
+            audio_format = read_u16_le_local(&data[body..body + 2])
+                .ok_or(WavMonoReadError::Format("WAV-Formatblock ist unvollständig"))?;
+            channels = read_u16_le_local(&data[body + 2..body + 4])
+                .ok_or(WavMonoReadError::Format("WAV-Formatblock ist unvollständig"))?;
+            sample_rate = read_u32_le_local(&data[body + 4..body + 8])
+                .ok_or(WavMonoReadError::Format("WAV-Formatblock ist unvollständig"))?;
+            block_align = read_u16_le_local(&data[body + 12..body + 14])
+                .ok_or(WavMonoReadError::Format("WAV-Formatblock ist unvollständig"))?;
+            bits_per_sample = read_u16_le_local(&data[body + 14..body + 16])
+                .ok_or(WavMonoReadError::Format("WAV-Formatblock ist unvollständig"))?;
         } else if id == b"data" {
             data_range = Some((body, body + size));
         }
         pos = body + size + (size % 2);
     }
-    let (start, end) = data_range?;
+    let (start, end) = data_range.ok_or(WavMonoReadError::Format("WAV-Audiodaten fehlen"))?;
     if channels == 0 || sample_rate == 0 || bits_per_sample == 0 || block_align == 0 {
-        return None;
+        return Err(WavMonoReadError::Format("WAV-Formatangaben fehlen oder sind ungültig"));
     }
     let bytes_per_sample = (bits_per_sample as usize).div_ceil(8);
     if bytes_per_sample == 0 || (block_align as usize) < bytes_per_sample * channels as usize {
-        return None;
+        return Err(WavMonoReadError::Format("WAV-Blockausrichtung passt nicht zum Sampleformat"));
     }
     let mut out = Vec::with_capacity((end - start) / block_align as usize);
     for frame in data[start..end].chunks_exact(block_align as usize) {
@@ -59,7 +82,10 @@ fn decode_wav_mono_samples(path: &Path) -> Option<(Vec<f32>, u32)> {
             out.push(sum / used as f32);
         }
     }
-    if out.is_empty() { None } else { Some((out, sample_rate)) }
+    if out.is_empty() {
+        return Err(WavMonoReadError::Format("keine lesbaren Audiosamples"));
+    }
+    Ok((out, sample_rate))
 }
 
 fn decode_wav_sample(bytes: &[u8], bits: u16, format: u16) -> Option<f32> {
@@ -264,7 +290,7 @@ fn select_single_condensation_preview_measure(
     measure_count_hint: usize,
 ) -> Option<usize> {
     let wav = reference.wav.as_ref()?;
-    let (samples, _sample_rate) = decode_wav_mono_samples(&wav.path)?;
+    let (samples, _sample_rate) = decode_wav_mono_samples(&wav.path).ok()?;
     let staff_stats = collect_wav_function_gap_staff_stats(render_xml);
     let max_scope_from_xml = staff_stats.keys().copied().max().unwrap_or(0);
     let measure_count = measure_count_hint.max(max_scope_from_xml).max(1);

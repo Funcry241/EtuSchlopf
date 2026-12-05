@@ -77,7 +77,20 @@ PUBLIC_XML_R2082 = {
     ),
 }
 
-PUBLIC_XML_ACCEPTANCE = {"r2076": PUBLIC_XML_R2076, "r2082": PUBLIC_XML_R2082}
+PUBLIC_XML_R2097 = {
+    "Chopin_op10_no3_p01": (
+        "e381f50c7fe4195c152cb2434b40802066b09d263b993c24951b330d4c9e5718",
+        "e2db8f544cfa65b749b8203724d49a959a07b1e4d4e853349c31edd6d10ee9c3",
+    ),
+    "Mozart_K331_1st-mov_p01": (
+        "8f58b9f80036ce010a7e72ed3c88ffaa0a0dd7c22e07033098e024a4c23c11d6",
+        "8f58b9f80036ce010a7e72ed3c88ffaa0a0dd7c22e07033098e024a4c23c11d6",
+    ),
+}
+
+PUBLIC_XML_ACCEPTANCE = {
+    "r2076": PUBLIC_XML_R2076, "r2082": PUBLIC_XML_R2082, "r2097": PUBLIC_XML_R2097,
+}
 
 
 class Acceptance(NamedTuple):
@@ -108,6 +121,13 @@ P02_ACCEPTANCE = {
         "73895f551e07b112d2ec4e77e85082e80dd76432d29152f79b81ae0eb27c07fa",
         "3a43e580e96fc3350d72ad5beaf7e077c3e61184c5d79589c0d0d70ae4fd9bc7",
         "c771142fe534f9c4fabb4c677a5d73c20a83d61accf72de412efe5fa064f5339",
+        10,
+    ),
+    "r2097": Acceptance(
+        "fd34dd7be746e76e5b3123366f44a239a2a7d7fc949a38a769ee050caa20e11b",
+        "122567eb093ff01754304f3d9e3a698a68be2f79c56f8548434a37ad48ed35e8",
+        "ae3c8d23d1e4c98fecf287a29d22acf06e17cd08e782bccdbbbb526fe218b06f",
+        "278e3b3c98bc58a90195b349f4ff2f0227b7610e0a32630abdea09694011a5ca",
         10,
     ),
 }
@@ -270,7 +290,7 @@ def verify_gallery(generated, gallery, revision="r2067"):
         require(names == expected,
                 f"{label} {revision} PDFs differ from the expected 15 scores "
                 f"(missing={len(expected - names)}, extra={len(names - expected)})")
-    if revision in ("r2076", "r2082"):
+    if revision in ("r2076", "r2082", "r2097"):
         evidence = gallery.parent / "evidence" / revision / "accepted-release.json"
         metadata = json.loads(evidence.read_bytes())
         artifacts = metadata["score_artifacts"]
@@ -417,7 +437,7 @@ def main():
     gallery = commands.add_parser("gallery", help="compare the 15 public PDFs at 144 dpi")
     gallery.add_argument("generated", type=Path)
     gallery.add_argument("reference", type=Path)
-    gallery.add_argument("--revision", choices=("r2067", "r2076", "r2082"), default="r2067")
+    gallery.add_argument("--revision", choices=("r2067", "r2076", "r2082", "r2097"), default="r2067")
     args = parser.parse_args()
     probe = f"{args.revision} gallery comparison" if args.command == "gallery" else "Chopin p02 probe"
     try:

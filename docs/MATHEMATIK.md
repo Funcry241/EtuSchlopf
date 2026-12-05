@@ -1,8 +1,9 @@
 # Mathematik in EtuSchlopf
 
-**Wie lange soll eine gespielte Note im Notenbild stehen?** EtuSchlopf leitet die Dauer einer frei gespielten Klaviernote aus den Einsätzen, der Artikulation und den gleichzeitig laufenden Stimmen ab. Beim Vergleich mit einer Druckvorlage lassen sich Einsatz, Tonhöhe und geschriebene Dauer einzeln prüfen. Die folgenden Formeln beschreiben diese Entscheidungen und die Grenzen der Auswertung. [Notenbeispiele und Druckvorlagen](examples/README.md#aktuelle-referenzen) · [Korpusprüfung](#kapitel-9) · [Vergleich chromatischer Schreibungen](#kapitel-6-9-3)
-
-Diese Seite bündelt die Mathematik des Projekts. Für einen Verweis genügt die Kapitelnummer, etwa [Kapitel 3.2 · Folgeeinsatz oder Akkordende](#kapitel-3-2). Bestehende Kapitel behalten ihre Nummer.
+**Wie lange soll eine gespielte Note im Notenbild stehen?** EtuSchlopf leitet die
+Dauer aus Einsätzen, Artikulation und gleichzeitig laufenden Stimmen ab.
+Druckvorlagen erlauben den getrennten Vergleich von Einsatz, Tonhöhe und
+geschriebener Dauer. Die Kapitelnummern bleiben als Verweise stabil.
 
 <details>
 <summary>Inhaltsverzeichnis mit allen Kapiteln</summary>
@@ -66,12 +67,9 @@ Diese Seite bündelt die Mathematik des Projekts. Für einen Verweis genügt die
 
 </details>
 
-| Frage | Wo die Antwort steht |
-| --- | --- |
-| Wie gelangt eine frei gespielte Note in den gedruckten Takt? | [Kapitel 3 · Vom Anschlag zur geschriebenen Dauer](#kapitel-3) |
-| Welche Zusammenhänge beschreibt das Modell für Stimmen, Register und Seiten? | [Kapitel 4 · Vom Quellereignis zum Notenbild](#kapitel-4) und [Kapitel 6 · Formeln](#kapitel-6) |
-| Was wurde mit welchen Stücken geprüft? | [Korpusprüfung](#kapitel-9) · [Notenbeispiele und Druckvorlagen](examples/README.md#aktuelle-referenzen) |
-| Woran ließe sich als Nächstes arbeiten? | [Kapitel 10 · Nächste mathematische Vorhaben](#kapitel-10) |
+[Notendauern](#kapitel-3) · [Verfahren](#kapitel-4) · [Formeln](#kapitel-6) ·
+[Korpusprüfung](#kapitel-9) · [Notenbeispiele und Druckvorlagen](examples/README.md#aktuelle-referenzen) ·
+[Nächste Vorhaben](#kapitel-10) · [Chromatische Schreibungen](#kapitel-6-9-3)
 
 <a name="kapitel-1"></a>
 <a name="wie-die-aussagen-zu-lesen-sind"></a>
@@ -91,7 +89,7 @@ Hochgestellte Ziffern führen von einer Aussage zu ihrer Fundstelle in [Kapitel 
 | Entscheidet | Ein bestehender fachlicher Owner kann das Ergebnis unter seinen weiteren Bedingungen für eine Auswahl oder Materialisierung verwenden. Nicht jede Auswertung wird übernommen. |
 | Misst / prüft | Liefert Beobachtungen, Gegenbeispiele oder eine Prüfung; erhält dadurch keine musikalische Schreibbefugnis. |
 | Technische Erhaltung | Verändert Aufwand oder Aufbewahrung unter einem Äquivalenznachweis, ohne eine neue musikalische Präferenz einzuführen. |
-| Entwurf | Beschreibt die geplante Gesamtregel. Bereits umgesetzte oder geprüfte Teile sind an ihrem jeweiligen Beleg erkennbar. |
+| Geplante Regel | Beschreibt die vorgesehene Gesamtregel. Die jeweiligen Belege weisen aus, welche Teile umgesetzt oder geprüft sind. |
 
 `UNKNOWN`, eine unvollständige Suche und eine bewiesene Unzulässigkeit sind unterschiedliche Ergebnisse. Fehlende Information wird weder zu Nullkosten noch zu einer Erlaubnis. „Optimal“ bedeutet höchstens optimal im ausdrücklich gebundenen Modell und Suchraum.
 
@@ -126,7 +124,7 @@ Die SchlopfFormel fasst den Zulässigkeitsnachweis zusammen. SSC erfasst die Not
 
 ### 2.1a SchlopfKopfFormel für allgemeine Notationsentscheidungen
 
-Der Entwurf beschreibt, wann EtuSchlopf einen Vorschlag für eine Änderung im Notenbild übernehmen kann. Eine Regel $r$ legt ihren musikalisch relevanten Kontext $\pi_r(s)$ vorab fest. Finden sich dieselben Merkmale und Beziehungen in einer anderen Situation wieder, überträgt sich die Entscheidung über ihre Entsprechung $\psi$.
+Die SchlopfKopfFormel beschreibt die geplante Auswahlregel für Änderungen im Notenbild. Eine Regel $r$ legt ihren musikalisch relevanten Kontext $\pi_r(s)$ vorab fest. Finden sich dieselben Merkmale und Beziehungen in einer anderen Situation wieder, überträgt sich die Entscheidung über ihre Entsprechung $\psi$.
 
 ```math
 D_r(s)=d_r\bigl(\pi_r(s)\bigr),\qquad D_r(t)=\psi_*\bigl(D_r(s)\bigr).
@@ -193,11 +191,13 @@ Quelle: [pianistic_symbolic_capability_reachability.rs](../src/audit_only/pianis
 
 ### 3.1 Das Zeitraster einer freien Einspielung
 
-Die WAV-Aufnahme stützt die zeitliche Zuordnung zur MIDI-Einspielung. Wenn der direkte MIDI-Import kein geeignetes Raster liefert, sucht EtuSchlopf einen von den Anschlüssen, Wiederholungen und dem örtlichen Puls getragenen Taktverlauf. Mehrdeutige Taktarten oder eine unzureichende Übereinstimmung mit dem Audio können die Übernahme verhindern. Im Notenplan entsprechen 96 Einheiten einer Viertelnote. Für wiederkehrende Passagen vergleicht das Programm die Mengen absoluter MIDI-Tonnummern mit Jaccards Koeffizienten. Die lokale Folgenausrichtung folgt dem Prinzip von Smith und Waterman.<a name="beleg-3-1-wiederholungen"></a><sup><a href="#quelle-jaccard">[2]</a> <a href="#quelle-smith">[3]</a></sup> [Automatische Zeitplanung](../src/free_performance_timing.rs) · [Einbindung in den Projektlauf](../src/pipeline_shards/pipeline_orchestrator_project_setup_stages.rs)
+Wenn der direkte MIDI-Import kein geeignetes Raster liefert und keine explizite Notationszeitkarte vorliegt, sucht EtuSchlopf einen durch die MIDI-Einsätze, ihre Anschlüsse und Wiederholungen sowie den örtlichen Puls belegten Taktverlauf. Der freie Pfad berechnet daraus mit und ohne WAV dieselben Notationspositionen und Dauern. Bei zugeordneter WAV prüft EtuSchlopf die zeitliche Übereinstimmung und die akustische Evidenz für vollständig leise Anschlaggruppen. Mehrdeutige MIDI-Evidenz oder ein fehlgeschlagener Audioabgleich können die Übernahme verhindern. Bei erfolgreicher Ableitung bleiben die vollständig leisen Gruppen Wiedergabeereignisse. Fehlt die WAV, weist der Bericht sie als akustisch unbestätigt aus.
+
+Im Notenplan entsprechen 96 Einheiten einer Viertelnote. Für wiederkehrende Passagen vergleicht das Programm die Mengen absoluter MIDI-Tonnummern mit Jaccards Koeffizienten. Die lokale Folgenausrichtung folgt dem Prinzip von Smith und Waterman.<a name="beleg-3-1-wiederholungen"></a><sup><a href="#quelle-jaccard">[2]</a> <a href="#quelle-smith">[3]</a></sup> [Automatische Zeitplanung](../src/free_performance_timing.rs) · [Einbindung in den Projektlauf](../src/pipeline_shards/pipeline_orchestrator_project_setup_stages.rs)
 
 Für einen möglichen Puls glättet die Zeitplanung gemessene Einsatzabstände mit Gauß-Kernen. Die beiden Kurven über jeweils zwei und drei Intervalle entsprechen bei fester Bandbreite bis auf einen Faktor einer Kerndichteschätzung.<a name="beleg-3-1-pulssuche"></a><sup><a href="#quelle-parzen">[14]</a></sup> Bei der Auftaktwahl vergleicht das Programm geglättete Anteile von Basswechseln nach der Laplace-Regel.<a name="beleg-3-1-auftakt"></a><sup><a href="#quelle-laplace">[15]</a></sup>
 
-Angenommen, zwei benachbarte Gruppen setzen in der Aufnahme bei den Zeiten $t_a,t_b$ ein. Ihre bereits gewählten Positionen im Notenraster seien $q_a,q_b$. Lässt der Pianist eine Taste zum Zeitpunkt $r$ dazwischen los, ergibt die örtliche lineare Zeitabbildung
+Angenommen, zwei benachbarte MIDI-Anschlaggruppen setzen bei den Zeiten $t_a,t_b$ ein. Ihre bereits gewählten Positionen im Notenraster seien $q_a,q_b$. Lässt der Pianist eine Taste zum Zeitpunkt $r$ dazwischen los, ergibt die örtliche lineare Zeitabbildung
 
 ```math
 q(r)=q_a+(q_b-q_a)\frac{r-t_a}{t_b-t_a},\qquad t_a\le r\le t_b.
@@ -220,7 +220,7 @@ Die Position passt exakt, wenn $q$ zu den für diese Taktart zugelassenen Teilun
 
 ### 3.2 Folgeeinsatz oder Akkordende
 
-Im WAV-gestützten Ableitungspfad vergleicht das Modell für jeden regulären Anschlag $i$ mögliche Folgeeinsätze $j$. Die Kosten $c_{ij}$ bewerten unter anderem das Verhältnis von beobachteter Dauer zum Abstand der Einsätze, den Tonhöhenabstand und die Notierbarkeit. Zusätzliche freie Spalten erlauben ein eigenes Ende. Jeder reale Folgeeinsatz steht höchstens einmal zur Verfügung. Für die gewählten Zuordnungen $x_{ij}$ gilt
+Im freien Ableitungspfad vergleicht das Modell für jeden regulären MIDI-Anschlag $i$ mögliche Folgeeinsätze $j$. Die Kosten $c_{ij}$ bewerten unter anderem das Verhältnis von beobachteter Dauer zum Abstand der Einsätze, den Tonhöhenabstand und die Notierbarkeit. Zusätzliche freie Spalten erlauben ein eigenes Ende. Jeder reale Folgeeinsatz steht höchstens einmal zur Verfügung. Für die gewählten Zuordnungen $x_{ij}$ gilt
 
 ```math
 \min_x \sum_{i,j}c_{ij}x_{ij},\qquad
@@ -242,7 +242,7 @@ Die passenden Partner mit eigenem Folgeeinsatz müssen sich über das geschriebe
 
 #### 3.2a Ende am Folgeeinsatz derselben Linie
 
-Der direkte MIDI-Pfad leitet den Ausgangsnotenwert $d_0(i)$ aus der Tastendauer und dem örtlichen Puls ab. Die folgende Verkürzungsregel ist ein Modell mit synthetischen Proben. Darin liefert ein belegter Folgeeinsatz $j$ derselben Linie einen früheren Endpunkt im Notenraster. Die musikalische Bindung stützt sich auf Quellanschläge, Tonhöhen und Tastenloslasszeiten. Halsgruppen, Darstellungsrollen und MusicXML-Stimmnummern liegen außerhalb dieser Entscheidung. [Direkte MIDI-Dauerableitung](../src/inferred_performance_timing.rs) · [Pfadwahl](../src/pipeline_shards/pipeline_orchestrator_project_setup_stages.rs#L355)
+Der direkte MIDI-Pfad leitet den Ausgangsnotenwert $d_0(i)$ aus der Tastendauer und dem örtlichen Puls ab. Die folgende Verkürzungsregel ist ein Modell mit synthetischen Proben. Darin liefert ein belegter Folgeeinsatz $j$ derselben Linie einen früheren Endpunkt im Notenraster. Die musikalische Bindung stützt sich auf Quellanschläge, Tonhöhen und Tastenloslasszeiten. Halsgruppen, Darstellungsrollen und MusicXML-Stimmnummern liegen außerhalb dieser Entscheidung. [Direkte MIDI-Dauerableitung](../src/inferred_performance_timing.rs) · [Pfadwahl](../src/pipeline_shards/pipeline_orchestrator_project_setup_stages.rs#L396-L426)
 
 **A1 · Bindung des Folgeeinsatzes.** $F_+(w)$ und $F_-(w)$ sind die besten Kosten vollständiger zulässiger Pläne mit beziehungsweise ohne die Kante $i\to j$ beim Kostenprofil $w$. $W$ enthält die vorab festgelegten Variationen der Kostengewichte, einschließlich der Kosten für ein eigenes Tonende. Die Kante ist unabhängig zu binden und muss in jedem Profil den strikten Abstand einhalten.
 
@@ -374,15 +374,22 @@ Am rechten Rand muss ein belegter Einsatz dieselbe Linie fortsetzen. EtuSchlopf 
 
 ### 6.4 Welche Stimmfortsetzung ist erzwungen?
 
-Die endenden Linien A, B und C sollen je eine andere neue Note aus X, Y und Z erhalten. A kann alle drei erreichen. B und C können jeweils nur Y und Z erreichen. Diese beiden Linien brauchen Y und Z zusammen, also ist A → X erzwungen. B erhält je nach zulässigem Plan Y oder Z. Der endliche Heiratssatz von Philip Hall erklärt diese Belegung.<a name="beleg-6-4-hall"></a><sup><a href="#quelle-hall">[5]</a></sup>
+Drei Linien enden auf A, B und C. An derselben Grenze setzen X, Y und Z ein. A kann jede neue Note erreichen. Die gebundenen Rollen erlauben B und C jeweils Y oder Z. Ein *perfektes Matching* ordnet jeder endenden Linie genau eine neue Note zu und umgekehrt.
 
-Sei $P$ die Menge der zulässigen Stimmpläne und $E(p)$ die Menge der Anschlüsse eines Plans.
+| Zulässige Paarung | Anschluss von A | Anschluss von B | Anschluss von C |
+|---|---|---|---|
+| 1 | X | Y | Z |
+| 2 | X | Z | Y |
+
+B und C schöpfen mit Y und Z ihre gemeinsame Nachbarmenge aus. Damit ist A → X erzwungen, wie der endliche Heiratssatz von Philip Hall zeigt.<a name="beleg-6-4-hall"></a><sup><a href="#quelle-hall">[5]</a></sup> Die Tabelle belegt beide Fortsetzungen für B. Überspannt eine Note mehrere Einsätze, gelten die Zeit- und Randbedingungen der ganzen Passage für denselben Plan.
+
+Sei $P$ die Menge aller im lokalen Modell zulässigen Stimmpläne und $E(p)$ die Menge der darin realisierten Anschlüsse. Für eine Beziehung $e$ gilt
 
 ```math
 e\text{ ist im Modell erzwungen}\quad\Longleftrightarrow\quad P\ne\varnothing\ \land\ \forall p\in P:\ e\in E(p).
 ```
 
-Die lokale Suche hält die Umgebung fest und prüft Zeit, Rollen, Pausen, Verbindungen und gebundene Randnachbarn. Für einen Zwang braucht sie einen zulässigen Plan mit dem Anschluss und eine abgeschlossene Suche ohne Gegenplan. Zwei gegensätzliche Zeugen genügen bei Mehrdeutigkeit. Eine leere Lösungsmenge oder ein ausgeschöpftes Budget lässt den Zwang offen. Der Suchkern verwirft widersprüchliche Teilpläne per Backtracking.<a name="beleg-6-4-suche"></a><sup><a href="#quelle-backtrack">[8]</a></sup> [Suchkern und synthetische Gegenprobe](../src/structural_write_authority/exact_voice_passages.rs) · [Modellgrenzen](selector_derivation_contract_exact_voice_passages.md)
+Die lokale Suche hält die Umgebung fest und prüft für zwei gebundene Noten beide Belegungen, im selben oder in verschiedenen Ausgabekanälen. Sie berücksichtigt notierte und klingende Zeit, Rollen, Pausen, vorhandene Verbindungen und gebundene Randnachbarn. Zwei gegensätzliche Zeugen belegen Mehrdeutigkeit. Zwang verlangt einen positiven Zeugen und den vollständigen Ausschluss von Gegenplänen. Bei leerer Lösungsmenge oder ausgeschöpftem Suchbudget bleibt der Zwang offen. Backtracking erweitert Teilpläne und kehrt bei einem Widerspruch zum letzten Entscheidungspunkt zurück.<a name="beleg-6-4-suche"></a><sup><a href="#quelle-backtrack">[8]</a></sup> [Suchkern und synthetische Gegenprobe](../src/structural_write_authority/exact_voice_passages.rs) · [Modellgrenzen](selector_derivation_contract_exact_voice_passages.md)
 
 <a name="kapitel-6-5"></a>
 <a name="notationszeit-haltebögen-und-handzuordnung"></a>
@@ -489,25 +496,25 @@ In Chopin p02, Takt 9 belegt die Folge Fis-Dur über Cis, H7 und E-Dur drei Schr
 
 #### 6.9.2 Diatonische Schreibung aus der Vorzeichnung
 
-Cis und Des liegen auf derselben Klaviertaste. In Schuberts Deutschem Tanz in As-Dur gehört Des zur Tonleiter. Für diesen Ton ergibt sich der Buchstabe D direkt aus den vier ♭ der Vorzeichnung. In Takt 4 steht Des. [Stück und Druckvorlage](examples/README.md#schubert--deutscher-tanz-as-dur-d-783-nr-15-aufführung-p18) · [Prüfbeleg zur Tonschreibung](evidence/tonschreibung.md)
+Cis und Des liegen auf derselben Klaviertaste. Schuberts Deutscher Tanz in As-Dur verwendet hier Des, weil es zur Tonleiter gehört. [Stück und Druckvorlage](examples/README.md#schubert--deutscher-tanz-as-dur-d-783-nr-15-aufführung-p18) · [Prüfbeleg](evidence/tonschreibung.md#des-im-schubert-beispiel)
 
-Für die MIDI-Tonhöhe $m$ sei $n_s$ die Tonklasse des Stammtons $s$ und $a_k(s)$ seine Veränderung durch die geltende Vorzeichnung $k$ in Halbtönen. Unter den sieben Stammtönen sucht EtuSchlopf denjenigen, für den gilt
+Für die MIDI-Tonhöhe $m$ sei $n_s$ die Tonklasse des Stammtons $s$ und $a_k(s)$ seine Veränderung durch die gebundene Vorzeichnung $k$ in Halbtönen. EtuSchlopf sucht unter den sieben Stammtönen denjenigen, für den gilt
 
 ```math
 (n_s+a_k(s))\bmod 12 = m\bmod 12.
 ```
 
-Für jede der sieben diatonischen Tonklassen ist der Buchstabe eindeutig. Die Regel setzt voraus, dass die Vorzeichnung an diesem Anschlag feststeht. Der erste Notationsschritt übernimmt die Schreibung für den ursprünglichen Anschlag und seine belegten Haltefortsetzungen. Bei einer offenen Tonartgrenze oder einem widersprechenden lokalen Schreibziel bleibt die bisherige Schreibung erhalten. [Berechnung von Buchstabe, Vorzeichen und Oktave](../src/model/key_spelling.rs) · [Geltungsbereich der Regel](selector_derivation_contract_bound_key_diatonic_spelling.md)
+Für jede diatonische Tonklasse ist der Buchstabe eindeutig. EtuSchlopf bindet die Schreibung an den ursprünglichen Anschlag und seine belegten Haltefortsetzungen. Bei offener Vorzeichnung oder Konflikt mit einer belegten lokalen Schreibweise gilt die bisherige Fassung. [Buchstabe, Vorzeichen und Oktave im Programm](../src/model/key_spelling.rs) · [Geltungsbereich der Regel](selector_derivation_contract_bound_key_diatonic_spelling.md)
 
 <a name="kapitel-6-9-3"></a>
 
 #### 6.9.3 Chromatische Schreibung im Quintenvergleich
 
-Für einen Ton außerhalb der diatonischen Skala lässt die Vorzeichnung mehrere Schreibungen zu. Für die erste MusicXML-Fassung lassen sich zwei Schreibregeln vergleichen. Auf der Quintenachse liegen F, C, G, D, A, E und H auf den Positionen $-1$ bis $5$. Ein Kreuz verschiebt einen Buchstaben um sieben Positionen nach rechts, ein ♭ um sieben nach links. Zählt $k$ die Kreuze positiv und die ♭ negativ, liegen die sieben diatonischen Schreibungen im Intervall $[k-1,k+5]$ mit Mitte $k+2$.
+Der Quintenvergleich wertet die erste MusicXML-Fassung aus. Auf der Quintenachse liegen F, C, G, D, A, E und H auf den Positionen $-1$ bis $5$. Ein Kreuz verschiebt einen Buchstaben um sieben Positionen nach rechts, ein ♭ um sieben nach links. Zählt $k$ die Kreuze positiv und die ♭ negativ, liegen die diatonischen Schreibungen im Intervall $[k-1,k+5]$ mit Mitte $k+2$.
 
-Die Regel $R$ sucht für dieselbe klingende Tonhöhe die Quintenposition mit dem kleinsten Abstand zu dieser Mitte. Bei Gleichstand bleibt die vorhandene Schreibung. Die engere Variante $R'$ erlaubt ausschließlich den Wechsel zwischen einfachem Kreuz und einfachem ♭. Würde sie vor einem möglichen absteigenden Halbton ein Kreuz setzen, verlangt sie zusätzlich ein bereits belegtes harmonisches Ziel mit genau dieser Schreibung.
+Die Regel $R$ sucht für dieselbe MIDI-Tonhöhe die Quintenposition mit dem kleinsten Abstand zur Mitte. Bei Gleichstand, offener Vorzeichnung, ungebundenem Anschlag oder nötigem Doppelvorzeichen gilt die vorhandene Schreibung. Die Variante $R'$ beschränkt den Vorschlag auf den Wechsel zwischen einfachem Kreuz und einfachem ♭. Vor einem möglichen absteigenden Halbton an der nächsten Einsatzstelle derselben geschriebenen Stimme und Notenzeile setzt sie ein Kreuz nur bei einem eindeutig übereinstimmenden harmonischen Ziel aus dem Laufbericht.
 
-In 15 Partituren schlägt $R$ an 174 Anschlägen eine Änderung vor, $R'$ an 169. Die fünf zusätzlichen Vorschläge würden C als His der nächsttieferen geschriebenen Oktave darstellen. Die Klaviertaste bleibt dabei dieselbe. Welche Schreibung dem musikalischen Zusammenhang besser entspricht, braucht einen eigenen melodischen oder harmonischen Beleg. [Auswertung je Partitur und synthetische Gegenproben](evidence/tonschreibung.md)
+Im Windows-Vollkorpus r2096 schlägt $R$ 174 Änderungen vor, $R'$ 169. Die fünf zusätzlichen Vorschläge schreiben C als His der nächsttieferen geschriebenen Oktave. Die MIDI-Tonhöhe bleibt gleich. Für eine Übernahme in den Satzlauf braucht jede Änderung einen melodischen oder harmonischen Beleg. [Auswertung je Partitur und synthetische Gegenproben](evidence/tonschreibung.md)
 
 <a name="kapitel-6-10"></a>
 <a name="separater-schlüsselplan-und-gemeinsamer-registerkurs-sind-verschiedene-zielfunktionen"></a>
@@ -685,7 +692,7 @@ Bei freien Einzelköpfen mit eindeutiger Drucklage bestimmt die Mittellinie die 
 
 Zwei freie Einzelköpfe mit gleichem notiertem Intervall können auf derselben Zeile je einen eigenen Hals erhalten, wenn sie zu verschiedenen Stimmen gehören, ihre Höhen eindeutig geordnet sind und keine weitere Gruppe überlappt. Der obere Kopf weist nach oben, der untere nach unten. Bei gleicher Höhe oder unklarer Rollenbindung bleibt die vorhandene Darstellung. Ist ein Kopf Teil einer Haltekette, muss die ganze Kette belegt sein. Ihre anderen Fragmente behalten die Richtung aus ihrem eigenen Stimmenkontext. [Vertrag für gleichzeitige Einzelköpfe](selector_derivation_contract_simultaneous_stem_pair_implementation.md)
 
-Im Auftakt von Schuberts Deutschem Tanz D 783 Nr. 15 zeigen der Hals des C und der seiner angebundenen Fortsetzung nach unten. [Schubert und seine Druckvorlage](examples/README.md#schubert--deutscher-tanz-as-dur-d-783-nr-15-aufführung-p18)
+Im Auftakt von Schuberts Deutschem Tanz D 783 Nr. 15 zeigen die Hälse des C und seiner angebundenen Fortsetzung nach unten. [Befund in der Render-MusicXML](evidence/tonschreibung.md#des-im-schubert-beispiel)
 
 #### Belege zu 6.19
 
@@ -746,7 +753,7 @@ Der Korpusnachweis unterscheidet zwischen einer beobachteten Render-Materialisie
 
 ## 8 Stimmfortsetzungen prüfen
 
-Zwei zeitlich gebundene Noten können denselben Ausgabekanal belegen, wenn eine zulässige Stimmzuordnung beide verbindet. [Kapitel 6.4](#kapitel-6-4) erklärt, wann dieser Anschluss erzwungen ist. Die musikalische Regel prüft, ob sie den Anschluss übernehmen kann und dabei die bereits gebundenen Verbindungen erhält. [Zulassungsregel](selector_derivation_contract_exact_voice_passages.md)
+Zwei zeitlich gebundene Noten können denselben Ausgabekanal belegen, wenn eine zulässige Stimmzuordnung beide verbindet. Die Gegenprobe und ihre Beweisgrenzen stehen in [Kapitel 6.4](#kapitel-6-4). Die zuständige musikalische Regel prüft die Übernahme und den Erhalt bereits gebundener Anschlüsse. [Suchraum und Prüfung positiver Zeugen](selector_derivation_contract_exact_voice_passages.md)
 
 <a name="kapitel-9"></a>
 <a name="korpusprüfung-und-grenzen"></a>
@@ -754,6 +761,13 @@ Zwei zeitlich gebundene Noten können denselben Ausgabekanal belegen, wenn eine 
 ## 9 Korpusprüfung und Grenzen
 
 Der Korpus umfasst 15 Partituren mit 58 PDF-Seiten. Beim Prüflauf werden MusicXML und Druckausgabe für jedes Stück erfasst. Im musikalischen Referenzvergleich zählen zusätzlich Einsatz, Tonhöhe, geschriebene Dauer und Notation. [Stücke und Druckquellen](examples/README.md#notenbilder)
+
+Im r2097-Beleg bezeichnet `main` mit Fermaten den damaligen Commit
+`32338bd` mit dem FNV-1a-64-Wert `a7925ba3098e14d1`. Der Release-Tag für
+den Windows-Download hält die separat geprüfte Mathe-Fassung mit dem
+Wert `361fa44c478a8adf` fest.
+[Fassung mit Fermaten](https://github.com/Funcry241/EtuSchlopf/blob/32338bd313eef49cab4f10f6db491c37be458bf1/docs/MATHEMATIK.md) ·
+[Beleg am r2097-Release-Tag](https://github.com/Funcry241/EtuSchlopf/blob/v0.10.1839-r2097-windows-preview/docs/evidence/r2097/README.md#mathe-datei-im-öffentlichen-checkout)
 
 <a name="kapitel-9-1"></a>
 
@@ -776,7 +790,11 @@ Welche Anschlüsse bleiben bei verändertem Tempo und veränderter Artikulation 
 
 ### 10.2 Stimme und Hand über eine Passage
 
-Welche Stimmfortsetzungen und Handzuordnungen kommen in jedem zulässigen gemeinsamen Plan vor? [Prüfung lokaler Stimmfortsetzungen](#kapitel-6-4)<a name="beleg-10-2-stimmen"></a><a name="beleg-10-2-satz"></a><a name="beleg-10-2-matching"></a><a name="beleg-10-2-zertifikate"></a><sup> <a href="#quelle-cluster-and-separate">[37]</a> <a href="#quelle-engravinggnn">[38]</a> <a href="#quelle-openai-113">[41]</a> <a href="#quelle-koops">[18]</a> <a href="#quelle-flippo-sidorov">[19]</a></sup>
+Offen ist, welche Stimmfortsetzungen erhalten bleiben, wenn die Handzuordnung über eine ganze Passage mitgeprüft wird.
+
+Für Anschlüsse im zeitlichen Belegungsgraphen sollen die Nachweise aus [Kapitel 6.4](#kapitel-6-4) als prüfbare Zertifikate vorliegen. Koops und Mitautoren behandeln Nachweise für Optimalität und Unlösbarkeit in der pseudo-booleschen Optimierung, Flippo, Sidorov und Mitautoren in Constraint-Programmen.<a name="beleg-10-2-zertifikate"></a><sup><a href="#quelle-koops">[18]</a> <a href="#quelle-flippo-sidorov">[19]</a></sup>
+
+Foscarin, Karystinaios und ihre Mitautoren unterscheiden Akkordzugehörigkeit, Stimmfortsetzung und Notensystem.<a name="beleg-10-2-stimmen"></a><sup><a href="#quelle-cluster-and-separate">[37]</a></sup> Eine Folgearbeit betrachtet mehrere Satzentscheidungen gemeinsam.<a name="beleg-10-2-satz"></a><sup><a href="#quelle-engravinggnn">[38]</a></sup> Das OpenAI-Manuskript approximiert die Anzahl perfekter Matchings.<a name="beleg-10-2-matching"></a><sup><a href="#quelle-openai-113">[41]</a></sup> Für einzelne Linien ist entscheidend, welche Kanten alle zulässigen Pläne gemeinsam haben.
 
 <a name="kapitel-10-3"></a>
 
@@ -815,7 +833,7 @@ Können weitere ursprüngliche Pausenträger die Ersetzung durch neutrale Cursor
 
 Standardverfahren bleiben Standardverfahren: dynamische Programmierung, lexikografische Ordnung, Intervallgraphen, Färbung, Nichtdominanz, rationale Arithmetik, quadratische Kosten, Spektralrekurrenzen, Deskriptivstatistik und Hashfunktionen wurden nicht für EtuSchlopf erfunden.
 
-Unser Eigenanteil liegt in den musikalischen Modellen, dem Zusammenspiel der Bedingungen, den gebundenen Owner-Übergängen und den gewählten Prioritäten. Die Projektbegriffe benennen solche Zusammenstellungen. Weder deren wissenschaftliche Neuheit noch die Behauptung „so gibt es das sonst nirgends“ ist hier nachgewiesen.
+EtuSchlopfs Eigenanteil liegt in den musikalischen Modellen, dem Zusammenspiel der Bedingungen, den gebundenen Owner-Übergängen und den gewählten Prioritäten. Die Projektbegriffe benennen diese Zusammenstellungen.
 
 Die Quellenziffern führen zum jeweiligen Beitrag. So lässt sich etwa die optimale Zuordnung in [Kapitel 3.2](#kapitel-3-2) bis zu den Arbeiten von Kuhn und Munkres zurückverfolgen.<a name="beleg-11-eigenanteil"></a><sup><a href="#quelle-zuordnung">[4]</a></sup> Die dort verlinkte Implementierung zeigt, wie EtuSchlopf gespielte Dauer, Abstand der Einsätze und Tonhöhenabstand in der Zuordnung bewertet.
 
@@ -824,7 +842,7 @@ Die Quellenziffern führen zum jeweiligen Beitrag. So lässt sich etwa die optim
 
 ## 12 Quellen
 
-Jeder Eintrag nennt den Beitrag der Quelle zur verlinkten Aussage. Die Pfeile führen zu den einzelnen Verwendungen. Für Messwerte und Regeln des Programms sind die zugehörigen Projektnachweise angegeben.
+Die Einträge erläutern den Beitrag der Quellen und verlinken die Projektnachweise für Messwerte und Regeln.
 
 <a name="kapitel-12-1"></a>
 <a name="mathematische-und-algorithmische-grundlagen"></a>
@@ -889,7 +907,7 @@ Jeder Eintrag nennt den Beitrag der Quelle zur verlinkten Aussage. Die Pfeile f�
 
 <a name="quelle-hegazy"></a>**[24]** Wael A. Hegazy und John S. Gourlay, *Optimal Line Breaking in Music*, Ohio State University, Forschungsbericht OSU-CISRC-8/87-TR33 (August 1987). Die Arbeit überträgt den globalen Umbruch auf die Verteilung musikalischer Abschnitte auf Notensysteme. EtuSchlopfs Kosten und Gleichstandsregeln stehen in Kapitel 6.13. [Bibliografischer Nachweis der University of Illinois](https://courses.grainger.illinois.edu/ece402/webECE402-Readings.pdf) · [Darstellung bei Renz, Abschnitt 4.5.2](https://tuprints.ulb.tu-darmstadt.de/265/1/kai_renz_diss.pdf) · [↑ 6.13](#beleg-6-13-systeme) · [↑ 4](#beleg-4-verfahren-26)
 
-<a name="quelle-renz"></a>**[25]** Kai Renz, *Algorithms and Data Structures for a Music Notation System based on GUIDO Music Notation*, Dissertation, TU Darmstadt (2002), Abschnitte 4.5.2 und 4.5.3, ab S. 100 und 109. Renz erweitert den optimalen Systemumbruch um die Seitenfüllung. Sein Modell bietet einen fachlichen Vergleich für EtuSchlopfs begrenzte gemeinsame Planung und für den Entwurf der Schlöpfchen-Formel. [Dissertation im Original](https://tuprints.ulb.tu-darmstadt.de/265/1/kai_renz_diss.pdf) · [↑ 2.2](#beleg-2-2-umbruch) · [↑ 6.13](#beleg-6-13-seiten) · [↑ 4](#beleg-4-verfahren-37)
+<a name="quelle-renz"></a>**[25]** Kai Renz, *Algorithms and Data Structures for a Music Notation System based on GUIDO Music Notation*, Dissertation, TU Darmstadt (2002), Abschnitte 4.5.2 und 4.5.3, ab S. 100 und 109. Renz erweitert den optimalen Systemumbruch um die Seitenfüllung. Sein Modell bietet einen fachlichen Vergleich für EtuSchlopfs begrenzte gemeinsame Planung und für die geplante Schlöpfchen-Formel. [Dissertation im Original](https://tuprints.ulb.tu-darmstadt.de/265/1/kai_renz_diss.pdf) · [↑ 2.2](#beleg-2-2-umbruch) · [↑ 6.13](#beleg-6-13-seiten) · [↑ 4](#beleg-4-verfahren-37)
 
 <a name="quelle-lilypond"></a>**[26]** LilyPond-Projekt, *LilyPond Notation Reference 2.26*, Abschnitt *Page breaking* (2026). Das Handbuch zeigt, wie sich die Verteilung der Takte auf Systeme und der Systeme auf Seiten gemeinsam bewerten lässt. Das ist eine technische Referenz für EtuSchlopfs Umbruchplanung. Han-Wen Nienhuys und Jan Nieuwenhuizen sind die Hauptautoren des Gesamtprojekts. [Handbuch](https://lilypond.org/doc/v2.26/Documentation/notation/page-breaking) · [Projektmitwirkende](https://lilypond.org/doc/v2.26/Documentation/web/authors) · [↑ 10.3](#beleg-10-3-lilypond)
 
@@ -948,3 +966,14 @@ Jeder Eintrag nennt den Beitrag der Quelle zur verlinkten Aussage. Die Pfeile f�
 <a name="quelle-beams"></a>**[47]** EtuSchlopf, *Ursprüngliche Gegenstimmen und verbundene Primärbalkenpaare*. Die Rücklesung identifiziert die beiden Endnoten jeder Verbindung vor und nach einem Stimmenwechsel. [Rücklesung](../src/structural_write_authority/primary_beam_pair_readback.rs) · [↑ 6.3](#beleg-6-3-balken)
 
 <a name="quelle-speicher"></a>**[48]** EtuSchlopf, *Speicherabschätzung für den parallelen Korpuslauf*. Die Konstanten für Reserve, Prozess und Worker stammen aus der Projektplanung. [Berechnung und Voraussetzungen](../src/pipeline_shards/corpus_memory_capacity.rs) · [↑ 6.15](#beleg-6-15-speicher) · [↑ 4](#beleg-4-verfahren-38)
+
+<a name="fermate"></a>
+
+<details>
+<summary>Am Rand des Rechenblatts</summary>
+
+**B – A – C – H.** Auf der mittleren Linie im Violinschlüssel sitzt das H. Das Be macht beim ersten Ton ein B daraus. Beim letzten hebt das Auflösungszeichen das Be wieder auf.
+
+Der Otter schreibt die drei Tonschritte in Halbtönen darunter: **−1, +3, −1**. Spiel sie von einem beliebigen anderen Ton aus. Die kleine Melodie zieht mit, der Name bleibt hier. [Unter der Klavierbank liegt noch etwas.](../README.md#fermate)
+
+</details>

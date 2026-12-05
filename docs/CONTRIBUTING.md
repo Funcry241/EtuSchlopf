@@ -44,9 +44,11 @@ Der gepflegte Produktablauf läuft unter Windows aus der Projektwurzel:
 .\run.cmd --all
 ```
 
-Der erste Befehl verarbeitet das eigene WAV-/MIDI-Paar; der zweite alle erkannten
-Paare. Das ursprüngliche Evaluationskorpus wird nicht mitgeliefert. Ein frischer
-Checkout ohne eigene Eingaben kann deshalb keinen solchen Korpuslauf liefern.
+Der erste Befehl verarbeitet ein MIDI-Projekt. Eine gleichnamige WAV derselben
+Einspielung kann im Projektordner liegen. Der zweite Befehl startet den Korpuslauf.
+Der Windows-Vollkorpus ist mit MIDI und WAV geprüft. Das ursprüngliche
+Evaluationskorpus wird nicht mitgeliefert. Ein frischer Checkout ohne eigene
+Eingaben kann deshalb keinen solchen Korpuslauf liefern.
 Andere Plattformen werden hier nicht als vollständig unterstützter Produktablauf
 zugesagt. Die separaten Python-Diagnosen und ihre Voraussetzungen sind in ihrer
 [eigenen Anleitung](../tools/assistant_diagnostics/README.md) dokumentiert.
@@ -81,3 +83,12 @@ so tun, als sei er bereits ein angenommener Take.
 
 Die Veröffentlichung von GitHub-spezifischen Vorlagen ist im
 [Veröffentlichungsablauf](community/GITHUB_PUBLISHING.md) beschrieben.
+
+<a name="fermate"></a>
+
+<details>
+<summary>Für vier Hände</summary>
+
+Klopfe einen kurzen Rhythmus auf die linke Tischkante. Wer rechts sitzt, übernimmt ihn und hängt einen Schlag an. Die Maus ist inzwischen bei sieben Schlägen. Der Dachs hätte mit einem kürzeren Motiv angefangen.
+
+</details>

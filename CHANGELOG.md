@@ -1,5 +1,13 @@
 # Änderungsprotokoll
 
+## r2097 · 0.10.1839
+
+- Die Windows-Abnahme umfasst 15 Stücke mit 58 PDF-Seiten und 3.444 bestandenen Tests.
+- Im Bericht steht die Legende für Balkenanker einmal vor den jeweiligen Ausgaben für Master und Render. Mehrere Tests teilen sich die Vorbereitung ihrer Eingabedaten.
+- Die Mathematik-Seite erklärt den Beleg für erzwungene Stimmfortsetzungen in §6.4.
+
+[Windows-Vollkorpus](docs/evidence/r2097/README.md) · [Galerie](docs/examples/README.md#notenbilder)
+
 ## r2086 · 0.10.1839
 
 - Der Quellprojekt-Launcher bündelt Partituren, Laufberichte und den Korpusbericht unter `target/etuschlopf_outputs/`. Die Eingabepaare liegen im Projektordner.
@@ -32,3 +40,12 @@
 - Die Zeitplanung entfernt einen leeren Reservetakt am Schluss, wenn die geschriebene Schlusszeit auf dessen Beginn fällt und die vorhandenen Taktartgrenzen gewahrt bleiben. Der Korpusvergleich belegt das für Chopin p02 und Etüde 10.
 
 [Frühere Windows-Prüfbelege](docs/evidence/r2070/README.md) · [Mathematik der Pausenlage](docs/MATHEMATIK.md#kapitel-6-21)
+
+<a name="fermate"></a>
+
+<details>
+<summary>Eine alte Korrektur</summary>
+
+Im Stimmenheft ist ein einziges Zeichen nachgetragen: ein ♮ vor dem letzten Ton. Die Maus spielt die Stelle noch einmal. „Ach, so schreibt er sich!“ [Zum Stimmenheft](docs/examples/README.md#fermate)
+
+</details>

@@ -2,7 +2,7 @@
 
 EtuSchlopf **0.10.1839 r2058** wurde am 29. November 2026 unter Windows mit Schuberts Deutschem Tanz D. 783 Nr. 15 geprüft. Build, Strict Clippy, Strict-Tests und der Gesamtlauf endeten mit Exitcode 0. Das Clippy-Protokoll weist null Warnungen aus. Die Strict-Tests melden 3.345 bestandene und zehn übersprungene Tests. Der Projektbericht weist null Blocker, Warnungen und Hinweise aus.
 
-Master- und Render-MusicXML von Schubert stimmen bytegenau mit dem Windows-Vollkorpus **r2056** überein. Beide PDF-Seiten sind bei 144 dpi pixelgleich. Die Galerie enthält die Dateien des r2056-Vollkorpus. [Galerie](../../examples/README.md#notenbilder) · [Tatsächlich verwendete PDF-Quellen](score-source.tsv) · [Prüfsummen der Galerie](score-sha256.txt)
+Master- und Render-MusicXML von Schubert stimmen bytegenau mit dem Windows-Vollkorpus **r2056** überein. Beide PDF-Seiten sind bei 144 dpi pixelgleich. Die Galerie enthält die Dateien des r2056-Vollkorpus. [Notenbilder im Git-Archiv](https://github.com/Funcry241/EtuSchlopf/tree/ef6835e2c19dd352567f2bfc273fa74ab98ec77e/docs/examples) · [Tatsächlich verwendete PDF-Quellen](score-source.tsv) · [Prüfsummen der Galerie](score-sha256.txt)
 
 ## r2056-Vollkorpus unter Windows
 

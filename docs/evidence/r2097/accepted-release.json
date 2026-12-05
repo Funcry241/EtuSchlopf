@@ -1,0 +1,181 @@
+{
+  "revision": "r2097",
+  "version": "0.10.1839",
+  "accepted_take_sha256": "81735cbe7ed39994b7c32bc6bba9dac28af40887d58f397fd00eaea73b1ae9f5",
+  "acceptance_marker_sha256": "6297ec3586f4ef526c37dc88a78392f3972c355a6841b12a98a092c4f1c61942",
+  "native_snapshot_sha256": "5b7ec8a73e8cb86f1b07f9421c91eaea3f930ae5d0cd4a6fcf5799a109da1013",
+  "assistant_export_sha256": "cea8ed4f089679d249b01f09a6c8083ffd0fdd2a6029fb60d39ec539f10f06ac",
+  "cargo_lock_sha256": "a0178cc691bf26f99e83af20498711117ccb557bccc6d0827e6d5b1c204a6884",
+  "source_file_count": 2386,
+  "windows_acceptance": {
+    "scope": "full_corpus",
+    "date_berlin": "2026-12-04",
+    "platform": "x86_64-pc-windows-msvc",
+    "rustc": "1.98.0",
+    "musescore": "4.7.5",
+    "projects_passed": 15,
+    "projects_total": 15,
+    "pdf_pages": 58,
+    "strict_tests_passed": 3444,
+    "strict_tests_failed": 0,
+    "strict_tests_ignored": 10,
+    "final_exit": 0
+  },
+  "inventory_sha256": "65e9a8b052e4a8808ae34423aeabcea85d1a4d2e70e2db2ab1623d1c105e5b0c",
+  "score_sha256_manifest_sha256": "462d41d613e38d6313b81da2f085a9d4bbace0b9b58a3aeb9cb6a19b7e610939",
+  "score_source_manifest_sha256": "cae304e269edcfb5319be3c852403cf858515802597df60ff9a11bd3935e6ebe",
+  "score_artifacts": {
+    "BWV847_Fuge": {
+      "pdf": "bwv847-fuge-r2097.pdf",
+      "pdf_sha256": "dd087b98064cc497a0c885b5372b35de38f816d22c497d99e0cee9bce37514ed",
+      "pdf_pages": 3,
+      "print_source": "bwv847-fuge-r2097.render.musicxml",
+      "print_source_role": "Render",
+      "print_source_sha256": "00643180116a5bb31ead993dd3138345aa68af3d893d1f6b41f5fba8a03f9f32"
+    },
+    "Chopin_op10_no3_p01": {
+      "pdf": "chopin-op10-no3-p01-r2097.pdf",
+      "pdf_sha256": "3df65e6ea64428d45c00836bd37ef0ad57ea1202bfec159490cd0f23369c871e",
+      "pdf_pages": 1,
+      "print_source": "chopin-op10-no3-p01-r2097.mscx",
+      "print_source_role": "MSCX",
+      "print_source_sha256": "9fe99387cf654b6a79aee01e36429363675da19369eee3e7ef617b6cbdac79be"
+    },
+    "Chopin_op10_no3_p02": {
+      "pdf": "chopin-op10-no3-p02-r2097.pdf",
+      "pdf_sha256": "ae3c8d23d1e4c98fecf287a29d22acf06e17cd08e782bccdbbbb526fe218b06f",
+      "pdf_pages": 1,
+      "print_source": "chopin-op10-no3-p02-r2097.mscx",
+      "print_source_role": "MSCX",
+      "print_source_sha256": "278e3b3c98bc58a90195b349f4ff2f0227b7610e0a32630abdea09694011a5ca"
+    },
+    "Mozart_K331_1st-mov_p01": {
+      "pdf": "mozart-k331-p01-r2097.pdf",
+      "pdf_sha256": "0b1d351d0a14dfedab228426605139146eb24edc215ac8e293422ecb512e82f2",
+      "pdf_pages": 2,
+      "print_source": "mozart-k331-p01-r2097.mscx",
+      "print_source_role": "MSCX",
+      "print_source_sha256": "14cc223776a4a11df4ac39e50b0c42adcb581c3bee6d570cbb9f93932b2c0a88"
+    },
+    "Schubert_D783_no15_p18_Import": {
+      "pdf": "schubert-d783-no15-p18-r2097.pdf",
+      "pdf_sha256": "b1b04b18f314cb831cb42898692e1086bef10ea10cec698f4c192ac011d913e1",
+      "pdf_pages": 2,
+      "print_source": "schubert-d783-no15-p18-r2097.mscx",
+      "print_source_role": "MSCX",
+      "print_source_sha256": "a5586e4079f422eeda275cfbbbda6a344ed1c691079f675e42ba0fc5ce86670b"
+    },
+    "Etüde Nr. 1": {
+      "pdf": "etude-1-r2097.pdf",
+      "pdf_sha256": "6ee4cc651cd135dea9e43576810b177293fc242c47dd07d53cf63ccca2793912",
+      "pdf_pages": 3,
+      "print_source": "etude-1-r2097.musicxml",
+      "print_source_role": "Master",
+      "print_source_sha256": "dc704e03835cf2b988edf7f4b6a4d970bad9b833d1c4261a45469cf052d81700"
+    },
+    "Etüde Nr. 2": {
+      "pdf": "etude-2-r2097.pdf",
+      "pdf_sha256": "33272c7cd12e97f21030d1273d1cd1c17591e1f5502697a58653125ce51eb2f2",
+      "pdf_pages": 5,
+      "print_source": "etude-2-r2097.render.musicxml",
+      "print_source_role": "Render",
+      "print_source_sha256": "f25380f8bd5fca616b2e19cb9755192f1dd80e6f96227a3819874ce18d147bec"
+    },
+    "Etüde Nr. 3": {
+      "pdf": "etude-3-r2097.pdf",
+      "pdf_sha256": "d3c42061d81579235b2a7d8dda763378c1c7e481a8a6363ca6a2baa78c310763",
+      "pdf_pages": 4,
+      "print_source": "etude-3-r2097.render.musicxml",
+      "print_source_role": "Render",
+      "print_source_sha256": "2a035dde5e3cb98ba1f77834bd2c1347a1b43a37a36fda938839fc51f35f19f2"
+    },
+    "Etüde Nr. 4": {
+      "pdf": "etude-4-r2097.pdf",
+      "pdf_sha256": "3939b0cdce508e8db352303210eb3d52ba905f4213337266e3d036d5017ad05f",
+      "pdf_pages": 3,
+      "print_source": "etude-4-r2097.render.musicxml",
+      "print_source_role": "Render",
+      "print_source_sha256": "58fa58f6d373a0330766886fb3a4b73369aa0ca4ba109aed54c8fdd25c3625c7"
+    },
+    "Etüde Nr. 5": {
+      "pdf": "etude-5-r2097.pdf",
+      "pdf_sha256": "de9b5e49e1b37ce2dc1c599b795703cab9e3f99bf65f17325153be8d0cac9837",
+      "pdf_pages": 6,
+      "print_source": "etude-5-r2097.render.musicxml",
+      "print_source_role": "Render",
+      "print_source_sha256": "509f3add0235318a2606d71cec95f5d0833cac6e0013c05e9676744821424466"
+    },
+    "Etüde Nr. 6": {
+      "pdf": "etude-6-r2097.pdf",
+      "pdf_sha256": "664500c4057a85525c9eec5508091ef18c57e8536169c5d7de2d48406cd8dcbd",
+      "pdf_pages": 6,
+      "print_source": "etude-6-r2097.render.musicxml",
+      "print_source_role": "Render",
+      "print_source_sha256": "26e824f3e6aebf8df9a0451df27ccd88cb1eba33fc1496b0db3e90d7111c4db4"
+    },
+    "Etüde Nr. 7": {
+      "pdf": "etude-7-r2097.pdf",
+      "pdf_sha256": "521d0851f7174df70b0ff7da104925b0486c6ff473e23dcd8c9267b1fc17f35d",
+      "pdf_pages": 6,
+      "print_source": "etude-7-r2097.render.musicxml",
+      "print_source_role": "Render",
+      "print_source_sha256": "19770a970809752de72769daa4f05bd437a91e0c5178a783fdfdea47a3496382"
+    },
+    "Etüde Nr. 8": {
+      "pdf": "etude-8-r2097.pdf",
+      "pdf_sha256": "40e407e261ab127a515830a775c91e6657692981810fd8f8263f95e86a78643b",
+      "pdf_pages": 6,
+      "print_source": "etude-8-r2097.render.musicxml",
+      "print_source_role": "Render",
+      "print_source_sha256": "66903f8c4a2c63c501fb925188926bf0c2ba64cb34e8dbd7ec6540e637ce8a90"
+    },
+    "Etüde Nr. 9": {
+      "pdf": "etude-9-r2097.pdf",
+      "pdf_sha256": "a00b4cfb653c6eb8dae16552c83eac02ff2d2fd955faacd413211daf70083c85",
+      "pdf_pages": 4,
+      "print_source": "etude-9-r2097.render.musicxml",
+      "print_source_role": "Render",
+      "print_source_sha256": "af3b16a54da658e86c1c589f592fd47f4271a4e958e9ae1dca9de1a60157b18d"
+    },
+    "Etüde Nr. 10": {
+      "pdf": "etude-10-r2097.pdf",
+      "pdf_sha256": "e3a588e09e8fc0ff0c605936cb27aa8e5561ea4b269200b17df776253969fe94",
+      "pdf_pages": 6,
+      "print_source": "etude-10-r2097.render.musicxml",
+      "print_source_role": "Render",
+      "print_source_sha256": "56555032758050d686969be8d0cf45704d8a1ffc518bc300091a31c4300f9040"
+    }
+  },
+  "public_musicxml_sha256": {
+    "Chopin_op10_no3_p01": {
+      ".musicxml": "e381f50c7fe4195c152cb2434b40802066b09d263b993c24951b330d4c9e5718",
+      ".render.musicxml": "e2db8f544cfa65b749b8203724d49a959a07b1e4d4e853349c31edd6d10ee9c3"
+    },
+    "Chopin_op10_no3_p02": {
+      ".musicxml": "fd34dd7be746e76e5b3123366f44a239a2a7d7fc949a38a769ee050caa20e11b",
+      ".render.musicxml": "122567eb093ff01754304f3d9e3a698a68be2f79c56f8548434a37ad48ed35e8"
+    },
+    "Mozart_K331_1st-mov_p01": {
+      ".musicxml": "8f58b9f80036ce010a7e72ed3c88ffaa0a0dd7c22e07033098e024a4c23c11d6",
+      ".render.musicxml": "8f58b9f80036ce010a7e72ed3c88ffaa0a0dd7c22e07033098e024a4c23c11d6"
+    }
+  },
+  "public_document_substitutions": {
+    "README.md": "85b94a511488d8af1797021fea659d7b93cb63c553ea4659355284deaa9592d2",
+    "docs/ACCESSIBILITY.md": "050873dfe4ddb588b80f81fad329dcf598ea3b2366b6fd7f22cec56a779de936",
+    "docs/CODE_OF_CONDUCT.md": "475230871b65095ad2fc151c093562f9e2d9b4b0031cf13bf358ce809b1365ea",
+    "docs/CONTRIBUTING.md": "b365c792d91bb4370ac1a665a7e13c46d2597fab3357835b29a10b5b8a151168",
+    "docs/MATHEMATIK-VOLLKORPUS.md": "93b8ef0ba78ac471c86ad88aac5bac2ab6845cc5a46a98d6ddd018120ce59f92",
+    "docs/MATHEMATIK.md": "b9c2b0e0381fd2178531b589d04f26f02ff43e20a5b830eae1ee376870e554a8",
+    "docs/README.md": "8d7ab7b5bf453d839ef8857bdb8ffc6a052f65bdf8e3f8d1541341e86e857c9a",
+    "docs/SECURITY.md": "352764b37f1be00e9cf95dac286dc4772150ff0ab0f91549dbf2762ee658e987",
+    "docs/THIRD_PARTY_NOTICES.md": "932ac0b5c6dd3239b8f63e24023e01cd5c3f4463c60d40d605cbb3896ca3df49",
+    "docs/assistant_memory/050_aktueller_stand.md": "3ac8b4e50f8e9ab51d8ca328efb1876c4a32c11ac558ef8f1191cfad306fe18d",
+    "docs/community/GITHUB_PUBLISHING.md": "443bca2708712c6a21d1c4cbb7b249582bc1eece65609142f40fef0520ed3bf8",
+    "docs/community/repository_description.txt": "82b4d100b110d124deeff8b6b7d5bb58153d5d6bd7b623982f13d040e4ba9c12",
+    "tools/assistant_diagnostics/DIAGNOSE_CHECKLISTE.md": "70de704d478dfd284de5125232ef9fd050cdd423e5a5d53952e1d6930b4f40b5",
+    "tools/assistant_diagnostics/README.md": "ebe56b20e802dc168fcb53db91e99405241c5ff7c77aaabb4c59f1ea6a190b1d",
+    "tools/assistant_diagnostics/engraving_check/README.md": "984da3096a5d988b49f28e73d66c9a722166a77edcf51db482b01b3f6b9ed33d",
+    "tools/satzfix_renderer/README.md": "d648cb905c5009c2dcc6737fb4c810757f3d81617f9e0d2c88f969b3c0bd26b1"
+  }
+}

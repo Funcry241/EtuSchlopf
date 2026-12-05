@@ -769,9 +769,12 @@ fn fixture_owner_input(xml: &str) -> crate::pipeline::JointReadingOwnerInput {
         attack_id: crate::pipeline::SoundingAttackId(i), measure: h.measure,
         onset: h.onset, duration: 1, staff: h.staff, visible: h.visible,
         diatonic: h.diatonic, continuation: h.continuation, source_span: h.span,
+        early_diatonic: None,
+        u1a_c3_span: None,
     }).collect();
     crate::pipeline::JointReadingOwnerInput { source: std::sync::Arc::from(xml), heads,
         groups: Vec::new(), unknown_groups: BTreeMap::new(),
+        opening_tonality: crate::pipeline::SeedOpeningTonality::default(),
         tonal: crate::pipeline::derive_tonal_spelling_decision(xml, &crate::pipeline::parse_atomic_notes(xml)) }
 }
 

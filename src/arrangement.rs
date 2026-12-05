@@ -675,7 +675,10 @@
             HumanPotentialSelection::default()
         };
         let lower_presentation = if preserve_attacks && !bound_source_voices {
-            lower_opening_accompaniment(&metas, &raw_notes, &independent, rhythm_context.beat_duration())
+            lower_opening_accompaniment(
+                &metas, &raw_notes, &independent, rhythm_context.beat_duration(),
+                profile.rhythmic_courses.zip(course_measure.as_deref()),
+            )
         } else {
             BTreeSet::new()
         };
@@ -817,18 +820,40 @@
         raw: &[RawNote],
         independent: &BTreeSet<usize>,
         beat: i64,
+        received_seed: Option<(&MidiSeedRhythmicCourses, &CourseMeasure)>,
     ) -> BTreeSet<usize> {
         let rows = notes.iter().map(|note| {
             let xml = &raw[note.raw_idx].text;
+            let pitch = received_seed.and_then(|(seed, measure)| {
+                original_opening_pitch(seed, measure, note.raw_idx, xml)
+            }).or_else(|| crate::clef_readability_observation::observe_pitch(xml));
             OpeningCourseNote {
                 slot: note.raw_idx, staff: if note.staff == PianoStaff::Right { 1 } else { 2 },
                 voice: &note.voice, start: note.start, duration: note.duration, midi: note.midi,
-                pitch: crate::clef_readability_observation::observe_pitch(xml),
+                pitch,
                 independent: independent.contains(&note.raw_idx), chord: note.is_chord,
                 tied: xml.contains("<tie"), tie_stop: xml.contains("<tie type=\"stop\""),
             }
         }).collect::<Vec<_>>();
         opening_accompaniment_staff_moves(&rows, beat)
+    }
+
+    fn original_opening_pitch(
+        seed: &MidiSeedRhythmicCourses,
+        measure: &CourseMeasure,
+        raw_index: usize,
+        note_text: &str,
+    ) -> Option<crate::clef_readability_observation::ClefPitchObservation> {
+        let source = measure.received_source(raw_index, note_text)?;
+        seed.early_diatonic_spelling(source)?;
+        let pitch = extract_first_text(note_text, "pitch")?;
+        let step = extract_first_text(&pitch, "step")?;
+        let alter = extract_first_text(&pitch, "alter").as_deref().unwrap_or("0").parse::<i32>().ok()?;
+        let octave = extract_first_text(&pitch, "octave")?.parse::<i32>().ok()?;
+        let original = seed.original_diatonic_pitch_for_written(source, (step.as_str(), alter, octave))?;
+        // This is the arrangement owner's input geometry only. The note's
+        // current spelling continues unchanged through the actual writer.
+        crate::clef_readability_observation::observe_written_pitch(original.0, i64::from(original.2))
     }
 
     pub(crate) struct OpeningCourseNote<'a> {

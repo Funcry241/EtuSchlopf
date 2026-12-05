@@ -1,81 +1,67 @@
 # Technische Referenz und Quellenarbeit
 
-Unter Windows wurde **r2067 / 0.10.1839** im Vollkorpus mit
-15 Partituren und 58 PDF-Seiten abgenommen. Strict Clippy lief ohne Warnungen.
-Gegenüber r2064 sind alle 30 Master- und Render-MusicXML-Dateien bytegleich
-und alle 58 PDF-Seiten bei 144 dpi pixelgleich.
-[Windows-Prüfbelege](evidence/r2067/README.md) · [Notenbilder r2067](examples/README.md#notenbilder)
+<a name="windows-abnahme"></a>
 
-Die veröffentlichte Windows-EXE hat den Stand **r2067**. [Windows-Download](../.github/README.md#dein-erstes-stück) · [Prüfnachweis des Downloadpakets](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2067-windows-preview/Windows-Pruefnachweis-r2067.json)
+## Windows-Abnahme des Quellstands
 
-Das Projekt hat zwei eng verbundene Gegenstände:
+Windows nahm **r2109 / 0.10.1839** am 5. Dezember 2026 mit
+`.\run.cmd --take --all` an. Der Lauf endete mit Exitcode 0.
 
-- **Musik:** Ereignisse, Stimmen, Hände, Rhythmus, Pausen, Balken, Register und
-  Layout müssen zu einer lesbaren Klavierdarstellung zusammenfinden.
-- **Entwicklung mit KI:** Vorschläge werden an kausalen Fehlerklassen,
-  Zuständigkeiten, erhaltenen Identitäten und ausführbaren Kontrollen gemessen.
-  Ein plausibler Patch oder ein überzeugender KI-Text reicht nicht als Beleg.
+| Prüfung | Ergebnis |
+| --- | --- |
+| Eingabeform des Vollkorpus | **15 von 15 Projekten mit MIDI und WAV** |
+| Ausgabe | 15 Partituren mit 58 PDF-Seiten |
+| Galerievergleich | 58 von 58 Seiten bei 144 und 300 dpi pixelgleich |
+| Strict Clippy | Exitcode 0, keine Warnungen |
+| Strict-Tests | 3.473 bestanden, 0 fehlgeschlagen, 10 ignoriert |
+| SHA-256 des angenommenen Quellpakets | `dbb514701937540c05b4ebbb40a37026ec6b3237af8ef44b82396ba2064c46c9` |
 
-Nach Angabe des Projektinhabers wird der Code vollständig mit KI-Assistenten
-erzeugt. Zielsetzung, Gegenprüfung und Abnahme liegen beim Menschen. Die im Repository hinterlegten Verträge, die Architektur-Essenz
-und der Kaltstartpfad machen die Arbeit über Modell- und Gesprächswechsel hinweg
-nachvollziehbar. Gates sichern viele konkrete Grenzen; sie sind selbst endliche
-Programme und bleiben Gegenstand von Gegenbeispielen und Prüfung.
+## Lokale Einzelproben ohne WAV
 
-**Zum Verständnis des Projekts:**
+Fünf lokale Linux-Einzelproben liefen mit **MIDI ohne WAV** bis zu
+Master- und Render-MusicXML, PDF und Laufbericht. Geprüft wurden Bachs Fuge
+BWV 847, Chopins Etüde op. 10 Nr. 3 p01, Etüde Nr. 1, Mozarts KV 331 p01 und
+Schuberts Deutscher Tanz D 783 Nr. 15. Bei Mozart weist der Laufbericht das
+freie MIDI-Raster aus. Die vier anderen Proben nutzen den direkten MIDI-Import.
 
-- [Mathematik in EtuSchlopf · Kapitelübersicht](MATHEMATIK.md)
-- [Forschungsbezüge und ihre genaue Rolle](../docs/RESEARCH_CONTEXT.md)
-- [Kaltstart ohne Gesprächsgedächtnis](../docs/assistant_memory/000_start_here.md)
+## Portabler Windows-Download
 
+Die verfügbare portable Windows-EXE hat den Stand **r2097** und setzt eine
+gleichnamige WAV derselben Einspielung voraus. Auch die Notengalerie zeigt
+den abgenommenen Stand r2097.
+[Windows-Download](../.github/README.md#dein-erstes-stück) · [Prüfnachweis des Downloadpakets r2097](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2097-windows-preview/Windows-Pruefnachweis-r2097.json) · [Notenbilder r2097](examples/README.md#notenbilder)
 
-# EtuSchlopf
+Nach Angabe des Projektinhabers entsteht der Code vollständig mit KI-Assistenten.
+Zielsetzung, Gegenprüfung und Abnahme liegen beim Menschen.
 
-EtuSchlopf ist ein **experimentelles, privat gepflegtes Rust-Projekt**, das
-zusammengehörige WAV- und MIDI-Dateien zu einer Klavierfassung verarbeitet.
-Die Ergebnisse sind MusicXML, eine gesonderte Renderfassung, ein PDF über einen
-externen MuseScore-Renderer und ein Laufbericht. Der gepflegte Einstieg ist der
-Windows-Launcher `run.cmd`; eigene geeignete Eingaben sind erforderlich.
+- [Mathematik in EtuSchlopf](MATHEMATIK.md)
+- [Forschungsbezüge](../docs/RESEARCH_CONTEXT.md)
+- [Kaltstart und Architektur](../docs/assistant_memory/000_start_here.md)
 
-Fehlerberichte sind jederzeit willkommen. Größere Änderungen bitte vorab über
-GitHub besprechen. Es gibt keine garantierten Antwortzeiten, Fehlerbehebungen
-oder Unterstützung älterer Versionen.
+<a name="etuschlopf"></a>
 
-[Dokumentationswegweiser](../docs/README.md) ·
-[Beiträge](../docs/CONTRIBUTING.md) ·
-[Sicherheit](../docs/SECURITY.md) ·
-[Umgang miteinander](../docs/CODE_OF_CONDUCT.md) ·
-[Barrierefreiheit](../docs/ACCESSIBILITY.md)
+Fehlerberichte sind willkommen. Größere Änderungen bitte vorab besprechen.
+Es gibt keine garantierten Antwortzeiten, Fehlerbehebungen oder Unterstützung
+älterer Versionen.
 
-*Zwischen Ereignis und Zeichen liegt eine Entscheidung.*
-
-EtuSchlopf untersucht, unter welchen Bedingungen musikalische Ereignisse eine
-lesbare Gestalt annehmen dürfen. Es empfängt Spuren, bildet Zusammenhänge und
-verlangt von einer Veränderung mehr als ein plausibles Ergebnis: eine geklärte
-Herkunft, eine zuständige Instanz und einen überprüfbaren Übergang.
-
-Die musikalische Ausgabe ist eine Klavierfassung. Eine lokale Watch-GUI zeigt
-den laufenden Prozess, Projektfortschritt, Laufzeiten und Links zu den PDFs.
-Darunter arbeitet ein System
-aus Beobachtung, Zuständigkeit, Identität und begrenzten Schreibrechten. Manche
-seiner Teile dürfen sehen. Andere dürfen vorschlagen. Wenige dürfen schreiben.
-Wer schreibt, hinterlässt einen Beleg.
-
-Das Repository enthält den Maschinenraum. Die Musik muss man selbst mitbringen.
+[Beiträge](../docs/CONTRIBUTING.md) · [Sicherheit](../docs/SECURITY.md) ·
+[Verhaltenskodex](../docs/CODE_OF_CONDUCT.md) · [Barrierefreiheit](../docs/ACCESSIBILITY.md) ·
+[Dokumentationswegweiser](../docs/README.md)
 
 ## Die Eingänge
 
-Ein Projekt beginnt im regulären Ablauf mit zwei gleichnamigen Dateien:
+Ein Projekt braucht eine MIDI-Datei, zum Beispiel `Mein Projekt.mid`. Eine
+gleichnamige `Mein Projekt.wav` aus derselben Einspielung ist optional. Fehlt
+sie, nutzt EtuSchlopf den direkten MIDI-Import oder leitet bei ausreichender
+MIDI-Evidenz ein freies Notationsraster ab.
 
-```text
-Mein Projekt.wav
-Mein Projekt.mid
-```
+EtuSchlopf meldet einen Eingabefehler, wenn die automatische Suche mehrere
+gleichnamige WAV-Dateien findet oder eine zugeordnete WAV unlesbar ist. Beim
+freien Raster führt ein gescheiterter Audioabgleich zur Ablehnung. Ein
+ausdrücklich angegebener WAV-Pfad muss erreichbar sein.
 
-Die zeitliche und musikalische Ereignisstruktur und die beobachtete Klangspur
-werden in der Verarbeitung miteinander in Beziehung gesetzt. Ihre Rollen bleiben
-unterscheidbar. Ein Hinweis aus einer Beobachtung wird erst durch die jeweils
-zuständige Verarbeitung zu einer zulässigen Entscheidung.
+Beim Audioabgleich prüft EtuSchlopf MIDI-Ereignisse gegen die beobachtete
+Klangspur. Die jeweilige Verarbeitungsregel entscheidet über die Notation.
 
 Der Quellprojekt-Launcher schreibt die laufbezogenen Notendateien und
 Berichte nach `target/etuschlopf_outputs/`. Dazu gehören die folgenden
@@ -96,26 +82,26 @@ Evidence-Verzeichnis; bereits vorhandene externe Archive werden nicht
 verschoben oder gelöscht. `assistant_export_latest.zip` bleibt separat im
 Projekt-Root.
 
-Die beiden XML-Fassungen haben verschiedene Aufgaben. Ein Unterschied zwischen
-ihnen braucht einen erklärbaren Übergang. Die PDF zeigt, was der Renderer daraus
-macht. Der Bericht hält fest, was der Lauf tatsächlich beobachten konnte.
+Ein Unterschied zwischen Master- und Render-MusicXML braucht einen belegten Übergang.
+
+Im Bericht nennt `ProjectInputForm` die Eingabeform `midi_only` oder
+`midi_wav`. `NotationTimeInput` zeigt den Importpfad. `midi_free_performance`
+steht für das freie Raster ohne WAV. Vollständig leise Anschlagsgruppen bleiben
+dort `PlaybackOnly`. Die `QuietCluster`-Zeilen nennen Quellordinal und
+Velocity und kennzeichnen die Anschläge als akustisch unbestätigt.
 
 ## Eine Maschine in Gang setzen
 
-Der gepflegte Einstieg ist der Windows-Launcher `run.cmd`. Das Projekt verwendet
-Rust; die festgelegte Toolchain steht in
-[`rust-toolchain.toml`](../rust-toolchain.toml). Für die PDF-Ausgabe wird eine
-passende externe MuseScore-Installation benötigt. Einige Beobachtungspfade haben
-weitere Voraussetzungen, die der jeweilige Lauf prüft.
-
-Festgelegt sind **Rust 1.98.0 mit Clippy und rustfmt**. Die separat aufrufbaren
-PDF-Diagnosewerkzeuge verwenden **Python ab 3.10**, **pypdfium2 5.14.0** und
-für ihren Renderer-Vorabcheck **MuseScore 4.7.4**. Ihre Einrichtung steht in
-[`tools/assistant_diagnostics/README.md`](../tools/assistant_diagnostics/README.md).
+Der Windows-Launcher `run.cmd` verwendet [Rust 1.98.0 mit Clippy und
+rustfmt](../rust-toolchain.toml). Für PDF-Ausgabe braucht er eine externe
+MuseScore-Installation. Die separaten
+[PDF-Diagnosewerkzeuge](../tools/assistant_diagnostics/README.md) verwenden
+Python ab 3.10, pypdfium2 5.14.0 und MuseScore 4.7.4 für ihren Vorabcheck.
 
 1. Repository klonen und in den Projektordner wechseln.
 2. Rust mit `rustup` bereitstellen und die festgelegte Toolchain verfügbar machen.
-3. Die eigenen gleichnamigen WAV-/MIDI-Eingaben in den Projektordner legen.
+3. Die eigene MIDI-Datei in den Projektordner legen. Eine passende gleichnamige
+   WAV-Datei kann danebenliegen.
 4. Ein Projekt starten:
 
 ```cmd
@@ -128,14 +114,14 @@ Alle erkannten Projekte im Ordner verarbeiten:
 .\run.cmd --all
 ```
 
-Die Projektdateien des ursprünglichen Evaluationskorpus werden hier nicht
-mitgeliefert. Die genannten Befehle setzen eigene geeignete Eingaben voraus.
-Ein frischer Checkout allein erzeugt daher noch keine Klavierseiten.
+Der Ordnerlauf verwendet die jeweils zugeordnete WAV, wenn eine vorhanden ist.
+Für eine Einzelprobe ohne WAV lege die MIDI-Datei in einen eigenen Ordner ohne
+gleichnamige WAV-Aufnahme und gib beim Einzelaufruf den MIDI-Pfad an.
 
-Der Launcher ist Teil des Arbeitsablaufs. Er koordiniert unter anderem Build,
-Prüfungen, Lauf und Belegausgabe. Strict ist der Standard. Wiederverwendung
-bereits geprüfter Ergebnisse ist an die dafür vorgesehenen Belege gebunden.
-Ein vorhandener Build-Cache ersetzt diese Bindung nicht.
+Für diese Befehle brauchst du eigene Eingaben.
+
+Der Launcher koordiniert Build, Prüfungen, Lauf und Belegausgabe. Strict ist
+der Standard. Die Wiederverwendung geprüfter Ergebnisse braucht ihre Belege.
 
 ## Die GUI: EtuSchlopf Watch
 
@@ -194,9 +180,9 @@ anzugeben. `--clippy-deep` ist ein eigenständiger Diagnosemodus.
 
 | Option / Argument | Wirkung und Standard |
 | --- | --- |
-| `"Projektname"` | Verarbeitet das gleichnamige WAV-/MIDI-Paar. Namen mit Leerzeichen in Anführungszeichen setzen. |
+| `"Projektname"` | Verarbeitet die MIDI des Projekts und verwendet eine gegebenenfalls vorhandene gleichnamige WAV. Namen mit Leerzeichen in Anführungszeichen setzen. |
 | `--project "Projektname"`, `--project="Projektname"` | Explizite Projektauswahl; der Launcher übersetzt sie in das positionale Programmargument. |
-| `--all` | Verarbeitet alle erkannten WAV-/MIDI-Paare und erstellt den Korpusbericht sowie gebundene Korpusbelege. Aliase: `-all`, `/all`. |
+| `--all` | Verarbeitet die Projekte im Ordner mit den jeweils zugeordneten Eingaben und erstellt den Korpusbericht sowie gebundene Korpusbelege. Aliase: `-all`, `/all`. |
 | `--watch` | Startet die lokale Watch-GUI für den Lauf. Standard: aus. Aliase: `--show`, `--display`. |
 | `--strict` | Kompatibilitätsschalter: Strict samt regulärem Clippy- und Testvertrag ist bereits der Standard. `strict.cmd` ruft `run.cmd --strict` auf. |
 | `--force` | Erzwingt einen Build statt der Wiederverwendung eines verifizierten Programm-Binarys. Im Visual-Preflight erzwingt es außerdem erneutes Rendern statt Renderer-Wiederverwendung. Beim Take kann es auch die erneute Übernahme eines gleichen Versionsstands verlangen. Gates bleiben wirksam. |
@@ -226,8 +212,8 @@ lautet `etuschlopf [OPTIONS] [INPUT]`.
 
 | Option / Argument | Wirkung und Standard |
 | --- | --- |
-| `[INPUT]` | Projektname bzw. Projektpfad zur Ermittlung des WAV-/MIDI-Paars. |
-| `--all` | Ordner-Batch mit eigenen Ausgaben pro Projekt und anschließendem Korpusbericht. Aliase: `-all`, `/all`. |
+| `[INPUT]` | Projektname oder Eingabepfad (`.mid`, `.midi`, `.wav`). Für ein Projekt muss eine MIDI-Datei verfügbar sein. |
+| `--all` | Ordnerlauf mit den jeweils zugeordneten Eingaben, eigenen Ausgaben pro Projekt und anschließendem Korpusbericht. Aliase: `-all`, `/all`. |
 | `--corpus-emergence` | Wertet vorhandene `*.result.txt` zu einem Korpusbericht mit PassOrder-/Obstruction-Audit aus, ohne Musikmutation. Für diesen Modus ohne Projekt den direkten Programmaufruf verwenden. |
 | `--output-dir <ORDNER>` | Gemeinsames Ausgabeverzeichnis für Projektdateien beim direkten Programmaufruf. Der Quellprojekt-Launcher setzt `target/etuschlopf_outputs/`. |
 | `--corpus-out <PFAD>` | Pfad des Korpus-/Mathematikberichts. Standard ist `corpus_emergence.result.txt` im Arbeitsverzeichnis. Bei direktem `--all` mit eigenem `--output-dir` gib einen Berichtspfad unmittelbar in diesem Ordner an. |
@@ -235,7 +221,7 @@ lautet `etuschlopf [OPTIONS] [INPUT]`.
 | `--out <PFAD>` | Pfad des Ergebnisberichts. Standard: `<Projekt>.result.txt`. |
 | `--musicxml-out <PFAD>` | Pfad der erzeugten Master-MusicXML-Datei. Standard: `<Projekt>.musicxml`; die Renderfassung wird separat abgeleitet. Die Ausgabe ist keine alternative Eingabequelle. |
 | `--pdf-out <PFAD>` | Pfad der PDF-Ausgabe bei verfügbarem Renderer. Standard: `<Projekt>.pdf`. |
-| `--reference-wav <PFAD>` | Explizite WAV-Referenz. Ohne Angabe erfolgt die eindeutige Suche im Eingabeordner. |
+| `--reference-wav <PFAD>` | Explizite WAV-Referenz für den Einzellauf. Eine nicht erreichbare Datei führt zum Abbruch. Ohne Angabe sucht das Programm nach einer gleichnamigen WAV im Eingabeordner. Fehlt sie, kann der Lauf aus der MIDI allein arbeiten. |
 | `--no-pdf` | Überspringt die PDF-Erzeugung. Standard: PDF-Erzeugung anfordern. |
 | `--renderer-available` | Interne, nur lesende Startabfrage der Download-EXE über die vorhandene MuseScore-Suche. Exit 0: ausführbare Renderer-Datei gefunden; Exit 3: nicht gefunden. Kein Projektlauf und keine PDF-Erzeugung; im normalen Programm-Hilfetext ausgeblendet. |
 | `--layout-pages <ANZAHL>` | Feste Zielseitenzahl. Ohne Angabe bestimmt das Programm sie anhand der Dichte. |
@@ -305,14 +291,7 @@ Argumenthilfe liefert jeweils `python <Skriptpfad> --help`.
 
 ## Vom Ereignis zur Gestalt
 
-Eine Notenseite ist zugleich Zeitordnung und räumliche Behauptung. Eine Pause
-nimmt Dauer ein, auch wenn ihr Zeichen verschwindet. Ein Schlüssel kann eine
-Linie lesbarer machen und an anderer Stelle neue Kosten erzeugen. Ein Balken
-kann sichtbar zusammengehören, obwohl die Serialisierung mehrere Stimmen führt.
-Eine Überbindung braucht mehr als zwei passende Tonhöhen.
-
-EtuSchlopf behandelt solche Beziehungen ausdrücklich. Zu den bearbeiteten
-Bereichen gehören unter anderem:
+Die Verarbeitung bindet musikalische Ereignisse an lesbare Notation. Sie umfasst
 
 - Ereignis- und Quellidentität über mehrere Verarbeitungsschritte;
 - Stimmen, Hände und zeitliche Belegung;
@@ -339,13 +318,8 @@ Im Quellbaum begegnen einem Begriffe wie *Occurrence*, *Lineage*, *Custody*,
 | Receipt | Welcher Beleg bindet den ausgeführten Übergang? |
 | Adoption | Welcher erzeugte Zustand wurde tatsächlich übernommen? |
 
-Die genauen Bedeutungen und zulässigen Beziehungen stehen in den jeweils
-zuständigen Verträgen und Implementierungen. Diese Tabelle ist ein Eingang,
-keine Ersatzdefinition.
-
-Wo ein Zusammenhang ungeklärt bleibt, muss das System mit dieser Unklarheit
-umgehen. Ein unbekannter Ursprung wird durch häufiges Wiederholen nicht bekannt.
-Ein Diagnosezähler wird durch seine Größe nicht zur Schreibberechtigung.
+Die jeweiligen Verträge und Implementierungen definieren die Begriffe und
+zulässigen Übergänge. Ungeklärte Herkunft bleibt offen.
 
 ## Zeugen und Übergänge
 
@@ -383,18 +357,9 @@ eines Eingriffs muss an seinem tatsächlichen Aufrufpfad geprüft werden.
 
 ## Grün ist ein bestimmtes Versprechen
 
-Ein grüner Lauf bestätigt die eingehaltenen Prüfbedingungen. Das Ergebnis hat
-Tests, Gates und die beobachteten Laufgrenzen passiert. Diese Aussage besitzt
-einen definierten Umfang.
-
-Ob eine Stelle gut zu lesen und angenehm zu spielen ist, braucht zusätzlich eine
-musikalische und visuelle Bewertung. Eine formal zulässige Fassung kann weitere
-Arbeit verlangen. Ein auffälliges Bild kann eine andere Ursache haben als die
-zuletzt veränderte Funktion.
-
-Darum betrachtet das Projekt mehrere Ebenen getrennt: Quellstand, Annahmebeleg,
-XML-Veränderung, klingende Ereignisse, Renderer-Ergebnis und sichtbare Seite.
-Sie werden miteinander verbunden, ohne einander stillschweigend zu ersetzen.
+Ein grüner Lauf bestätigt die Bedingungen seiner Tests und Gates. Lesbarkeit
+und Spielbarkeit brauchen zusätzlich eine musikalische und visuelle Bewertung.
+Die Abnahme verbindet Quellstand, Laufbeleg, XML, Klang und Druckbild.
 
 ## Revisionen, Takes und Rückkehr
 
@@ -402,9 +367,7 @@ Der erste öffentliche Ausgangspunkt dieses Repositorys ist der akzeptierte
 Quellstand **r1507**, Paketversion **0.10.1839**. Die öffentliche README, die MIT-Lizenz und die Git-Ausschlussregeln ergänzen
 den importierten Quellstand. Der Git-Verlauf dokumentiert die Veröffentlichung.
 
-Die frühere Entwicklung wird nicht als nachträglich erfundene Git-Historie
-rekonstruiert. Ihre im Quellbaum enthaltenen Verträge und Begründungen bleiben
-lesbar. Der öffentliche Verlauf beginnt mit diesem Import.
+Verträge und Begründungen der früheren Entwicklung liegen im Quellbaum.
 
 Daneben besitzt EtuSchlopf einen eigenen Take-Ablauf. Ein Take ist ein nach
 Projektvertrag verpackter Quellstand mit deklariertem Änderungsumfang. Die
@@ -425,25 +388,11 @@ maßgeblich.
 
 ## Wer etwas ändern möchte
 
-Beschreibe zuerst den Zusammenhang, der verletzt wird. Zeige, welcher Zustand
-betroffen ist, welche Instanz zuständig ist und woran eine korrekte Fortsetzung
-erkennbar wäre. Dann kommt die Änderung.
+Beschreibe die Fehlerursache, den betroffenen Zustand, die zuständige Instanz
+und den Beleg für die Korrektur. Die Regel muss auch außerhalb des gefundenen
+Falls gelten. Begründe Änderungen an Prüfbedingungen ausdrücklich.
 
-Hilfreiche Beiträge enthalten eine nachvollziehbare Ursache, einen begrenzten
-Eingriff und passende Belege. Eine Verbesserung darf an einem konkreten Fall
-entdeckt werden. Ihre Regel muss auch außerhalb dieses Falls verständlich sein.
-
-Die Prüfbedingungen im Repository gehören zum Entwurf. Ihre Abschwächung ist
-selbst eine Änderung, die erklärt und beurteilt werden muss.
-
-## Eine letzte Schwelle
-
-EtuSchlopf ist ein gewachsenes Experiment. Es trägt Spuren seiner Versuche,
-verworfene Wege in Dokumenten und präzise Grenzen an Stellen, an denen früher
-etwas zu leicht möglich war.
-
-Wer nur die Ausgabe sehen möchte, beginnt mit einem Projekt.
-Wer verstehen möchte, weshalb sie so entstehen darf, folgt den Übergängen.
+<a name="eine-letzte-schwelle"></a>
 
 ## Lizenz
 
@@ -453,3 +402,12 @@ Lizenztexte und Grenzen der Prüfung stehen in
 [Fremdlizenzhinweise](../docs/THIRD_PARTY_NOTICES.md).
 
 
+
+<a name="fermate"></a>
+
+<details>
+<summary>Vier Zahlen auf einem Klebezettel</summary>
+
+Am Monitor klebt ein Zettel mit den MIDI-Notennummern `70 69 72 71`. Der Dachs hat ihn für einen Testwert gehalten. Die Maus hat ihn [aufs Notenpult gelegt](examples/README.md#fermate).
+
+</details>

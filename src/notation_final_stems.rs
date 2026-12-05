@@ -49,6 +49,7 @@ struct Head {
 struct Attack<'a> {
     start: i64,
     end: i64,
+    anchor_end: i64,
     staff: usize,
     voice: &'a str,
     beam: Option<&'a str>,
@@ -57,6 +58,8 @@ struct Attack<'a> {
     ordinary_beam_levels: Option<i64>,
     tie: Option<TieEndpoint>,
     clef: Option<PianoClef>,
+    h2b_clef: Option<PianoClef>,
+    short_chord_member: bool,
     isolation_supported: bool,
     has_chord_members: bool,
     heads: Vec<Head>,
@@ -152,6 +155,17 @@ impl<'a> Group<'a> {
         let clef = self.attacks[0].clef;
         clef.is_some() && self.topology_writable()
             && self.attacks.iter().all(|attack| attack.clef == clef)
+    }
+
+    fn h2b_writable(&self) -> bool {
+        let clef = self.attacks[0].h2b_clef;
+        self.complete && clef.is_some()
+            && self.attacks.windows(2).all(|pair| pair[0].end == pair[1].start)
+            && self.attacks.iter().all(|attack| {
+                attack.start < attack.end && attack.h2b_clef == clef
+                    && (!attack.short_chord_member || self.attacks.len() > 1)
+                    && attack.heads.iter().all(|head| head.stem.is_some())
+            })
     }
 }
 
@@ -488,6 +502,9 @@ fn collect_attacks<'a>(
             attachment = None;
         } else if let Some(index) = attachment {
             attacks[index].has_chord_members = true;
+            if !visible {
+                attacks[index].h2b_clef = None;
+            }
         }
         if !visible {
             continue;
@@ -562,6 +579,15 @@ fn collect_attacks<'a>(
         if is_chord {
             let i = attachment?;
             let attack = &mut attacks[i];
+            // A shorter printed chord member may be carried by a complete
+            // beam. Only H2b considers this shape, and only away from overlap.
+            if attack.h2b_clef != clef || attack.staff != staff || attack.voice != voice
+                || beam.is_some() || end <= start || end > attack.anchor_end
+            {
+                attack.h2b_clef = None;
+            } else if end < attack.anchor_end {
+                attack.short_chord_member = true;
+            }
             if attack.clef != clef {
                 attack.clef = None;
             }
@@ -578,6 +604,7 @@ fn collect_attacks<'a>(
             attacks.push(Attack {
                 start,
                 end: cursor,
+                anchor_end: cursor,
                 staff,
                 voice,
                 beam,
@@ -587,6 +614,8 @@ fn collect_attacks<'a>(
                     Some("eighth" | "16th" | "32nd" | "64th" | "128th" | "256th")),
                 tie: tie_endpoint(node),
                 clef,
+                h2b_clef: clef,
+                short_chord_member: false,
                 isolation_supported: print[staff].as_ref().is_some_and(|context| !context.has_octave_context),
                 has_chord_members: false,
                 heads: vec![head],
@@ -652,8 +681,48 @@ struct Relation {
     above: bool,
     below: bool,
     ambiguous: bool,
+    strict_order: StrictOrder,
     distinct_timing: bool,
     flag_against_beam: bool,
+}
+
+#[derive(Clone, Copy, Default)]
+enum StrictOrder {
+    #[default]
+    Unobserved,
+    Ordered(Direction),
+    Rejected(H2bRejection),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum H2bRejection {
+    NoOverlap,
+    IncompleteGroup,
+    UnsupportedKind,
+    ShortChordOverlap,
+    InconsistentVoices,
+    EqualHead,
+    Crossing,
+    MixedStaff,
+}
+
+impl StrictOrder {
+    fn observe(&mut self, direction: Result<Direction, H2bRejection>) {
+        *self = match (*self, direction) {
+            (Self::Rejected(reason), _) | (_, Err(reason)) => Self::Rejected(reason),
+            (Self::Unobserved, Ok(direction)) => Self::Ordered(direction),
+            (Self::Ordered(previous), Ok(direction)) if previous == direction => *self,
+            (Self::Ordered(_), Ok(_)) => Self::Rejected(H2bRejection::Crossing),
+        };
+    }
+
+    fn direction(self) -> Result<Direction, H2bRejection> {
+        match self {
+            Self::Ordered(direction) => Ok(direction),
+            Self::Unobserved => Err(H2bRejection::NoOverlap),
+            Self::Rejected(reason) => Err(reason),
+        }
+    }
 }
 
 fn overlap(a: &Attack<'_>, b: &Attack<'_>) -> bool {
@@ -666,8 +735,12 @@ fn entirely_above(a: &Attack<'_>, b: &Attack<'_>) -> bool {
         .all(|upper| b.heads.iter().all(|lower| upper.distance > lower.distance))
 }
 
+fn shared_head_height(a: &Attack<'_>, b: &Attack<'_>) -> bool {
+    a.heads.iter().any(|x| b.heads.iter().any(|y| x.distance == y.distance))
+}
+
 fn mixed_stem_order(a: &Attack<'_>, b: &Attack<'_>) -> Option<Direction> {
-    if a.heads.iter().any(|x| b.heads.iter().any(|y| x.distance == y.distance)) {
+    if shared_head_height(a, b) {
         return None;
     }
     let midpoint_twice = |attack: &Attack<'_>| {
@@ -700,11 +773,26 @@ fn compare_groups(groups: &[Group<'_>]) -> Vec<Relation> {
                     if same_staff && !same_voice {
                         let flag_against_beam = (x.flagged && b.attacks.len() > 1)
                             || (y.flagged && a.attacks.len() > 1);
+                        let x_above = entirely_above(x, y);
+                        let y_above = entirely_above(y, x);
+                        let strict_order = if x.short_chord_member || y.short_chord_member {
+                            Err(H2bRejection::ShortChordOverlap)
+                        } else if x_above {
+                            Ok(Direction::Up)
+                        } else if y_above {
+                            Ok(Direction::Down)
+                        } else if shared_head_height(x, y) {
+                            Err(H2bRejection::EqualHead)
+                        } else {
+                            Err(H2bRejection::Crossing)
+                        };
+                        relations[i].strict_order.observe(strict_order);
+                        relations[j].strict_order.observe(strict_order.map(Direction::opposite));
                         let mixed_order = flag_against_beam.then(|| mixed_stem_order(x, y)).flatten();
-                        if entirely_above(x, y) || mixed_order == Some(Direction::Up) {
+                        if x_above || mixed_order == Some(Direction::Up) {
                             relations[i].above = true;
                             relations[j].below = true;
-                        } else if entirely_above(y, x) || mixed_order == Some(Direction::Down) {
+                        } else if y_above || mixed_order == Some(Direction::Down) {
                             relations[j].above = true;
                             relations[i].below = true;
                         } else {
@@ -723,6 +811,8 @@ fn compare_groups(groups: &[Group<'_>]) -> Vec<Relation> {
                         // A same-voice overlap cannot establish two independent roles.
                         relations[i].ambiguous = true;
                         relations[j].ambiguous = true;
+                        relations[i].strict_order.observe(Err(H2bRejection::InconsistentVoices));
+                        relations[j].strict_order.observe(Err(H2bRejection::InconsistentVoices));
                     }
                     relations[i].neighbors.push(j);
                     relations[j].neighbors.push(i);
@@ -909,6 +999,51 @@ fn overlapping_directions(
         && roles.values().any(|role| *role == Direction::Down)).then_some(result)
 }
 
+fn strict_component_directions(
+    groups: &[Group<'_>],
+    relations: &[Relation],
+    indices: &[usize],
+) -> Result<Vec<Direction>, H2bRejection> {
+    let staff = groups[*indices.first().ok_or(H2bRejection::NoOverlap)?].staff();
+    let mut upper_voice = None;
+    let mut lower_voice = None;
+    let mut has_chord_or_beam = false;
+    let mut directions = Vec::with_capacity(indices.len());
+    for &index in indices {
+        let group = &groups[index];
+        if group.staff() != staff {
+            return Err(H2bRejection::MixedStaff);
+        }
+        if !group.h2b_writable() {
+            return Err(H2bRejection::IncompleteGroup);
+        }
+        if !group.attacks.iter()
+            .flat_map(|attack| &attack.heads)
+            .all(|head| head.ordinary_stem)
+        {
+            return Err(H2bRejection::UnsupportedKind);
+        }
+        let direction = relations[index].strict_order.direction()?;
+        let voice = match direction {
+            Direction::Up => &mut upper_voice,
+            Direction::Down => &mut lower_voice,
+        };
+        if voice.replace(group.voice()).is_some_and(|previous| previous != group.voice()) {
+            return Err(H2bRejection::InconsistentVoices);
+        }
+        has_chord_or_beam |= group.attacks.len() > 1
+            || group.attacks.iter().any(|attack| attack.heads.len() > 1);
+        directions.push(direction);
+    }
+    if matches!((upper_voice, lower_voice), (Some(upper), Some(lower)) if upper != lower) {
+        if has_chord_or_beam {
+            return Ok(directions);
+        }
+        return Err(H2bRejection::UnsupportedKind);
+    }
+    Err(H2bRejection::InconsistentVoices)
+}
+
 struct BeamFootprint<'group, 'source> {
     attacks: &'group [Attack<'source>],
     start: i64,
@@ -1025,7 +1160,12 @@ fn separated_beam_directions(
 
 // If a larger component has no consistent pitch-role ordering, an explicit
 // flag can still be separated from an adjacent beam of a different voice.
-fn separate_flag_from_beam(groups: &[Group<'_>], edits: &mut Vec<StemEdit>, require_pitch_order: bool) {
+fn separate_flag_from_beam(
+    groups: &[Group<'_>],
+    edits: &[StemEdit],
+    require_pitch_order: bool,
+) -> Vec<StemEdit> {
+    let mut separation = Vec::new();
     let planned: BTreeMap<_, _> = edits.iter().map(|&(start, _, value)| (start, value)).collect();
     let beam_directions = groups.iter().map(|group| {
         if group.attacks.len() < 2 || !group.topology_writable() {
@@ -1080,11 +1220,12 @@ fn separate_flag_from_beam(groups: &[Group<'_>], edits: &mut Vec<StemEdit>, requ
             continue;
         }
         let opposite = match direction { Direction::Up => Direction::Down, Direction::Down => Direction::Up };
-        edits.extend(flag.heads.iter().filter_map(|head| {
+        separation.extend(flag.heads.iter().filter_map(|head| {
             let (start, end, _) = head.stem?;
             Some((start, end, opposite.xml()))
         }));
     }
+    separation
 }
 
 // A horizontal primary beam lies on the stem side of its equal-height
@@ -1157,12 +1298,16 @@ fn clear_interleaved_horizontal_beams(
     groups: &[Group<'_>],
     other_symbols: &[PositionedSymbol],
     edits: &mut Vec<StemEdit>,
-) {
+) -> BTreeSet<usize> {
     let direction_candidates: Vec<_> = groups.iter().enumerate().filter_map(|(index, group)| {
         interleaved_beam_side(index, groups, other_symbols).map(|side| (group, side))
     }).collect();
+    let claimed = direction_candidates.iter().flat_map(|(group, _)| {
+        group.attacks.iter().flat_map(|attack| &attack.heads)
+            .filter_map(|head| head.stem.map(|(start, _, _)| start))
+    }).collect();
     if direction_candidates.is_empty() {
-        return;
+        return claimed;
     }
     let mut planned: BTreeMap<_, _> = edits.drain(..).map(|edit| (edit.0, edit)).collect();
     for (group, side) in direction_candidates {
@@ -1182,6 +1327,7 @@ fn clear_interleaved_horizontal_beams(
         }
     }
     edits.extend(planned.into_values());
+    claimed
 }
 
 struct SimultaneousHead {
@@ -1228,15 +1374,102 @@ fn simultaneous_stem_pair(
     ]))
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum H2bReason {
+    StrictOrder(H2bRejection),
+    CrossStaffVoice,
+    Haltekettenautoritaet,
+    UnsupportedBeamPair,
+    BeamDirection,
+    EstablishedRule(&'static str),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum H2bDecision {
+    Eligible { changes: usize },
+    Rejected(H2bReason),
+}
+
+struct H2bComponent {
+    groups: Vec<usize>,
+    // Include heads already on the desired side in the conflict check.
+    directions: Vec<(StemEdit, &'static str)>,
+}
+
+fn h2b_component(
+    measure: Node<'_, '_>,
+    groups: &[Group<'_>],
+    relations: &[Relation],
+    indices: &[usize],
+    bound_ties: &BTreeSet<(usize, usize)>,
+) -> Result<Vec<(StemEdit, &'static str)>, H2bReason> {
+    let directions = strict_component_directions(groups, relations, indices)
+        .map_err(H2bReason::StrictOrder)?;
+    let is_anchor = |index: usize| {
+        groups[index].attacks.iter().any(|attack| attack.short_chord_member)
+    };
+    if indices.iter().copied().zip(&directions).any(|(index, direction)| {
+        is_anchor(index) && groups[index].attacks.iter().flat_map(|attack| &attack.heads)
+            .any(|head| head.stem.is_none_or(|(_, _, old)| old != direction.xml()))
+    }) {
+        return Err(H2bReason::BeamDirection);
+    }
+    let [first, second] = indices else {
+        return Err(H2bReason::UnsupportedBeamPair);
+    };
+    let anchor = match (is_anchor(*first), is_anchor(*second)) {
+        (true, false) => 0,
+        (false, true) => 1,
+        _ => return Err(H2bReason::UnsupportedBeamPair),
+    };
+    let opposite = &groups[indices[1 - anchor]];
+    let [single] = opposite.attacks.as_slice() else {
+        return Err(H2bReason::UnsupportedBeamPair);
+    };
+    if single.beam.is_some() || single.heads.len() != 1 || single.has_chord_members {
+        return Err(H2bReason::UnsupportedBeamPair);
+    }
+    let heads = indices.iter().flat_map(|&index| {
+        groups[index].attacks.iter().flat_map(|attack| &attack.heads)
+    });
+    if heads.clone().any(|head| {
+        bound_ties.contains(&head.source)
+            || head.ties.is_none_or(|ties| ties.sides != TieSides::default())
+    }) {
+        return Err(H2bReason::Haltekettenautoritaet);
+    }
+    let staff = groups[indices[0]].staff();
+    let mut measure_notes = measure.children().filter(|note| note.has_tag_name("note"));
+    // E049 needs a voice present on both staves in the measure. A complete
+    // same-staff H2b group cannot certify what E049 will do to that voice.
+    if measure_notes.any(|note| {
+        staff_index(field(note, "staff").unwrap_or("1")) != Some(staff)
+            && indices.iter().any(|&index| {
+                groups[index].voice() == field(note, "voice").unwrap_or("1")
+            })
+    }) {
+        return Err(H2bReason::CrossStaffVoice);
+    }
+    Ok(indices.iter().zip(directions).flat_map(|(&index, direction)| {
+        groups[index].attacks.iter().flat_map(|attack| &attack.heads).filter_map(move |head| {
+            head.stem.map(|(start, end, existing)| ((start, end, direction.xml()), existing))
+        })
+    }).collect())
+}
+
 fn measure_edits(
+    measure: Node<'_, '_>,
     groups: &[Group<'_>],
     other_symbols: &[PositionedSymbol],
     simultaneous_candidates: &mut Vec<SimultaneousStemPair>,
+    bound_ties: &BTreeSet<(usize, usize)>,
+    mut probe: impl FnMut(&[usize], H2bDecision),
 ) -> Vec<StemEdit> {
     let relations = compare_groups(groups);
     let isolated = isolated_directions(groups, &relations);
     let mut visited = vec![false; groups.len()];
     let mut edits = Vec::new();
+    let mut h2b = Vec::new();
     for (root, &isolated_direction) in isolated.iter().enumerate() {
         let mut pending = vec![root];
         let mut component = Vec::new();
@@ -1247,17 +1480,34 @@ fn measure_edits(
             component.push(i);
             pending.extend(relations[i].neighbors.iter().copied());
         }
-        if component.is_empty() || !component.iter().all(|&i| groups[i].writable()) {
-            continue;
-        }
-        let directions = if component.len() == 1 {
+        // Special rules retain the original input and precedence. H2b plans
+        // compete with them before a single combined edit list is emitted.
+        let mut h2b_plan = (component.len() > 1).then(|| {
+            h2b_component(measure, groups, &relations, &component, bound_ties)
+        });
+        let writable = !component.is_empty() && component.iter().all(|&i| groups[i].writable());
+        let directions = if !writable {
+            None
+        } else if component.len() == 1 {
             isolated_direction.map(|direction| vec![direction])
         } else {
-            overlapping_directions(groups, &relations, &component)
-                .or_else(|| separated_beam_directions(groups, &component, other_symbols))
+            overlapping_directions(groups, &relations, &component).or_else(|| {
+                let separation = separated_beam_directions(groups, &component, other_symbols);
+                if separation.is_some() && h2b_plan.as_ref().is_some_and(Result::is_ok) {
+                    h2b_plan = Some(Err(H2bReason::EstablishedRule("separated_beam_directions")));
+                }
+                separation
+            })
         };
+        match h2b_plan {
+            Some(Ok(directions)) => h2b.push(H2bComponent { groups: component.clone(), directions }),
+            Some(Err(reason)) => probe(&component, H2bDecision::Rejected(reason)),
+            None => {}
+        }
         let Some(directions) = directions else {
-            simultaneous_candidates.extend(simultaneous_stem_pair(groups, &component));
+            if writable {
+                simultaneous_candidates.extend(simultaneous_stem_pair(groups, &component));
+            }
             continue;
         };
         for (i, direction) in component.into_iter().zip(directions) {
@@ -1273,15 +1523,42 @@ fn measure_edits(
             );
         }
     }
-    clear_interleaved_horizontal_beams(groups, other_symbols, &mut edits);
-    separate_flag_from_beam(groups, &mut edits, false);
+    let interleaved = clear_interleaved_horizontal_beams(groups, other_symbols, &mut edits);
+    let flag_edits = separate_flag_from_beam(groups, &edits, false);
+    let flags: BTreeSet<_> = flag_edits.iter().map(|edit| edit.0).collect();
+    edits.extend(flag_edits);
+    if h2b.is_empty() {
+        return edits;
+    }
+    let established: BTreeMap<_, _> = edits.iter().map(|&edit| (edit.0, edit)).collect();
+    for component in h2b {
+        let blocking_rule = component.directions.iter().find_map(|&(edit, _)| {
+            if interleaved.contains(&edit.0) {
+                Some("clear_interleaved_horizontal_beams")
+            } else if flags.contains(&edit.0) {
+                Some("separate_flag_from_beam")
+            } else if established.get(&edit.0).is_some_and(|&other| other != edit) {
+                Some("overlapping_directions")
+            } else {
+                None
+            }
+        });
+        if let Some(rule) = blocking_rule {
+            probe(&component.groups, H2bDecision::Rejected(H2bReason::EstablishedRule(rule)));
+            continue;
+        }
+        let start = edits.len();
+        edits.extend(component.directions.into_iter().filter_map(|(edit, existing)| {
+            (edit.2 != existing && !established.contains_key(&edit.0)).then_some(edit)
+        }));
+        probe(&component.groups, H2bDecision::Eligible { changes: edits.len() - start });
+    }
     edits
 }
 
 pub(super) fn plan_master_stem_directions(xml: &str, allow_direct_master: bool) -> Vec<StemEdit> {
     plan_stem_directions(xml, |measure, groups, _| {
-        let mut edits = Vec::new();
-        separate_flag_from_beam(groups, &mut edits, true);
+        let mut edits = separate_flag_from_beam(groups, &[], true);
         if allow_direct_master {
             let voices = visible_voice_counts(measure);
             edits.extend(groups.iter().zip(compare_groups(groups)).filter_map(|(group, relation)| {
@@ -1301,10 +1578,24 @@ pub(super) fn plan_master_stem_directions(xml: &str, allow_direct_master: bool) 
     })
 }
 
-pub(super) fn plan_final_stem_directions(xml: &str) -> (Vec<StemEdit>, Vec<SimultaneousStemPair>) {
+pub(super) fn plan_final_stem_directions(
+    xml: &str,
+    authenticated_chains: &[Vec<std::ops::Range<usize>>],
+) -> (Vec<StemEdit>, Vec<SimultaneousStemPair>) {
+    plan_final_stem_directions_with_probe(xml, authenticated_chains, |_, _, _, _| {})
+}
+
+fn plan_final_stem_directions_with_probe(
+    xml: &str,
+    authenticated_chains: &[Vec<std::ops::Range<usize>>],
+    mut probe: impl FnMut(Node<'_, '_>, &[Group<'_>], &[usize], H2bDecision),
+) -> (Vec<StemEdit>, Vec<SimultaneousStemPair>) {
+    let bound_ties = authenticated_chains.iter().flatten()
+        .map(|range| (range.start, range.end)).collect();
     let mut simultaneous = Vec::default();
-    let established = plan_stem_directions(xml, |_, groups, other_symbols| {
-        measure_edits(groups, other_symbols, &mut simultaneous)
+    let established = plan_stem_directions(xml, |measure, groups, other_symbols| {
+        measure_edits(measure, groups, other_symbols, &mut simultaneous, &bound_ties,
+            |indices, decision| probe(measure, groups, indices, decision))
     });
     (established, simultaneous)
 }
@@ -1429,6 +1720,118 @@ pub(super) fn matches_planned_stem_edit(source: &str, post: &str, edits: &[StemE
 mod tests {
     use super::*;
 
+    fn h2b_directions(body: &str) -> Result<Vec<&'static str>, H2bRejection> {
+        let xml = score(body);
+        let document = Document::parse(&xml).unwrap();
+        let measure = document.descendants().find(|node| node.has_tag_name("measure")).unwrap();
+        let print = PrintContext::default().for_measure(measure);
+        let groups = beam_groups(collect_attacks(&xml, measure, print).unwrap().attacks);
+        let relations = compare_groups(&groups);
+        let component = (0..groups.len()).collect::<Vec<_>>();
+        strict_component_directions(&groups, &relations, &component)
+            .map(|directions| directions.into_iter().map(Direction::xml).collect())
+    }
+
+    #[test]
+    fn h2b_strict_separation_checks_every_head_and_half_open_overlap() {
+        let top = h2_quarter("G", 9, "down");
+        let chord_head = |step| h2_quarter(step, 9, "down").replace("<note>", "<note><chord/>");
+        let other = h2_quarter("D", 2, "up");
+        let rewind = "<backup><duration>8</duration></backup>";
+        let together = |step| format!("{top}{}{rewind}{other}", chord_head(step));
+        assert_eq!(h2b_directions(&together("E")), Ok(vec!["<stem>down</stem>", "<stem>up</stem>"]));
+        assert_eq!(h2b_directions(&together("D")), Err(H2bRejection::EqualHead));
+        assert_eq!(h2b_directions(&together("C")), Err(H2bRejection::Crossing));
+
+        let at_boundary = format!(
+            "{top}{}{rewind}<forward><duration>8</duration></forward>{other}", chord_head("E"),
+        );
+        assert_eq!(h2b_directions(&at_boundary), Err(H2bRejection::NoOverlap));
+    }
+
+    #[test]
+    fn h2b_keeps_both_roles_across_the_whole_beam() {
+        let beamed = |step, marker| note(step, 4, 9, "down", &format!("<beam>{marker}</beam>"))
+            .replace("<stem>", "<type>eighth</type><stem>");
+        let start = beamed("G", "begin");
+        let other = h2_quarter("D", 2, "up");
+        let rewind = "<backup><duration>8</duration></backup>";
+        let body = |step| format!("{start}{}{rewind}{other}", beamed(step, "end"));
+        assert_eq!(h2b_directions(&body("E")), Ok(vec!["<stem>down</stem>", "<stem>up</stem>"]));
+        assert_eq!(h2b_directions(&body("C")), Err(H2bRejection::Crossing));
+        assert_eq!(h2b_directions(&body("D")), Err(H2bRejection::EqualHead));
+    }
+
+    fn h2b_short_chord_score(beam_stem: &str, opponent_start: usize, opponent_stem: &str) -> String {
+        let first = note("D", 8, 1, beam_stem, "<beam number=\"1\">begin</beam>")
+            .replace("<stem>", "<type>eighth</type><stem>");
+        let short = note("A", 4, 1, beam_stem, "")
+            .replace("<note>", "<note><chord/>")
+            .replace("<stem>", "<type>16th</type><stem>");
+        let last = note("F", 8, 1, beam_stem, "<beam number=\"1\">end</beam>")
+            .replace("<stem>", "<type>eighth</type><stem>");
+        let opponent = note("C", 8, 7, opponent_stem, "")
+            .replace("<stem>", "<type>eighth</type><stem>");
+        score(&format!("{first}{short}{last}<backup><duration>16</duration></backup>\
+            <forward><duration>{opponent_start}</duration></forward>{opponent}"))
+    }
+
+    fn h2b_short_chord_decisions(xml: &str) -> Vec<H2bDecision> {
+        let mut decisions = Vec::new();
+        plan_final_stem_directions_with_probe(xml, &[], |_, _, _, decision| {
+            decisions.push(decision);
+        });
+        decisions
+    }
+
+    #[test]
+    fn final_owner_flips_only_the_standalone_flag_against_the_established_beam() {
+        for label in ["1", "47"] {
+            let input = h2b_short_chord_score("up", 8, "up").replace("synthetic", label);
+            let expected = h2b_short_chord_score("up", 8, "down").replace("synthetic", label);
+            assert_eq!(h2b_short_chord_decisions(&input), [H2bDecision::Eligible { changes: 1 }]);
+            assert_eq!(preview(&input), expected);
+            assert_eq!(h2b_short_chord_decisions(&expected), [H2bDecision::Eligible { changes: 0 }]);
+            assert_eq!(preview(&expected), expected);
+        }
+    }
+
+    #[test]
+    fn final_owner_decides_independent_printed_components_without_ranking() {
+        fn duplicate_measure(xml: &str) -> String {
+            let start = xml.find("<measure").unwrap();
+            let end = xml.find("</measure>").unwrap() + "</measure>".len();
+            let second = xml[start..end].replace("synthetic", "47");
+            format!("{}{second}{}", &xml[..end], &xml[end..])
+        }
+
+        let input = duplicate_measure(&h2b_short_chord_score("up", 8, "up"));
+        let expected = duplicate_measure(&h2b_short_chord_score("up", 8, "down"));
+        assert_eq!(h2b_short_chord_decisions(&input), [H2bDecision::Eligible { changes: 1 }; 2]);
+        assert_eq!(preview(&input), expected);
+    }
+
+    #[test]
+    fn final_owner_leaves_short_chord_overlap_and_unproved_beam_direction_to_the_established_plan() {
+        let overlap = h2b_short_chord_score("up", 4, "up");
+        assert_eq!(h2b_short_chord_decisions(&overlap), [H2bDecision::Rejected(
+            H2bReason::StrictOrder(H2bRejection::ShortChordOverlap))]);
+        assert_eq!(preview(&overlap), overlap);
+
+        let reversed_beam = h2b_short_chord_score("down", 8, "up");
+        assert_eq!(h2b_short_chord_decisions(&reversed_beam), [
+            H2bDecision::Rejected(H2bReason::BeamDirection)]);
+        assert_eq!(preview(&reversed_beam), reversed_beam);
+
+        let tied = h2b_short_chord_score("up", 8, "up").replace(
+            "<chord/><pitch><step>A</step><octave>5</octave></pitch><duration>4</duration>",
+            "<chord/><pitch><step>A</step><octave>5</octave></pitch><duration>4</duration><tie type=\"start\"/>",
+        );
+        assert_eq!(h2b_short_chord_decisions(&tied), [
+            H2bDecision::Rejected(H2bReason::Haltekettenautoritaet)]);
+        assert_eq!(preview(&tied), tied);
+    }
+
     fn score(body: &str) -> String {
         format!(
             "<score-partwise><part id=\"P\"><measure number=\"synthetic\"><attributes><divisions>8</divisions><clef number=\"1\"><sign>G</sign><line>2</line></clef></attributes>{body}</measure></part></score-partwise>"
@@ -1503,7 +1906,7 @@ mod tests {
             assert!(super::super::project_final_stem_directions(&input, &[chain.to_vec()])
                 .unwrap().is_none());
         }
-        let (_, pairs) = plan_final_stem_directions(&input);
+        let (_, pairs) = plan_final_stem_directions(&input, &[]);
         let solo_stem_offset = input[ranges[1].clone()].find("<stem>").unwrap();
         let start = ranges[1].start + solo_stem_offset;
         let incumbent_edit = (start, start + "<stem>down</stem>".len(), "<stem>up</stem>");
@@ -1571,7 +1974,7 @@ mod tests {
             lower.replace("<stem>up</stem>", "<stem>down</stem>")
         ));
         assert_eq!(preview(&xml), expected);
-        let (edits, _) = plan_final_stem_directions(&xml);
+        let (edits, _) = plan_final_stem_directions(&xml, &[]);
         assert!(matches_planned_stem_edit(&xml, &expected, &edits));
         assert!(!matches_planned_stem_edit(
             &xml,

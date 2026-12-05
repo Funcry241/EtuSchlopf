@@ -882,7 +882,13 @@ fn restore_public_set(
                 )
             })?;
             verify_bytes_against_record(&bytes, artifact, "Backup vor Restore")?;
-            replace_target_from_verified_bytes(target, &bytes, artifact)?;
+            let already_current = fs::symlink_metadata(target).is_ok_and(|metadata| {
+                metadata.is_file() && metadata.len() == artifact.backup_bytes
+            }) && read_small_file(target, artifact.backup_bytes, "unverändertes Public-Artefakt")
+                .is_ok_and(|current| current == bytes);
+            if !already_current {
+                replace_target_from_verified_bytes(target, &bytes, artifact)?;
+            }
         } else {
             remove_regular_file_if_exists(target, "neu erzeugtes Public-Artefakt")?;
         }
@@ -1410,6 +1416,35 @@ mod tests {
         restore_public_artifact_transaction(&next).unwrap();
         assert_eq!(fs::read(&native_path).unwrap(), native);
         assert_eq!(fs::read(root.join("Score.pdf")).unwrap(), pdf);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn rollback_leaves_unchanged_files_in_place_and_restores_changed_files() {
+        let root = native_fixture_root("unchanged-output-rollback");
+        let master = root.join("Score.musicxml");
+        let report = root.join("Score.result.txt");
+        fs::write(&master, b"accepted score").unwrap();
+        fs::write(&report, b"accepted report").unwrap();
+        let old_time = UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
+        OpenOptions::new().write(true).open(&master).unwrap()
+            .set_times(fs::FileTimes::new().set_modified(old_time)).unwrap();
+        let before = fs::metadata(&master).unwrap();
+        let transaction = begin_public_artifact_transaction(&root, "Score", "0.10.1839").unwrap();
+        fs::write(&report, b"failed report").unwrap();
+
+        restore_public_artifact_transaction(&transaction).unwrap();
+
+        let after = fs::metadata(&master).unwrap();
+        assert_eq!(before.modified().unwrap(), after.modified().unwrap());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt as _;
+            assert_eq!(before.ino(), after.ino());
+        }
+        assert_eq!(fs::read(&master).unwrap(), b"accepted score");
+        assert_eq!(fs::read(&report).unwrap(), b"accepted report");
+        assert!(!root.join(PUBLIC_ARTIFACT_MARKER_RELATIVE_PATH).exists());
         fs::remove_dir_all(root).unwrap();
     }
 

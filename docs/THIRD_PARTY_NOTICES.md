@@ -6,15 +6,15 @@ von Fremdkomponenten. Deren Lizenztexte und Urheberrechtshinweise bleiben gülti
 
 ## Rust-Pakete
 
-Die [Paketliste](license_inventory.md) ordnet alle 189 unterschiedlichen
-Registry-Paketversionen aus zwei vorhandenen Lockfiles und zwei zusätzlichen Prüf-Auflösungen ihren Lizenzen zu.
-Sie umfasst auch optionale und plattformspezifische Abhängigkeiten. Der Hauptbaum
-verwendet davon 44; die übrigen kommen durch die separaten Werkzeuge hinzu.
+Die [Paketliste](license_inventory.md) erfasst 189 Registry-Paketversionen aus
+drei Lockdateien und zwei Prüf-Snapshots, einschließlich optionaler und
+plattformspezifischer Pakete. Die Lockdateien des Quellprojekts, des
+Windows-Launchers und von EtuSchlopf Watch enthalten 45, neun beziehungsweise
+keine Registry-Paketversionen.
 
-Die Originalarchive wurden gegen die SHA-256-Prüfsummen der Lockfiles geprüft.
-Ihre Lizenz- und NOTICE-Dateien liegen unter [licenses/rust](licenses/rust).
-Die [maschinelle Bestandsaufnahme](license_inventory.json) enthält die
-Prüfsummen, Quellarchive, Lizenztexte und die Zuordnung zu den Lockfiles.
+Die [maschinelle Bestandsaufnahme](license_inventory.json) dokumentiert den
+SHA-256-Abgleich von Originalarchiven und Lockdateien und ordnet die
+[Originaltexte und NOTICE-Dateien](licenses/rust) den Paketversionen zu.
 `MIT/Apache-2.0` und `Unlicense/MIT` sind unverändert übernommene ältere
 Paketangaben für alternative Lizenzen. Bei alternativen Lizenzen kann eine
 zulässige Alternative gewählt werden; mit `AND` verbundene Bedingungen gelten
@@ -88,11 +88,8 @@ enthaltenen Hinweise bei.
 
 - [Upstream-Lizenzinformationen](https://pypdfium2-team.github.io/pypdfium2/readme.html#licensing)
 
-Die früheren Diagnoseversionen mit PyMuPDF bleiben im Git-Verlauf sichtbar.
-Für diese Kombination waren zusätzlich die AGPL- oder kommerziellen Bedingungen
-von PyMuPDF maßgeblich. Die MIT-Lizenz eigener Dateien allein macht sie nicht
-unzulässig, ersetzt aber auch nicht diese zusätzlichen Bedingungen. Die aktuelle
-Diagnoseimplementierung importiert PyMuPDF nicht mehr.
+Für die früheren Diagnoseversionen mit PyMuPDF galten zusätzlich dessen
+AGPL- oder kommerzielle Bedingungen. Diese Fassungen stehen im Git-Verlauf.
 
 ## Basic Pitch
 
@@ -120,6 +117,17 @@ Notenausgaben. Bei Veröffentlichung von Ein- oder Ausgaben sind die Rechte an
 den jeweils enthaltenen Werken, Aufnahmen und Ausgaben zu berücksichtigen.
 
 Die [Quellen, Bearbeitungen und Lizenzangaben für Bach, Chopin, Mozart und Schubert](examples/README.md#quellen-und-rechte) stehen bei den Notenbildern.
+
+<a name="windows-vorschau-r2097-lizenzen"></a>
+
+### Lizenzhinweise zur Windows-Vorschau r2097
+
+Das [Rust-Lizenzinventar](license_inventory.md) erfasst die
+Paketversionen aus den Lockdateien der
+[Engine](https://github.com/Funcry241/EtuSchlopf/blob/v0.10.1839-r2097-windows-preview/Cargo.lock)
+und des
+[Windows-Launchers](https://github.com/Funcry241/EtuSchlopf/blob/v0.10.1839-r2097-windows-preview/.github/distribution/Cargo.lock)
+am Release-Tag. Die Liste verlinkt auf die Originaltexte zu jeder Paketversion.
 
 ### Chopin, Etüde E-Dur op. 10 Nr. 3, Aufführung p01
 
@@ -164,7 +172,7 @@ kenntlich zu machen. [CC BY 4.0, Abschnitt 3](https://creativecommons.org/licens
 
 ### Mozart, KV 331, Andante grazioso, Einspielung p01
 
-**Mozart, Klaviersonate A-Dur KV 331, Andante grazioso, Einspielung p01.** Quelle der Performance-MIDI und WAV ist Werner Goebl, *The Vienna 4×22 Piano Corpus*, Version 1.0 (2017), mdw – Universität für Musik und darstellende Kunst Wien. [Datensatz](https://doi.org/10.21939/4X22) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). EtuSchlopf hat daraus den Notensatz und dessen Vorschaubild erzeugt.
+EtuSchlopf erzeugte Notensatz und Vorschaubild aus Performance-MIDI und WAV von Werner Goebl, *The Vienna 4×22 Piano Corpus*, Version 1.0 (2017), mdw – Universität für Musik und darstellende Kunst Wien. [Datensatz](https://doi.org/10.21939/4X22) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 ### Chopin, Ballade Nr. 2 F-Dur op. 38, Andantino, Einspielung p01
 
@@ -180,13 +188,11 @@ Archiveinträge und SHA-256-Prüfsummen stehen beim Referenzpaar.
 
 ## Umfang und Wiederholung der Prüfung
 
-Stand: 25.10.2026, Ausgangscommit
-`5fce4153f10b8fac90b171e003eaf98a89ac1db3` plus die hier dokumentierte Änderung.
-Die zusätzlichen Cargo-Auflösungen liegen ausschließlich als Prüf-Snapshots
-unter `docs/license_lock_snapshots`. Sie ändern keine native Laufzeitauflösung.
-Der Sensor-Build synchronisiert diese Snapshots nicht in seinen Target-Baum;
-ein daraus später abweichender Build ist durch dieses Inventar nicht freigeprüft.
-Root-`Cargo.lock` und die qualifizierte Schemaschlopf-Komponente bleiben unverändert.
+Stand 05.12.2026. Die [Bestandsaufnahme](license_inventory.json) nennt den
+geprüften Git-Commit und die SHA-256-Prüfsummen der fünf Lockdateien.
+Die zwei Cargo-Auflösungen unter `docs/license_lock_snapshots` dokumentieren
+die Lizenzprüfung von Schemaschlopf und WAV-Sensor. Ein separater Build mit
+abweichender Auflösung benötigt einen Abgleich mit seinen eigenen Lockdaten.
 
 Geprüft wurden Paketmetadaten, Archividentitäten, vorhandene Lizenztexte,
 mitgelieferte Fremdschemas und die genannten externen Komponenten. Dies ist
@@ -196,3 +202,12 @@ Lockfiles und Binärpakete benötigen eine erneute Prüfung ihres konkreten Inha
 Ein separat verpackter nativer Take oder Assistant-Source-Snapshot muss seine
 Lizenz- und Fremdhinweise ebenfalls vollständig mitführen; die Prüfung dieses
 GitHub-Quellbaums bescheinigt nicht automatisch den Inhalt solcher ZIP-Pakete.
+
+<a name="fermate"></a>
+
+<details>
+<summary>Im Programmheft</summary>
+
+„Wer hat das gespielt?“, fragt der Otter. Die Maus schreibt ihren Namen unter das Stück. Der Gast am Klavier nimmt dafür [vier Noten](examples/README.md#fermate).
+
+</details>
