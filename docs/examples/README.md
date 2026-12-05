@@ -83,6 +83,13 @@ EtuSchlopf erzeugte den Notensatz aus unverändertem Performance-MIDI und WAV vo
 
 Der zurückgestellte Stresstest umfasst das Andantino bis zum Schlussakkord. Die Ballade liegt außerhalb der Vollkorpus-Abnahme. Original-MIDI und Original-WAV derselben Aufführung stehen unter CC BY 4.0. Als Vergleich dient die deutsche Erstausgabe von 1840. [Dateien, Namensnennung, Prüfsummen und Druckvorlage](chopin-op38-p01.md).
 
+<details>
+<summary>Was der Rahmen verschluckt</summary>
+
+Der Bär zeichnet vier Notenköpfe auf die fünf Linien. Dann dreht er das Blatt um 180 Grad. Die mittlere Linie bleibt, wo sie war. Sein höchster Ton wohnt jetzt im Keller.
+
+</details>
+
 ## Weitergabe
 
 Bei der Weitergabe von Material unter CC BY 4.0 gehören die Namensnennung, die Quelle, der Lizenzlink und ein Hinweis auf Bearbeitungen zum Paket. Bereits vorhandene Lizenz- und Änderungshinweise bleiben erhalten. Das gilt auch, wenn die Referenzdateien einzeln weitergegeben werden. [Lizenzbedingungen, Abschnitt 3](https://creativecommons.org/licenses/by/4.0/legalcode).

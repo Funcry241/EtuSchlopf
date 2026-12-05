@@ -56,3 +56,10 @@ nötig. Es gibt keine garantierte Bearbeitungsfrist.
 Sprich „Ap-fel, Tee“ und klopfe die Silben mit. Auf den ersten Schlag kommen „Ap-fel“, auf den zweiten kommt „Tee“. Schon hast du zwei Achtel und eine Viertel gespielt.
 
 </details>
+
+<details>
+<summary>Ein Takt in der Handfläche</summary>
+
+Die Maus tippt dreimal gleichmäßig in die eigene Handfläche, beim ersten Mal etwas fester. Dann beginnt sie wieder von vorn. So lässt sich ein Dreiertakt auch mit geschlossenen Augen und ohne Ton entdecken.
+
+</details>

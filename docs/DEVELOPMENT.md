@@ -341,6 +341,13 @@ Die dort beschriebene Lesereihenfolge führt zu den Architekturhinweisen und den
 zuständigen Verträgen. Historische Notizen können die Suche verkürzen. Aktuelle
 Quellen und gebundene Laufbelege entscheiden über den aktuellen Zustand.
 
+<details>
+<summary>Der Taktgeber hat einen freien Abend</summary>
+
+Stell ein Metronom auf 60 und zähle bei jedem Tick eine Viertel. Dann stell es auf 30 und lass jede zweite Viertel in die Stille fallen. Spielst du im selben Tempo weiter, hat das Metronom jetzt halb so viel Arbeit.
+
+</details>
+
 ## Der Maschinenraum
 
 | Ort | Inhalt |

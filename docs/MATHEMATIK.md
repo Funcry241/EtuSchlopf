@@ -977,3 +977,10 @@ Die Einträge erläutern den Beitrag der Quellen und verlinken die Projektnachwe
 Der Otter schreibt die drei Tonschritte in Halbtönen darunter: **−1, +3, −1**. Spiel sie von einem beliebigen anderen Ton aus. Die kleine Melodie zieht mit, der Name bleibt hier. [Unter der Klavierbank liegt noch etwas.](../README.md#fermate)
 
 </details>
+
+<details>
+<summary>Die Maus faltet einen Takt</summary>
+
+Auf einem Papierstreifen liegt ein Viervierteltakt. Die Maus faltet ihn dreimal in der Mitte und streicht ihn wieder glatt. Der Dachs tippt mit der Pfote von Feld zu Feld. Acht gleich lange Felder, acht Achtel, und kein einziges Mal musste er bis acht falten.
+
+</details>

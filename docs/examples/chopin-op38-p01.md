@@ -15,6 +15,13 @@ Werner Goebl (2017), *The Vienna 4×22 Piano Corpus*, Version 1.0, mdw – Unive
 
 Wer die Dateien weitergibt, führt die Namensnennung, die Quelle und den Lizenzlink mit. Bei bearbeiteten Dateien ist die Bearbeitung anzugeben. [CC BY 4.0, Abschnitt 3](https://creativecommons.org/licenses/by/4.0/legalcode).
 
+<details>
+<summary>Sechs Schritte im Schnee</summary>
+
+Sprich „EINS zwei drei VIER fünf sechs“ und wiege dich bei EINS nach links und bei VIER nach rechts. Der Otter hinterlässt sechs kleine Pfotenabdrücke. Der Bär hört darin zwei große Schritte.
+
+</details>
+
 ## Druckvorlage
 
 Frédéric Chopin, *Ballade Nr. 2 F-Dur op. 38*. Deutsche Erstausgabe, Breitkopf & Härtel, Leipzig 1840, Plattennummer 6330. Die gemeinfreie Ausgabe dient als Vergleich für den Notentext. Das Andantino steht auf der gedruckten Seite 3, im Scan auf PDF-Seite 2. [IMSLP, Ausgabe Nr. 129296](https://imslp.org/wiki/Ballade_No.2,_Op.38_(Chopin,_Frédéric)) · [Scan, PDF-Seite 2](https://ks15.imslp.org/files/imglnks/usimg/0/0e/IMSLP129296-PMLP01647-FChopin_Ballade_No.2%2C_Op.38_BH_FE.pdf#page=2).

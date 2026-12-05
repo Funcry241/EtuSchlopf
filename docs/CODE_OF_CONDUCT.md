@@ -42,3 +42,10 @@ besteht bei diesem privat gepflegten Projekt nicht.
 Die Maus wartet mit ihrem Einsatz, bis der letzte Ton des Dachses verklungen ist. Dann spielt sie seine kleine Melodie weiter. Zum ersten Mal passt das Stück zu zweit auf eine Bank.
 
 </details>
+
+<details>
+<summary>Der Takt mit dem freien Platz</summary>
+
+Vier Tiere sitzen im Kreis. Jedes klatscht reihum auf seinen Schlag. Beim zweiten Durchgang hebt der Bär nur die Pfote. Der Otter danach trifft trotzdem seinen Einsatz. Der stille Schlag gehört dem Bären.
+
+</details>
