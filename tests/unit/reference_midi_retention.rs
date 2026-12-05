@@ -5,7 +5,7 @@ use super::{
 
 fn reference_with_wav() -> ReferenceReport {
     let mut reference = ReferenceReport::default();
-    reference.wav = Some(WavReference { path: "Test.wav".into(), seconds: Some(5.0) });
+    reference.wav = Some(WavReference { path: "Test.wav".into() });
     reference
 }
 

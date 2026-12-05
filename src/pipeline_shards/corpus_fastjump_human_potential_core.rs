@@ -773,44 +773,6 @@ fn is_repairable_visible_rhythm_issue(issue_type: &str) -> bool {
     issue_type.starts_with("VISIBLE_") || issue_type == "RHYTHM_LEDGER_HIDDEN_TIMELINE_EVENT"
 }
 
-// Keep the WAV reference on the source frame from before the established
-// terminal commitment. The closed reserve is a metric interval in this
-// read-only view and is never part of the written score.
-fn reference_timing_before_terminal_commitment<'a>(
-    score: &'a crate::model::Score,
-    notation: &crate::midi::notation_time::NotationTimePlan,
-) -> std::borrow::Cow<'a, crate::model::Score> {
-    let written_measure_count = notation.written_metric().len();
-    let Some(part) = score.parts.first() else {
-        return std::borrow::Cow::Borrowed(score);
-    };
-    if part.measures.len() != written_measure_count
-        || written_measure_count.checked_add(1) != Some(notation.metric.len())
-    {
-        return std::borrow::Cow::Borrowed(score);
-    }
-    let Some(reserve) = notation.metric.measure(written_measure_count) else {
-        return std::borrow::Cow::Borrowed(score);
-    };
-    let duration = reserve.end - reserve.start;
-    let mut reference_score = score.clone();
-    reference_score.parts[0].measures.push(crate::model::Measure {
-        number: notation.metric.len().to_string(),
-        divisions: notation.metric.divisions,
-        beats: i64::from(reserve.beats),
-        beat_type: i64::from(reserve.beat_type),
-        expected: crate::model::ExpectedDuration {
-            numerator: duration,
-            denominator: 1,
-        },
-        cursor_min: 0,
-        cursor_max: duration,
-        events: Vec::new(),
-        covered_cross_staff_chord_members: Vec::new(),
-    });
-    std::borrow::Cow::Owned(reference_score)
-}
-
 fn finish_solver_candidate_from_seed(
     seed: &PreparedSolverSeed,
     parallel: &ParallelPlan,
@@ -844,13 +806,7 @@ fn finish_solver_candidate_from_seed(
         &score, options, has_declared_source_voices,
     );
     detail.enter(3);
-    let reference_signature = {
-        let reference_timing =
-            reference_timing_before_terminal_commitment(&score, &midi_seed_stats.notation_time);
-        let mut signature = build_reference_signature(reference, &reference_timing);
-        signature.measures = score.parts.first().map_or(0, |part| part.measures.len());
-        signature
-    };
+    let reference_signature = build_reference_signature(reference, &score);
     if no_polish || has_non_repairable_preledger_blockers(&first_result) {
         let mut midi_seed_stats = midi_seed_stats;
         midi_seed_stats.source_selection_candidate_evaluation =

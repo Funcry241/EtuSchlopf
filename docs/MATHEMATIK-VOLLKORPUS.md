@@ -510,6 +510,18 @@ Die 493 offenen Zielpaare verteilen sich auf 244 Fälle mit Akkordträger oder f
 
 Die Windows-Vollkorpusläufe [r1938](https://github.com/Funcry241/EtuSchlopf/blob/b847f690a1a5ae705275000b783834c2108125d1/docs/evidence/r1938/README.md) und [r1961](https://github.com/Funcry241/EtuSchlopf/blob/b631ecac6546e85e95e363d19dd3106b1c96008d/docs/evidence/r1961/README.md) umfassen jeweils 14 Stücke. Die vorbereitete [Ballade op. 38](https://github.com/Funcry241/EtuSchlopf/blob/main/docs/examples/chopin-op38-p01.md) gehört zu keinem der beiden Prüfläufe. Das Notenerhaltsmaß folgt der im Lauf definierten Grundgesamtheit. Es bewertet weder den Abgleich aller Notenwerte mit der Druckvorlage noch das Notenbild als Ganzes.
 
+### Eröffnungstempo und Ausführungsaudit im Vollkorpus r2115
+
+In Mozarts KV 331 steht auf der ersten Seite die punktierte Viertel mit „ca. 43“.
+Die MusicXML-Wiedergabe verwendet rund 64,39 Viertel pro Minute. Die sichtbare
+Marke folgt aus der Umrechnung auf die punktierte Zählzeit nach der
+[MIDI-Zeitrechnung](MATHEMATIK.md#kapitel-3-4).
+
+Im abgenommenen Windows-Vollkorpus mit MIDI und WAV erfasst der Ausführungsaudit
+bei elf Stücken alle erwarteten Einsatz- und Loslassgrenzen. Bei Chopin p01 und
+p02, Mozart und Schubert meldet das Modell Vorschlagsnoten als offene Grenze.
+[Windows-Abnahme r2115 und MIDI-Gegenprobe](evidence/r2115/README.md)
+
 ### Historischer Vollkorpuslauf r1683
 
 Der r1683-Export bestätigt Build und Projekt-Clippy mit Exit 0, 2.992 bestandene Tests bei vier ignorierten Tests sowie zehn formal erfolgreiche Projekte. Diese Abnahme beweist die geprüften Verträge, nicht allgemeine menschliche Spielbarkeit oder ein fehlerfreies Notenbild.

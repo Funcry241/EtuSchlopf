@@ -4,6 +4,12 @@ pub const SOURCE_SNAPSHOT_MAX_DATAGRAM_BYTES: usize = 8 * 1024;
 pub const WATCH_ACTIVE_SESSION_ENV: &str = "ETUSCHLOPF_WATCH_ACTIVE_SESSION";
 const SOURCE_SNAPSHOT_MAGIC: &[u8; 8] = b"ETSOBS2\0";
 
+#[cfg(test)]
+pub(crate) fn lock_loopback_udp_tests() -> std::sync::MutexGuard<'static, ()> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SnapshotSourceRoleV2 {
     Launcher,

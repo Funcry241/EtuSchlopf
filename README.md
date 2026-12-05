@@ -10,15 +10,16 @@ auch die editierbare MuseScore-Druckquelle.
 
 ## Stand der Notenausgabe
 
-Der unter Windows geprüfte Quellstand **r2109 / 0.10.1839** liefert auf allen 58
-PDF-Seiten dasselbe Druckbild wie die Galerie r2097.
+Die Galerie zeigt 15 Partituren mit 58 PDF-Seiten aus der Windows-Abnahme des
+Quellstands **r2115 / 0.10.1839**. Die portable Windows-Vorschau r2097 braucht
+eine gleichnamige WAV derselben Einspielung.
 
 [Galerie](docs/examples/README.md#notenbilder) ·
 [Windows-Abnahme des Quellstands](docs/DEVELOPMENT.md#windows-abnahme) ·
 [Windows-x64-Vorschau](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2097-windows-preview) ·
 [Prüfnachweis zur Windows-EXE](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2097-windows-preview/Windows-Pruefnachweis-r2097.json)
 
-[![Schubert, Deutscher Tanz in As-Dur](docs/images/schubert-d783-no15-p18-r2097-seite1.png)](docs/examples/schubert-d783-no15-p18-r2097.pdf)
+[![Schubert, Deutscher Tanz in As-Dur](docs/images/schubert-d783-no15-p18-r2115-seite1.png)](docs/examples/schubert-d783-no15-p18-r2115.pdf)
 
 <a name="dein-erstes-stück"></a>
 

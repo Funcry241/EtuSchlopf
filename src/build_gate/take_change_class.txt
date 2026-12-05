@@ -1,12 +1,7 @@
 schema_version=1
-change_class=GovernedChange
+change_class=AuditOnly
 from_version=0.10.1839
 to_version=0.10.1839
-reason=MIDI ohne WAV mit gebundenem Notationszeitplan und quellgebundenem Bericht akustisch unbestätigter Anschläge.
-music_effect=none
-change=modified|ZIP_KIND.txt|fnv64:a0f0b5ba36ee0a20
-change=modified|src/free_performance_timing.rs|fnv64:73ee7cef511ee506
-change=modified|src/notation_time.rs|fnv64:02e17f3aec5cb119
-change=modified|src/pipeline_shards/final_report_projection_owner.rs|fnv64:e0c07f6d833051bb
-change=modified|src/pipeline_shards/pipeline_orchestrator_project_setup_stages.rs|fnv64:468b4f8c9844a0d2
-change=modified|tests/fixtures/synthetic/wav_metronome_construction.rs|fnv64:87cbe8327e7df507
+reason=Gueltige dezimale MusicXML-Tempi exakt auf die Milli-BPM-Aufloesung des Ausfuehrungsaudits abbilden.
+change=modified|ZIP_KIND.txt|fnv64:cebf66aaa0bedece
+change=modified|src/audit_only/pianistic_execution_score.rs|fnv64:b6e15f40f84ddf9f

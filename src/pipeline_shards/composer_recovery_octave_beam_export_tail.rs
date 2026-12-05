@@ -4634,230 +4634,202 @@ fn extract_first_text_from_fragment(text: &str, tag: &str) -> Option<String> {
     Some(text[start..end].trim().to_string())
 }
 
-/// Expression polish. A wrapper only: it returns the ADDITIVE E036 receipts
-/// of its direction insertions in application order.
+/// Expression polish transports the selected tempo through the existing E036 owner.
 fn apply_expression_polish(
     xml: &mut String,
-    estimated_bpm: Option<f64>,
+    tempo_decision: Option<&crate::reference::OpeningTempoDecision>,
     opening_tempo: Option<&AuthoredOpeningTempo>,
-) -> anyhow::Result<(String, master_state_identity::OwnerReceipts)> {
-    let mut inserted = 0_usize;
+) -> anyhow::Result<master_state_identity::OwnerReceipts> {
     let mut receipts = master_state_identity::OwnerReceipts::default();
-
     if let Some(mark) = opening_tempo {
         let (locator, direction) = authored_opening_tempo_direction(xml, mark)?;
         let (_, receipt) = insert_direction_into_measure(xml, &locator, &direction);
         let receipt = receipt.ok_or_else(|| anyhow!("Anfangstempo wurde nicht in die Partitur übernommen"))?;
         receipts.push_additive(Some(receipt));
-        return Ok(("Partiturtempo übernommen".to_string(), receipts));
+        return Ok(receipts);
     }
 
-    let Some(first_measure) =
-        crate::structural_write_authority::first_structural_measure_locator(xml)
-    else {
-        return Ok(("ExpressionPolish v0.1.162: keine Takte gefunden; keine Tempo-/Spiel-/Dynamikangaben gesetzt; keine Pedalzeichen eingefügt.".to_string(), receipts));
-    };
-
-    let tempo_bpm = estimated_bpm
-        .map(|bpm| bpm.round().clamp(40.0, 220.0) as u32)
-        .filter(|bpm| *bpm > 0);
-    if let Some(bpm) = tempo_bpm {
-        let (tempo_inserted, tempo_receipts) =
-            insert_tempo_words_direction_into_measure(xml, &first_measure, bpm, "1");
-        inserted += tempo_inserted;
-        receipts.append(tempo_receipts);
+    if let Some(crate::reference::OpeningTempoDecision::Measured { mark, .. }) = tempo_decision
+        && let Some(measure) = crate::structural_write_authority::first_structural_measure_locator(xml)
+    {
+        receipts.append(insert_tempo_words_direction_into_measure(xml, &measure, mark).1);
     }
-
-    let tempo_fragment = tempo_bpm
-        .map_or_else(
-            || "Tempo nicht gesetzt, weil kein plausibler WAV-Tempo-Schätzwert vorlag".to_string(),
-            |bpm| format!("Tempo als echtes Metronomzeichen sichtbar: Viertel={bpm} aus WAV-Signatur"),
-        );
-    Ok((format!(
-        "ExpressionPolish: {inserted} Tempoangaben ergänzt. {tempo_fragment}."
-    ), receipts))
+    Ok(receipts)
 }
 
+enum OpeningTempoSurface {
+    Bound { visible: bool, playback: bool },
+    Conflict,
+    Unbound,
+}
+
+fn positive_tempo_rate(text: &str) -> Option<f64> {
+    text.trim().parse::<f64>().ok().filter(|v| v.is_finite() && *v > 0.0)
+}
+
+fn written_tempo_rate(text: &str) -> Option<(f64, bool)> {
+    let text = text.trim();
+    let approximate = text.starts_with("ca.");
+    let rate = positive_tempo_rate(text.strip_prefix("ca.").unwrap_or(text))?;
+    Some((rate, approximate))
+}
+
+fn legacy_tempo_words(text: &str) -> Option<(&'static str, bool, &str)> {
+    let (label, rate) = text.split_once('=')?;
+    let label = label.trim();
+    let undotted = label.strip_suffix('.').or_else(|| label.strip_suffix('𝅭'));
+    let unit = match undotted.unwrap_or(label).trim_end() {
+        "𝅝" => "whole",
+        "𝅗𝅥" => "half",
+        "♩" => "quarter",
+        "♪" | "𝅘𝅥𝅮" => "eighth",
+        "𝅘𝅥𝅯" => "16th",
+        "𝅘𝅥𝅰" => "32nd",
+        "𝅘𝅥𝅱" => "64th",
+        "𝅘𝅥𝅲" => "128th",
+        _ => return None,
+    };
+    Some((unit, undotted.is_some(), rate))
+}
+
+fn tempo_quarters_per_beat(unit: &str, dotted: bool) -> Option<f64> {
+    let denominator = match unit {
+        "whole" => 1,
+        "half" => 2,
+        "quarter" => 4,
+        "eighth" => 8,
+        "16th" => 16,
+        "32nd" => 32,
+        "64th" => 64,
+        "128th" => 128,
+        "256th" => 256,
+        "512th" => 512,
+        "1024th" => 1024,
+        _ => return None,
+    };
+    Some(if dotted { 6.0 } else { 4.0 } / f64::from(denominator))
+}
+
+fn read_opening_tempo_surface(
+    xml: &str,
+    mark: &crate::reference::TempoMark,
+) -> OpeningTempoSurface {
+    let Ok(document) = roxmltree::Document::parse(xml) else {
+        return OpeningTempoSurface::Unbound;
+    };
+    let mut parts = document.root_element().children().filter(|n| n.has_tag_name("part"));
+    let Some(part) = parts.next() else {
+        return OpeningTempoSurface::Unbound;
+    };
+    if parts.next().is_some() {
+        return OpeningTempoSurface::Unbound;
+    }
+    let Some(opening) = part.children().find(|n| n.has_tag_name("measure")) else {
+        return OpeningTempoSurface::Unbound;
+    };
+    let near = |observed: f64, expected: f64| (observed - expected).abs() < 0.001;
+    let display_matches = |unit: &str, dotted: bool, value: (f64, bool)| {
+        unit == mark.beat_unit && dotted == mark.dotted
+            && near(value.0, f64::from(mark.per_minute)) && value.1 == mark.approximate
+    };
+    let mut visible = false;
+    let mut playback = false;
+    for sound in opening.descendants().filter(|n| n.has_tag_name("sound")) {
+        if let Some(raw) = sound.attribute("tempo") {
+            if !positive_tempo_rate(raw).is_some_and(|quarter_bpm| near(quarter_bpm, mark.quarter_bpm)) {
+                return OpeningTempoSurface::Conflict;
+            }
+            playback = true;
+        }
+    }
+    for direction in opening.children().filter(|n| n.has_tag_name("direction")) {
+        let hidden = direction.attribute("print-object") == Some("no");
+        for node in direction.descendants().filter(roxmltree::Node::is_element) {
+            let text = |tag: &str| node.children().find(|n| n.has_tag_name(tag)).and_then(|n| n.text());
+            let shown = !hidden && node.attribute("print-object") != Some("no");
+            match node.tag_name().name() {
+                "metronome" => {
+                    let Some(unit) = text("beat-unit") else {
+                        return OpeningTempoSurface::Conflict;
+                    };
+                    let Some(rate) = text("per-minute").and_then(written_tempo_rate) else {
+                        return OpeningTempoSurface::Conflict;
+                    };
+                    let dots = node.children().filter(|n| n.has_tag_name("beat-unit-dot")).count();
+                    if dots > 1 {
+                        return OpeningTempoSurface::Conflict;
+                    }
+                    let dotted = dots == 1;
+                    let metronome_playback = !rate.1 && tempo_quarters_per_beat(unit, dotted)
+                        .is_some_and(|scale| near(rate.0 * scale, mark.quarter_bpm));
+                    if shown {
+                        if !display_matches(unit, dotted, rate) {
+                            return OpeningTempoSurface::Conflict;
+                        }
+                        visible = true;
+                    } else if !metronome_playback {
+                        return OpeningTempoSurface::Conflict;
+                    }
+                    playback |= metronome_playback;
+                }
+                "words" if shown => {
+                    if let Some((unit, dotted, raw_rate)) = node.text().and_then(legacy_tempo_words) {
+                        if !written_tempo_rate(raw_rate).is_some_and(|rate| display_matches(unit, dotted, rate)) {
+                            return OpeningTempoSurface::Conflict;
+                        }
+                        visible = true;
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    OpeningTempoSurface::Bound { visible, playback }
+}
 
 fn insert_tempo_words_direction_into_measure(
     xml: &mut String,
     measure: &crate::structural_write_authority::StructuralMeasureLocator,
-    bpm: u32,
-    staff: &str,
+    mark: &crate::reference::TempoMark,
 ) -> (usize, master_state_identity::OwnerReceipts) {
-    let measure_number = measure.measure_number();
-    let (equivalent_visible_tempo_present, equivalent_playback_tempo_present) = {
-        let mut visible_found = false;
-        let mut playback_found = false;
-        let mut scan = 0_usize;
-        while let Some((start, end, number)) = find_next_measure_bounds(xml, scan) {
-            scan = end;
-            if number != measure_number {
-                continue;
-            }
-            let measure = &xml[start..end];
-            let mut direction_scan = 0_usize;
-            while let Some(relative_start) = measure[direction_scan..].find("<direction") {
-                let direction_start = direction_scan + relative_start;
-                let Some(relative_end) = measure[direction_start..].find("</direction>") else {
-                    break;
-                };
-                let direction_end = direction_start + relative_end + "</direction>".len();
-                let direction = &measure[direction_start..direction_end];
-                direction_scan = direction_end;
-
-                let hidden = direction.contains("print-object=\"no\"");
-                let equivalent_metronome = direction.contains("<metronome")
-                    && !direction.contains("<beat-unit-dot")
-                    && extract_first_text_from_fragment(direction, "beat-unit").as_deref()
-                        == Some("quarter")
-                    && extract_first_text_from_fragment(direction, "per-minute")
-                        .and_then(|value| value.parse::<f64>().ok())
-                        .is_some_and(|value| (value - f64::from(bpm)).abs() < 0.001);
-                let visible_tempo_candidate = roxmltree::Document::parse(direction)
-                    .ok()
-                    .and_then(|document| {
-                        document.descendants().find(|node| node.has_tag_name("words"))
-                            .and_then(|node| node.text()).map(str::to_string)
-                    });
-                let equivalent_words = visible_tempo_candidate
-                    .filter(|value| value.contains("&#x2669;") || value.contains('♩'))
-                    .and_then(|value| value.rsplit_once('=').map(|(_, rhs)| rhs.trim().to_string()))
-                    .and_then(|value| value.parse::<f64>().ok())
-                    .is_some_and(|value| (value - f64::from(bpm)).abs() < 0.001);
-                let equivalent_sound = direction
-                    .find("<sound")
-                    .and_then(|relative| direction.get(relative..))
-                    .and_then(|sound| extract_attr_from_opening_tag(sound, "tempo"))
-                    .and_then(|value| value.parse::<f64>().ok())
-                    .is_some_and(|value| (value - f64::from(bpm)).abs() < 0.001);
-                let equivalent_staff = extract_first_text_from_fragment(direction, "staff")
-                    .is_none_or(|value| value == staff);
-                if equivalent_staff {
-                    visible_found |= !hidden && (equivalent_metronome || equivalent_words);
-                    playback_found |= equivalent_metronome || equivalent_sound;
-                }
-                if visible_found && playback_found {
-                    break;
-                }
-            }
-            break;
-        }
-        (visible_found, playback_found)
-    };
-
     let mut receipts = master_state_identity::OwnerReceipts::default();
-    if equivalent_visible_tempo_present && equivalent_playback_tempo_present {
+    let OpeningTempoSurface::Bound { visible, playback } = read_opening_tempo_surface(xml, mark)
+    else {
+        return (0, receipts);
+    };
+    if visible && playback {
         return (0, receipts);
     }
-    // The accepted r1268 causal class binds one initial tempo event. When both
-    // representations are absent, one ADDITIVE direction owns both. Existing
-    // partial representations retain their bytes and gain only the missing half.
-    let visible = if equivalent_visible_tempo_present {
+
+    // One E036 direction supplies whichever representation is missing.
+    // An approximate display is text within the metronome rate, while sound uses raw quarter BPM.
+    let display_xml = if visible {
         "          <words></words>".to_string()
     } else {
-        format!("          <words default-x=\"0\" default-y=\"88\" font-size=\"11\" font-weight=\"bold\">&#x2669; = {bpm}</words>")
+        let unit = mark.beat_unit;
+        let dot = if mark.dotted { "<beat-unit-dot/>" } else { "" };
+        let qualifier = if mark.approximate { "ca. " } else { "" };
+        format!(
+            "          <metronome default-x=\"0\" default-y=\"88\" font-size=\"11\" font-weight=\"bold\"><beat-unit>{unit}</beat-unit>{dot}<per-minute>{qualifier}{}</per-minute></metronome>",
+            mark.per_minute,
+        )
     };
-    let playback = if equivalent_playback_tempo_present {
+    let playback_xml = if playback {
         String::new()
     } else {
-        format!("        <sound tempo=\"{bpm}\"/>\n")
+        format!("        <sound tempo=\"{}\"/>\n", mark.quarter_bpm)
     };
-    let marker = if equivalent_visible_tempo_present {
+    let marker = if visible {
         "etuschlopf_playback_tempo"
     } else {
         "etuschlopf_visible_tempo"
     };
     let direction = format!(
-        "      <!-- {marker} -->\n      <direction placement=\"above\">\n        <direction-type>\n{visible}\n        </direction-type>\n        <staff>{staff}</staff>\n{playback}      </direction>\n"
+        "      <!-- {marker} -->\n      <direction placement=\"above\">\n        <direction-type>\n{display_xml}\n        </direction-type>\n        <staff>1</staff>\n{playback_xml}      </direction>\n"
     );
     let (inserted, receipt) = insert_direction_into_measure(xml, measure, &direction);
     receipts.push_additive(receipt);
     (inserted, receipts)
-}
-
-#[cfg(test)]
-mod initial_tempo_semantic_identity_tests {
-    use super::insert_tempo_words_direction_into_measure;
-
-    fn insert_tempo(xml: &mut String, bpm: u32, staff: &str) -> usize {
-        let locator = crate::structural_write_authority::first_structural_measure_locator(xml).unwrap();
-        insert_tempo_words_direction_into_measure(xml, &locator, bpm, staff).0
-    }
-
-    #[test]
-    fn equivalent_visible_metronome_already_owns_visibility_and_playback() {
-        let mut xml = "<score-partwise><part id=\"P1\"><measure number=\"\
-1\"><attributes></attributes>\n<direction placement=\"above\"><direction-type><metronome default-y=\"72\"><beat-unit>quarter</beat-unit><per-minute>126.0</per-minute></metronome></direction-type><staff>1</staff></direction>\n<note><rest/><duration>96</duration><voice>1</voice><staff>1</staff></note></measure></part></score-partwise>".to_string();
-        let before = xml.clone();
-        assert_eq!(insert_tempo(&mut xml, 126, "1"), 0);
-        assert_eq!(xml, before);
-        assert_eq!(xml.matches("<metronome").count(), 1);
-    }
-
-    #[test]
-    fn generated_start_tempo_uses_visible_staff_text_and_sound_only_playback() {
-        let mut xml = "<score-partwise><part id=\"P1\"><measure number=\"\
-1\"><attributes></attributes>\n</measure></part></score-partwise>".to_string();
-        assert_eq!(insert_tempo(&mut xml, 126, "1"), 1);
-        assert_eq!(xml.matches("etuschlopf_visible_tempo").count(), 1);
-        assert_eq!(xml.matches("etuschlopf_playback_tempo").count(), 0);
-        assert_eq!(xml.matches("<words").count(), 1);
-        assert_eq!(xml.matches("<metronome").count(), 0);
-        assert_eq!(xml.matches("<sound tempo=\"126\"/>").count(), 1);
-        assert_eq!(xml.matches("print-object=\"no\"").count(), 0);
-    }
-
-    #[test]
-    fn equivalent_generated_pair_is_not_materialized_twice() {
-        let mut xml = "<score-partwise><part id=\"P1\"><measure number=\"\
-1\"><attributes></attributes>\n<!-- etuschlopf_visible_tempo --><direction placement=\"above\"><direction-type><words>&#x2669; = 126.0</words></direction-type><staff>1</staff></direction>\n<!-- etuschlopf_playback_tempo --><direction placement=\"above\"><direction-type><words></words></direction-type><staff>1</staff><sound tempo=\"126\"/></direction>\n</measure></part></score-partwise>".to_string();
-        let before = xml.clone();
-        assert_eq!(insert_tempo(&mut xml, 126, "1"), 0);
-        assert_eq!(xml, before);
-    }
-
-    #[test]
-    fn visible_words_without_playback_gain_only_sound_carrier() {
-        let mut xml = "<score-partwise><part id=\"P1\"><measure number=\"\
-1\"><attributes></attributes>\n<direction placement=\"above\"><direction-type><words>&#x2669; = 126</words></direction-type><staff>1</staff></direction>\n</measure></part></score-partwise>".to_string();
-        assert_eq!(insert_tempo(&mut xml, 126, "1"), 1);
-        assert_eq!(xml.matches("&#x2669; = 126").count(), 1);
-        assert_eq!(xml.matches("<sound tempo=\"126\"/>").count(), 1);
-        assert_eq!(xml.matches("<metronome").count(), 0);
-    }
-
-    #[test]
-    fn distinct_visible_tempo_remains_legitimate() {
-        let mut xml = "<score-partwise><part id=\"P1\"><measure number=\"\
-1\"><attributes></attributes>\n<direction placement=\"above\"><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>121</per-minute></metronome></direction-type><staff>1</staff></direction>\n</measure></part></score-partwise>".to_string();
-        assert_eq!(insert_tempo(&mut xml, 126, "1"), 1);
-        assert_eq!(xml.matches("<metronome").count(), 1);
-        assert_eq!(xml.matches("etuschlopf_visible_tempo").count(), 1);
-        assert_eq!(xml.matches("<sound tempo=\"126\"/>").count(), 1);
-        assert!(xml.contains("<per-minute>121</per-minute>"));
-        assert!(xml.contains("&#x2669; = 126"));
-    }
-
-    #[test]
-    fn dotted_quarter_is_not_the_same_tempo_identity() {
-        let mut xml = "<score-partwise><part id=\"P1\"><measure number=\"\
-1\"><attributes></attributes>\n<direction placement=\"above\"><direction-type><metronome><beat-unit>quarter</beat-unit><beat-unit-dot/><per-minute>126</per-minute></metronome></direction-type><staff>1</staff></direction>\n</measure></part></score-partwise>".to_string();
-        assert_eq!(insert_tempo(&mut xml, 126, "1"), 1);
-        assert_eq!(xml.matches("<metronome").count(), 1);
-        assert_eq!(xml.matches("etuschlopf_visible_tempo").count(), 1);
-        assert_eq!(xml.matches("<sound tempo=\"126\"/>").count(), 1);
-    }
-
-    #[test]
-    fn sound_only_playback_suppresses_only_the_playback_duplicate() {
-        let mut xml = "<score-partwise><part id=\"P1\"><measure number=\"\
-1\"><attributes></attributes>\n<direction placement=\"above\"><direction-type><words></words></direction-type><staff>1</staff><sound tempo=\"126\"/></direction>\n</measure></part></score-partwise>".to_string();
-        assert_eq!(insert_tempo(&mut xml, 126, "1"), 1);
-        assert_eq!(xml.matches("<sound tempo=\"126\"/>").count(), 1);
-        assert_eq!(xml.matches("etuschlopf_visible_tempo").count(), 1);
-        assert_eq!(xml.matches("<metronome").count(), 0);
-    }
 }
 
 #[cfg(test)]

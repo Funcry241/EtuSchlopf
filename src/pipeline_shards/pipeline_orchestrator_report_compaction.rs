@@ -377,7 +377,7 @@ fn real_main() -> anyhow::Result<i32> {
     runtime_observation_transport.publish_current(&runtime_observation);
     etuschlopf::console_status_record::emit_project_stage(&runtime_observation);
     let ArrangementSolverStageOutcome {
-        best,
+        mut best,
         next_iteration,
     } = observed_project_try!(run_arrangement_solver_stage(ArrangementSolverStageInputs {
         cli: &cli,
@@ -390,6 +390,20 @@ fn real_main() -> anyhow::Result<i32> {
     stage_clock = pipeline_stage_timing(&timing_label, "ArrangementSolver", stage_clock);
 
     let opening_tempo = observed_project_try!(read_authored_opening_tempo(&midi_path));
+    best.reference_signature.opening_tempo = Some(if let Some(mark) = &opening_tempo {
+        crate::reference::OpeningTempoDecision::Authored {
+            unit: mark.unit,
+            dotted: mark.dotted,
+            rate: mark.rate,
+        }
+    } else if let Some(timing) =
+        crate::midi::notation_time::PreparedPerformanceTiming::for_path(&midi_path)
+    {
+        let (source, plan) = timing.source_and_plan();
+        crate::reference::opening_tempo(source, &plan)
+    } else {
+        crate::reference::OpeningTempoDecision::Missing("admitted_timing_unavailable")
+    });
     runtime_observation.enter_project_stage(observation::ProjectStage::MasterNotationAndSalience);
     runtime_observation_transport.publish_current(&runtime_observation);
     etuschlopf::console_status_record::emit_project_stage(&runtime_observation);

@@ -165,15 +165,15 @@ fn run_master_notation_and_salience_stage(
         "NotationPolish: Schlussstrich/Spielanweisungen/Oktavierung/Layout werden geschrieben",
     );
     let receipt_before_master_notation_prelude = best.layout_xml().to_string();
-    let estimated_bpm = best.reference_signature.estimated_bpm;
+    let tempo_decision = best.reference_signature.opening_tempo.as_ref();
     // ADDITIVE E004 (final barline) followed by ADDITIVE E036 directions.
     best.master_state.adopt_in_place_transformation(
         "MasterNotationPrelude/FinalBarlineAndExpression",
         |xml| {
             let mut receipts = master_state_identity::OwnerReceipts::default();
             receipts.push_additive(ensure_final_barline(xml));
-            let result = apply_expression_polish(xml, estimated_bpm, opening_tempo)
-                .map(|(_, expression_receipts)| receipts.append(expression_receipts));
+            let result = apply_expression_polish(xml, tempo_decision, opening_tempo)
+                .map(|expression_receipts| receipts.append(expression_receipts));
             (result, receipts)
         },
     )?;

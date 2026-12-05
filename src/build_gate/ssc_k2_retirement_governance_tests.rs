@@ -468,7 +468,7 @@ fn positive_metronome_tree() -> Tree {
     t.put("src/pipeline_shards/corpus_fastjump_human_potential_core.rs", include_str!("../pipeline_shards/corpus_fastjump_human_potential_core.rs") );
     t.put("src/pipeline_shards/pipeline_orchestrator_project_setup_stages.rs", include_str!("ssc_test_fixture_opening_tempo_stage.txt") );
     t.put("src/pipeline_shards/pipeline_runtime_progress_console_core.rs", include_str!("../pipeline_shards/pipeline_runtime_progress_console_core.rs") );
-    t.put("src/reference.rs", include_str!("../reference.rs") );
+    t.put("src/reference.rs", include_str!("ssc_test_fixture_r2109_metronome_reference.txt") );
     t.put("src/ssc_evidence_proof.rs", include_str!("ssc_test_fixture_r1279_ssc_evidence_proof.txt") );
     t.put("src/ssc_shadow_measurement.rs", include_str!("ssc_test_fixture_r1279_ssc_shadow_measurement.txt") );
     t.put("src/ssc_shadow_permit.rs", include_str!("ssc_test_fixture_r1279_ssc_shadow_permit.txt") );
@@ -525,6 +525,25 @@ fn positive_metronome_rejects_second_source_and_wav_as_proof_input() {
         assert!(predicate(&t.0, "wav_metronome", None).unwrap_err().contains("proof firewall"));
     }
 }
+#[test]
+fn opening_tempo_legacy_rejects_a_second_decision_source() {
+    let t = positive_metronome_tree();
+    t.put("src/synthetic_tempo.rs", "struct OpeningTempoDecision;");
+    assert!(predicate(&t.0, "wav_metronome", None).unwrap_err()
+        .contains("retired authority persists"));
+}
+
+#[test]
+fn opening_tempo_transition_rejects_an_unbound_switch_and_return() {
+    let legacy = Tree::new();
+    let mixed = Tree::new();
+    mixed.put("src/reference.rs", "enum OpeningTempoDecision { Missing }");
+    assert!(opening_tempo::validate_transition(&legacy.0, &mixed.0, "KodexOnly")
+        .unwrap_err().contains("GovernedChange successor"));
+    assert!(opening_tempo::validate_transition(&mixed.0, &legacy.0, "MusicMutation")
+        .unwrap_err().contains("cannot return to WAV-duration authority"));
+}
+
 #[test]
 fn positive_metronome_rejects_retired_writers_and_unknown_closed_construction() {
     for symbol in ["WavTruthAccent", "run_salience_weighted_candidate_gate", "mint_articulation_fragment_receipt"] {
