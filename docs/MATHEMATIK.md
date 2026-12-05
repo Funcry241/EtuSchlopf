@@ -1,8 +1,9 @@
 # Mathematik in EtuSchlopf
 
-**Wie lange soll eine gespielte Note im Notenbild stehen?** EtuSchlopf leitet die Dauer einer frei gespielten Klaviernote aus den Einsätzen, der Artikulation und den gleichzeitig laufenden Stimmen ab. Beim Vergleich mit einer Druckvorlage lassen sich Einsatz, Tonhöhe und geschriebene Dauer einzeln prüfen. Die folgenden Formeln beschreiben diese Entscheidungen und die Grenzen der Auswertung. [Notenbeispiele und Druckvorlagen](examples/README.md#aktuelle-referenzen) · [Korpusprüfung](#kapitel-9)
-
-Diese Seite bündelt die Mathematik des Projekts. Für einen Verweis genügt die Kapitelnummer, etwa [Kapitel 3.2 · Folgeeinsatz oder Akkordende](#kapitel-3-2). Bestehende Kapitel behalten ihre Nummer.
+**Wie lange soll eine gespielte Note im Notenbild stehen?** EtuSchlopf leitet die
+Dauer aus Einsätzen, Artikulation und gleichzeitig laufenden Stimmen ab.
+Druckvorlagen erlauben den getrennten Vergleich von Einsatz, Tonhöhe und
+geschriebener Dauer. Die Kapitelnummern bleiben als Verweise stabil.
 
 <details>
 <summary>Inhaltsverzeichnis mit allen Kapiteln</summary>
@@ -64,12 +65,9 @@ Diese Seite bündelt die Mathematik des Projekts. Für einen Verweis genügt die
 
 </details>
 
-| Frage | Wo die Antwort steht |
-| --- | --- |
-| Wie gelangt eine frei gespielte Note in den gedruckten Takt? | [Kapitel 3 · Vom Anschlag zur geschriebenen Dauer](#kapitel-3) |
-| Welche Zusammenhänge beschreibt das Modell für Stimmen, Register und Seiten? | [Kapitel 4 · Vom Quellereignis zum Notenbild](#kapitel-4) und [Kapitel 6 · Formeln](#kapitel-6) |
-| Was wurde mit welchen Stücken geprüft? | [Korpusprüfung](#kapitel-9) · [Notenbeispiele und Druckvorlagen](examples/README.md#aktuelle-referenzen) |
-| Woran ließe sich als Nächstes arbeiten? | [Kapitel 10 · Nächste mathematische Vorhaben](#kapitel-10) |
+[Notendauern](#kapitel-3) · [Verfahren](#kapitel-4) · [Formeln](#kapitel-6) ·
+[Korpusprüfung](#kapitel-9) · [Notenbeispiele und Druckvorlagen](examples/README.md#aktuelle-referenzen) ·
+[Nächste Vorhaben](#kapitel-10)
 
 <a name="kapitel-1"></a>
 <a name="wie-die-aussagen-zu-lesen-sind"></a>
@@ -807,7 +805,7 @@ Können weitere ursprüngliche Pausenträger die Ersetzung durch neutrale Cursor
 
 Standardverfahren bleiben Standardverfahren: dynamische Programmierung, lexikografische Ordnung, Intervallgraphen, Färbung, Nichtdominanz, rationale Arithmetik, quadratische Kosten, Spektralrekurrenzen, Deskriptivstatistik und Hashfunktionen wurden nicht für EtuSchlopf erfunden.
 
-Unser Eigenanteil liegt in den musikalischen Modellen, dem Zusammenspiel der Bedingungen, den gebundenen Owner-Übergängen und den gewählten Prioritäten. Die Projektbegriffe benennen solche Zusammenstellungen. Weder deren wissenschaftliche Neuheit noch die Behauptung „so gibt es das sonst nirgends“ ist hier nachgewiesen.
+EtuSchlopfs Eigenanteil liegt in den musikalischen Modellen, dem Zusammenspiel der Bedingungen, den gebundenen Owner-Übergängen und den gewählten Prioritäten. Die Projektbegriffe benennen diese Zusammenstellungen.
 
 Die Quellenziffern führen zum jeweiligen Beitrag. So lässt sich etwa die optimale Zuordnung in [Kapitel 3.2](#kapitel-3-2) bis zu den Arbeiten von Kuhn und Munkres zurückverfolgen.<a name="beleg-11-eigenanteil"></a><sup><a href="#quelle-zuordnung">[4]</a></sup> Die dort verlinkte Implementierung zeigt, wie EtuSchlopf gespielte Dauer, Abstand der Einsätze und Tonhöhenabstand in der Zuordnung bewertet.
 
@@ -816,7 +814,7 @@ Die Quellenziffern führen zum jeweiligen Beitrag. So lässt sich etwa die optim
 
 ## 12 Quellen
 
-Jeder Eintrag nennt den Beitrag der Quelle zur verlinkten Aussage. Die Pfeile führen zu den einzelnen Verwendungen. Für Messwerte und Regeln des Programms sind die zugehörigen Projektnachweise angegeben.
+Die Einträge erläutern den Beitrag der Quellen und verlinken die Projektnachweise für Messwerte und Regeln.
 
 <a name="kapitel-12-1"></a>
 <a name="mathematische-und-algorithmische-grundlagen"></a>
