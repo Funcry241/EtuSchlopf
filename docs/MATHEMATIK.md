@@ -89,7 +89,7 @@ Hochgestellte Ziffern führen von einer Aussage zu ihrer Fundstelle in [Kapitel 
 | Entscheidet | Ein bestehender fachlicher Owner kann das Ergebnis unter seinen weiteren Bedingungen für eine Auswahl oder Materialisierung verwenden. Nicht jede Auswertung wird übernommen. |
 | Misst / prüft | Liefert Beobachtungen, Gegenbeispiele oder eine Prüfung; erhält dadurch keine musikalische Schreibbefugnis. |
 | Technische Erhaltung | Verändert Aufwand oder Aufbewahrung unter einem Äquivalenznachweis, ohne eine neue musikalische Präferenz einzuführen. |
-| Entwurf | Beschreibt die geplante Gesamtregel. Bereits umgesetzte oder geprüfte Teile sind an ihrem jeweiligen Beleg erkennbar. |
+| Geplante Regel | Beschreibt die vorgesehene Gesamtregel. Die jeweiligen Belege weisen aus, welche Teile umgesetzt oder geprüft sind. |
 
 `UNKNOWN`, eine unvollständige Suche und eine bewiesene Unzulässigkeit sind unterschiedliche Ergebnisse. Fehlende Information wird weder zu Nullkosten noch zu einer Erlaubnis. „Optimal“ bedeutet höchstens optimal im ausdrücklich gebundenen Modell und Suchraum.
 
@@ -124,7 +124,7 @@ Die SchlopfFormel fasst den Zulässigkeitsnachweis zusammen. SSC erfasst die Not
 
 ### 2.1a SchlopfKopfFormel für allgemeine Notationsentscheidungen
 
-Der Entwurf beschreibt, wann EtuSchlopf einen Vorschlag für eine Änderung im Notenbild übernehmen kann. Eine Regel $r$ legt ihren musikalisch relevanten Kontext $\pi_r(s)$ vorab fest. Finden sich dieselben Merkmale und Beziehungen in einer anderen Situation wieder, überträgt sich die Entscheidung über ihre Entsprechung $\psi$.
+Die SchlopfKopfFormel beschreibt die geplante Auswahlregel für Änderungen im Notenbild. Eine Regel $r$ legt ihren musikalisch relevanten Kontext $\pi_r(s)$ vorab fest. Finden sich dieselben Merkmale und Beziehungen in einer anderen Situation wieder, überträgt sich die Entscheidung über ihre Entsprechung $\psi$.
 
 ```math
 D_r(s)=d_r\bigl(\pi_r(s)\bigr),\qquad D_r(t)=\psi_*\bigl(D_r(s)\bigr).
@@ -736,6 +736,13 @@ Zwei zeitlich gebundene Noten können denselben Ausgabekanal belegen, wenn eine 
 
 Der Korpus umfasst 15 Partituren mit 58 PDF-Seiten. Beim Prüflauf werden MusicXML und Druckausgabe für jedes Stück erfasst. Im musikalischen Referenzvergleich zählen zusätzlich Einsatz, Tonhöhe, geschriebene Dauer und Notation. [Stücke und Druckquellen](examples/README.md#notenbilder)
 
+Im r2097-Beleg bezeichnet `main` mit Fermaten den damaligen Commit
+`32338bd` mit dem FNV-1a-64-Wert `a7925ba3098e14d1`. Der Release-Tag für
+den Windows-Download hält die separat geprüfte Mathe-Fassung mit dem
+Wert `361fa44c478a8adf` fest.
+[Fassung mit Fermaten](https://github.com/Funcry241/EtuSchlopf/blob/32338bd313eef49cab4f10f6db491c37be458bf1/docs/MATHEMATIK.md) ·
+[Beleg am r2097-Release-Tag](https://github.com/Funcry241/EtuSchlopf/blob/v0.10.1839-r2097-windows-preview/docs/evidence/r2097/README.md#mathe-datei-im-öffentlichen-checkout)
+
 <a name="kapitel-9-1"></a>
 
 ### 9.1 Vergleich der eigenen Etüden
@@ -874,7 +881,7 @@ Jeder Eintrag nennt den Beitrag der Quelle zur verlinkten Aussage. Die Pfeile f�
 
 <a name="quelle-hegazy"></a>**[24]** Wael A. Hegazy und John S. Gourlay, *Optimal Line Breaking in Music*, Ohio State University, Forschungsbericht OSU-CISRC-8/87-TR33 (August 1987). Die Arbeit überträgt den globalen Umbruch auf die Verteilung musikalischer Abschnitte auf Notensysteme. EtuSchlopfs Kosten und Gleichstandsregeln stehen in Kapitel 6.13. [Bibliografischer Nachweis der University of Illinois](https://courses.grainger.illinois.edu/ece402/webECE402-Readings.pdf) · [Darstellung bei Renz, Abschnitt 4.5.2](https://tuprints.ulb.tu-darmstadt.de/265/1/kai_renz_diss.pdf) · [↑ 6.13](#beleg-6-13-systeme) · [↑ 4](#beleg-4-verfahren-26)
 
-<a name="quelle-renz"></a>**[25]** Kai Renz, *Algorithms and Data Structures for a Music Notation System based on GUIDO Music Notation*, Dissertation, TU Darmstadt (2002), Abschnitte 4.5.2 und 4.5.3, ab S. 100 und 109. Renz erweitert den optimalen Systemumbruch um die Seitenfüllung. Sein Modell bietet einen fachlichen Vergleich für EtuSchlopfs begrenzte gemeinsame Planung und für den Entwurf der Schlöpfchen-Formel. [Dissertation im Original](https://tuprints.ulb.tu-darmstadt.de/265/1/kai_renz_diss.pdf) · [↑ 2.2](#beleg-2-2-umbruch) · [↑ 6.13](#beleg-6-13-seiten) · [↑ 4](#beleg-4-verfahren-37)
+<a name="quelle-renz"></a>**[25]** Kai Renz, *Algorithms and Data Structures for a Music Notation System based on GUIDO Music Notation*, Dissertation, TU Darmstadt (2002), Abschnitte 4.5.2 und 4.5.3, ab S. 100 und 109. Renz erweitert den optimalen Systemumbruch um die Seitenfüllung. Sein Modell bietet einen fachlichen Vergleich für EtuSchlopfs begrenzte gemeinsame Planung und für die geplante Schlöpfchen-Formel. [Dissertation im Original](https://tuprints.ulb.tu-darmstadt.de/265/1/kai_renz_diss.pdf) · [↑ 2.2](#beleg-2-2-umbruch) · [↑ 6.13](#beleg-6-13-seiten) · [↑ 4](#beleg-4-verfahren-37)
 
 <a name="quelle-lilypond"></a>**[26]** LilyPond-Projekt, *LilyPond Notation Reference 2.26*, Abschnitt *Page breaking* (2026). Das Handbuch zeigt, wie sich die Verteilung der Takte auf Systeme und der Systeme auf Seiten gemeinsam bewerten lässt. Das ist eine technische Referenz für EtuSchlopfs Umbruchplanung. Han-Wen Nienhuys und Jan Nieuwenhuizen sind die Hauptautoren des Gesamtprojekts. [Handbuch](https://lilypond.org/doc/v2.26/Documentation/notation/page-breaking) · [Projektmitwirkende](https://lilypond.org/doc/v2.26/Documentation/web/authors) · [↑ 10.3](#beleg-10-3-lilypond)
 

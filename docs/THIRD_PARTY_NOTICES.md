@@ -6,10 +6,12 @@ von Fremdkomponenten. Deren Lizenztexte und Urheberrechtshinweise bleiben gülti
 
 ## Rust-Pakete
 
-Die [Paketliste](license_inventory.md) ordnet alle 189 unterschiedlichen
-Registry-Paketversionen aus zwei vorhandenen Lockfiles und zwei zusätzlichen Prüf-Auflösungen ihren Lizenzen zu.
-Sie umfasst auch optionale und plattformspezifische Abhängigkeiten. Der Hauptbaum
-verwendet davon 44; die übrigen kommen durch die separaten Werkzeuge hinzu.
+Die [Paketliste](license_inventory.md) ordnet 189 unterschiedliche
+Registry-Paketversionen aus drei Lockdateien und zwei Prüf-Snapshots ihren
+Lizenztexten zu. Sie umfasst auch optionale und plattformspezifische
+Abhängigkeiten. Die Lockdatei des Quellprojekts enthält 45 Registry-Paketversionen,
+die des Windows-Launchers neun und die von EtuSchlopf Watch keine.
+Gemeinsame Paketversionen erscheinen im Inventar einmal.
 
 Die Originalarchive wurden gegen die SHA-256-Prüfsummen der Lockfiles geprüft.
 Ihre Lizenz- und NOTICE-Dateien liegen unter [licenses/rust](licenses/rust).
@@ -121,6 +123,18 @@ den jeweils enthaltenen Werken, Aufnahmen und Ausgaben zu berücksichtigen.
 
 Die [Quellen, Bearbeitungen und Lizenzangaben für Bach, Chopin, Mozart und Schubert](examples/README.md#quellen-und-rechte) stehen bei den Notenbildern.
 
+<a name="windows-vorschau-r2097-lizenzen"></a>
+
+### Lizenzhinweise zur Windows-Vorschau r2097
+
+Das aktualisierte [Rust-Lizenzinventar](license_inventory.md) erfasst die
+Paketversionen aus den Lockdateien der
+[Engine](https://github.com/Funcry241/EtuSchlopf/blob/v0.10.1839-r2097-windows-preview/Cargo.lock)
+und des
+[Windows-Launchers](https://github.com/Funcry241/EtuSchlopf/blob/v0.10.1839-r2097-windows-preview/.github/distribution/Cargo.lock)
+am Release-Tag. Die Liste verlinkt auf die Originaltexte zu jeder Paketversion.
+Die Inventardateien sind hier im Repository verfügbar.
+
 ### Chopin, Etüde E-Dur op. 10 Nr. 3, Aufführung p01
 
 Die WAV-Aufnahme und das Performance-MIDI stammen aus demselben eingespielten
@@ -180,13 +194,11 @@ Archiveinträge und SHA-256-Prüfsummen stehen beim Referenzpaar.
 
 ## Umfang und Wiederholung der Prüfung
 
-Stand: 25.10.2026, Ausgangscommit
-`5fce4153f10b8fac90b171e003eaf98a89ac1db3` plus die hier dokumentierte Änderung.
-Die zusätzlichen Cargo-Auflösungen liegen ausschließlich als Prüf-Snapshots
-unter `docs/license_lock_snapshots`. Sie ändern keine native Laufzeitauflösung.
-Der Sensor-Build synchronisiert diese Snapshots nicht in seinen Target-Baum;
-ein daraus später abweichender Build ist durch dieses Inventar nicht freigeprüft.
-Root-`Cargo.lock` und die qualifizierte Schemaschlopf-Komponente bleiben unverändert.
+Stand 05.12.2026. Die [Bestandsaufnahme](license_inventory.json) nennt den
+geprüften Git-Commit und die SHA-256-Prüfsummen der fünf Lockdateien.
+Die zwei Cargo-Auflösungen unter `docs/license_lock_snapshots` dokumentieren
+die Lizenzprüfung von Schemaschlopf und WAV-Sensor. Ein separater Build mit
+abweichender Auflösung benötigt einen Abgleich mit seinen eigenen Lockdaten.
 
 Geprüft wurden Paketmetadaten, Archividentitäten, vorhandene Lizenztexte,
 mitgelieferte Fremdschemas und die genannten externen Komponenten. Dies ist

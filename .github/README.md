@@ -12,11 +12,11 @@ Die angebotene portable Windows-Fassung verlangt zu jeder MIDI eine
 gleichnamige WAV. Für MIDI allein siehe [Quellprojekt starten](../README.md#aus-dem-quellcode-starten).
 
 1. Lade die veröffentlichte **Windows-EXE r2097 für x64** herunter. Für die PDF-Ausgabe brauchst du MuseScore. [EtuSchlopf-Windows-x64-r2097.exe](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2097-windows-preview/EtuSchlopf-Windows-x64-r2097.exe) · [MuseScore](https://musescore.org/de/download)
-2. Lege `Mein Stück.mid` und `Mein Stück.wav` in denselben Ordner. Beide Dateien müssen zur selben Einspielung gehören. Zum Ausprobieren kannst du das fertige MIDI/WAV-Paar entpacken. [Startbeispiel r2097 als ZIP](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2097-windows-preview/EtuSchlopf-Beispiel-r2097.zip)
+2. Lege `Mein Stück.mid` und `Mein Stück.wav` in denselben Ordner. Beide Dateien müssen zur selben Einspielung gehören. Zum Ausprobieren kannst du das synthetisch erzeugte MIDI/WAV-Paar entpacken. [Startbeispiel r2097 als ZIP](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2097-windows-preview/EtuSchlopf-Beispiel-r2097.zip)
 3. Ziehe die MIDI-Datei auf die EXE. Du kannst die EXE auch öffnen und den Pfad zur MIDI eingeben.
 4. Öffne im neuen Laufordner unter `EtuSchlopf-Ergebnisse` das PDF. Wenn der Lauf eine `.mscx` erzeugt, öffnest du diese für die editierbare Fassung des PDF-Notensatzes. Für den MusicXML-Austausch nutzt du die `.musicxml` oder die `.render.musicxml`.
 
-Der Ergebnisordner liegt neben der MIDI. EtuSchlopf arbeitet dort mit Kopien der Eingaben. Bei einem Fehler zeigt die Konsole die Meldung. Wenn der Lauf einen Bericht geschrieben hat, findest du ihn im Laufordner als `.result.txt`. [Version und Prüfsummen r2097](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2097-windows-preview) · [Windows-Vollkorpus](../docs/evidence/r2097/README.md)
+Der Ergebnisordner liegt neben der MIDI. EtuSchlopf arbeitet dort mit Kopien der Eingaben. Bei einem Fehler zeigt die Konsole die Meldung. Wenn der Lauf einen Bericht geschrieben hat, findest du ihn im Laufordner als `.result.txt`. [Version und Prüfsummen r2097](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2097-windows-preview) · [Windows-Vollkorpus r2097](https://github.com/Funcry241/EtuSchlopf/blob/v0.10.1839-r2097-windows-preview/docs/evidence/r2097/README.md)
 
 > **In English:** The portable Windows x64 preview requires a matching MIDI and WAV pair. It uses MuseScore for PDF export and also produces MusicXML. To use MIDI alone, follow the [source project instructions](../README.md#aus-dem-quellcode-starten). Issues in English are welcome.
 
@@ -44,7 +44,7 @@ Nenne im Fehlerbericht die Version, die Meldung und bei einem Notationsfehler di
 
 ## Lizenz
 
-Der Code steht unter der [MIT-Lizenz](../LICENSE). Für Fremdkomponenten und Musikdateien gelten die jeweils ausgewiesenen Rechte. [Fremdlizenzen](../docs/THIRD_PARTY_NOTICES.md) · [Musikquellen und Namensnennung](../docs/examples/README.md#quellen-und-rechte) · [Chopin op. 38](../docs/examples/chopin-op38-p01.md)
+Der Code steht unter der [MIT-Lizenz](../LICENSE). Für Fremdkomponenten und Musikdateien gelten die jeweils ausgewiesenen Rechte. [Fremdlizenzen](../docs/THIRD_PARTY_NOTICES.md) · [Lizenzhinweise zur Windows-Vorschau](../docs/THIRD_PARTY_NOTICES.md#windows-vorschau-r2097-lizenzen) · [Musikquellen und Namensnennung](../docs/examples/README.md#quellen-und-rechte) · [Chopin op. 38](../docs/examples/chopin-op38-p01.md)
 
 <a name="fermate"></a>
 
