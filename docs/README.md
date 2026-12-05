@@ -4,6 +4,13 @@ Quellstand **r2109 / 0.10.1839**. [Windows-Abnahme](DEVELOPMENT.md#windows-abnah
 [Notengalerie](examples/README.md#notenbilder) ·
 [Prüfnachweis zur Windows-EXE r2097](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2097-windows-preview/Windows-Pruefnachweis-r2097.json)
 
+<details>
+<summary>Der Weg zu den schwarzen Tasten</summary>
+
+Schließe die Augen und ertaste am Klavier eine Zweiergruppe schwarzer Tasten. Die weiße Taste unmittelbar links davon ist ein C. Die Maus findet ihren Heimweg jetzt auch im Dunkeln.
+
+</details>
+
 | Aufgabe | Einstieg |
 | --- | --- |
 | Windows-EXE herunterladen und erstes Stück verarbeiten | [Erster Start und Download](../.github/README.md#dein-erstes-stück) |

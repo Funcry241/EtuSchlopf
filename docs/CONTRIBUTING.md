@@ -92,3 +92,10 @@ Die Veröffentlichung von GitHub-spezifischen Vorlagen ist im
 Klopfe einen kurzen Rhythmus auf die linke Tischkante. Wer rechts sitzt, übernimmt ihn und hängt einen Schlag an. Die Maus ist inzwischen bei sieben Schlägen. Der Dachs hätte mit einem kürzeren Motiv angefangen.
 
 </details>
+
+<details>
+<summary>Die Stimme aus dem Nebenzimmer</summary>
+
+Der Dachs summt „Bruder Jakob“. Nach der ersten Zeile fängt die Maus von vorn an, während der Dachs weitersingt. Wer noch mitmachen will, wartet an derselben Stelle auf seinen Einsatz.
+
+</details>

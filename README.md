@@ -62,6 +62,13 @@ Notenpaare in `Noten/`.
 `--all` legt Laufstatus und verfügbare Prüfbelege als
 `assistant_export_latest.zip` im Projektordner ab.
 
+<details>
+<summary>Ein Walzer für zwei Pfoten</summary>
+
+Klopfe abwechselnd links und rechts und zähle dabei immer bis drei. Betone jede Eins. Nach zwei Takten weißt du, welche Pfote der ersten zum Tanz geantwortet hat.
+
+</details>
+
 ## Dokumentation und Beiträge
 
 - [Dokumentationswegweiser](docs/README.md)

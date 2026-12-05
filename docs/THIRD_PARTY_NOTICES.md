@@ -211,3 +211,10 @@ GitHub-Quellbaums bescheinigt nicht automatisch den Inhalt solcher ZIP-Pakete.
 „Wer hat das gespielt?“, fragt der Otter. Die Maus schreibt ihren Namen unter das Stück. Der Gast am Klavier nimmt dafür [vier Noten](examples/README.md#fermate).
 
 </details>
+
+<details>
+<summary>Der Gast unter dem Flügel</summary>
+
+Im Programmheft steht als Zugabe „Echo für zwei“. Die Maus spielt drei leise Töne. Unter dem Flügel antwortet der Dachs noch leiser. Zum Verbeugen kommt er dann doch hervor.
+
+</details>

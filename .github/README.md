@@ -27,6 +27,13 @@ Die Galerie r2097 umfasst 15 Partituren mit 58 Seiten und vier editierbare MuseS
 | --- | --- | --- |
 | [![Bach, Fuge c-Moll, r2097](../docs/images/bwv847-fuge-r2097-seite1.png)](../docs/examples/bwv847-fuge-r2097.pdf) | [![Chopin, Etüde E-Dur, p02, r2097](../docs/images/chopin-op10-no3-p02-r2097-seite1.png)](../docs/examples/chopin-op10-no3-p02-r2097.pdf) | [![Schubert, Deutscher Tanz, r2097](../docs/images/schubert-d783-no15-p18-r2097-seite1.png)](../docs/examples/schubert-d783-no15-p18-r2097.pdf) |
 
+<details>
+<summary>Was klopft da im Klavier?</summary>
+
+Der Otter drückt das rechte Pedal, ruft ins offene Klavier und lauscht. Die Saiten summen ihm eine Antwort. Er schaut unter den Deckel. „Dachs?“ Der sitzt noch draußen.
+
+</details>
+
 ## Stand auf main
 
 Der Quellstand **r2109 / 0.10.1839** ist unter Windows geprüft. Bei mehrdeutigen Einsätzen oder Taktgrenzen kann der Lauf abbrechen. [Aus dem Quellcode starten](../README.md#aus-dem-quellcode-starten) · [Windows-Abnahme](../docs/DEVELOPMENT.md#windows-abnahme) · [Prüfnachweis zur Windows-EXE r2097](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2097-windows-preview/Windows-Pruefnachweis-r2097.json)

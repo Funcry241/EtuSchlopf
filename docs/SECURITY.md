@@ -44,3 +44,10 @@ Eine abgeschlossene unabhängige Sicherheitsprüfung wird hier nicht behauptet.
 Der Violinschlüssel kringelt sich um die zweite Linie von unten. Dort sitzt das G. Die Maus hat den Schlüssel zu ihrem Klavier schon dreimal verlegt. Dieses G findet sie immer.
 
 </details>
+
+<details>
+<summary>Das Losungswort des Kuckucks</summary>
+
+„G – Es“, ruft es aus dem Wald. Der Dachs antwortet „E – C“. Der Kuckuck lässt ihn durch. Er erkennt die fallende große Terz auch in einer anderen Tonlage.
+
+</details>
