@@ -1,8 +1,12 @@
 # Rust-Lizenzinventar
 
-Stand: 25.10.2026. 189 unterschiedliche Registry-Paketversionen.
+Stand 05.12.2026. 189 unterschiedliche Registry-Paketversionen.
 
-Die zwei zusätzlichen Cargo-Auflösungen sind Prüf-Snapshots unter `docs/license_lock_snapshots`, keine Laufzeit-Pins.
+Das Inventar erfasst die Lockdateien des [Quellprojekts](../Cargo.lock), von
+[EtuSchlopf Watch](../tools/etuschlopf_watch/Cargo.lock) und des
+[Windows-Launchers](../.github/distribution/Cargo.lock). Die zwei
+[Prüf-Snapshots](license_lock_snapshots) dokumentieren die Auflösungen für
+die Lizenzprüfung von Schemaschlopf und WAV-Sensor.
 
 Die Tabelle enthält auch optionale und plattformspezifische Pakete.
 Identische Originaltexte sind einmal gespeichert; jede Zuordnung bleibt erhalten.
@@ -33,15 +37,16 @@ Die vollständigen Archiv- und Lockfile-Prüfsummen stehen in [license_inventory
 | cc | 1.10.0 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/rust/texts/a60eea817514531668d7.txt) · [LICENSE-MIT](licenses/rust/texts/378f5840b258e2779c39.txt) |
 | cfg-if | 1.0.4 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/rust/texts/a60eea817514531668d7.txt) · [LICENSE-MIT](licenses/rust/texts/378f5840b258e2779c39.txt) |
 | cfg-if | 1.0.5 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/rust/texts/a60eea817514531668d7.txt) · [LICENSE-MIT](licenses/rust/texts/378f5840b258e2779c39.txt) |
-| clap | 4.6.6 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/rust/texts/c6596eb7be8581c18be7.txt) · [LICENSE-MIT](licenses/rust/texts/6efb0476a1cc085077ed.txt) |
-| clap_builder | 4.6.6 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/rust/texts/c6596eb7be8581c18be7.txt) · [LICENSE-MIT](licenses/rust/texts/6efb0476a1cc085077ed.txt) |
-| clap_derive | 4.6.4 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/rust/texts/c6596eb7be8581c18be7.txt) · [LICENSE-MIT](licenses/rust/texts/6efb0476a1cc085077ed.txt) |
-| clap_lex | 1.1.0 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/rust/texts/c6596eb7be8581c18be7.txt) · [LICENSE-MIT](licenses/rust/texts/6efb0476a1cc085077ed.txt) |
+| clap | 4.6.9 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/rust/texts/249fdb6694467dd615b2.txt) · [LICENSE-MIT](licenses/rust/texts/6efb0476a1cc085077ed.txt) |
+| clap_builder | 4.6.7 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/rust/texts/249fdb6694467dd615b2.txt) · [LICENSE-MIT](licenses/rust/texts/6efb0476a1cc085077ed.txt) |
+| clap_derive | 4.6.9 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/rust/texts/249fdb6694467dd615b2.txt) · [LICENSE-MIT](licenses/rust/texts/6efb0476a1cc085077ed.txt) |
+| clap_lex | 1.1.2 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/rust/texts/249fdb6694467dd615b2.txt) · [LICENSE-MIT](licenses/rust/texts/6efb0476a1cc085077ed.txt) |
 | colorchoice | 1.0.5 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/rust/texts/c6596eb7be8581c18be7.txt) · [LICENSE-MIT](licenses/rust/texts/6efb0476a1cc085077ed.txt) |
 | cpufeatures | 0.2.17 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/rust/texts/a9040321c3712d8fd0b0.txt) · [LICENSE-MIT](licenses/rust/texts/ae9baa7beea910273c2f.txt) |
 | crc32fast | 1.5.1 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/rust/texts/c6596eb7be8581c18be7.txt) · [LICENSE-MIT](licenses/rust/texts/61d383b05b87d78f94d2.txt) |
 | crc32fast | 1.5.3 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/rust/texts/c6596eb7be8581c18be7.txt) · [LICENSE-MIT](licenses/rust/texts/61d383b05b87d78f94d2.txt) |
-| crossbeam-utils | 0.8.22 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/rust/texts/a60eea817514531668d7.txt) · [LICENSE-MIT](licenses/rust/texts/5734ed989dfca1f625b4.txt) |
+| crc32fast | 1.5.5 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/rust/texts/c6596eb7be8581c18be7.txt) · [LICENSE-MIT](licenses/rust/texts/61d383b05b87d78f94d2.txt) |
+| crossbeam-utils | 0.8.23 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/rust/texts/a60eea817514531668d7.txt) · [LICENSE-MIT](licenses/rust/texts/5734ed989dfca1f625b4.txt) |
 | crunchy | 0.2.4 | MIT | [LICENSE](licenses/rust/texts/3eab77734a181b2a2e84.txt) |
 | crypto-common | 0.1.7 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/rust/texts/a9040321c3712d8fd0b0.txt) · [LICENSE-MIT](licenses/rust/texts/3521672491a3479422d5.txt) |
 | deranged | 0.5.9 | MIT OR Apache-2.0 | [LICENSE-Apache](licenses/rust/texts/edd65bdd88957a205c47.txt) · [LICENSE-MIT](licenses/rust/texts/231c837c45eb53f108fb.txt) |
@@ -56,6 +61,7 @@ Die vollständigen Archiv- und Lockfile-Prüfsummen stehen in [license_inventory
 | filetime | 0.2.29 | MIT/Apache-2.0 | [LICENSE-APACHE](licenses/rust/texts/a60eea817514531668d7.txt) · [LICENSE-MIT](licenses/rust/texts/378f5840b258e2779c39.txt) |
 | find-msvc-tools | 0.1.15 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/rust/texts/a60eea817514531668d7.txt) · [LICENSE-MIT](licenses/rust/texts/378f5840b258e2779c39.txt) |
 | flate2 | 1.1.10 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/rust/texts/a60eea817514531668d7.txt) · [LICENSE-MIT](licenses/rust/texts/025436edff4cfcdde17a.txt) |
+| flate2 | 1.1.11 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/rust/texts/a60eea817514531668d7.txt) · [LICENSE-MIT](licenses/rust/texts/025436edff4cfcdde17a.txt) |
 | flate2 | 1.1.9 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/rust/texts/a60eea817514531668d7.txt) · [LICENSE-MIT](licenses/rust/texts/025436edff4cfcdde17a.txt) |
 | generic-array | 0.14.7 | MIT | [LICENSE](licenses/rust/texts/c09aae9d3c77b531f563.txt) |
 | getrandom | 0.2.17 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/rust/texts/aaff376532ea30a0cd53.txt) · [LICENSE-MIT](licenses/rust/texts/42fa16951ce7f24b5a46.txt) |
@@ -71,7 +77,6 @@ Die vollständigen Archiv- und Lockfile-Prüfsummen stehen in [license_inventory
 | itoa | 1.0.18 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/rust/texts/62c7a1e35f56406896d7.txt) · [LICENSE-MIT](licenses/rust/texts/23f18e03dc49df91622f.txt) |
 | kstring | 2.0.2 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/rust/texts/c6596eb7be8581c18be7.txt) · [LICENSE-MIT](licenses/rust/texts/6efb0476a1cc085077ed.txt) |
 | lazy_static | 1.5.1 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/rust/texts/a60eea817514531668d7.txt) · [LICENSE-MIT](licenses/rust/texts/23f18e03dc49df91622f.txt) |
-| libc | 0.2.189 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/rust/texts/62c7a1e35f56406896d7.txt) · [LICENSE-MIT](licenses/rust/texts/123a331b5dbf04c30097.txt) |
 | libc | 0.2.191 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/rust/texts/62c7a1e35f56406896d7.txt) · [LICENSE-MIT](licenses/rust/texts/123a331b5dbf04c30097.txt) |
 | libm | 0.2.16 | MIT | [LICENSE.txt](licenses/rust/texts/3823dda7cf046602f4b4.txt) |
 | linux-raw-sys | 0.12.1 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | [LICENSE-APACHE](licenses/rust/texts/a60eea817514531668d7.txt) · [LICENSE-Apache-2.0_WITH_LLVM-exception](licenses/rust/texts/268872b9816f90fd8e85.txt) · [LICENSE-MIT](licenses/rust/texts/23f18e03dc49df91622f.txt) |
@@ -150,7 +155,7 @@ Die vollständigen Archiv- und Lockfile-Prüfsummen stehen in [license_inventory
 | strsim | 0.11.1 | MIT | [LICENSE](licenses/rust/texts/1e697ce8d21401fbf1bd.txt) |
 | syn | 1.0.109 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/rust/texts/a60eea817514531668d7.txt) · [LICENSE-MIT](licenses/rust/texts/23f18e03dc49df91622f.txt) |
 | syn | 2.0.119 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/rust/texts/62c7a1e35f56406896d7.txt) · [LICENSE-MIT](licenses/rust/texts/23f18e03dc49df91622f.txt) |
-| syn | 3.0.4 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/rust/texts/62c7a1e35f56406896d7.txt) · [LICENSE-MIT](licenses/rust/texts/23f18e03dc49df91622f.txt) |
+| syn | 3.0.10 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/rust/texts/62c7a1e35f56406896d7.txt) · [LICENSE-MIT](licenses/rust/texts/23f18e03dc49df91622f.txt) |
 | syn | 3.0.9 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/rust/texts/62c7a1e35f56406896d7.txt) · [LICENSE-MIT](licenses/rust/texts/23f18e03dc49df91622f.txt) |
 | tar | 0.4.46 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/rust/texts/a60eea817514531668d7.txt) · [LICENSE-MIT](licenses/rust/texts/8ca6b96cea9e67c6c5c6.txt) |
 | time | 0.3.55 | MIT OR Apache-2.0 | [LICENSE-Apache](licenses/rust/texts/0d542e0c8804e39aa7f3.txt) · [LICENSE-MIT](licenses/rust/texts/2537228d9a1b44a5dc59.txt) |
@@ -168,7 +173,6 @@ Die vollständigen Archiv- und Lockfile-Prüfsummen stehen in [license_inventory
 | typed-path | 0.12.4 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/rust/texts/62c7a1e35f56406896d7.txt) · [LICENSE-MIT](licenses/rust/texts/23f18e03dc49df91622f.txt) |
 | typenum | 1.20.1 | MIT OR Apache-2.0 | [LICENSE](licenses/rust/texts/db11fec9946737df39ca.txt) · [LICENSE-APACHE](licenses/rust/texts/516b24e051bf5630880e.txt) · [LICENSE-MIT](licenses/rust/texts/a825bd853ab71619a492.txt) |
 | ucd-trie | 0.1.7 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/rust/texts/a60eea817514531668d7.txt) · [LICENSE-MIT](licenses/rust/texts/0f96a83840e146e43c0e.txt) |
-| unicode-ident | 1.0.24 | (MIT OR Apache-2.0) AND Unicode-3.0 | [LICENSE-APACHE](licenses/rust/texts/62c7a1e35f56406896d7.txt) · [LICENSE-MIT](licenses/rust/texts/23f18e03dc49df91622f.txt) · [LICENSE-UNICODE](licenses/rust/texts/f7db81051789b729fea5.txt) |
 | unicode-ident | 1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 | [LICENSE-APACHE](licenses/rust/texts/62c7a1e35f56406896d7.txt) · [LICENSE-MIT](licenses/rust/texts/23f18e03dc49df91622f.txt) · [LICENSE-UNICODE](licenses/rust/texts/f7db81051789b729fea5.txt) |
 | unicode-normalization | 0.1.26 | (MIT OR Apache-2.0) AND Unicode-3.0 | [LICENSE-APACHE](licenses/rust/texts/a60eea817514531668d7.txt) · [LICENSE-MIT](licenses/rust/texts/7b63ecd5f1902af1b637.txt) · [LICENSE-UNICODE](licenses/rust/texts/f7db81051789b729fea5.txt) |
 | unicode-segmentation | 1.13.3 | MIT OR Apache-2.0 | [LICENSE-APACHE](licenses/rust/texts/a60eea817514531668d7.txt) · [LICENSE-MIT](licenses/rust/texts/7b63ecd5f1902af1b637.txt) |

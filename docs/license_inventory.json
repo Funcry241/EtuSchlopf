@@ -1,10 +1,11 @@
 {
-  "audit_date": "2026-10-25",
-  "base_commit": "5fce4153f10b8fac90b171e003eaf98a89ac1db3",
-  "scope": "All registry packages from the two installed parent lockfiles and two separately generated audit resolution snapshots, including optional and target-specific dependencies. Audit snapshots are evidence only and do not pin native runtime builds.",
+  "audit_date": "2026-12-05",
+  "base_commit": "121d74023081b2c4726dfa52b73598a33038d5da",
+  "scope": "All registry packages from the EtuSchlopf project, Watch tool and Windows distribution launcher lockfiles and from the two audit resolution snapshots, including optional and target-specific dependencies. The snapshots document the resolutions used for the Schemaschlopf and WAV sensor license audit.",
   "lockfiles": {
-    "Cargo.lock": "42bfebd3ba895e879b7ae8192da48eb951104cd356997dc6fb0a3ac4560b872d",
+    "Cargo.lock": "a0178cc691bf26f99e83af20498711117ccb557bccc6d0827e6d5b1c204a6884",
     "tools/etuschlopf_watch/Cargo.lock": "6bab08e350c95e4549a16e13f33f34e39819f2b67fad7d4ba5d776e46dc62360",
+    ".github/distribution/Cargo.lock": "152e8f629e84d68d4abd1c575aed270686875ac47227d42d46fde9a521cb5225",
     "docs/license_lock_snapshots/schemaschlopf-r021.Cargo.lock": "aecea9b83755e6b7994d3cd90aec5334d7dcd4f70610bca8ac888d8371c74d17",
     "docs/license_lock_snapshots/wav-sensor.Cargo.lock": "bd6e8894292bd0c2093697a3273b6d87b37f1e255d641e834908d109d514f6c2"
   },
@@ -36,6 +37,7 @@
       ],
       "lockfiles": [
         "Cargo.lock",
+        ".github/distribution/Cargo.lock",
         "docs/license_lock_snapshots/wav-sensor.Cargo.lock"
       ],
       "source_archive": "https://static.crates.io/crates/adler2/adler2-2.0.1.crate"
@@ -494,6 +496,7 @@
       ],
       "lockfiles": [
         "Cargo.lock",
+        ".github/distribution/Cargo.lock",
         "docs/license_lock_snapshots/wav-sensor.Cargo.lock"
       ],
       "source_archive": "https://static.crates.io/crates/byteorder/byteorder-1.5.0.crate"
@@ -564,7 +567,7 @@
         }
       ],
       "lockfiles": [
-        "Cargo.lock"
+        ".github/distribution/Cargo.lock"
       ],
       "source_archive": "https://static.crates.io/crates/cfg-if/cfg-if-1.0.4.crate"
     },
@@ -589,6 +592,7 @@
         }
       ],
       "lockfiles": [
+        "Cargo.lock",
         "docs/license_lock_snapshots/schemaschlopf-r021.Cargo.lock",
         "docs/license_lock_snapshots/wav-sensor.Cargo.lock"
       ],
@@ -596,16 +600,16 @@
     },
     {
       "name": "clap",
-      "version": "4.6.6",
-      "expected_sha256": "473c7e07f409a8d772161724aa8db6a765a2532a70f9667eeb7b49d3d02fbdca",
-      "actual_sha256": "473c7e07f409a8d772161724aa8db6a765a2532a70f9667eeb7b49d3d02fbdca",
+      "version": "4.6.9",
+      "expected_sha256": "844c5c0b65be192cb68d570cca1b21a6444431d24e39c084dc0336177015337c",
+      "actual_sha256": "844c5c0b65be192cb68d570cca1b21a6444431d24e39c084dc0336177015337c",
       "license": "MIT OR Apache-2.0",
       "repository": "https://github.com/clap-rs/clap",
       "status": "verified",
       "license_files": [
         {
-          "path": "docs/licenses/rust/texts/c6596eb7be8581c18be7.txt",
-          "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08",
+          "path": "docs/licenses/rust/texts/249fdb6694467dd615b2.txt",
+          "sha256": "249fdb6694467dd615b259f7ddde07be3f8ae5a72cecebb0e24f6629af4215fe",
           "archive_path": "LICENSE-APACHE"
         },
         {
@@ -617,20 +621,20 @@
       "lockfiles": [
         "Cargo.lock"
       ],
-      "source_archive": "https://static.crates.io/crates/clap/clap-4.6.6.crate"
+      "source_archive": "https://static.crates.io/crates/clap/clap-4.6.9.crate"
     },
     {
       "name": "clap_builder",
-      "version": "4.6.6",
-      "expected_sha256": "7b48fea5a88e9ae728a2dcbedbfc0e730f7d60da42e1cb049a83c9fb8b789889",
-      "actual_sha256": "7b48fea5a88e9ae728a2dcbedbfc0e730f7d60da42e1cb049a83c9fb8b789889",
+      "version": "4.6.7",
+      "expected_sha256": "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d",
+      "actual_sha256": "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d",
       "license": "MIT OR Apache-2.0",
       "repository": "https://github.com/clap-rs/clap",
       "status": "verified",
       "license_files": [
         {
-          "path": "docs/licenses/rust/texts/c6596eb7be8581c18be7.txt",
-          "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08",
+          "path": "docs/licenses/rust/texts/249fdb6694467dd615b2.txt",
+          "sha256": "249fdb6694467dd615b259f7ddde07be3f8ae5a72cecebb0e24f6629af4215fe",
           "archive_path": "LICENSE-APACHE"
         },
         {
@@ -642,20 +646,20 @@
       "lockfiles": [
         "Cargo.lock"
       ],
-      "source_archive": "https://static.crates.io/crates/clap_builder/clap_builder-4.6.6.crate"
+      "source_archive": "https://static.crates.io/crates/clap_builder/clap_builder-4.6.7.crate"
     },
     {
       "name": "clap_derive",
-      "version": "4.6.4",
-      "expected_sha256": "d012d2b9d65aca7f18f4d9878a045bc17899bba951561ba5ec3c2ba1eed9a061",
-      "actual_sha256": "d012d2b9d65aca7f18f4d9878a045bc17899bba951561ba5ec3c2ba1eed9a061",
+      "version": "4.6.9",
+      "expected_sha256": "b4c174f11f949b9ca8c60580925e282b9cbd5454750e506f08648b2038080cd7",
+      "actual_sha256": "b4c174f11f949b9ca8c60580925e282b9cbd5454750e506f08648b2038080cd7",
       "license": "MIT OR Apache-2.0",
       "repository": "https://github.com/clap-rs/clap",
       "status": "verified",
       "license_files": [
         {
-          "path": "docs/licenses/rust/texts/c6596eb7be8581c18be7.txt",
-          "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08",
+          "path": "docs/licenses/rust/texts/249fdb6694467dd615b2.txt",
+          "sha256": "249fdb6694467dd615b259f7ddde07be3f8ae5a72cecebb0e24f6629af4215fe",
           "archive_path": "LICENSE-APACHE"
         },
         {
@@ -667,20 +671,20 @@
       "lockfiles": [
         "Cargo.lock"
       ],
-      "source_archive": "https://static.crates.io/crates/clap_derive/clap_derive-4.6.4.crate"
+      "source_archive": "https://static.crates.io/crates/clap_derive/clap_derive-4.6.9.crate"
     },
     {
       "name": "clap_lex",
-      "version": "1.1.0",
-      "expected_sha256": "c8d4a3bb8b1e0c1050499d1815f5ab16d04f0959b233085fb31653fbfc9d98f9",
-      "actual_sha256": "c8d4a3bb8b1e0c1050499d1815f5ab16d04f0959b233085fb31653fbfc9d98f9",
+      "version": "1.1.2",
+      "expected_sha256": "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79",
+      "actual_sha256": "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79",
       "license": "MIT OR Apache-2.0",
       "repository": "https://github.com/clap-rs/clap",
       "status": "verified",
       "license_files": [
         {
-          "path": "docs/licenses/rust/texts/c6596eb7be8581c18be7.txt",
-          "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08",
+          "path": "docs/licenses/rust/texts/249fdb6694467dd615b2.txt",
+          "sha256": "249fdb6694467dd615b259f7ddde07be3f8ae5a72cecebb0e24f6629af4215fe",
           "archive_path": "LICENSE-APACHE"
         },
         {
@@ -692,7 +696,7 @@
       "lockfiles": [
         "Cargo.lock"
       ],
-      "source_archive": "https://static.crates.io/crates/clap_lex/clap_lex-1.1.0.crate"
+      "source_archive": "https://static.crates.io/crates/clap_lex/clap_lex-1.1.2.crate"
     },
     {
       "name": "colorchoice",
@@ -767,7 +771,7 @@
         }
       ],
       "lockfiles": [
-        "Cargo.lock"
+        ".github/distribution/Cargo.lock"
       ],
       "source_archive": "https://static.crates.io/crates/crc32fast/crc32fast-1.5.1.crate"
     },
@@ -798,10 +802,35 @@
       "source_archive": "https://static.crates.io/crates/crc32fast/crc32fast-1.5.3.crate"
     },
     {
+      "name": "crc32fast",
+      "version": "1.5.5",
+      "expected_sha256": "2b929dd2a135771f40afabd1073f85eed59c800b7c61901e5c254270497dad64",
+      "actual_sha256": "2b929dd2a135771f40afabd1073f85eed59c800b7c61901e5c254270497dad64",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/srijs/rust-crc32fast",
+      "status": "verified",
+      "license_files": [
+        {
+          "path": "docs/licenses/rust/texts/c6596eb7be8581c18be7.txt",
+          "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08",
+          "archive_path": "LICENSE-APACHE"
+        },
+        {
+          "path": "docs/licenses/rust/texts/61d383b05b87d78f94d2.txt",
+          "sha256": "61d383b05b87d78f94d2937e2580cce47226d17823c0430fbcad09596537efcf",
+          "archive_path": "LICENSE-MIT"
+        }
+      ],
+      "lockfiles": [
+        "Cargo.lock"
+      ],
+      "source_archive": "https://static.crates.io/crates/crc32fast/crc32fast-1.5.5.crate"
+    },
+    {
       "name": "crossbeam-utils",
-      "version": "0.8.22",
-      "expected_sha256": "61803da095bee82a81bb1a452ecc25d3b2f1416d1897eb86430c6159ef717c17",
-      "actual_sha256": "61803da095bee82a81bb1a452ecc25d3b2f1416d1897eb86430c6159ef717c17",
+      "version": "0.8.23",
+      "expected_sha256": "a31eee39dddec8330830986fcd7625edb5a24ec90ea038215273bbc3adb08ac6",
+      "actual_sha256": "a31eee39dddec8330830986fcd7625edb5a24ec90ea038215273bbc3adb08ac6",
       "license": "MIT OR Apache-2.0",
       "repository": "https://github.com/crossbeam-rs/crossbeam",
       "status": "verified",
@@ -818,9 +847,10 @@
         }
       ],
       "lockfiles": [
-        "Cargo.lock"
+        "Cargo.lock",
+        ".github/distribution/Cargo.lock"
       ],
-      "source_archive": "https://static.crates.io/crates/crossbeam-utils/crossbeam-utils-0.8.22.crate"
+      "source_archive": "https://static.crates.io/crates/crossbeam-utils/crossbeam-utils-0.8.23.crate"
     },
     {
       "name": "crunchy",
@@ -1169,6 +1199,31 @@
     },
     {
       "name": "flate2",
+      "version": "1.1.11",
+      "expected_sha256": "626d4928326b646e70f65ed36fc7cf9f206bdb68a0019ee7c6b4709da4e084c4",
+      "actual_sha256": "626d4928326b646e70f65ed36fc7cf9f206bdb68a0019ee7c6b4709da4e084c4",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/rust-lang/flate2-rs",
+      "status": "verified",
+      "license_files": [
+        {
+          "path": "docs/licenses/rust/texts/a60eea817514531668d7.txt",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+          "archive_path": "LICENSE-APACHE"
+        },
+        {
+          "path": "docs/licenses/rust/texts/025436edff4cfcdde17a.txt",
+          "sha256": "025436edff4cfcdde17a5811fdea78892d8482efd1abdec5a17872d07a4f2112",
+          "archive_path": "LICENSE-MIT"
+        }
+      ],
+      "lockfiles": [
+        "Cargo.lock"
+      ],
+      "source_archive": "https://static.crates.io/crates/flate2/flate2-1.1.11.crate"
+    },
+    {
+      "name": "flate2",
       "version": "1.1.9",
       "expected_sha256": "843fba2746e448b37e26a819579957415c8cef339bf08564fe8b7ddbd959573c",
       "actual_sha256": "843fba2746e448b37e26a819579957415c8cef339bf08564fe8b7ddbd959573c",
@@ -1188,7 +1243,7 @@
         }
       ],
       "lockfiles": [
-        "Cargo.lock"
+        ".github/distribution/Cargo.lock"
       ],
       "source_archive": "https://static.crates.io/crates/flate2/flate2-1.1.9.crate"
     },
@@ -1541,31 +1596,6 @@
     },
     {
       "name": "libc",
-      "version": "0.2.189",
-      "expected_sha256": "3eaf3ede3fee6db1a4c2ee091bf8a8b4dccdc6d17f656fb07896ee72867612f2",
-      "actual_sha256": "3eaf3ede3fee6db1a4c2ee091bf8a8b4dccdc6d17f656fb07896ee72867612f2",
-      "license": "MIT OR Apache-2.0",
-      "repository": "https://github.com/rust-lang/libc",
-      "status": "verified",
-      "license_files": [
-        {
-          "path": "docs/licenses/rust/texts/62c7a1e35f56406896d7.txt",
-          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
-          "archive_path": "LICENSE-APACHE"
-        },
-        {
-          "path": "docs/licenses/rust/texts/123a331b5dbf04c30097.txt",
-          "sha256": "123a331b5dbf04c30097fa43b8f858bc85df671fe776de498d01f3d6b7c1f69e",
-          "archive_path": "LICENSE-MIT"
-        }
-      ],
-      "lockfiles": [
-        "Cargo.lock"
-      ],
-      "source_archive": "https://static.crates.io/crates/libc/libc-0.2.189.crate"
-    },
-    {
-      "name": "libc",
       "version": "0.2.191",
       "expected_sha256": "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a",
       "actual_sha256": "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a",
@@ -1585,6 +1615,7 @@
         }
       ],
       "lockfiles": [
+        "Cargo.lock",
         "docs/license_lock_snapshots/schemaschlopf-r021.Cargo.lock",
         "docs/license_lock_snapshots/wav-sensor.Cargo.lock"
       ],
@@ -1928,7 +1959,7 @@
         }
       ],
       "lockfiles": [
-        "Cargo.lock"
+        ".github/distribution/Cargo.lock"
       ],
       "source_archive": "https://static.crates.io/crates/miniz_oxide/miniz_oxide-0.8.9.crate"
     },
@@ -1963,6 +1994,7 @@
         }
       ],
       "lockfiles": [
+        "Cargo.lock",
         "docs/license_lock_snapshots/wav-sensor.Cargo.lock"
       ],
       "source_archive": "https://static.crates.io/crates/miniz_oxide/miniz_oxide-0.9.1.crate"
@@ -3348,6 +3380,7 @@
       ],
       "lockfiles": [
         "Cargo.lock",
+        ".github/distribution/Cargo.lock",
         "docs/license_lock_snapshots/schemaschlopf-r021.Cargo.lock",
         "docs/license_lock_snapshots/wav-sensor.Cargo.lock"
       ],
@@ -3550,9 +3583,9 @@
     },
     {
       "name": "syn",
-      "version": "3.0.4",
-      "expected_sha256": "e6275cddf4610d1775e6d1fe9469b2e77d0f39fd98fb7450901b821e0c53649f",
-      "actual_sha256": "e6275cddf4610d1775e6d1fe9469b2e77d0f39fd98fb7450901b821e0c53649f",
+      "version": "3.0.10",
+      "expected_sha256": "4ae9ccbea3a7b0b09443036490c8f34a8b1b760fd345e5c0dae0aac718faea79",
+      "actual_sha256": "4ae9ccbea3a7b0b09443036490c8f34a8b1b760fd345e5c0dae0aac718faea79",
       "license": "MIT OR Apache-2.0",
       "repository": "https://github.com/dtolnay/syn",
       "status": "verified",
@@ -3571,7 +3604,7 @@
       "lockfiles": [
         "Cargo.lock"
       ],
-      "source_archive": "https://static.crates.io/crates/syn/syn-3.0.4.crate"
+      "source_archive": "https://static.crates.io/crates/syn/syn-3.0.10.crate"
     },
     {
       "name": "syn",
@@ -4047,36 +4080,6 @@
     },
     {
       "name": "unicode-ident",
-      "version": "1.0.24",
-      "expected_sha256": "e6e4313cd5fcd3dad5cafa179702e2b244f760991f45397d14d4ebf38247da75",
-      "actual_sha256": "e6e4313cd5fcd3dad5cafa179702e2b244f760991f45397d14d4ebf38247da75",
-      "license": "(MIT OR Apache-2.0) AND Unicode-3.0",
-      "repository": "https://github.com/dtolnay/unicode-ident",
-      "status": "verified",
-      "license_files": [
-        {
-          "path": "docs/licenses/rust/texts/62c7a1e35f56406896d7.txt",
-          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
-          "archive_path": "LICENSE-APACHE"
-        },
-        {
-          "path": "docs/licenses/rust/texts/23f18e03dc49df91622f.txt",
-          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
-          "archive_path": "LICENSE-MIT"
-        },
-        {
-          "path": "docs/licenses/rust/texts/f7db81051789b729fea5.txt",
-          "sha256": "f7db81051789b729fea528a63ec4c938fdcb93d9d61d97dc8cc2e9df6d47f2a1",
-          "archive_path": "LICENSE-UNICODE"
-        }
-      ],
-      "lockfiles": [
-        "Cargo.lock"
-      ],
-      "source_archive": "https://static.crates.io/crates/unicode-ident/unicode-ident-1.0.24.crate"
-    },
-    {
-      "name": "unicode-ident",
       "version": "1.0.27",
       "expected_sha256": "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563",
       "actual_sha256": "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563",
@@ -4101,6 +4104,7 @@
         }
       ],
       "lockfiles": [
+        "Cargo.lock",
         "docs/license_lock_snapshots/wav-sensor.Cargo.lock"
       ],
       "source_archive": "https://static.crates.io/crates/unicode-ident/unicode-ident-1.0.27.crate"
@@ -4745,7 +4749,8 @@
         }
       ],
       "lockfiles": [
-        "Cargo.lock"
+        "Cargo.lock",
+        ".github/distribution/Cargo.lock"
       ],
       "source_archive": "https://static.crates.io/crates/zip/zip-0.6.6.crate"
     },
@@ -4785,6 +4790,7 @@
         }
       ],
       "lockfiles": [
+        "Cargo.lock",
         "docs/license_lock_snapshots/schemaschlopf-r021.Cargo.lock",
         "docs/license_lock_snapshots/wav-sensor.Cargo.lock"
       ],
@@ -4832,8 +4838,9 @@
     }
   ],
   "lockfile_roles": {
-    "Cargo.lock": "unchanged_parent_lockfile",
-    "tools/etuschlopf_watch/Cargo.lock": "unchanged_parent_lockfile",
+    "Cargo.lock": "main_project",
+    "tools/etuschlopf_watch/Cargo.lock": "watch_tool",
+    ".github/distribution/Cargo.lock": "windows_distribution_launcher",
     "docs/license_lock_snapshots/schemaschlopf-r021.Cargo.lock": "audit_resolution_only",
     "docs/license_lock_snapshots/wav-sensor.Cargo.lock": "audit_resolution_only"
   }
