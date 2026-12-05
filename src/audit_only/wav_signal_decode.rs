@@ -21,6 +21,8 @@ pub(super) struct DecodedWavSignalAudit {
 /// One immutable recording per result report, captured on first use.
 pub(crate) struct ReportWav<'a> {
     pub(super) title: Option<&'a str>,
+    pub(super) wav_path: Option<&'a Path>,
+    pub(super) midi_path: Option<&'a Path>,
     capture: OnceCell<Result<CapturedWav, &'static str>>,
     timing: OnceCell<Result<AudioOnlyPitchTimingSnapshot, &'static str>>,
 }
@@ -32,18 +34,18 @@ pub(super) struct CapturedWav {
 }
 
 impl<'a> ReportWav<'a> {
-    pub(crate) fn new(title: Option<&'a str>) -> Self {
-        Self { title, capture: OnceCell::new(), timing: OnceCell::new() }
+    pub(crate) fn new(
+        title: Option<&'a str>,
+        wav_path: Option<&'a Path>,
+        midi_path: Option<&'a Path>,
+    ) -> Self {
+        Self { title, wav_path, midi_path, capture: OnceCell::new(), timing: OnceCell::new() }
     }
 
     pub(super) fn captured(&self) -> Result<&CapturedWav, &'static str> {
         self.capture.get_or_init(|| {
-            let title = self.title.ok_or("score_title_missing")?.trim();
-            if title.is_empty() {
-                return Err("score_title_empty");
-            }
-            let current = std::env::current_dir().map_err(|_| "current_dir_unavailable")?;
-            let bytes = fs::read(current.join(format!("{title}.wav")))
+            let path = self.wav_path.ok_or("wav_input_absent")?;
+            let bytes = fs::read(path)
                 .map_err(|_| "wav_file_unreadable")?;
             Ok(CapturedWav {
                 signal: decode_wav_signal(&bytes)?,
@@ -232,23 +234,28 @@ mod tests {
         let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
         let base = std::env::temp_dir().join(format!("etuschlopf_report_wave_{nonce}"));
         let title = base.to_str().unwrap();
-        let path = base.with_extension("wav");
+        let decoy = base.with_extension("wav");
+        let path = base.with_extension("selected.wav");
         let original = pcm16_stereo_wav(&[[2000, -2000]]);
         let replacement = pcm16_stereo_wav(&[[-7000, 7000], [0, 0]]);
+        fs::write(&decoy, &replacement).unwrap();
         fs::write(&path, &original).unwrap();
-        let first = ReportWav::new(Some(title));
+        let absent = ReportWav::new(Some(title), None, None);
+        assert_eq!(absent.captured().err(), Some("wav_input_absent"));
+        let first = ReportWav::new(Some(title), Some(&path), None);
         assert_eq!(first.captured().unwrap().sha256, crate::sha256::hex(&original));
         fs::write(&path, &replacement).unwrap();
         let previous = first.captured().unwrap();
         assert_eq!(previous.signal.original_frame_count, 1);
         assert!(previous.signal.interleaved_samples[0] > 0.0);
         assert_eq!(first.pitch_timing().unwrap_err(), "zero_origin_grid_unavailable");
-        let second = ReportWav::new(Some(title));
+        let second = ReportWav::new(Some(title), Some(&path), None);
         let current = second.captured().unwrap();
         assert_eq!(current.sha256, crate::sha256::hex(&replacement));
         assert_eq!(current.signal.original_frame_count, 2);
         assert!(current.signal.interleaved_samples[0] < 0.0);
         fs::remove_file(path).unwrap();
+        fs::remove_file(decoy).unwrap();
     }
 
     #[test]

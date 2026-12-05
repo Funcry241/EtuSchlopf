@@ -1,8 +1,8 @@
 # Wegweiser durch die Dokumentation
 
-Der Quellstand **r2097 / 0.10.1839** ist unter Windows abgenommen.
-Die Galerie zeigt die 15 Partituren mit 58 Seiten aus diesem Lauf.
-[Windows-Vollkorpus](evidence/r2097/README.md) ·
+Der Quellstand **r2109 / 0.10.1839** ist unter Windows abgenommen.
+Die Galerie zeigt 15 Partituren mit 58 Seiten.
+[Windows-Abnahme des Quellstands](DEVELOPMENT.md#windows-abnahme) ·
 [Notengalerie](examples/README.md#notenbilder) ·
 [Prüfnachweis zur Windows-EXE](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2097-windows-preview/Windows-Pruefnachweis-r2097.json)
 
@@ -18,7 +18,7 @@ Die Galerie zeigt die 15 Partituren mit 58 Seiten aus diesem Lauf.
 | Umgang miteinander und Moderation | [Verhaltenskodex](CODE_OF_CONDUCT.md) |
 | Bedienhürden und bekannte Grenzen | [Barrierefreiheit](ACCESSIBILITY.md) |
 | Welche Mathematik wo genutzt wird und was das Notenbild ändert | [Kapitelübersicht](MATHEMATIK.md) · [Native Pausenlage](MATHEMATIK.md#kapitel-6-21) · [Nebenstimmenpausen](MATHEMATIK.md#kapitel-6-20) |
-| Quellstand, Vollkorpus und Windows-Abnahme prüfen | [Windows-Vollkorpus](evidence/r2097/README.md) |
+| Quellstand, Vollkorpus und Windows-Abnahme prüfen | [Windows-Abnahme des Quellstands](DEVELOPMENT.md#windows-abnahme) |
 | Lizenzen und Fremdkomponenten | [Fremdlizenzhinweise](THIRD_PARTY_NOTICES.md) und [Musikquellen](examples/README.md#quellen-und-rechte) |
 
 <a name="fermate"></a>

@@ -88,11 +88,21 @@ pub fn resolve_source_plan(
     musicxml_out: Option<&Path>,
     pdf_out: Option<&Path>,
 ) -> anyhow::Result<SourcePlan> {
-    let input = raw_input.ok_or_else(|| anyhow!("Projektname fehlt. Einzelaufruf: run.cmd \"Etüde Nr. 6\". Ordner-Batch: run.cmd --all"))?;
+    resolve_source_plan_with_wav_override(raw_input, report_out, musicxml_out, pdf_out, None)
+}
+
+pub(crate) fn resolve_source_plan_with_wav_override(
+    raw_input: Option<&Path>,
+    report_out: Option<&Path>,
+    musicxml_out: Option<&Path>,
+    pdf_out: Option<&Path>,
+    explicit_wav: Option<&Path>,
+) -> anyhow::Result<SourcePlan> {
+    let input = raw_input.ok_or_else(|| anyhow!("Projektname fehlt. Einzelaufruf: run.cmd \"Mein Projekt\". Ordner-Batch: run.cmd --all"))?;
 
     if has_extension(input, SCORE_EXTENSIONS) {
         return Err(anyhow!(
-            "MusicXML/MXL ist kein gültiger Input mehr. Nutze den Projektaufruf, z. B. run.cmd \"Etüde Nr. 6\", oder starte run.cmd --all für alle passenden WAV/MIDI-Paare. Gleichnamige .wav- und .mid-Dateien sind die vollständigen Projekteingänge."
+            "MusicXML/MXL ist kein gültiger Input mehr. Nutze einen MIDI-Projektaufruf, z. B. run.cmd \"Mein Projekt\", oder starte run.cmd --all für die MIDI-Projekte im Ordner."
         ));
     }
 
@@ -101,10 +111,11 @@ pub fn resolve_source_plan(
     // argument. The launcher uses that same identity for its existing backup set.
     let input_label = input.file_name().and_then(|name| name.to_str()).unwrap_or(&project_name).trim().to_string();
     let output_stem = project_file_stem(&input_label);
-    let expected_wav = if has_extension(input, WAV_EXTENSIONS) {
-        input.to_path_buf()
-    } else {
-        resolve_member(&dir, &project_name, WAV_EXTENSIONS, "WAV")?
+    let positional_wav = has_extension(input, WAV_EXTENSIONS);
+    let expected_wav = match explicit_wav {
+        Some(path) => path.to_path_buf(),
+        None if positional_wav => input.to_path_buf(),
+        None => resolve_member(&dir, &project_name, WAV_EXTENSIONS, "WAV")?,
     };
     let expected_midi = if has_extension(input, MIDI_EXTENSIONS) {
         input.to_path_buf()
@@ -214,6 +225,45 @@ fn resolve_member(dir: &Path, stem: &str, extensions: &[&str], kind: &str) -> an
 }
 
 impl SourcePlan {
+    pub(crate) fn bind_wav_input(
+        &mut self,
+        explicit: Option<&Path>,
+        raw_input: Option<&Path>,
+    ) -> anyhow::Result<()> {
+        let wav = explicit.unwrap_or(&self.expected_wav);
+        let wav_is_explicit = explicit.is_some()
+            || raw_input.is_some_and(|input| has_extension(input, WAV_EXTENSIONS));
+        let metadata = match fs::symlink_metadata(wav) {
+            Ok(metadata) => metadata,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound
+                && !wav_is_explicit => {
+                self.expected_wav.clear();
+                return Ok(());
+            }
+            Err(error) => return Err(error).with_context(|| format!("WAV-Eingabe nicht erreichbar: {}", wav.display())),
+        };
+        let metadata = if metadata.is_symlink() {
+            fs::metadata(wav).with_context(|| format!("WAV-Eingabepfad nicht aufloesbar: {}", wav.display()))?
+        } else {
+            metadata
+        };
+        anyhow::ensure!(metadata.is_file(), "WAV-Eingabe ist keine regulaere Datei: {}", wav.display());
+        self.expected_wav = wav.to_path_buf();
+        Ok(())
+    }
+
+    pub(crate) fn bound_wav(&self) -> Option<&Path> {
+        // Admission uses an empty path for a missing implicit WAV.
+        // A newly resolved plan carries the expected sibling path until admission.
+        (!self.expected_wav.as_os_str().is_empty()).then_some(self.expected_wav.as_path())
+    }
+
+    pub(crate) fn bound_input_paths(&self) -> Vec<PathBuf> {
+        let mut inputs = vec![self.expected_midi.clone()];
+        inputs.extend(self.bound_wav().map(Path::to_path_buf));
+        inputs
+    }
+
     pub fn output_paths(&self) -> [PathBuf; 4] {
         [self.musicxml_out.clone(), self.render_musicxml_out.clone(), self.pdf_out.clone(), self.report_out.clone()]
     }
@@ -222,7 +272,7 @@ impl SourcePlan {
         let native = self.pdf_out.with_extension("mscx");
         let mut outputs = self.output_paths().to_vec();
         outputs.push(native.clone());
-        validate_file_targets(&[self.expected_midi.clone(), self.expected_wav.clone()], &outputs)?;
+        validate_file_targets(&self.bound_input_paths(), &outputs)?;
         Ok(native)
     }
 }
@@ -358,6 +408,41 @@ mod input_admission_tests {
             assert_eq!(plan.expected_wav, fixture.0.join("Synthetic Ü.WAV"));
             assert_eq!(plan.pdf_out, fixture.0.join(format!("{name}.pdf")));
         }
+    }
+
+    #[test]
+    fn wav_binding_only_accepts_absence_for_an_implicit_missing_file() {
+        let fixture = Fixture::new();
+        let midi = fixture.file("Synthetic.mid", b"midi bytes");
+        let missing_wav = fixture.0.join("Synthetic.wav");
+        let mut implicit = resolve_source_plan(Some(&midi), None, None, None).unwrap();
+        implicit.bind_wav_input(None, Some(&midi)).unwrap();
+        assert_eq!(implicit.bound_input_paths(), [midi.clone()]);
+        assert!(implicit.checked_native_score_output().is_ok());
+
+        let mut positional = resolve_source_plan(Some(&missing_wav), None, None, None).unwrap();
+        assert!(positional.bind_wav_input(None, Some(&missing_wav)).is_err());
+        assert!(implicit.bind_wav_input(Some(&missing_wav), Some(&midi)).is_err());
+        fs::create_dir(&missing_wav).unwrap();
+        let mut implicit = resolve_source_plan(Some(&midi), None, None, None).unwrap();
+        assert!(implicit.bind_wav_input(None, Some(&midi)).is_err());
+    }
+
+    #[test]
+    fn native_output_protection_checks_the_explicitly_bound_wav() {
+        let fixture = Fixture::new();
+        let midi = fixture.file("Synthetic.mid", b"synthetic midi bytes");
+        fixture.file("Synthetic.wav", b"unselected audio bytes");
+        let selected = fixture.file("Reference.wav", b"selected audio bytes");
+        let mut plan = resolve_source_plan_with_wav_override(
+            Some(&midi), None, None, None, Some(&selected),
+        ).unwrap();
+        plan.bind_wav_input(Some(&selected), Some(&midi)).unwrap();
+        assert_eq!(plan.bound_input_paths(), [midi, selected.clone()]);
+        let native = plan.checked_native_score_output().unwrap();
+        fs::hard_link(&selected, &native).unwrap();
+        assert!(plan.checked_native_score_output().is_err());
+        assert_eq!(fs::read(&native).unwrap(), b"selected audio bytes");
     }
 
     #[test]

@@ -43,13 +43,14 @@ pub(crate) struct NotationTimePlan {
     open_durations: BTreeSet<usize>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum TimingAuthority {
     ExactMidi,
     PerformanceAnchors,
     PerformanceNotes,
     InferredPerformance,
     AudioAlignedPerformance,
+    UnconfirmedMidiPerformance(Vec<(usize, u8)>),
 }
 
 fn grid(value: i64, divisions: i64) -> Option<i64> {
@@ -200,7 +201,7 @@ fn ordered_source_events(
         .ok_or_else(|| anyhow!("Quellordinalitaet ist nicht vollstaendig"))
 }
 
-/// One immutable inference shared by the seed workers within the project run.
+/// One immutable source and notation plan shared by the seed workers within the project run.
 #[derive(Debug)]
 pub(crate) struct PreparedPerformanceTiming {
     path: std::path::PathBuf,
@@ -225,14 +226,39 @@ impl Drop for PerformanceTimingScope {
 }
 
 impl PreparedPerformanceTiming {
+    pub(crate) fn from_direct_plan(
+        path: &std::path::Path,
+        decoded: DecodedMidiSource,
+        plan: NotationTimePlan,
+    ) -> Self {
+        Self { path: path.to_path_buf(), decoded, plan: plan.into() }
+    }
+
     pub(crate) fn prepare_performance(
         path: &std::path::Path,
-        mut decoded: DecodedMidiSource,
+        decoded: DecodedMidiSource,
         samples: &[f32],
         sample_rate: u32,
     ) -> Result<Self> {
         ensure!(decoded.timing_markers.is_empty(), "Explizite Notationszeitkarte hat Vorrang");
         let inferred = free_performance_timing::infer_performance(&decoded, samples, sample_rate)?;
+        Self::from_free_performance(path, decoded, inferred)
+    }
+
+    pub(crate) fn prepare_performance_from_midi(
+        path: &std::path::Path,
+        decoded: DecodedMidiSource,
+    ) -> Result<Self> {
+        ensure!(decoded.timing_markers.is_empty(), "Explizite Notationszeitkarte hat Vorrang");
+        let inferred = free_performance_timing::infer_performance_from_midi(&decoded)?;
+        Self::from_free_performance(path, decoded, inferred)
+    }
+
+    fn from_free_performance(
+        path: &std::path::Path,
+        mut decoded: DecodedMidiSource,
+        inferred: free_performance_timing::FreePerformance,
+    ) -> Result<Self> {
         if decoded.opening_key_signature.is_none() {
             decoded.opening_key_signature = inferred.key;
         }
@@ -245,7 +271,10 @@ impl PreparedPerformanceTiming {
             committed_written_metric: None,
             events: inferred.events,
             source_events: originals,
-            timing_authority: TimingAuthority::AudioAlignedPerformance,
+            timing_authority: inferred.unconfirmed_playback_attacks.map_or(
+                TimingAuthority::AudioAlignedPerformance,
+                TimingAuthority::UnconfirmedMidiPerformance,
+            ),
             open_durations: inferred.open_durations,
         };
         Ok(Self { path: path.to_path_buf(), decoded, plan: plan.into() })
@@ -280,10 +309,30 @@ impl NotationTimePlan {
         })
     }
 
+    pub(crate) fn uses_wav_alignment(&self) -> bool {
+        self.timing_authority == TimingAuthority::AudioAlignedPerformance
+    }
+
+    pub(crate) fn uses_unconfirmed_midi_performance(&self) -> bool {
+        matches!(self.timing_authority, TimingAuthority::UnconfirmedMidiPerformance(_))
+    }
+
+    pub(crate) fn unconfirmed_playback_attacks(&self) -> &[(usize, u8)] {
+        match &self.timing_authority {
+            TimingAuthority::UnconfirmedMidiPerformance(attacks) => attacks,
+            _ => &[],
+        }
+    }
+
     /// The seed represents the final intervals after the open release proposals
-    /// in an audio-aligned performance have received their musical context.
+    /// in a free performance have received their musical context.
     pub(crate) fn binds_written_intervals(&self) -> bool {
-        matches!(self.timing_authority, TimingAuthority::PerformanceNotes | TimingAuthority::AudioAlignedPerformance)
+        matches!(
+            self.timing_authority,
+            TimingAuthority::PerformanceNotes
+                | TimingAuthority::AudioAlignedPerformance
+                | TimingAuthority::UnconfirmedMidiPerformance(_)
+        )
     }
 
     pub(crate) fn independent_written_intervals(

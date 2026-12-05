@@ -8,7 +8,7 @@ use crate::audit_only::wav_attack_pulse_metric::{
     AudioOnlyAttackProbe, AudioOnlyPitchTimingSnapshot,
 };
 use crate::audit_only::wav_observation_legacy_oracle::{
-    load_canonical_legacy_pitch_events_for_score_title, CanonicalLegacyPitchEventAudit,
+    load_canonical_legacy_pitch_events, CanonicalLegacyPitchEventAudit,
 };
 use crate::audit_only::wav_signal_decode::{DecodedWavSignalAudit, ReportWav};
 use std::collections::{BTreeMap, BTreeSet};
@@ -109,7 +109,7 @@ pub(crate) fn build_for_report(
     // Only bytes already accepted by Basic Pitch for this recording enter the comparison.
     let external_sensor_events = frozen_projection.map(parse_frozen_external_sensor_events);
 
-    let legacy_events = match load_canonical_legacy_pitch_events_for_score_title(wav.title) {
+    let legacy_events = match load_canonical_legacy_pitch_events(wav.midi_path) {
         Ok(events) => events,
         Err(reason) => {
             let mut audit = audio_only_summary(timing, &probes);

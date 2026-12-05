@@ -2,11 +2,14 @@
 
 [![Lizenz: MIT](https://img.shields.io/badge/Lizenz-MIT-blue.svg)](../LICENSE)
 
-**EtuSchlopf macht Klaviernoten aus deiner Einspielung.** Aus der MIDI-Datei und der zugehörigen WAV-Aufnahme erstellt EtuSchlopf ein Noten-PDF und MusicXML für die Weiterbearbeitung in MuseScore. Bei frei gespielten Aufnahmen leitet es Takt und Notenwerte aus der Einspielung ab.
+**EtuSchlopf macht Klaviernoten aus deiner Einspielung.** Das Quellprojekt verarbeitet MIDI-Dateien mit optionaler passender WAV. Es erzeugt Noten-PDFs und MusicXML für die Weiterbearbeitung in MuseScore.
 
 [Mathematik-Seite](../docs/MATHEMATIK.md)
 
 ## Dein erstes Stück
+
+Die angebotene portable Windows-Fassung verlangt zu jeder MIDI eine
+gleichnamige WAV. Für MIDI allein siehe [Quellprojekt starten](../README.md#aus-dem-quellcode-starten).
 
 1. Lade die veröffentlichte **Windows-EXE r2097 für x64** herunter. Für die PDF-Ausgabe brauchst du MuseScore. [EtuSchlopf-Windows-x64-r2097.exe](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2097-windows-preview/EtuSchlopf-Windows-x64-r2097.exe) · [MuseScore](https://musescore.org/de/download)
 2. Lege `Mein Stück.mid` und `Mein Stück.wav` in denselben Ordner. Beide Dateien müssen zur selben Einspielung gehören. Zum Ausprobieren kannst du das fertige MIDI/WAV-Paar entpacken. [Startbeispiel r2097 als ZIP](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2097-windows-preview/EtuSchlopf-Beispiel-r2097.zip)
@@ -15,7 +18,7 @@
 
 Der Ergebnisordner liegt neben der MIDI. EtuSchlopf arbeitet dort mit Kopien der Eingaben. Bei einem Fehler zeigt die Konsole die Meldung. Wenn der Lauf einen Bericht geschrieben hat, findest du ihn im Laufordner als `.result.txt`. [Version und Prüfsummen r2097](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2097-windows-preview) · [Windows-Vollkorpus](../docs/evidence/r2097/README.md)
 
-> **In English:** EtuSchlopf uses a matching MIDI and WAV pair to produce piano sheet music as PDF and MusicXML. The Windows x64 preview uses MuseScore for PDF export. Issues in English are welcome.
+> **In English:** The portable Windows x64 preview requires a matching MIDI and WAV pair. It uses MuseScore for PDF export and also produces MusicXML. To use MIDI alone, follow the [source project instructions](../README.md#aus-dem-quellcode-starten). Issues in English are welcome.
 
 ## Notenbilder
 
@@ -27,7 +30,7 @@ Die Galerie zeigt 15 Partituren mit 58 Seiten aus dem abgenommenen Windows-Vollk
 
 ## Stand auf main
 
-Der Quellstand ist **r2097 / 0.10.1839**. Der Launcher bündelt die laufbezogenen Ausgaben unter `target/etuschlopf_outputs/`. Nach Übernahme eines Vollkorpus-Takes zeigt `Noten/` pro Stück das PDF und seine Druckquelle. [Aus dem Quellcode starten](../README.md#aus-dem-quellcode-starten) · [Windows-Vollkorpus](../docs/evidence/r2097/README.md)
+Der Quellstand ist **r2109 / 0.10.1839**. Der Launcher bündelt die laufbezogenen Ausgaben unter `target/etuschlopf_outputs/`. Nach Übernahme eines Vollkorpus-Takes zeigt `Noten/` pro Stück das PDF und seine Druckquelle. [Aus dem Quellcode starten](../README.md#aus-dem-quellcode-starten) · [Windows-Abnahme des Quellstands](../docs/DEVELOPMENT.md#windows-abnahme)
 
 Galerie und Windows-Vorschau zeigen den geprüften Stand **r2097**. Der portable Einzelstart speichert seine Ausgaben in `EtuSchlopf-Ergebnisse/`. [Prüfnachweis zur Windows-EXE](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2097-windows-preview/Windows-Pruefnachweis-r2097.json)
 

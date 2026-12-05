@@ -67,10 +67,13 @@ const HARMONIC_INTERVALS: [u8; 7] = [12, 19, 24, 28, 31, 34, 36];
 struct Args {
     root: PathBuf,
     project: String,
+    source_wav: PathBuf,
+    source_midi: PathBuf,
     output: PathBuf,
     runtime: PathBuf,
     quarter_frames: u64,
     expected_wav_sha256: String,
+    expected_midi_sha256: Option<String>,
     cargo_bootstrap_mode: String,
 }
 
@@ -155,19 +158,18 @@ fn main() {
 }
 
 fn run() -> Result<()> {
-    let args = parse_args()?;
+    let args = parse_args(env::args_os().skip(1))?;
     fs::create_dir_all(&args.output)
         .with_context(|| format!("Output-Verzeichnis nicht anlegbar: {}", args.output.display()))?;
     fs::create_dir_all(&args.runtime)
         .with_context(|| format!("Runtime-Verzeichnis nicht anlegbar: {}", args.runtime.display()))?;
 
-    let wav = args.root.join(format!("{}.wav", args.project));
-    let midi_path = args.root.join(format!("{}.mid", args.project));
+    let wav = &args.source_wav;
     if !wav.is_file() {
         bail!("WAV fehlt: {}", wav.display());
     }
 
-    let wav_bytes = fs::read(&wav).with_context(|| format!("WAV nicht lesbar: {}", wav.display()))?;
+    let wav_bytes = fs::read(wav).with_context(|| format!("WAV nicht lesbar: {}", wav.display()))?;
     let wav_sha = sha256_bytes(&wav_bytes);
     if wav_sha != args.expected_wav_sha256 {
         bail!(
@@ -252,13 +254,22 @@ fn run() -> Result<()> {
 
     // STAGE 2: Only after SENSOR_OUTPUT_FROZEN may the FrozenLegacySourceOracle be read or
     // even required as an input. Its MIDI source must never influence the sensor projection above.
+    let midi_path = &args.source_midi;
     if !midi_path.is_file() {
         bail!(
             "MIDI-Oracle fehlt nach Sensor-Freeze: {}",
             midi_path.display()
         );
     }
-    let decoded_midi = midi::read_standard_midi(&midi_path)?;
+    let midi_bytes = fs::read(midi_path)
+        .with_context(|| format!("MIDI-Datei nicht lesbar: {}", midi_path.display()))?;
+    let midi_sha = sha256_bytes(&midi_bytes);
+    if let Some(expected) = &args.expected_midi_sha256
+        && expected != &midi_sha
+    {
+        bail!("MIDI-Fingerprint stimmt nicht: erwartet {expected}, erhalten {midi_sha}");
+    }
+    let decoded_midi = midi::decode_standard_midi_bytes(&midi_bytes)?;
     eprintln!(
         "[WavPitchSensorRust] MIDI-Oracle nach Freeze · Format {} · Tracks {} · PPQ {} · Tempo-Metadaten {} · Taktarten {}",
         decoded_midi.format,
@@ -316,6 +327,7 @@ fn run() -> Result<()> {
             "model_fingerprint_sha256={}\n",
             "feature_schema={}\n",
             "source_wav_sha256={}\n",
+            "source_midi_sha256={}\n",
             "freeze_sha256={}\n",
             "sensor_events={}\n",
             "oracle_events={}\n",
@@ -350,6 +362,7 @@ fn run() -> Result<()> {
         MODEL_SHA256,
         FEATURE_SCHEMA,
         wav_sha,
+        midi_sha,
         freeze_sha,
         events.len(),
         oracle.len(),
@@ -430,9 +443,8 @@ fn run() -> Result<()> {
     Ok(())
 }
 
-fn parse_args() -> Result<Args> {
+fn parse_args(mut it: impl Iterator<Item = OsString>) -> Result<Args> {
     let mut values = BTreeMap::<String, OsString>::new();
-    let mut it = env::args_os().skip(1);
     while let Some(raw) = it.next() {
         let key = raw.to_string_lossy().to_string();
         if !key.starts_with("--") {
@@ -459,19 +471,42 @@ fn parse_args() -> Result<Args> {
     if quarter_frames == 0 {
         bail!("--quarter-frames darf nicht 0 sein");
     }
-    let expected_wav_sha256 = text("--expected-wav-sha256")?.to_ascii_lowercase();
-    if expected_wav_sha256.len() != 64
-        || !expected_wav_sha256.bytes().all(|b| b.is_ascii_hexdigit())
-    {
-        bail!("--expected-wav-sha256 ist ungültig");
-    }
+    let sha256 = |key| -> Result<String> {
+        let value = text(key)?.to_ascii_lowercase();
+        if value.len() != 64 || !value.bytes().all(|b| b.is_ascii_hexdigit()) {
+            bail!("{key} ist ungültig");
+        }
+        Ok(value)
+    };
+    let root = path("--root")?;
+    let project = text("--project")?;
+    let (source_wav, source_midi, expected_midi_sha256) = match (
+        values.get("--source-wav"),
+        values.get("--source-midi"),
+        values.get("--expected-midi-sha256"),
+    ) {
+        (None, None, None) => (
+            root.join(format!("{project}.wav")),
+            root.join(format!("{project}.mid")),
+            None,
+        ),
+        (Some(wav), Some(midi), Some(_)) => (
+            PathBuf::from(wav),
+            PathBuf::from(midi),
+            Some(sha256("--expected-midi-sha256")?),
+        ),
+        _ => bail!("--source-wav, --source-midi und --expected-midi-sha256 gehören zusammen"),
+    };
     Ok(Args {
-        root: path("--root")?,
-        project: text("--project")?,
+        root,
+        project,
+        source_wav,
+        source_midi,
         output: path("--output")?,
         runtime: path("--runtime")?,
         quarter_frames,
-        expected_wav_sha256,
+        expected_wav_sha256: sha256("--expected-wav-sha256")?,
+        expected_midi_sha256,
         cargo_bootstrap_mode: text("--cargo-bootstrap-mode")?,
     })
 }
@@ -528,11 +563,8 @@ fn verify_model(path: &Path) -> Result<()> {
 }
 
 fn package_fingerprint(root: &Path) -> Result<String> {
-    // Runtime identity must be relocatable. A cached audit binary may legitimately move with
-    // an EtuSchlopf project directory, so no compile-time CARGO_MANIFEST_DIR may participate
-    // in the runtime contract. The launcher already rebuilds whenever this source surface
-    // differs from the staged copy; hashing the current project source therefore binds the
-    // executed binary to the same portable audit package without an absolute-path dependency.
+    // Hash logical source names and bytes so the package fingerprint survives relocation.
+    // The calling audit verifies the executable against a successful build receipt.
     let package_root = root.join("tools/wav_pitch_external_sensor_audit");
     let mut hasher = Sha256::new();
     for relative in ["Cargo.toml", "BASIC_PITCH_NOTICE.md", "src/main.rs"] {
@@ -547,7 +579,7 @@ fn package_fingerprint(root: &Path) -> Result<String> {
     }
     for relative in [
         "src/midi.rs", "src/source_event.rs", "src/source_time.rs", "src/notation_time.rs",
-        "src/inferred_performance_timing.rs",
+        "src/inferred_performance_timing.rs", "src/free_performance_timing.rs",
     ] {
         let shared_source = root.join(relative);
         if !shared_source.is_file() {

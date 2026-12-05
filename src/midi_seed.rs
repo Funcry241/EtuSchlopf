@@ -27,6 +27,8 @@ use std::path::Path;
 mod bound_duration;
 #[path = "midi_seed/boundary_rest_role.rs"]
 pub(crate) mod boundary_rest_role;
+#[path = "midi_seed/chromatic_spelling.rs"]
+mod chromatic_spelling;
 #[path = "midi_seed/interior_rest_band.rs"]
 mod interior_rest_band;
 #[path = "midi_seed/interior_rest_role.rs"]
@@ -231,6 +233,7 @@ pub(crate) struct MidiSeedRhythmicCourses {
     tonal_opening_allowed: bool,
     opening_tonality: crate::pipeline::SeedOpeningTonality,
     early_diatonic_spellings: Option<std::sync::Arc<SeedDiatonicSpellings>>,
+    chromatic_spelling: Option<tonal_spelling::ChromaticSpellingOutcome>,
     source_voices: bool,
     bound_written_sections: BTreeSet<(usize, u8)>,
     preserve_attacks: bool,
@@ -1264,6 +1267,7 @@ impl MidiSeedRhythmicCourses {
                 courses, sources: sources.to_vec(), planned, occurrences: Vec::new(),
                 metric: metric.clone(), emission_snapshot: None, interior_roles: Vec::new(), boundary_rests: Vec::new(), local_voice_rests: Vec::new(), presentation_voices: BTreeMap::new(), source_voices: true, bound_written_sections: BTreeSet::new(), preserve_attacks,
                 tonal_opening_allowed, opening_tonality: Default::default(), early_diatonic_spellings: None,
+                chromatic_spelling: None,
             });
         }
         if let Some(time) = bound_time {
@@ -1275,6 +1279,7 @@ impl MidiSeedRhythmicCourses {
                 metric: metric.clone(), emission_snapshot: None, interior_roles: Vec::new(), boundary_rests: Vec::new(), local_voice_rests: Vec::new(), presentation_voices: BTreeMap::new(), source_voices: false,
                 bound_written_sections, preserve_attacks,
                 tonal_opening_allowed, opening_tonality: Default::default(), early_diatonic_spellings: None,
+                chromatic_spelling: None,
             });
         }
         let mut grouped = BTreeMap::<(i64, u8), BTreeMap<i64, Vec<MidiSeedNote>>>::new();
@@ -1514,6 +1519,7 @@ impl MidiSeedRhythmicCourses {
             courses, sources, planned, occurrences: Vec::new(),
             metric: metric.clone(), emission_snapshot: None, interior_roles: Vec::new(), boundary_rests: Vec::new(), local_voice_rests: Vec::new(), presentation_voices: BTreeMap::new(), source_voices: false, bound_written_sections, preserve_attacks,
             tonal_opening_allowed, opening_tonality: Default::default(), early_diatonic_spellings: None,
+            chromatic_spelling: None,
         })
     }
 
@@ -1607,7 +1613,7 @@ impl MidiSeedRhythmicCourses {
     fn seal_emission(
         &mut self,
         xml: &str,
-        spelling_key: Option<MidiKeySignature>,
+        spelling: tonal_spelling::SeedPitchPlan<'_>,
     ) -> anyhow::Result<()> {
         if self.emission_snapshot.is_some() {
             return Err(anyhow!("Rhythmic seed already emitted"));
@@ -1615,7 +1621,7 @@ impl MidiSeedRhythmicCourses {
         self.validate_occurrences(xml)?;
         if !self.bound_written_sections.is_empty() {
             bound_duration::verify_written_intervals(
-                xml, &self.metric, &self.planned, &self.bound_written_sections, spelling_key,
+                xml, &self.metric, &self.planned, &self.bound_written_sections, spelling,
             )?;
         }
         self.emission_snapshot = Some(xml.to_owned());
@@ -2065,7 +2071,8 @@ pub fn midi_to_musicxml_seed_with_profile_and_hotspots(
 
     let mut stats = stats;
     let (proposed_roles, presentation) = interior_rest_role::admitted_presentation(
-        &stats.rhythmic_courses, decoded.opening_key_signature, &mut stats.written_role_report,
+        &stats.rhythmic_courses, tonal_spelling::SeedPitchPlan::base(decoded.opening_key_signature),
+        &mut stats.written_role_report,
     )?;
     let boundary_rests = boundary_rest_role::plan(
         &stats.rhythmic_courses,
@@ -2081,6 +2088,7 @@ pub fn midi_to_musicxml_seed_with_profile_and_hotspots(
     );
     let (xml, measure_raw_note_counts, serialized_source_identity_rows) =
         build_musicxml(title, &notes, measures, &mut stats.rhythmic_courses, decoded.opening_key_signature)?;
+    stats.rhythmic_courses.append_chromatic_spelling_report(&mut stats.written_role_report);
     stats.rhythmic_courses.interior_roles = interior_rest_role::bind_emitted(&stats.rhythmic_courses, proposed_roles)?;
     stats.rhythmic_courses.boundary_rests =
         boundary_rest_role::bind_emitted(&stats.rhythmic_courses, boundary_rests)?;

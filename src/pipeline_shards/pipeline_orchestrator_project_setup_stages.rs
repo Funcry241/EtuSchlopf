@@ -28,19 +28,24 @@ fn run_project_run_preparation_stage(
         cli.out.as_deref(),
         cli.musicxml_out.as_deref(),
         cli.pdf_out.as_deref(),
+        cli.reference_wav.as_deref(),
     )?;
+    anyhow::ensure!(
+        !cli.internal_expect_no_wav || source.bound_wav().is_none(),
+        "Die WAV-Eingabe für '{}' hat sich seit der Korpus-Vorprüfung geändert.",
+        source.input_label
+    );
     crate::audit_only::c3_diagnostics::start_project(&source.report_out);
     let parallel = resolve_parallel_plan(&cli.jobs, cli.candidate_budget_jobs)?;
-    let (decoded_midi, prepared_timing) = validate_project_input_files(&source, cli.reference_wav.as_deref())?;
-    let reference = inspect_reference_files(
-        &source.expected_midi,
-        cli.reference_wav.as_deref().or(Some(source.expected_wav.as_path())),
-    );
-    let wav_path = cli.reference_wav.as_deref().unwrap_or(&source.expected_wav);
-    console_progress(crate::audit_only::wav_midi_performance_alignment::report(
-        &decoded_midi,
-        wav_path,
-    ));
+    let ValidatedProjectInputs { decoded_midi, prepared_timing } =
+        validate_project_input_files(&source)?;
+    let reference = inspect_reference_wav(source.bound_wav()).with_admitted_midi_timing();
+    if let Some(wav_path) = source.bound_wav() {
+        console_progress(crate::audit_only::wav_midi_performance_alignment::report(
+            &decoded_midi,
+            wav_path,
+        ));
+    }
     let midi_projection = crate::source_event::project_source_events(&decoded_midi.notes);
     let source_event_causal_projection = crate::source_event::project_source_event_causality(
         &decoded_midi.source_event_causal_ledger,
@@ -78,8 +83,9 @@ fn run_project_run_preparation_stage(
         render::native_mscx::check_native_output_archiveability(&source)?;
     }
     let midi_path = source.expected_midi.clone();
+    let input_medium = if source.bound_wav().is_some() { "MIDI/WAV" } else { "MIDI" };
     console_progress(format!(
-        "ARBEITET - Projekt '{}' wird aus MIDI/WAV analysiert",
+        "ARBEITET - Projekt '{}' wird aus {input_medium} analysiert",
         source.input_label
     ));
     console_artifact_legend();
@@ -124,7 +130,7 @@ fn run_project_run_preparation_stage(
         source,
         writer_trace_session: ProjectRunScope {
             _trace: _writer_trace_session,
-            _timing: crate::midi::notation_time::PreparedPerformanceTiming::enter(prepared_timing.as_ref()),
+            _timing: crate::midi::notation_time::PreparedPerformanceTiming::enter(Some(&prepared_timing)),
         },
         reference,
         options,
@@ -340,30 +346,82 @@ fn run_master_notation_and_salience_stage(
     Ok(MasterNotationAndSalienceStageOutcome { best })
 }
 
-type ValidatedProjectMidi = (
-    crate::midi::DecodedMidiSource,
-    Option<std::sync::Arc<crate::midi::notation_time::PreparedPerformanceTiming>>,
-);
+struct ValidatedProjectInputs {
+    decoded_midi: crate::midi::DecodedMidiSource,
+    prepared_timing: std::sync::Arc<crate::midi::notation_time::PreparedPerformanceTiming>,
+}
 
-fn validate_project_input_files(source: &source::SourcePlan, explicit_wav: Option<&Path>) -> anyhow::Result<ValidatedProjectMidi> {
-    let wav = explicit_wav.unwrap_or(&source.expected_wav);
-    crate::source::validate_file_targets(
-        &[source.expected_midi.clone(), wav.to_path_buf()], &source.output_paths(),
-    )?;
-    let decoded_midi = crate::midi::notation_time::read_midi_with_notation(&source.expected_midi)
-        .with_context(|| format!("MIDI-Datei konnte nicht verarbeitet werden: {}", source.expected_midi.display()))?;
-    let (samples, sample_rate) = decode_wav_mono_samples(wav).ok_or_else(|| {
-        anyhow!("WAV kann nicht als Audiodatei gelesen werden: {}. Bitte eine unterstuetzte, nicht leere WAV-Datei bereitstellen.", wav.display())
-    })?;
-    let prepared = match crate::midi::notation_time::NotationTimePlan::from_midi(&decoded_midi) {
-        Ok(_) => None,
-        Err(error) if decoded_midi.timing_markers.is_empty() => {
-            let inferred = crate::midi::notation_time::PreparedPerformanceTiming::prepare_performance(
-                &source.expected_midi, decoded_midi.clone(), &samples, sample_rate,
-            ).with_context(|| format!("Automatische Notationszeit nach fehlgeschlagenem Direktimport ({error:#})"))?;
-            Some(inferred.into())
+#[derive(Debug)]
+enum ProjectWavFinding {
+    MissingRequired {
+        path: PathBuf,
+        no_midi_time_signature: bool,
+        direct_import_error: anyhow::Error,
+    },
+    Unreadable {
+        path: PathBuf,
+        problem: anyhow::Error,
+    },
+}
+
+impl std::fmt::Display for ProjectWavFinding {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::MissingRequired { path, no_midi_time_signature, .. } => {
+                write!(out, "Aus den MIDI-Ereignissen lässt sich der Zeitplan für den Notensatz nicht eindeutig ableiten. EtuSchlopf benötigt die passende Aufnahme für den zeitlichen Abgleich der hörbaren Anschläge.")?;
+                if *no_midi_time_signature {
+                    write!(out, " Die MIDI-Datei enthält keine Taktartangabe.")?;
+                }
+                write!(out, " Lege die WAV derselben Einspielung neben die MIDI und starte erneut. Erwartete WAV-Datei: {}.", path.display())
+            }
+            Self::Unreadable { path, problem } => write!(
+                out,
+                "Die gefundene WAV-Datei kann nicht gelesen werden: {}. {problem:#}",
+                path.display(),
+            ),
         }
+    }
+}
+
+impl std::error::Error for ProjectWavFinding {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::MissingRequired { direct_import_error, .. } => Some(direct_import_error.as_ref()),
+            // The complete read error is already shown, together with the selected path.
+            Self::Unreadable { .. } => None,
+        }
+    }
+}
+
+fn validate_project_input_files(source: &source::SourcePlan) -> anyhow::Result<ValidatedProjectInputs> {
+    use crate::midi::notation_time::{NotationTimePlan, PreparedPerformanceTiming, read_midi_with_notation};
+
+    crate::source::validate_file_targets(&source.bound_input_paths(), &source.output_paths())?;
+    let decoded_midi = read_midi_with_notation(&source.expected_midi)
+        .with_context(|| format!("MIDI-Datei konnte nicht verarbeitet werden: {}", source.expected_midi.display()))?;
+    let wav_audio = source.bound_wav().map(|wav_path| {
+        decode_wav_mono_samples(wav_path).map_err(|error| ProjectWavFinding::Unreadable {
+            path: wav_path.to_path_buf(),
+            problem: error.into(),
+        })
+    }).transpose()?;
+    let prepared_timing = match NotationTimePlan::from_midi(&decoded_midi) {
+        Ok(plan) => PreparedPerformanceTiming::from_direct_plan(
+            &source.expected_midi, decoded_midi.clone(), plan,
+        ),
+        Err(error) if decoded_midi.timing_markers.is_empty() => match wav_audio {
+            Some((samples, sample_rate)) => PreparedPerformanceTiming::prepare_performance(
+                &source.expected_midi, decoded_midi.clone(), &samples, sample_rate,
+            ).with_context(|| format!("Automatische Notationszeit nach fehlgeschlagenem Direktimport ({error:#})"))?,
+            None => PreparedPerformanceTiming::prepare_performance_from_midi(
+                &source.expected_midi, decoded_midi.clone(),
+            ).map_err(|midi_error| ProjectWavFinding::MissingRequired {
+                path: source.expected_midi.with_extension("wav"),
+                no_midi_time_signature: decoded_midi.time_signatures.is_empty(),
+                direct_import_error: error.context(format!("Freies MIDI-Performanceraster: {midi_error:#}")),
+            })?,
+        },
         Err(error) => return Err(error),
     };
-    Ok((decoded_midi, prepared))
+    Ok(ValidatedProjectInputs { decoded_midi, prepared_timing: prepared_timing.into() })
 }

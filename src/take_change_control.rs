@@ -1473,6 +1473,7 @@ fn mechanical_forbidden_path(path: &str) -> bool {
 enum CargoManifestChangeKind {
     VersionOnly,
     WindowsJobDependencyV1,
+    PinnedRust198MsrvV1,
     Other,
 }
 
@@ -1492,7 +1493,14 @@ fn validate_cargo_manifest_change_contract(
         CargoManifestChangeKind::VersionOnly => {}
         CargoManifestChangeKind::WindowsJobDependencyV1
             if manifest.change_class == ChangeClass::KodexOnly => {}
-        CargoManifestChangeKind::WindowsJobDependencyV1 | CargoManifestChangeKind::Other => {
+        CargoManifestChangeKind::PinnedRust198MsrvV1
+            if manifest.change_class == ChangeClass::RefactorOnly
+                && fs::read_to_string(current_root.join("rust-toolchain.toml")).is_ok_and(
+                    |toolchain| toolchain.lines().any(|line| line == "channel = \"1.98.0\""),
+                ) => {}
+        CargoManifestChangeKind::WindowsJobDependencyV1
+        | CargoManifestChangeKind::PinnedRust198MsrvV1
+        | CargoManifestChangeKind::Other => {
             return Err(format!(
                 "Take-Change-Control: {} darf Cargo.toml im steady-state nur in der package-Version aendern; abgeschlossene Dependency-/Produktvertragsmigrationen besitzen keine aktive Admission-Ausnahme",
                 manifest.change_class.as_str()
@@ -1574,6 +1582,20 @@ fn windows_job_dependency_transition_v1(current: &str, incoming: &str) -> bool {
         .eq(incoming.lines())
 }
 
+// Admit the one-time alignment with the pinned 1.98.0 toolchain. Starting from a
+// different minimum or changing any other manifest byte requires its own admission.
+fn pinned_rust_198_msrv_transition_v1(current: &str, incoming: &str) -> bool {
+    const PREVIOUS: &str = "\nrust-version = \"1.88\"\n";
+    const NEXT: &str = "\nrust-version = \"1.98\"\n";
+    let Some((before, after)) = current.split_once(PREVIOUS) else {
+        return false;
+    };
+    let section = before.lines().rev().map(str::trim).find(|line| line.starts_with('['));
+    section == Some("[package]")
+        && current.lines().filter(|line| line.trim_start().starts_with("rust-version")).count() == 1
+        && incoming.strip_prefix(before).and_then(|rest| rest.strip_prefix(NEXT)) == Some(after)
+}
+
 fn cargo_manifest_change_kind(
     current: &Path,
     incoming: &Path,
@@ -1584,6 +1606,9 @@ fn cargo_manifest_change_kind(
         .map_err(|error| format!("Cargo.toml incoming nicht lesbar: {error}"))?;
     if windows_job_dependency_transition_v1(&current_text, &incoming_text) {
         return Ok(CargoManifestChangeKind::WindowsJobDependencyV1);
+    }
+    if pinned_rust_198_msrv_transition_v1(&current_text, &incoming_text) {
+        return Ok(CargoManifestChangeKind::PinnedRust198MsrvV1);
     }
     let current_lines = current_text.lines().collect::<Vec<_>>();
     let incoming_lines = incoming_text.lines().collect::<Vec<_>>();
@@ -2996,6 +3021,27 @@ fn manifest_accepts_only_closed_warning_debt_markers() {
         );
         let _ = fs::remove_dir_all(current);
         let _ = fs::remove_dir_all(incoming);
+    }
+
+    #[test]
+    fn pinned_rust_198_msrv_admission_allows_only_the_exact_package_line() {
+        let current = "[package]\nversion = \"1.0.0\"\nrust-version = \"1.88\"\n\n[dependencies]\nexample = \"1\"\n";
+        let target = current.replace("\"1.88\"", "\"1.98\"");
+        assert!(pinned_rust_198_msrv_transition_v1(current, &target));
+        for rejected in [
+            current.to_owned(),
+            target.replace("\"1.98\"", "\"1.97\""),
+            target.replace("\"1.0.0\"", "\"1.0.1\""),
+            target.replace("example = \"1\"", "example = \"2\""),
+        ] {
+            assert!(!pinned_rust_198_msrv_transition_v1(current, &rejected));
+        }
+        assert!(!pinned_rust_198_msrv_transition_v1(&target, current));
+        let wrong_section = current.replace("[package]", "[workspace.package]");
+        assert!(!pinned_rust_198_msrv_transition_v1(
+            &wrong_section,
+            &wrong_section.replace("\"1.88\"", "\"1.98\""),
+        ));
     }
 
     #[test]

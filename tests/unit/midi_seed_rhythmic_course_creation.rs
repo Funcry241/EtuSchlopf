@@ -55,6 +55,44 @@ fn birth_is_before_xml_and_covers_empty_presentations() {
 }
 
 #[test]
+fn chromatic_third_emits_one_spelling_per_original_tie_in_independent_groups() {
+    let chord = [
+        MidiSeedNote { midi: 47, len: 96, ..note(0, 336, 2) },
+        MidiSeedNote { midi: 63, len: 96, ..note(1, 336, 1) },
+        MidiSeedNote { midi: 66, len: 96, ..note(2, 336, 1) },
+    ];
+    let distance = 3 * MEASURE_DIVISIONS;
+    let notes = chord.into_iter().chain(chord.map(|note| MidiSeedNote {
+        source_ordinal: note.source_ordinal + chord.len(), pos: note.pos + distance, ..note
+    })).collect::<Vec<_>>();
+    let metric = MidiSeedRhythmicCourses::create_primary_presentations(&[], 5, MEASURE_DIVISIONS)
+        .unwrap().metric;
+    let voices = notes.iter().map(|note| (note.source_ordinal, SourceVoice {
+        staff: note.staff, voice: usize::from(note.staff), opposite_stem: false,
+        declared_role: if note.staff == 1 { crate::midi::MidiVoiceRole::Soprano } else { crate::midi::MidiVoiceRole::Bass },
+    })).collect::<BTreeMap<_, _>>();
+    let mut plan = MidiSeedRhythmicCourses::create_metric_presentations(
+        &notes, &metric, Some(&voices), false,
+    ).unwrap();
+    let key = Some(MidiKeySignature { fifths: 2, minor: false });
+    let (xml, _, _) = build_musicxml("Synthetic", &notes, 5, &mut plan, key).unwrap();
+    plan.validate_seed_binding(&xml).unwrap();
+    let heads = plan.spelling_seed_observations().unwrap();
+    for (source, offset) in [(1, 0), (4, distance)] {
+        let third = heads.iter().filter(|head| head.source_ordinal == source).collect::<Vec<_>>();
+        assert_eq!(third.len(), 2);
+        assert_eq!(third[0].interval, (336 + offset)..(384 + offset));
+        assert_eq!(third[1].interval, (384 + offset)..(432 + offset));
+        assert!(third.iter().all(|head| head.staff == 1
+            && head.written.0 == "D" && head.written.1 == 1 && head.written.2 == 4));
+        assert!(plan.early_diatonic_spelling(source).is_none());
+    }
+    let mut report = String::new();
+    plan.append_chromatic_spelling_report(&mut report);
+    assert!(report.contains("sources=2; groups=2; applied=2; disposition=admitted"));
+}
+
+#[test]
 fn leading_silence_and_measure_splits_keep_created_course() {
     let (_, plan) = emitted(&[note(17, 96, 1), note(18, 700, 1)], 2);
     let upper = plan.courses.iter().find(|c| c.staff == 1).unwrap();
@@ -201,7 +239,7 @@ fn writer_labels_do_not_issue_or_select_a_course_role() {
             rhythmic_courses: &mut plan,
         }).unwrap();
     }
-    plan.seal_emission(&xml, None).unwrap();
+    plan.seal_emission(&xml, tonal_spelling::SeedPitchPlan::base(None)).unwrap();
     plan.validate_seed_binding(&xml).unwrap();
     assert_eq!(original_ids, plan.courses.iter().map(|c| c.creation).collect::<Vec<_>>());
     assert!(plan.courses.iter().all(|c| c.presentation == SeedCoursePresentation::Primary));
@@ -1143,10 +1181,10 @@ fn declared_seed_preserves_intervals_grace_and_independent_copies() {
     let first = shifted.iter_mut().find(|part| part.source == Some(0)).unwrap();
     first.interval = 6..78;
     assert!(bound_duration::validate_partition(&plan.sources, &shifted).is_err());
-    let key = Some(MidiKeySignature { fifths: -4, minor: false });
+    let spelling = tonal_spelling::SeedPitchPlan::base(Some(MidiKeySignature { fifths: -4, minor: false }));
     let changed = xml.replacen("<duration>72</duration>", "<duration>48</duration>", 1);
     assert!(bound_duration::verify_written_intervals(
-        &changed, &plan.metric, &plan.planned, &plan.bound_written_sections, key,
+        &changed, &plan.metric, &plan.planned, &plan.bound_written_sections, spelling,
     ).is_err());
     let changed = xml.replacen(
         "<step>D</step>\n          <alter>-1</alter>",
@@ -1155,6 +1193,6 @@ fn declared_seed_preserves_intervals_grace_and_independent_copies() {
     );
     assert_ne!(xml, changed);
     assert!(bound_duration::verify_written_intervals(
-        &changed, &plan.metric, &plan.planned, &plan.bound_written_sections, key,
+        &changed, &plan.metric, &plan.planned, &plan.bound_written_sections, spelling,
     ).is_err());
 }

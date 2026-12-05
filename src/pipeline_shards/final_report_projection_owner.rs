@@ -33,6 +33,11 @@ fn append_repair_loop_invocation_evidence_body(
         rest_articulation.fragmented_rest_adopted,
         u8::from(rest_articulation.fragmented_rest_written),
     ));
+    let hidden_carrier_chains = rest_articulation.initial_hidden_chord_carrier_rest_chains
+        .map_or_else(|| "unavailable".to_owned(), |count| count.to_string());
+    text.push_str(&format!(
+        "FragmentedRestChainInput: hidden_chord_carrier_at_first_rest {hidden_carrier_chains}.\n",
+    ));
     text.push_str(&format!(
         "StaccatoPrimary: invoked {}; candidates {}; written {}; persisted {}.\n",
         u8::from(rest_articulation.staccato_primary_invoked),
@@ -201,7 +206,12 @@ fn append_u1a_diatonic_comparison(
         + usize::from(render_write_pdf_source_adoption_truth_gate_blocks_release);
     let final_release_blocked = release_blocker_count > 0;
 
-    let mut report_preamble = write_text_report(&best.final_result, &report_options);
+    let mut report_preamble = write_text_report(
+        &best.final_result,
+        &report_options,
+        source.bound_wav(),
+        Some(source.expected_midi.as_path()),
+    );
     report_preamble.push_str(&format!("\nSourceTimeDomain: divisions={}; NotationDivisions=96; SourceTiming=exact_forward_provenance; NotationTiming=explicit_projection\nSourceMeterMap: {} measures\n",
         best.midi_seed_stats.notation_time.source_domain.divisions,
         best.midi_seed_stats.notation_time.metric.len()));
@@ -265,6 +275,46 @@ fn append_u1a_diatonic_comparison(
 
     let mut text =
         DraftReport::new(report_preamble).compact(compact_current_report_preamble_v0101536);
+    text.project_owned_section(
+        "wav_reader_roles",
+        "WAV-EINGABEROLLEN",
+        "-----------------",
+        |out| {
+            use std::fmt::Write as _;
+
+            let input_form = if source.bound_wav().is_some() { "midi_wav" } else { "midi_only" };
+            let notation_time = &best.midi_seed_stats.notation_time;
+            let timing = if notation_time.uses_wav_alignment() {
+                "midi_wav_alignment"
+            } else if notation_time.uses_unconfirmed_midi_performance() {
+                "midi_free_performance"
+            } else {
+                "midi"
+            };
+            let _ = writeln!(out, "ProjectInputForm: {input_form}");
+            let _ = writeln!(out, "NotationTimeInput: {timing}");
+            let _ = writeln!(out, "MidiNotationAdmitted: {}", best.reference_signature.active);
+            let _ = writeln!(out, "WavReferenceAvailable: {}", best.reference_signature.wav_authoritative);
+            out.push_str(concat!(
+                "WavReaderRole: ProjectInputValidation | admission | selected_wav\n",
+                "WavReaderRole: FreePerformanceTiming | timing_admission | selected_wav_on_midi_fallback\n",
+                "WavReaderRole: ReferenceDuration | optional_tempo_estimate | selected_wav_when_no_authored_opening_tempo\n",
+                "WavReaderRole: WavMidiPerformanceAlignment | diagnostic | selected_wav\n",
+                "WavReaderRole: CondensationPreview | diagnostic | selected_wav\n",
+                "WavReaderRole: ExternalPitchSensor | diagnostic | selected_wav\n",
+                "WavReaderRole: WavObservationLegacyOracle | diagnostic | selected_wav\n",
+                "WavReaderRole: WavAttackPulseMetric | diagnostic | selected_wav\n",
+                "WavReaderRole: WavPitchHarmonicEvidence | diagnostic | selected_wav\n",
+                "WavReaderRole: WavPitchSensorQualification | diagnostic | selected_wav\n",
+                "WavReaderRole: NativeScoreOutputGuard | input_protection | selected_wav\n",
+            ));
+            for &(source_ordinal, velocity) in notation_time.unconfirmed_playback_attacks() {
+                let _ = writeln!(
+                    out, "QuietCluster: source_ordinal={source_ordinal} velocity={velocity} disposition=PlaybackOnly evidence=unconfirmed_no_wav"
+                );
+            }
+        },
+    )?;
     // The compact report now retains only the current result preamble. Every later
     // projection is forced through the exact-heading section ledger; retired historical
     // sections cannot recreate release gates by being absent from the standard report.
@@ -1768,6 +1818,16 @@ fn append_u1a_diatonic_comparison(
             );
         },
     )?;
+    let attacks = if best.material_lineage.authority_bound {
+        best.material_lineage.attacks.iter()
+            .map(|attack| (attack.source_event_id.0, attack.attack_id.0))
+            .collect::<BTreeMap<_, _>>()
+    } else {
+        BTreeMap::new()
+    };
+    let seed = &best.midi_seed_stats.rhythmic_courses;
+    let seed_snapshot = seed.spelling_seed_snapshot();
+    let seed_observations = seed.spelling_seed_observations();
     text.project_owned_section(
         "tonal_spelling_owner_observation",
         "TONAL-SPELLING-OWNER-OBSERVATION",
@@ -1777,23 +1837,15 @@ fn append_u1a_diatonic_comparison(
 
             let _ = writeln!(out, "U0Version\t1");
             let _ = writeln!(out, "U0FragmentScope\tbyte_span_within_stage_sha256");
-            let attacks = if best.material_lineage.authority_bound {
-                best.material_lineage.attacks.iter()
-                    .map(|attack| (attack.source_event_id.0, attack.attack_id.0))
-                    .collect::<BTreeMap<_, _>>()
-            } else {
-                BTreeMap::new()
-            };
             let report_attack = |source| attacks.get(&source)
                 .map_or_else(|| "?".to_owned(), usize::to_string);
-            let seed = &best.midi_seed_stats.rhythmic_courses;
-            match (seed.spelling_seed_snapshot(), seed.spelling_seed_observations()) {
+            match (seed_snapshot, seed_observations.as_deref()) {
                 (Some(document), Ok(observations)) => {
                     let sha = crate::sha256::hex(document.as_bytes());
                     let _ = writeln!(out, "U0Stage\tseed\tobserved\t{sha}\t{}", observations.len());
                     let _ = writeln!(out, "U0SeedColumns\tsource\tattack\tfragment_span\tinterval\tcourse_staff\txml_staff\twritten_pitch\te1e_scope");
                     let mut seed_staffs = BTreeMap::<_, BTreeSet<_>>::new();
-                    for observation in &observations {
+                    for observation in observations {
                         if let Some(&attack) = attacks.get(&observation.source_ordinal) {
                             seed_staffs.entry((observation.source_ordinal, attack)).or_default()
                                 .insert(observation.staff.to_string());
@@ -1818,7 +1870,7 @@ fn append_u1a_diatonic_comparison(
                     for observation in observations {
                         let source = observation.source_ordinal;
                         let attack = report_attack(source);
-                        let (step, alter, octave) = observation.written;
+                        let (step, alter, octave) = &observation.written;
                         let _ = writeln!(out, "U0Seed\t{source}\t{attack}\t{}:{}\t{}:{}\t{}\t{}\t{step}:{alter}:{octave}\tunbound",
                             observation.bytes.start, observation.bytes.end,
                             observation.interval.start, observation.interval.end, observation.staff,
@@ -1867,9 +1919,14 @@ fn append_u1a_diatonic_comparison(
             if let Some(render) = render_musicxml_artifact_for_audit.as_deref() {
                 let sha = crate::sha256::hex(render.as_bytes());
                 let _ = writeln!(out, "U0Artifact\trender\t{sha}");
-                if let Some(fragments) = u0_final_render_fragment_snapshot(render) {
+                let final_layout_fragments = u0_final_render_fragment_snapshot(render);
+                if let Some(fragments) = &final_layout_fragments {
                     let count = fragments.values().map(Vec::len).sum::<usize>();
                     let _ = writeln!(out, "U0Stage\tfinal_render\tobserved\t{sha}\t{count}");
+                } else {
+                    let _ = writeln!(out, "U0Stage\tfinal_render\tunknown\t{sha}\t?\tno_bound_render_custody");
+                }
+                if let Some(fragments) = u1a_final_render_fragment_snapshot(render) {
                     let audit = &key_signature_enharmonic_spelling_render_write_audit.u0;
                     if audit.material == Some("bound") && audit.input_material_heads == audit.fragments.len()
                         && (audit.unchanged_bytes || audit.adopted && audit.original_receipt
@@ -1886,6 +1943,8 @@ fn append_u1a_diatonic_comparison(
                             }
                         }
                     }
+                }
+                if let Some(fragments) = final_layout_fragments {
                     for ((source, attack), rows) in fragments {
                         for row in rows {
                             let _ = writeln!(out, "U0RenderFinal\t{source}\t{attack}\t{}:{}\t{}\t{}:{}:{}\t{}\t{}:{}:{}",
@@ -1893,14 +1952,53 @@ fn append_u1a_diatonic_comparison(
                                 u8::from(row.visible), row.measure, row.onset, row.duration);
                         }
                     }
-                } else {
-                    let _ = writeln!(out, "U0Stage\tfinal_render\tunknown\t{sha}\t?\tno_bound_render_custody");
                 }
             } else {
                 let _ = writeln!(out, "U0Artifact\trender\tnot_applicable");
                 let _ = writeln!(out, "U0Stage\tfinal_render\tnot_applicable\t?\t?\tno_render_artifact");
             }
         },
+    )?;
+    let (k2_report, k3_report) = {
+        use crate::audit_only::k2_seed_spelling::{self, Comparison, Spelling};
+
+        let audit = &key_signature_enharmonic_spelling_render_write_audit.u0;
+        let comparisons = audit.candidates.iter().filter_map(|plan| {
+            let original = plan.original.as_ref()?;
+            Some(Comparison {
+                source: original.source_event,
+                attack: original.attack,
+                spelling: Spelling::from_target(plan.target),
+                recorded: plan.original_operation && audit.original_receipt && audit.adopted,
+            })
+        }).collect::<Vec<_>>();
+        let reports = match (seed_snapshot, seed_observations.as_deref()) {
+            (Some(document), Ok(observations)) => k2_seed_spelling::reports(
+                document, observations, best.midi_seed_stats.notation_time.written_metric(),
+                &attacks, &comparisons, audit.material == Some("bound"),
+            ),
+            (_, Err(error)) => Err(anyhow!("{error}")),
+            (None, _) => Err(anyhow!("missing_seed_snapshot")),
+        };
+        match reports {
+            Ok(reports) => reports,
+            Err(error) => {
+                let reason = error.to_string().replace(['\t', '\r', '\n'], " ");
+                (format!("K2Status\toffen\t{reason}\n"), format!("K3Status\toffen\t{reason}\n"))
+            }
+        }
+    };
+    text.project_owned_section(
+        "k2_seed_spelling_observation",
+        "K2-0-SEED-SPELLING-OBSERVATION",
+        "------------------------------",
+        |out| out.push_str(&k2_report),
+    )?;
+    text.project_owned_section(
+        "k3_seed_spelling_observation",
+        "K3-0-SEED-SPELLING-OBSERVATION",
+        "------------------------------",
+        |out| out.push_str(&k3_report),
     )?;
     text.project_section(
         "tonal_segmentation_evidence_audit",

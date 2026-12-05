@@ -86,3 +86,4 @@ pub(crate) mod rest_boundary_readback;
 pub(crate) mod voice_allocation_timing;
 
 pub(crate) mod cross_bar_source_sustain;
+pub(crate) mod k2_seed_spelling;
