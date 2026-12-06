@@ -113,6 +113,11 @@ R2097_FERMATE_DOCUMENTS = {
     "tools/assistant_diagnostics/engraving_check/README.md",
     "tools/satzfix_renderer/README.md",
 }
+R2115_PUBLIC_DOCUMENTS = RELEASE_PUBLIC_DOCUMENTS | R2097_FERMATE_DOCUMENTS | {
+    "docs/assistant_memory/020_architecture_essence_v0.md",
+    "docs/license_inventory.json",
+    "docs/license_inventory.md",
+}
 TAKE_CHANGE_CLASS = "src/build_gate/take_change_class.txt"
 
 
@@ -143,7 +148,9 @@ def verified_public_files(public, revision, expected, substitutions):
     allowed_documents = RELEASE_PUBLIC_DOCUMENTS
     if revision == "r2097":
         allowed_documents = RELEASE_PUBLIC_DOCUMENTS | R2097_FERMATE_DOCUMENTS
-    if (revision not in {"r2082", "r2097"} or expected is None
+    elif revision == "r2115":
+        allowed_documents = R2115_PUBLIC_DOCUMENTS
+    if (revision not in {"r2082", "r2097", "r2115"} or expected is None
             or not isinstance(substitutions, dict)
             or set(substitutions) != allowed_documents
             or not substitutions.keys() <= expected.keys()):

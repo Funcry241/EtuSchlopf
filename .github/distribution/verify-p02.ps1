@@ -3,9 +3,10 @@ param(
     [Parameter(Mandatory, ParameterSetName = 'Binary')][string]$Exe,
     [Parameter(Mandatory)][string]$Renderer,
     [string]$MusicFonts,
-    [ValidateSet('r2070', 'r2076', 'r2082', 'r2097')][string]$Revision = 'r2070',
+    [ValidateSet('r2070', 'r2076', 'r2082', 'r2097', 'r2115')][string]$Revision = 'r2070',
     [Parameter(Mandatory, ParameterSetName = 'Binary')][string]$Proof,
     [Parameter(ParameterSetName = 'Binary')][string]$PublicProof,
+    [Parameter(ParameterSetName = 'Binary')][switch]$MidiOnly,
     [Parameter(Mandatory, ParameterSetName = 'Render')][switch]$RendererOnly,
     [Parameter(Mandatory, ParameterSetName = 'Gallery')][switch]$GalleryOnly,
     [Parameter(ParameterSetName = 'Gallery')][string]$GalleryProof
@@ -24,6 +25,9 @@ $rendererPath = (Resolve-Path -LiteralPath $Renderer).Path
 $gallery = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../../docs/examples')).Path
 $verifier = Join-Path $PSScriptRoot 'verify-p02.py'
 $galleryRevision = if ($Revision -eq 'r2070') { 'r2067' } else { $Revision }
+if ($MidiOnly -and $Revision -ne 'r2115') { throw 'The packaged MIDI-only probe requires r2115' }
+$modeArguments = @()
+if ($MidiOnly) { $modeArguments += '--midi-only' }
 if ($GalleryProof -and (Test-Path -LiteralPath $GalleryProof)) { throw 'A previous gallery proof already exists' }
 $root = Join-Path ([IO.Path]::GetTempPath()) ('etuschlopf-p02-' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $root | Out-Null
@@ -49,7 +53,7 @@ try {
         $exePath = (Resolve-Path -LiteralPath $Exe).Path
         $proofPath = [IO.Path]::GetFullPath($Proof)
         if (Test-Path -LiteralPath $proofPath) { throw 'A previous p02 result already exists' }
-        python $verifier prepare $root
+        python $verifier prepare $root @modeArguments
         if ($LASTEXITCODE -ne 0) { throw 'Chopin p02 fixture preparation failed' }
         if ($PublicProof) {
             if ($Revision -eq 'r2070' -or (Test-Path -LiteralPath $PublicProof)) {
@@ -59,7 +63,7 @@ try {
             foreach ($project in $publicProjects) {
                 $fixture = Join-Path $root $project
                 New-Item -ItemType Directory -Path $fixture | Out-Null
-                python $verifier prepare $fixture --project $project
+                python $verifier prepare $fixture --project $project @modeArguments
                 if ($LASTEXITCODE -ne 0) { throw "Public fixture preparation failed ($project)" }
             }
         }
@@ -152,12 +156,12 @@ try {
         if ($GalleryProof) { $galleryResult | Set-Content -LiteralPath $GalleryProof -Encoding utf8 }
         $galleryResult
     } else {
-        python $verifier verify $root $gallery $proofPath $reopenedPdf --revision $Revision
+        python $verifier verify $root $gallery $proofPath $reopenedPdf --revision $Revision @modeArguments
         if ($LASTEXITCODE -ne 0) { throw 'Chopin p02 result verification failed' }
         if ($PublicProof) {
             $publicResults = foreach ($project in $publicProjects) {
                 $fixture = Join-Path $root $project
-                $result = python $verifier verify-public-xml $fixture $project --revision $Revision
+                $result = python $verifier verify-public-xml $fixture $project --revision $Revision @modeArguments
                 if ($LASTEXITCODE -ne 0) { throw "Public MusicXML verification failed ($project)" }
                 $result | ConvertFrom-Json
             }
