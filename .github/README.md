@@ -15,17 +15,17 @@ Für die Windows-Vorschau r2115 genügt eine MIDI-Datei. Eine gleichnamige WAV d
 3. Ziehe die MIDI auf die EXE oder starte die EXE und gib den MIDI-Pfad ein.
 4. Öffne das PDF in `EtuSchlopf-Ergebnisse` neben der MIDI. Eine erzeugte `.mscx` enthält die editierbare Druckfassung. MusicXML dient dem Austausch.
 
-Der Lauf arbeitet mit Kopien. Fehler meldet die Konsole, ein vorhandener Laufbericht steht im Ergebnisordner als `.result.txt`. [Version und Prüfsummen r2115](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2115-windows-preview) · [Windows-Vollkorpus r2115](../docs/evidence/r2115/README.md)
+Der Lauf arbeitet mit Kopien. Fehler meldet die Konsole, ein vorhandener Laufbericht steht im Ergebnisordner als `.result.txt`. [Version und Prüfsummen r2115](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2115-windows-preview) · [Windows-Vollkorpus r2115](https://github.com/Funcry241/EtuSchlopf/blob/a2d04f2ea8bb608a8161f8d2b694e5cf13ef2867/docs/evidence/r2115/README.md)
 
 > **English.** The Windows preview accepts MIDI with an optional matching WAV. It uses MuseScore for PDFs. Issues in English are welcome.
 
 ## Notenbilder
 
-Die Galerie r2115 umfasst 15 Partituren mit 58 Seiten. [Alle Notenbilder r2115](../docs/examples/README.md#notenbilder) · [Musikquellen](../docs/examples/README.md#quellen-und-rechte)
+Die Galerie r2126 umfasst 15 Partituren mit 57 Seiten. [Alle Notenbilder r2126](../docs/examples/README.md#notenbilder) · [Musikquellen](../docs/examples/README.md#quellen-und-rechte)
 
 | Bach · Fuge c-Moll BWV 847 | Chopin · Etüde E-Dur op. 10 Nr. 3 | Schubert · Deutscher Tanz As-Dur D. 783 Nr. 15 |
 | --- | --- | --- |
-| [![Bach, Fuge c-Moll, r2115](../docs/images/bwv847-fuge-r2115-seite1.png)](../docs/examples/bwv847-fuge-r2115.pdf) | [![Chopin, Etüde E-Dur, p02, r2115](../docs/images/chopin-op10-no3-p02-r2115-seite1.png)](../docs/examples/chopin-op10-no3-p02-r2115.pdf) | [![Schubert, Deutscher Tanz, r2115](../docs/images/schubert-d783-no15-p18-r2115-seite1.png)](../docs/examples/schubert-d783-no15-p18-r2115.pdf) |
+| [![Bach, Fuge c-Moll, r2126](../docs/images/bwv847-fuge-r2126-seite1.png)](../docs/examples/bwv847-fuge-r2126.pdf) | [![Chopin, Etüde E-Dur, p02, r2126](../docs/images/chopin-op10-no3-p02-r2126-seite1.png)](../docs/examples/chopin-op10-no3-p02-r2126.pdf) | [![Schubert, Deutscher Tanz, r2126](../docs/images/schubert-d783-no15-p18-r2126-seite1.png)](../docs/examples/schubert-d783-no15-p18-r2126.pdf) |
 
 <details>
 <summary>Was klopft da im Klavier?</summary>
@@ -36,7 +36,7 @@ Der Otter drückt das rechte Pedal, ruft ins offene Klavier und lauscht. Die Sai
 
 ## Stand auf main
 
-Der Quellstand **r2115 / 0.10.1839** ist unter Windows geprüft. Bei mehrdeutigen Einsätzen oder Taktgrenzen kann der Lauf abbrechen. [Aus dem Quellcode starten](../README.md#aus-dem-quellcode-starten) · [Windows-Abnahme](../docs/DEVELOPMENT.md#windows-abnahme) · [Prüfnachweis zur Windows-EXE r2115](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2115-windows-preview/Windows-Pruefnachweis-r2115.json)
+Der Quellstand **r2126 / 0.10.1839** ist unter Windows geprüft. Bei mehrdeutigen Einsätzen oder Taktgrenzen kann der Lauf abbrechen. [Aus dem Quellcode starten](../README.md#aus-dem-quellcode-starten) · [Windows-Abnahme](../docs/DEVELOPMENT.md#windows-abnahme) · [Prüfnachweis zur Windows-EXE r2115](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2115-windows-preview/Windows-Pruefnachweis-r2115.json)
 
 ## Dokumentation und Beiträge
 

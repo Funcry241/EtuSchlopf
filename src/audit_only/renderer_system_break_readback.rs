@@ -201,7 +201,7 @@ pub(crate) fn audit_paths(
     audit_paths_text(&planned_xml, &pdf_bytes)
 }
 
-fn audit_paths_text(planned_xml: &str, pdf_bytes: &[u8]) -> anyhow::Result<RendererSystemBreakReadbackAudit> {
+pub(crate) fn audit_paths_text(planned_xml: &str, pdf_bytes: &[u8]) -> anyhow::Result<RendererSystemBreakReadbackAudit> {
     let (measure_count, planned_system_starts, planned_page_starts) =
         planned_breaks_from_musicxml(planned_xml)?;
     let (events, pdf_pages) = extract_pdf_text_events(pdf_bytes)?;
@@ -986,9 +986,16 @@ pub(crate) struct RendererPrimaryBeamCohortGeometry {
     pub(crate) connected_adjacent_pairs: usize,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RendererStemDirection {
+    Up,
+    Down,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct RendererPrimaryBeamGeometryReadback {
     stem_geometry_by_occurrence: BTreeMap<(usize, u8, usize), RendererStemGeometry>,
+    stem_direction_by_occurrence: BTreeMap<(usize, u8, usize), RendererStemDirection>,
     beam_spans_by_measure_staff: BTreeMap<(usize, u8), Vec<RendererBeamSpan>>,
     pub(crate) measure_count: usize,
     pub(crate) bound_measure_staff_cells: usize,
@@ -996,6 +1003,16 @@ pub(crate) struct RendererPrimaryBeamGeometryReadback {
 }
 
 impl RendererPrimaryBeamGeometryReadback {
+    /// Physical direction of the uniquely bound stem at a chord's first pitched ordinal.
+    pub(crate) fn stem_direction(
+        &self,
+        measure: usize,
+        staff: u8,
+        pitched_ordinal: usize,
+    ) -> Option<RendererStemDirection> {
+        self.stem_direction_by_occurrence.get(&(measure, staff, pitched_ordinal)).copied()
+    }
+
     pub(crate) fn cohort_geometry(
         &self,
         measure: usize,
@@ -1121,7 +1138,7 @@ pub(crate) fn primary_beam_geometry_readback_xml_pdf(
     primary_beam_geometry_readback(render_xml, &pdf_bytes)
 }
 
-fn primary_beam_geometry_readback(
+pub(crate) fn primary_beam_geometry_readback(
     render_xml: &str,
     pdf_bytes: &[u8],
 ) -> anyhow::Result<RendererPrimaryBeamGeometryReadback> {
@@ -1141,6 +1158,7 @@ fn primary_beam_geometry_readback(
     }
 
     let mut stem_geometry_by_occurrence = BTreeMap::new();
+    let mut stem_direction_by_occurrence = BTreeMap::new();
     let mut beam_spans_by_measure_staff = BTreeMap::new();
     let mut bound_measure_staff_cells = 0usize;
     let mut unresolved_measure_staff_cells = 0usize;
@@ -1154,10 +1172,11 @@ fn primary_beam_geometry_readback(
             bound_measure_staff_cells = bound_measure_staff_cells.saturating_add(1);
             for (occurrence, stem) in expected.iter().zip(stems.iter()) {
                 head_bindings.push((cell.page_index, occurrence.clone(), stem.heads.clone()));
-                stem_geometry_by_occurrence.insert(
-                    (occurrence.measure, occurrence.staff, occurrence.pitched_ordinal),
-                    stem.geometry,
-                );
+                let key = (occurrence.measure, occurrence.staff, occurrence.pitched_ordinal);
+                stem_geometry_by_occurrence.insert(key, stem.geometry);
+                if let Some(direction) = stem.direction {
+                    stem_direction_by_occurrence.insert(key, direction);
+                }
             }
         } else if !expected.is_empty() {
             unresolved_measure_staff_cells = unresolved_measure_staff_cells.saturating_add(1);
@@ -1192,12 +1211,14 @@ fn primary_beam_geometry_readback(
     for cell in invalid {
         eprintln!("RendererPrimaryBeamGeometryUnresolved: measure={}; staff={}; reason=physical_stem_or_head_reused; authority=none", cell.0, cell.1);
         stem_geometry_by_occurrence.retain(|key, _| (key.0, key.1) != cell);
+        stem_direction_by_occurrence.retain(|key, _| (key.0, key.1) != cell);
         bound_measure_staff_cells = bound_measure_staff_cells.saturating_sub(1);
         unresolved_measure_staff_cells = unresolved_measure_staff_cells.saturating_add(1);
     }
 
     Ok(RendererPrimaryBeamGeometryReadback {
         stem_geometry_by_occurrence,
+        stem_direction_by_occurrence,
         beam_spans_by_measure_staff,
         measure_count,
         bound_measure_staff_cells,
@@ -2756,6 +2777,10 @@ mod tests {
                 ((1, 2, 8), RendererStemGeometry { x: 20.0, y_min: 10.0, y_max: 30.0 }),
                 ((1, 2, 9), RendererStemGeometry { x: 30.0, y_min: 10.0, y_max: 30.0 }),
             ]),
+            stem_direction_by_occurrence: BTreeMap::from([
+                ((1, 2, 7), RendererStemDirection::Down),
+                ((1, 2, 8), RendererStemDirection::Down),
+            ]),
             beam_spans_by_measure_staff: BTreeMap::from([((1, 2), vec![RendererBeamSpan { x_left: 9.0, x_right: 21.0, y_left: 20.0, y_right: 20.0 }])]),
             measure_count: 1,
             bound_measure_staff_cells: 1,
@@ -2764,6 +2789,8 @@ mod tests {
         let geometry = readback.cohort_geometry(1, 2, &[7, 8, 9]).expect("geometry");
         assert_eq!(geometry.connected_adjacent_pairs, 1);
         assert_eq!(geometry.visible_fragments, 2);
+        assert_eq!(readback.stem_direction(1, 2, 7), Some(RendererStemDirection::Down));
+        assert_eq!(readback.stem_direction(1, 2, 9), None);
     }
 
     #[test]
@@ -2869,7 +2896,33 @@ struct RendererBoundHead {
 #[derive(Debug, Clone)]
 struct RendererHeadBoundStem {
     geometry: RendererStemGeometry,
+    direction: Option<RendererStemDirection>,
     heads: Vec<RendererBoundHead>,
+}
+
+fn renderer_stem_direction(
+    geometry: RendererStemGeometry,
+    same_stroke_candidates: &[RendererStemGeometry],
+    occurrence: &RenderStemOccurrence,
+    staff_bottom: f64,
+    spacing: f64,
+) -> Option<RendererStemDirection> {
+    let highest = staff_bottom - f64::from(*occurrence.head_steps.iter().max()?) * spacing / 2.0;
+    let lowest = staff_bottom - f64::from(*occurrence.head_steps.iter().min()?) * spacing / 2.0;
+    let direction = |stem: RendererStemGeometry| {
+        let up = (stem.y_max - lowest).abs() <= spacing * 0.35;
+        let down = (stem.y_min - highest).abs() <= spacing * 0.35;
+        match (up, down) {
+            (true, false) => Some(RendererStemDirection::Up),
+            (false, true) => Some(RendererStemDirection::Down),
+            _ => None,
+        }
+    };
+    let expected = direction(geometry)?;
+    same_stroke_candidates.iter().copied()
+        .filter(|&candidate| same_physical_stem(geometry, candidate))
+        .all(|candidate| direction(candidate) == Some(expected))
+        .then_some(expected)
 }
 fn renderer_shared_head_compatible(
     left: &RendererBoundHead,
@@ -2927,7 +2980,7 @@ fn renderer_head_binding(
     // 0.07 its reduced-size counterpart. Keep the former upper tolerance
     // of 0.65 points at a five-point staff space.
     let stem_width_range = (0.069 * spacing)..=(0.13 * spacing);
-    let mut stems = segments.iter().filter_map(|segment| {
+    let mut stroke_candidates = segments.iter().filter_map(|segment| {
         let stem = RendererStemGeometry {
             x: (segment.x1 + segment.x2) / 2.0,
             y_min: segment.y1_top.min(segment.y2_top),
@@ -2940,7 +2993,8 @@ fn renderer_head_binding(
             && stem.x > cell.x_left + 1.0 && stem.x < cell.x_right - 1.0)
             .then_some(stem)
     }).collect::<Vec<_>>();
-    stems.sort_by(|a,b| a.x.total_cmp(&b.x).then_with(||a.y_min.total_cmp(&b.y_min)).then_with(||a.y_max.total_cmp(&b.y_max)));
+    stroke_candidates.sort_by(|a,b| a.x.total_cmp(&b.x).then_with(||a.y_min.total_cmp(&b.y_min)).then_with(||a.y_max.total_cmp(&b.y_max)));
+    let mut stems = stroke_candidates.clone();
     stems.dedup_by(|a,b| same_physical_stem(*a,*b));
     let mut candidates = Vec::<Vec<RendererStemBindingCandidate>>::new();
     for occurrence in expected {
@@ -3047,7 +3101,9 @@ fn renderer_head_binding(
     let solution = solutions.first().ok_or("no_exclusive_temporal_assignment")?;
     Ok(solution.iter().enumerate().map(|(i,&choice)| {
         let choice = &candidates[i][choice];
-        RendererHeadBoundStem { geometry: stems[choice.stem], heads: choice.heads.clone() }
+        let geometry = stems[choice.stem];
+        let direction = renderer_stem_direction(geometry, &stroke_candidates, &expected[i], bottom, spacing);
+        RendererHeadBoundStem { geometry, direction, heads: choice.heads.clone() }
     }).collect())
 }
 #[cfg(test)]
@@ -3111,6 +3167,41 @@ mod notehead_binding_tests {
         assert_eq!(renderer_head_bound_stems(&cell(), &[a,a], &[head(20.0,120.0)], &expected).unwrap().len(),1);
         assert!(renderer_head_bound_stems(&cell(), &[a,b], &[head(20.0,120.0)], &expected).is_none());
         assert!(renderer_head_bound_stems(&cell(), &[b,a], &[head(20.0,120.0)], &expected).is_none());
+    }
+    #[test]
+    fn uniquely_bound_stroke_reports_direction_independent_of_duplicate_order() {
+        let expected = [occurrence(vec![0])];
+        for (one, two, printed_head, direction) in [
+            (stroke(26.25, 60.0, 119.20), stroke(26.25, 60.0, 119.21),
+                head(20.0, 120.0), RendererStemDirection::Up),
+            (stroke(26.25, 120.80, 146.0), stroke(26.25, 120.81, 146.0),
+                head(26.0, 120.0), RendererStemDirection::Down),
+        ] {
+            for segments in [[one, two], [two, one]] {
+                let stems = renderer_head_binding(
+                    &cell(), &segments, std::slice::from_ref(&printed_head), &expected,
+                ).unwrap();
+                assert_eq!(stems[0].direction, Some(direction));
+            }
+        }
+    }
+    #[test]
+    fn qualified_opposite_endpoints_leave_direction_open_without_losing_geometry() {
+        let expected = [occurrence(vec![0, 4])];
+        let heads = [head(20.0, 120.0), head(20.0, 110.0)];
+        let both_endpoints = stroke(26.25, 110.8, 119.2);
+        let bound = renderer_head_binding(&cell(), &[both_endpoints], &heads, &expected).unwrap();
+        assert_eq!(bound[0].direction, None);
+
+        let up_only = stroke(26.25, 108.24, 119.2);
+        let equivalent_but_ambiguous = stroke(26.25, 108.27, 119.2);
+        let bound = renderer_head_binding(&cell(), &[up_only], &heads, &expected).unwrap();
+        assert_eq!(bound[0].direction, Some(RendererStemDirection::Up));
+        for segments in [[up_only, equivalent_but_ambiguous], [equivalent_but_ambiguous, up_only]] {
+            let bound = renderer_head_binding(&cell(), &segments, &heads, &expected).unwrap();
+            assert_eq!(bound[0].geometry.y_min, 108.24);
+            assert_eq!(bound[0].direction, None);
+        }
     }
     #[test]
     fn relocated_cell_and_independent_copy_preserve_attachment() {

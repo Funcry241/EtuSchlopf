@@ -349,6 +349,10 @@ pub(super) mod final_pdf_source_commit;
 pub(in crate::pipeline) mod engraving_collision_readback;
 #[path = "structural_write_authority/native_score_release.rs"]
 pub(super) mod native_mscx;
+#[path = "structural_write_authority/h3_print_proof.rs"]
+mod h3_print_proof;
+pub(super) use h3_print_proof::{H3PrintProof, capture_h3_render_proof, qualify_h3_print, with_h3_release_proof};
+use h3_print_proof::{active_h3_release_proof, render_direct_with_h3, validate_h3_staged_pdf};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RenderStatus {
     Written,
@@ -369,12 +373,34 @@ pub(super) struct RendererProbeIdentity {
     executable: String,
     command: String,
     native: Option<native_mscx::PublishedNative>,
+    direct_stage: Option<DirectPdfStageBinding>,
 }
+
+#[derive(Clone, PartialEq, Eq)]
+struct DirectPdfStageBinding {
+    published: PathBuf,
+    consumed: PathBuf,
+    pdf_sha256: String,
+}
+
 impl RendererProbeIdentity {
     fn command_at_bound_paths(&self, input: &Path, output: &Path) -> Option<&'static str> {
         let (input, output) = match &self.native {
             Some(published) => published.consumed_paths(input, output)?,
-            None => (absolute_path(input), absolute_path(output)),
+            None => {
+                let output = absolute_path(output);
+                let consumed = if let Some(stage) = &self.direct_stage {
+                    if output != stage.published
+                        || crate::sha256::hex(&fs::read(&output).ok()?) != stage.pdf_sha256
+                    {
+                        return None;
+                    }
+                    stage.consumed.clone()
+                } else {
+                    output
+                };
+                (absolute_path(input), consumed)
+            }
         };
         render_command_variants(&input, &output)
             .into_iter()
@@ -660,7 +686,10 @@ pub(super) fn render_pdf_if_possible(
     final_commit: &final_pdf_source_commit::FinalPdfSourceCommit,
     slur_plan: Option<&SlurPaintPlan>,
     project: Option<(&crate::source::SourcePlan, &PhraseSvgPreview)>,
+    page_spacing: Option<&native_mscx::NativePageSpacing>,
 ) -> RenderResult {
+    let h3_proof = active_h3_release_proof();
+    let h3_proof = h3_proof.as_ref();
     let shadow_partial_renderable = final_commit.permits_shadow_renderer(input_musicxml)
         && super::persisted_schema_validation::shadow_renderer_paths_outside_products(input_musicxml, output_pdf);
     if !final_commit.closed() && !shadow_partial_renderable {
@@ -734,26 +763,38 @@ pub(super) fn render_pdf_if_possible(
             };
         }
     };
-    let legacy_pdf = || {
+    let legacy_admission = || -> anyhow::Result<()> {
         if let Some(source) = project_source {
-            let admission = (|| {
-                if let Some(hash) = previous_native.as_deref() {
-                    native_mscx::check_native_output_ownership(source, Some(hash))?;
-                    native_mscx::withdraw_previous_native(source, hash)?;
-                }
-                native_mscx::check_native_output_ownership(source, None)
-            })();
-            if let Err(error) = admission {
-                let message = format!("PDF-Ausgabe blockiert: {error:#}");
-                eprintln!("ETUSCHLOPF: {message}");
-                return RenderResult {
-                    message,
-                    status: RenderStatus::RendererFailed,
-                    probe_identity: None,
-                };
+            if let Some(hash) = previous_native.as_deref() {
+                native_mscx::check_native_output_ownership(source, Some(hash))?;
+                native_mscx::withdraw_previous_native(source, hash)?;
             }
+            native_mscx::check_native_output_ownership(source, None)?;
         }
-        render_finalized_pdf_if_possible(input_musicxml, output_pdf, slur_plan)
+        Ok(())
+    };
+    let legacy_pdf = || {
+        if page_spacing.is_some() {
+            return RenderResult {
+                message: "PageCeiling: confirmed layout requires the native print route".to_owned(),
+                status: RenderStatus::RendererFailed,
+                probe_identity: None,
+            };
+        }
+        let render = if let Some(proof) = h3_proof {
+            render_direct_with_h3(
+                input_musicxml, output_pdf, proof,
+                |input, staged| render_finalized_pdf_if_possible(input, staged, slur_plan),
+                legacy_admission,
+            )
+        } else {
+            legacy_admission().map(|()| render_finalized_pdf_if_possible(input_musicxml, output_pdf, slur_plan))
+        };
+        render.unwrap_or_else(|error| {
+            let message = format!("PDF-Ausgabe blockiert: {error:#}");
+            eprintln!("ETUSCHLOPF: {message}");
+            RenderResult { message, status: RenderStatus::RendererFailed, probe_identity: None }
+        })
     };
     let mut rendered = match (project, before_renderer.as_deref()) {
         (Some((source, preview)), Some(bytes))
@@ -765,6 +806,8 @@ pub(super) fn render_pdf_if_possible(
                 source,
                 preview,
                 previous_native.as_deref(),
+                h3_proof,
+                page_spacing,
             ) {
                 Ok(Some(native)) => native,
                 attempt => {
@@ -865,7 +908,7 @@ fn render_finalized_pdf_if_possible(
                     .map_or_else(|| "none".to_string(), |value| value.to_string());
                 let probe_identity = Some(RendererProbeIdentity {
                     executable: executable.clone(), command: command_text.clone(),
-                    native: None,
+                    native: None, direct_stage: None,
                 });
                 return RenderResult {
                     probe_identity,
@@ -1069,6 +1112,46 @@ fn pdf_render_input_binding_translit_component_v992(value: &str) -> String {
         cleaned
     }
 }
+fn pdf_freshness_runtime_subdir(
+    output_pdf: &Path,
+    outside_products: impl FnOnce() -> bool,
+) -> &'static str {
+    let is_feasibility_shadow = output_pdf.file_name().and_then(|name| name.to_str())
+        == Some("constraint_candidate.pdf")
+        && output_pdf.parent().and_then(Path::parent).is_some_and(|parent| {
+            parent.ends_with("target/etuschlopf_renderer_feasibility_shadow")
+        });
+    if is_feasibility_shadow && outside_products() {
+        "pdf"
+    } else {
+        "etuschlopf_pdf_output_freshness_runtime"
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn pdf_freshness_uses_short_directory_only_for_nonproduct_feasibility_shadows() {
+    let root = Path::new("ausgabe/target/etuschlopf_renderer_feasibility_shadow");
+    for slot in ["Projekt", "beam-0123456789abcdef0123"] {
+        let output = root.join(slot).join("constraint_candidate.pdf");
+        assert_eq!(pdf_freshness_runtime_subdir(&output, || true), "pdf");
+        assert_eq!(
+            pdf_freshness_runtime_subdir(&output, || false),
+            "etuschlopf_pdf_output_freshness_runtime"
+        );
+    }
+
+    for output in [
+        Path::new("ausgabe/constraint_candidate.pdf"),
+        Path::new("ausgabe/.etuschlopf-h3-1-2-3/constraint_candidate.pdf"),
+    ] {
+        assert_eq!(
+            pdf_freshness_runtime_subdir(output, || true),
+            "etuschlopf_pdf_output_freshness_runtime"
+        );
+    }
+}
+
 fn write_pdf_output_freshness_runtime_artifact_v994(input: PdfOutputFreshnessRuntimeInput<'_>) -> std::io::Result<()> {
     let Some(project_root) = input.output_pdf.parent() else {
         return Ok(());
@@ -1091,8 +1174,13 @@ fn write_pdf_output_freshness_runtime_artifact_v994(input: PdfOutputFreshnessRun
         input.after_render,
     );
     let renderer_winning_exit_zero = renderer_exit_zero_label(input.winning_exit_code);
-    let out_dir = crate::source::technical_work_dir(project_root)
-        .join("etuschlopf_pdf_output_freshness_runtime");
+    let subdir = pdf_freshness_runtime_subdir(input.output_pdf, || {
+        super::persisted_schema_validation::shadow_renderer_paths_outside_products(
+            input.input_musicxml,
+            input.output_pdf,
+        )
+    });
+    let out_dir = crate::source::technical_work_dir(project_root).join(subdir);
     fs::create_dir_all(&out_dir)?;
     let attempts_compact = compact_attempts(input.attempts);
     let renderer_identity = renderer_executable_identity(input.winning_executable);

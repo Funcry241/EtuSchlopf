@@ -7,26 +7,33 @@ Ordner liegt. Für PDFs verwendet sie eine lokale MuseScore-Installation.
 [Windows-Vorschau r2115](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2115-windows-preview) ·
 [Erster Start](../README.md#dein-erstes-stück)
 
-## Abnahme des Windows-Pakets
+## Windows-Paket vorbereiten
 
-Der [Build](../workflows/windows-download-r2115.yml) bindet 2.397
-Quelldateien an die Windows-Abnahme. Die Prüfdaten nennen die abweichenden
-öffentlichen Begleittexte mit ihren Prüfsummen. Gebaut wird mit Rust 1.98.0
-für `x86_64-pc-windows-msvc` auf `windows-2025`.
-[Quellinventar](../../docs/evidence/r2115/accepted-source.tsv) ·
-[Windows-Vollkorpus](../../docs/evidence/r2115/README.md)
+Der [Windows-Workflow](../workflows/windows-paket.yml) baut den aktuellen
+Paketkandidaten r2126 auf Anforderung. In GitHub Actions wird
+**Windows-Paket vorbereiten** für den zu prüfenden Git-Stand gestartet. Als
+Eingabe dient die SHA-256 der anhand des Windows-Exports geprüften
+[`accepted-release.json`](../../docs/evidence/r2126/accepted-release.json).
 
-Die fertige EXE verarbeitet Chopin p01, Chopin p02 und Mozart p01 je
-einmal mit und ohne WAV. Der Workflow vergleicht zwölf Master- und
-Render-MusicXML-Dateien mit der Windows-Abnahme. Er prüft für Chopin p02
-zusätzlich die MSCX-Pausenpositionen und den PDF-Export nach erneutem
-Öffnen der MSCX. MuseScore Studio 4.7.5 reproduziert separat alle 58
-Seiten der Galerie.
-[Prüfnachweis der EXE](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2115-windows-preview/Windows-Pruefnachweis-r2115.json)
+Der Workflow prüft die Windows-Quittung, 45 Galeriedateien und die Prüfsumme
+der öffentlichen Build-Eingaben. Auf `windows-2025` baut Cargo die Engine
+direkt aus diesem Git-Stand mit Rust 1.98.0 für `x86_64-pc-windows-msvc`.
+[Windows-Abnahme und Prüfsummen](../../docs/evidence/r2126/README.md)
 
-Ein Pull Request prüft Quellinventar und Galerie. Der Windows-Paketbau
-läuft nach dem Merge auf `main`. Nach bestandenen Prüfungen veröffentlicht
-der Workflow die Downloads und bindet den Release-Tag an den geprüften Commit.
+Die Startproben verwenden die paketierte EXE für Chopin p01, Chopin p02
+und Mozart p01, jeweils mit WAV und mit MIDI allein. Sie vergleichen
+zwölf Master- und Render-MusicXML-Dateien mit dem angenommenen Lauf.
+Für Chopin p02 prüfen sie außerdem die Pausenpositionen in der MSCX und
+das Druckbild nach erneutem Öffnen. MuseScore Studio 4.7.5 rendert
+die 57 Seiten der Galerie zum Vergleich erneut.
+
+Nach erfolgreicher Prüfung stehen EXE, Startbeispiel, Prüfnachweis und
+Prüfsummenliste als Actions-Artefakt bereit. Der öffentliche Release und
+der Wechsel der Downloadlinks sind eigene Schritte. Für die veröffentlichte
+Vorschau r2115 stehen der [Prüfnachweis der EXE](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2115-windows-preview/Windows-Pruefnachweis-r2115.json),
+der [angenommene Vollkorpus](https://github.com/Funcry241/EtuSchlopf/blob/v0.10.1839-r2115-windows-preview/docs/evidence/r2115/README.md)
+und die [damalige Build-Anleitung](https://github.com/Funcry241/EtuSchlopf/blob/v0.10.1839-r2115-windows-preview/.github/workflows/windows-download-r2115.yml)
+am Release-Tag.
 
 ## Startbeispiel
 

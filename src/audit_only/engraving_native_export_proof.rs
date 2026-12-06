@@ -5,7 +5,7 @@ use super::renderer_system_break_readback::{PdfStrokeSegment, extract_pdf_vector
 use crate::pipeline::svg_notation_geometry::Page;
 use roxmltree::{Document, Node};
 
-const PDF_POINT_RESERVE: f64 = 0.015;
+pub(crate) const PDF_POINT_RESERVE: f64 = 0.015;
 const NATIVE_CHORD_PATH: [&str; 6] = ["Chord", "voice", "Measure", "Staff", "Score", "museScore"];
 
 fn meaningful(node: &Node<'_, '_>) -> bool {

@@ -165,7 +165,7 @@ fn append_build_cache_hygiene_to_console_log(
     }
     writeln!(
         file,
-        "Policy: CARGO_INCREMENTAL=1 is set by run.cmd. Productive target/strict, strict all-target test and target/bc/debug bootstrap incremental state are retained as derived Cargo cache, so a take rebuilds bootstrap and launcher incrementally; only the retired legacy target/etuschlopf_bootstrap_cache root, fingerprinted stale target/debug and target/release profiles, and a fingerprinted root-level debug directory may be removed. Reuse authority remains source-signature + Cargo fingerprint + executable hash; recovery/transaction state, source files and project artifacts remain untouched."
+        "Policy: CARGO_INCREMENTAL=1 is set by run.cmd. Productive target/strict, strict all-target test and target/bc/debug bootstrap incremental state are retained as derived Cargo cache. The Windows strict-test prewarm and authoritative test commands set CARGO_INCREMENTAL=0 for their child processes. Only the retired legacy target/etuschlopf_bootstrap_cache root, fingerprinted stale target/debug and target/release profiles, and a fingerprinted root-level debug directory may be removed. Reuse authority remains source-signature + Cargo fingerprint + executable hash; recovery/transaction state, source files and project artifacts remain untouched."
     )?;
     writeln!(file)?;
     Ok(())

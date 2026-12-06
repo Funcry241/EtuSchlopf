@@ -182,7 +182,27 @@ impl ArrangementRhythmicCourses {
         Ok(state)
     }
 
-    pub(super) fn measure(&self, text: &str, offset: i64, duration: i64) -> Result<CourseMeasure> {
+    pub(super) fn index_measure_occurrences(&self, measures: &mut [ArrangementMeasureInput]) {
+        // MusicXML can move its cursor backwards. Append in physical note order.
+        for (ordinal, occurrence) in self.occurrences.iter().enumerate() {
+            let onset = occurrence.interval.start;
+            let index = measures.partition_point(|measure| measure.interval.end <= onset);
+            if let Some(measure) = measures.get_mut(index)
+                && measure.interval.contains(&onset) {
+                measure.occurrences.push(ordinal);
+            }
+        }
+    }
+
+    pub(super) fn indexed_measure(&self, text: &str, input: &ArrangementMeasureInput) -> Result<CourseMeasure> {
+        let duration = input.context.expected_duration();
+        ensure!(duration > 0, "Unsupported course metric");
+        let incoming = input.occurrences.iter().map(|&i| self.occurrences[i].clone()).collect();
+        self.measure_from_occurrences(text, input.interval.start, duration, incoming)
+    }
+
+    #[cfg(test)]
+    fn measure(&self, text: &str, offset: i64, duration: i64) -> Result<CourseMeasure> {
         ensure!(duration > 0, "Unsupported course metric");
         let incoming = self.occurrences.iter().filter(|o| {
             o.interval.start >= offset && o.interval.start < offset + duration

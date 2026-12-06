@@ -2158,9 +2158,14 @@ pub(super) fn materialize_silent_voice_visible_measure_coverage_for_pdf_source(
         let chains = course.authenticated_tie_stem_chains_with_metric(
             occurrence_continuation.bound_written_metric(),
         ).unwrap_or_default();
-        let Ok(stem_projection) = super::super::notation::project_final_stem_directions(
-            &final_candidate, &chains,
-        ) else {
+        let stem_projection = if super::h3_print_proof::h3_live_scope() {
+            super::super::notation::project_final_stem_directions_with_h3(
+                &final_candidate, &chains, super::h3_print_proof::certify_h3_render_source,
+            )
+        } else {
+            super::super::notation::project_final_stem_directions(&final_candidate, &chains)
+        };
+        let Ok(stem_projection) = stem_projection else {
             return rejected_pdf_preparation(receipts);
         };
         if let Some((stem_post, stem_receipt)) = stem_projection {

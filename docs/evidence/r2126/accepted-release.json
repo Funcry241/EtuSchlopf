@@ -1,0 +1,161 @@
+{
+  "revision": "r2126",
+  "version": "0.10.1839",
+  "accepted_take_sha256": "f78bb73296b704e7cf9222592d0bb9e05cb5ac3cf5e56e26863575726eafb564",
+  "release_tag": "v0.10.1839-r2126-windows-preview",
+  "acceptance_marker_sha256": "4c1047b7144ddf2badaf0a58477960c21dd214f9d78de9c775754e4f5567fb93",
+  "native_snapshot_sha256": "4e8b64778a56d1c15654359f910b6212aff01c17b538afd66070029dd4f53e66",
+  "assistant_export_sha256": "da2793dcdd8130b4d8b8d4683b7f5fcfbe814340229d54114e9c59ff10cc04bb",
+  "p02_positioned_rests": 10,
+  "windows_acceptance": {
+    "scope": "full_corpus",
+    "date_berlin": "2026-12-06",
+    "projects_passed": 15,
+    "projects_total": 15,
+    "final_exit": 0,
+    "pdf_pages": 57,
+    "strict_tests_passed": 3506,
+    "strict_tests_failed": 0,
+    "strict_tests_ignored": 11
+  },
+  "score_artifacts": {
+    "BWV847_Fuge": {
+      "pdf": "bwv847-fuge-r2126.pdf",
+      "pdf_sha256": "6989ca9b4d330aef8adba983499e41c8a500814bb19273d7933706161ca888cb",
+      "pdf_pages": 3,
+      "print_source": "bwv847-fuge-r2126.render.musicxml",
+      "print_source_role": "Render",
+      "print_source_sha256": "4995a3dee2daecdd190fcf1ddd3849be5b622113af13713f0b00f404b596aa7b"
+    },
+    "Chopin_op10_no3_p01": {
+      "pdf": "chopin-op10-no3-p01-r2126.pdf",
+      "pdf_sha256": "426121cd201df73721180c3edcd19268077f3a93e4a35d0f21e2fcc8cee832bb",
+      "pdf_pages": 1,
+      "print_source": "chopin-op10-no3-p01-r2126.mscx",
+      "print_source_role": "MSCX",
+      "print_source_sha256": "c0e341c5d8b5f3559168bb0b0e9174fd12a37267b11fce746a9b734673060a79"
+    },
+    "Chopin_op10_no3_p02": {
+      "pdf": "chopin-op10-no3-p02-r2126.pdf",
+      "pdf_sha256": "7eea45bd6109a581d4375c074e67ba863877d7120c05dcf9386486ce999c3c3f",
+      "pdf_pages": 1,
+      "print_source": "chopin-op10-no3-p02-r2126.mscx",
+      "print_source_role": "MSCX",
+      "print_source_sha256": "ab367746ccf0fa2953c601b323de67be88c49dc9acb36203d3382f3764b90094"
+    },
+    "Mozart_K331_1st-mov_p01": {
+      "pdf": "mozart-k331-p01-r2126.pdf",
+      "pdf_sha256": "3e457e89b116ee8e14382fa96dc21baa0658fd86bd8d33972f419a4176cfcba5",
+      "pdf_pages": 2,
+      "print_source": "mozart-k331-p01-r2126.mscx",
+      "print_source_role": "MSCX",
+      "print_source_sha256": "4a7b8881172b3cf584b0003f0ce66d204612408112aa2cb5797ed6bb794e4eee"
+    },
+    "Schubert_D783_no15_p18_Import": {
+      "pdf": "schubert-d783-no15-p18-r2126.pdf",
+      "pdf_sha256": "afc88c77f74b3260bb142ee28d39425a1c3cf6a3835b67df8196f1fb15da3b5b",
+      "pdf_pages": 1,
+      "print_source": "schubert-d783-no15-p18-r2126.mscx",
+      "print_source_role": "MSCX",
+      "print_source_sha256": "1b723a3851f823e3b0b7c945dc6aeaddfe55d1831b2cdccee7a862eab633548c"
+    },
+    "Etüde Nr. 1": {
+      "pdf": "etude-1-r2126.pdf",
+      "pdf_sha256": "f300af133a622ee41280b10e879b0add2e3fceb9d38794f02da20c7a88cd1f72",
+      "pdf_pages": 3,
+      "print_source": "etude-1-r2126.musicxml",
+      "print_source_role": "Master",
+      "print_source_sha256": "e60b0a5d71414822e3893cfc7686046a72be93ed73a7c80f747118d2cd551256"
+    },
+    "Etüde Nr. 2": {
+      "pdf": "etude-2-r2126.pdf",
+      "pdf_sha256": "384ddf70c81925b7b2dc5e94c0cecd523b9d4f8b4b194a4036e28f2a9e2f9224",
+      "pdf_pages": 5,
+      "print_source": "etude-2-r2126.render.musicxml",
+      "print_source_role": "Render",
+      "print_source_sha256": "4b551dabbbe66655ff95d06a96dacd680f8555242002d8180a7a7b8f24a02387"
+    },
+    "Etüde Nr. 3": {
+      "pdf": "etude-3-r2126.pdf",
+      "pdf_sha256": "222632b304962bd02574654eb4062be8f5354e9b5238aafd723737557551e811",
+      "pdf_pages": 4,
+      "print_source": "etude-3-r2126.render.musicxml",
+      "print_source_role": "Render",
+      "print_source_sha256": "98da753f377fd5624432714d5b7f37ca3f6b9758747f0db91b86980afc455152"
+    },
+    "Etüde Nr. 4": {
+      "pdf": "etude-4-r2126.pdf",
+      "pdf_sha256": "1af4fd2d6e86b4a6686ce1c0cb69e3170a882652423c25f6dc0380f4bf309574",
+      "pdf_pages": 3,
+      "print_source": "etude-4-r2126.render.musicxml",
+      "print_source_role": "Render",
+      "print_source_sha256": "b446f372111ea35961d4b83e240b2a505cd630520dfba7ab489c268d432cdda2"
+    },
+    "Etüde Nr. 5": {
+      "pdf": "etude-5-r2126.pdf",
+      "pdf_sha256": "3121799c94360698ccf4fa7e6f1e2af0ac6a65d1f5f1070beadd68db9d550fdf",
+      "pdf_pages": 6,
+      "print_source": "etude-5-r2126.render.musicxml",
+      "print_source_role": "Render",
+      "print_source_sha256": "bbe42395231ff6a9b7b88312d110b4f50f1dbac714c4563a7757eef647f7eeff"
+    },
+    "Etüde Nr. 6": {
+      "pdf": "etude-6-r2126.pdf",
+      "pdf_sha256": "13def731c9cb94279a8219da32e94bdd0290afb283693f319dbe1995752f63cd",
+      "pdf_pages": 6,
+      "print_source": "etude-6-r2126.render.musicxml",
+      "print_source_role": "Render",
+      "print_source_sha256": "e49ed766478e239a5e8d9c714dacd5caedf20cfa85483214c7965d2e8bb3bdcb"
+    },
+    "Etüde Nr. 7": {
+      "pdf": "etude-7-r2126.pdf",
+      "pdf_sha256": "60087921b88f8ab97465a39ab9a63268007c06a14de3f65142b06fcbca3c1109",
+      "pdf_pages": 6,
+      "print_source": "etude-7-r2126.render.musicxml",
+      "print_source_role": "Render",
+      "print_source_sha256": "5b127c2553459a111c797df4582ca4a85d389ea0766f775bfe67c3ef3e6d6f24"
+    },
+    "Etüde Nr. 8": {
+      "pdf": "etude-8-r2126.pdf",
+      "pdf_sha256": "7fab5051c5de9d444bc14b2ce2eb07cc24b64a8a9c0fa5e7379b53c77256d097",
+      "pdf_pages": 6,
+      "print_source": "etude-8-r2126.render.musicxml",
+      "print_source_role": "Render",
+      "print_source_sha256": "e11057264c4044de3eb16eea99f94f4af6afdfae60065d6bf0b78787d759115b"
+    },
+    "Etüde Nr. 9": {
+      "pdf": "etude-9-r2126.pdf",
+      "pdf_sha256": "7595fbd20f7aba5646cc750439f0dfee712cc6bd6a8611602a4cffc863d23c23",
+      "pdf_pages": 4,
+      "print_source": "etude-9-r2126.render.musicxml",
+      "print_source_role": "Render",
+      "print_source_sha256": "21af100b38b82b69e44a795e4d3716f6b549e59a7fa7e638647b16c3c403ac6c"
+    },
+    "Etüde Nr. 10": {
+      "pdf": "etude-10-r2126.pdf",
+      "pdf_sha256": "7d8344f3f8a6231ecbab0bf020b146d4f943e0c79bda9a1765a93b82eadc4f45",
+      "pdf_pages": 6,
+      "print_source": "etude-10-r2126.render.musicxml",
+      "print_source_role": "Render",
+      "print_source_sha256": "80af25596faac2c2923bfc9df58f139fa0a5dface9008c7b45f34d57536a17a0"
+    }
+  },
+  "score_sha256_manifest_sha256": "dcc95fad393849a22e3c7e95d8ae6533e235ca821b8c2f8f75a3e534fd398002",
+  "score_source_manifest_sha256": "8cde24b11237c72133193e8a6140cb6af813d1864f69a79170950a8e063e0992",
+  "public_musicxml_sha256": {
+    "Chopin_op10_no3_p01": {
+      ".musicxml": "1f60668f8e90db97ab8fbcb79db9ffb3a5e5ff6e1983a5c1f7a371f61ed6e3b3",
+      ".render.musicxml": "6fcdeb10cdc741e2ad7cabbb0bd9675f3dc6ac430380aeff481ada248a25da17"
+    },
+    "Chopin_op10_no3_p02": {
+      ".musicxml": "a019f796ffe951b01f7e181b3aaf4be0d2d5c2d6c9748575c23fd0145791d0bd",
+      ".render.musicxml": "e3d943ed5fc3b517002ed708bb7060f3acd3a43c8e5fd728192e501796aae96d"
+    },
+    "Mozart_K331_1st-mov_p01": {
+      ".musicxml": "9045198174a6f128f195de057b5a15269ca9686686a99b5ad5e95420dc9267d5",
+      ".render.musicxml": "9045198174a6f128f195de057b5a15269ca9686686a99b5ad5e95420dc9267d5"
+    }
+  },
+  "inventory_sha256": "af80b167e131819f18ea887a13e3b7b5777f362f8d5570575a90fd293ad4308b",
+  "build_inventory_sha256": "fa2904565df5d23c8ba55e621df2ab62dbe15e9aaa391c50ff58ec1ec25b18e1"
+}

@@ -4,33 +4,25 @@
 
 ## Windows-Abnahme des Quellstands
 
-Windows nahm **r2115 / 0.10.1839** am 5. Dezember 2026 mit
-`.\run.cmd --take --all` an. Der Lauf endete mit Exitcode 0.
+Windows nahm **r2126 / 0.10.1839** mit `.\run.cmd --take --all` an. Der Vollkorpus umfasst
+15 Projekte mit MIDI und WAV, 57 PDF-Seiten und 3.506 bestandene Strict-Tests.
 
-| Prüfung | Ergebnis |
-| --- | --- |
-| Eingabeform des Vollkorpus | **15 von 15 Projekten mit MIDI und WAV** |
-| Ausgabe | 15 Partituren mit 58 PDF-Seiten |
-| Strict Clippy | Exitcode 0 |
-| Strict-Tests | 3.480 bestanden, 0 fehlgeschlagen, 10 ignoriert |
-| Ausführungsaudit | 11 Stücke vollständig, 4 mit Modellgrenze bei Vorschlagsnoten |
-| SHA-256 des angenommenen Quellpakets | `46ddc93087c51ff72890215a1f0e2549ae47b709b8e880df491851d3a25fd0bd` |
-
-[Abnahmebeleg](evidence/r2115/README.md) · [Notenbilder](examples/README.md#notenbilder)
+[Abnahmebeleg r2126](evidence/r2126/README.md) · [Notenbilder](examples/README.md#notenbilder) ·
+[Abnahme r2115](https://github.com/Funcry241/EtuSchlopf/blob/a2d04f2ea8bb608a8161f8d2b694e5cf13ef2867/docs/evidence/r2115/README.md)
 
 ## Vollkorpus-Gegenprobe ohne WAV
 
 Unter Windows lief r2115 für alle 15 Stücke auch mit **MIDI ohne WAV**.
 Im Vergleich zum Windows-Lauf mit WAV sind alle 15 Master- und 15
 Render-MusicXML bytegleich. Alle 58 PDF-Seiten sind bei 144 dpi pixelgleich.
-Die Galerie verwendet die PDFs aus dem Windows-Lauf mit WAV.
-[Prüfumfang und Herkunft](evidence/r2115/README.md#gegenprobe-ohne-wav)
+Die Galerie r2115 verwendet die PDFs aus diesem Windows-Lauf mit WAV.
+[Prüfumfang und Herkunft](https://github.com/Funcry241/EtuSchlopf/blob/a2d04f2ea8bb608a8161f8d2b694e5cf13ef2867/docs/evidence/r2115/README.md#gegenprobe-ohne-wav)
 
 ## Portabler Windows-Download
 
 Die portable Windows-EXE **r2115** verarbeitet MIDI mit oder ohne WAV. Für PDFs
 nutzt sie eine lokale MuseScore-Installation.
-[Windows-Download](../.github/README.md#dein-erstes-stück) · [Prüfnachweis des Downloadpakets r2115](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2115-windows-preview/Windows-Pruefnachweis-r2115.json) · [Notenbilder r2115](examples/README.md#notenbilder)
+[Windows-Download](../.github/README.md#dein-erstes-stück) · [Prüfnachweis des Downloadpakets r2115](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2115-windows-preview/Windows-Pruefnachweis-r2115.json) · [Notenbilder r2115](https://github.com/Funcry241/EtuSchlopf/blob/a2d04f2ea8bb608a8161f8d2b694e5cf13ef2867/docs/examples/README.md#notenbilder)
 
 Nach Angabe des Projektinhabers entsteht der Code vollständig mit KI-Assistenten.
 Zielsetzung, Gegenprüfung und Abnahme liegen beim Menschen.
@@ -174,7 +166,6 @@ Cargo-Build und Clippy verwenden dann je einen Cargo-Job. Die vollständigen
 Strict-Tests laufen mit einem Test-Thread und ohne parallelen Test-Vorbau.
 Bei `run.cmd --all` startet standardmäßig ein Projekt mit einem Solver-Worker.
 Eine bereits gesetzte Vorgabe `ETUSCHLOPF_CORPUS_JOBS` hat Vorrang für den Korpus.
-Der RAM-Modus kann die Gesamtlaufzeit verlängern.
 
 Für den regulären Lauf ist ein Projekt, `--all` oder `--visual-preflight`
 anzugeben. `--clippy-deep` ist ein eigenständiger Diagnosemodus.
@@ -371,13 +362,10 @@ Die Abnahme verbindet Quellstand, Laufbeleg, XML, Klang und Druckbild.
 
 ## Revisionen, Takes und Rückkehr
 
-Der erste öffentliche Ausgangspunkt dieses Repositorys ist der akzeptierte
-Quellstand **r1507**, Paketversion **0.10.1839**. Die öffentliche README, die MIT-Lizenz und die Git-Ausschlussregeln ergänzen
-den importierten Quellstand. Der Git-Verlauf dokumentiert die Veröffentlichung.
+Der Git-Verlauf dokumentiert die veröffentlichten Quellstände. Verträge und
+Begründungen liegen im Quellbaum.
 
-Verträge und Begründungen der früheren Entwicklung liegen im Quellbaum.
-
-Daneben besitzt EtuSchlopf einen eigenen Take-Ablauf. Ein Take ist ein nach
+EtuSchlopf verwendet einen eigenen Take-Ablauf. Ein Take ist ein nach
 Projektvertrag verpackter Quellstand mit deklariertem Änderungsumfang. Die
 Annahme bindet sich an das konkrete Paket. Ein Git-Commit und ein akzeptierter
 Take sind unterschiedliche Identitäten.

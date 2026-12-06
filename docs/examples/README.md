@@ -15,12 +15,12 @@ Der Windows-Vollkorpus enthält auch Mozarts KV 331. Chopins Ballade op. 38 ist 
 
 ## Notenbilder
 
-Die Galerie zeigt 15 Partituren mit 58 Seiten aus der Windows-Abnahme
-**r2115 / 0.10.1839**.
-[Windows-Abnahme r2115](../evidence/r2115/README.md) ·
-[Druckquellen](../evidence/r2115/score-source.tsv) ·
-[SHA-256-Prüfsummen](../evidence/r2115/score-sha256.txt) ·
-[Galerie r2097 im Archiv](https://github.com/Funcry241/EtuSchlopf/blob/v0.10.1839-r2097-windows-preview/docs/examples/README.md#notenbilder)
+Die Galerie zeigt 15 Partituren mit 57 Seiten aus der Windows-Abnahme
+**r2126 / 0.10.1839**.
+[Windows-Abnahme r2126](../evidence/r2126/README.md) ·
+[Druckquellen](../evidence/r2126/score-source.tsv) ·
+[SHA-256-Prüfsummen](../evidence/r2126/score-sha256.txt) ·
+[Galerie r2115 im Archiv](https://github.com/Funcry241/EtuSchlopf/blob/v0.10.1839-r2115-windows-preview/docs/examples/README.md#notenbilder)
 
 **Zu meinen zehn Etüden**
 
@@ -28,21 +28,21 @@ Ich habe diese Etüden nach Gehör komponiert und Ton für Ton eingegeben. In de
 
 | Stück | Seiten | Partitur | Druckquelle | Vorschau |
 | --- | ---: | --- | --- | --- |
-| Bach · Fuge c-Moll BWV 847 | 3 | [PDF](bwv847-fuge-r2115.pdf) | [MusicXML (Render)](https://raw.githubusercontent.com/Funcry241/EtuSchlopf/main/docs/examples/bwv847-fuge-r2115.render.musicxml) | [Erste Seite](../images/bwv847-fuge-r2115-seite1.png) |
-| Chopin · Etüde E-Dur op. 10 Nr. 3, p01 | 1 | [PDF](chopin-op10-no3-p01-r2115.pdf) | [MuseScore (MSCX)](https://raw.githubusercontent.com/Funcry241/EtuSchlopf/main/docs/examples/chopin-op10-no3-p01-r2115.mscx) | [Erste Seite](../images/chopin-op10-no3-p01-r2115-seite1.png) |
-| Chopin · Etüde E-Dur op. 10 Nr. 3, p02 | 1 | [PDF](chopin-op10-no3-p02-r2115.pdf) | [MuseScore (MSCX)](https://raw.githubusercontent.com/Funcry241/EtuSchlopf/main/docs/examples/chopin-op10-no3-p02-r2115.mscx) | [Erste Seite](../images/chopin-op10-no3-p02-r2115-seite1.png) |
-| Mozart · Klaviersonate A-Dur KV 331, Andante grazioso | 2 | [PDF](mozart-k331-p01-r2115.pdf) | [MuseScore (MSCX)](https://raw.githubusercontent.com/Funcry241/EtuSchlopf/main/docs/examples/mozart-k331-p01-r2115.mscx) | [Erste Seite](../images/mozart-k331-p01-r2115-seite1.png) |
-| Schubert · Deutscher Tanz As-Dur D. 783 Nr. 15 | 2 | [PDF](schubert-d783-no15-p18-r2115.pdf) | [MuseScore (MSCX)](https://raw.githubusercontent.com/Funcry241/EtuSchlopf/main/docs/examples/schubert-d783-no15-p18-r2115.mscx) | [Erste Seite](../images/schubert-d783-no15-p18-r2115-seite1.png) |
-| Etüde Nr. 1 · [Etüde anhören (WAV)](https://github.com/Funcry241/EtuSchlopf/releases/download/etueden-audio-v1/etude-01.wav) | 3 | [PDF](etude-1-r2115.pdf) | [MusicXML (Master)](https://raw.githubusercontent.com/Funcry241/EtuSchlopf/main/docs/examples/etude-1-r2115.musicxml) | [Erste Seite](../images/etude-1-r2115-seite1.png) |
-| Etüde Nr. 2 · [Etüde anhören (WAV)](https://github.com/Funcry241/EtuSchlopf/releases/download/etueden-audio-v1/etude-02.wav) | 5 | [PDF](etude-2-r2115.pdf) | [MusicXML (Render)](https://raw.githubusercontent.com/Funcry241/EtuSchlopf/main/docs/examples/etude-2-r2115.render.musicxml) | [Erste Seite](../images/etude-2-r2115-seite1.png) |
-| Etüde Nr. 3 · [Etüde anhören (WAV)](https://github.com/Funcry241/EtuSchlopf/releases/download/etueden-audio-v1/etude-03.wav) | 4 | [PDF](etude-3-r2115.pdf) | [MusicXML (Render)](https://raw.githubusercontent.com/Funcry241/EtuSchlopf/main/docs/examples/etude-3-r2115.render.musicxml) | [Erste Seite](../images/etude-3-r2115-seite1.png) |
-| Etüde Nr. 4 · [Etüde anhören (WAV)](https://github.com/Funcry241/EtuSchlopf/releases/download/etueden-audio-v1/etude-04.wav) | 3 | [PDF](etude-4-r2115.pdf) | [MusicXML (Render)](https://raw.githubusercontent.com/Funcry241/EtuSchlopf/main/docs/examples/etude-4-r2115.render.musicxml) | [Erste Seite](../images/etude-4-r2115-seite1.png) |
-| Etüde Nr. 5 · [Etüde anhören (WAV)](https://github.com/Funcry241/EtuSchlopf/releases/download/etueden-audio-v1/etude-05.wav) | 6 | [PDF](etude-5-r2115.pdf) | [MusicXML (Render)](https://raw.githubusercontent.com/Funcry241/EtuSchlopf/main/docs/examples/etude-5-r2115.render.musicxml) | [Erste Seite](../images/etude-5-r2115-seite1.png) |
-| Etüde Nr. 6 · [Etüde anhören (WAV)](https://github.com/Funcry241/EtuSchlopf/releases/download/etueden-audio-v1/etude-06.wav) | 6 | [PDF](etude-6-r2115.pdf) | [MusicXML (Render)](https://raw.githubusercontent.com/Funcry241/EtuSchlopf/main/docs/examples/etude-6-r2115.render.musicxml) | [Erste Seite](../images/etude-6-r2115-seite1.png) |
-| Etüde Nr. 7 · [Etüde anhören (WAV)](https://github.com/Funcry241/EtuSchlopf/releases/download/etueden-audio-v1/etude-07.wav) | 6 | [PDF](etude-7-r2115.pdf) | [MusicXML (Render)](https://raw.githubusercontent.com/Funcry241/EtuSchlopf/main/docs/examples/etude-7-r2115.render.musicxml) | [Erste Seite](../images/etude-7-r2115-seite1.png) |
-| Etüde Nr. 8 · [Etüde anhören (WAV)](https://github.com/Funcry241/EtuSchlopf/releases/download/etueden-audio-v1/etude-08.wav) | 6 | [PDF](etude-8-r2115.pdf) | [MusicXML (Render)](https://raw.githubusercontent.com/Funcry241/EtuSchlopf/main/docs/examples/etude-8-r2115.render.musicxml) | [Erste Seite](../images/etude-8-r2115-seite1.png) |
-| Etüde Nr. 9 · [Etüde anhören (WAV)](https://github.com/Funcry241/EtuSchlopf/releases/download/etueden-audio-v1/etude-09.wav) | 4 | [PDF](etude-9-r2115.pdf) | [MusicXML (Render)](https://raw.githubusercontent.com/Funcry241/EtuSchlopf/main/docs/examples/etude-9-r2115.render.musicxml) | [Erste Seite](../images/etude-9-r2115-seite1.png) |
-| Etüde Nr. 10 · [Etüde anhören (WAV)](https://github.com/Funcry241/EtuSchlopf/releases/download/etueden-audio-v1/etude-10.wav) | 6 | [PDF](etude-10-r2115.pdf) | [MusicXML (Render)](https://raw.githubusercontent.com/Funcry241/EtuSchlopf/main/docs/examples/etude-10-r2115.render.musicxml) | [Erste Seite](../images/etude-10-r2115-seite1.png) |
+| Bach · Fuge c-Moll BWV 847 | 3 | [PDF](bwv847-fuge-r2126.pdf) | [MusicXML (Render)](https://raw.githubusercontent.com/Funcry241/EtuSchlopf/main/docs/examples/bwv847-fuge-r2126.render.musicxml) | [Erste Seite](../images/bwv847-fuge-r2126-seite1.png) |
+| Chopin · Etüde E-Dur op. 10 Nr. 3, p01 | 1 | [PDF](chopin-op10-no3-p01-r2126.pdf) | [MuseScore (MSCX)](https://raw.githubusercontent.com/Funcry241/EtuSchlopf/main/docs/examples/chopin-op10-no3-p01-r2126.mscx) | [Erste Seite](../images/chopin-op10-no3-p01-r2126-seite1.png) |
+| Chopin · Etüde E-Dur op. 10 Nr. 3, p02 | 1 | [PDF](chopin-op10-no3-p02-r2126.pdf) | [MuseScore (MSCX)](https://raw.githubusercontent.com/Funcry241/EtuSchlopf/main/docs/examples/chopin-op10-no3-p02-r2126.mscx) | [Erste Seite](../images/chopin-op10-no3-p02-r2126-seite1.png) |
+| Mozart · Klaviersonate A-Dur KV 331, Andante grazioso | 2 | [PDF](mozart-k331-p01-r2126.pdf) | [MuseScore (MSCX)](https://raw.githubusercontent.com/Funcry241/EtuSchlopf/main/docs/examples/mozart-k331-p01-r2126.mscx) | [Erste Seite](../images/mozart-k331-p01-r2126-seite1.png) |
+| Schubert · Deutscher Tanz As-Dur D. 783 Nr. 15 | 1 | [PDF](schubert-d783-no15-p18-r2126.pdf) | [MuseScore (MSCX)](https://raw.githubusercontent.com/Funcry241/EtuSchlopf/main/docs/examples/schubert-d783-no15-p18-r2126.mscx) | [Erste Seite](../images/schubert-d783-no15-p18-r2126-seite1.png) |
+| Etüde Nr. 1 · [Etüde anhören (WAV)](https://github.com/Funcry241/EtuSchlopf/releases/download/etueden-audio-v1/etude-01.wav) | 3 | [PDF](etude-1-r2126.pdf) | [MusicXML (Master)](https://raw.githubusercontent.com/Funcry241/EtuSchlopf/main/docs/examples/etude-1-r2126.musicxml) | [Erste Seite](../images/etude-1-r2126-seite1.png) |
+| Etüde Nr. 2 · [Etüde anhören (WAV)](https://github.com/Funcry241/EtuSchlopf/releases/download/etueden-audio-v1/etude-02.wav) | 5 | [PDF](etude-2-r2126.pdf) | [MusicXML (Render)](https://raw.githubusercontent.com/Funcry241/EtuSchlopf/main/docs/examples/etude-2-r2126.render.musicxml) | [Erste Seite](../images/etude-2-r2126-seite1.png) |
+| Etüde Nr. 3 · [Etüde anhören (WAV)](https://github.com/Funcry241/EtuSchlopf/releases/download/etueden-audio-v1/etude-03.wav) | 4 | [PDF](etude-3-r2126.pdf) | [MusicXML (Render)](https://raw.githubusercontent.com/Funcry241/EtuSchlopf/main/docs/examples/etude-3-r2126.render.musicxml) | [Erste Seite](../images/etude-3-r2126-seite1.png) |
+| Etüde Nr. 4 · [Etüde anhören (WAV)](https://github.com/Funcry241/EtuSchlopf/releases/download/etueden-audio-v1/etude-04.wav) | 3 | [PDF](etude-4-r2126.pdf) | [MusicXML (Render)](https://raw.githubusercontent.com/Funcry241/EtuSchlopf/main/docs/examples/etude-4-r2126.render.musicxml) | [Erste Seite](../images/etude-4-r2126-seite1.png) |
+| Etüde Nr. 5 · [Etüde anhören (WAV)](https://github.com/Funcry241/EtuSchlopf/releases/download/etueden-audio-v1/etude-05.wav) | 6 | [PDF](etude-5-r2126.pdf) | [MusicXML (Render)](https://raw.githubusercontent.com/Funcry241/EtuSchlopf/main/docs/examples/etude-5-r2126.render.musicxml) | [Erste Seite](../images/etude-5-r2126-seite1.png) |
+| Etüde Nr. 6 · [Etüde anhören (WAV)](https://github.com/Funcry241/EtuSchlopf/releases/download/etueden-audio-v1/etude-06.wav) | 6 | [PDF](etude-6-r2126.pdf) | [MusicXML (Render)](https://raw.githubusercontent.com/Funcry241/EtuSchlopf/main/docs/examples/etude-6-r2126.render.musicxml) | [Erste Seite](../images/etude-6-r2126-seite1.png) |
+| Etüde Nr. 7 · [Etüde anhören (WAV)](https://github.com/Funcry241/EtuSchlopf/releases/download/etueden-audio-v1/etude-07.wav) | 6 | [PDF](etude-7-r2126.pdf) | [MusicXML (Render)](https://raw.githubusercontent.com/Funcry241/EtuSchlopf/main/docs/examples/etude-7-r2126.render.musicxml) | [Erste Seite](../images/etude-7-r2126-seite1.png) |
+| Etüde Nr. 8 · [Etüde anhören (WAV)](https://github.com/Funcry241/EtuSchlopf/releases/download/etueden-audio-v1/etude-08.wav) | 6 | [PDF](etude-8-r2126.pdf) | [MusicXML (Render)](https://raw.githubusercontent.com/Funcry241/EtuSchlopf/main/docs/examples/etude-8-r2126.render.musicxml) | [Erste Seite](../images/etude-8-r2126-seite1.png) |
+| Etüde Nr. 9 · [Etüde anhören (WAV)](https://github.com/Funcry241/EtuSchlopf/releases/download/etueden-audio-v1/etude-09.wav) | 4 | [PDF](etude-9-r2126.pdf) | [MusicXML (Render)](https://raw.githubusercontent.com/Funcry241/EtuSchlopf/main/docs/examples/etude-9-r2126.render.musicxml) | [Erste Seite](../images/etude-9-r2126-seite1.png) |
+| Etüde Nr. 10 · [Etüde anhören (WAV)](https://github.com/Funcry241/EtuSchlopf/releases/download/etueden-audio-v1/etude-10.wav) | 6 | [PDF](etude-10-r2126.pdf) | [MusicXML (Render)](https://raw.githubusercontent.com/Funcry241/EtuSchlopf/main/docs/examples/etude-10-r2126.render.musicxml) | [Erste Seite](../images/etude-10-r2126-seite1.png) |
 
 ## Quellen und Rechte
 
@@ -51,33 +51,33 @@ Ich habe diese Etüden nach Gehör komponiert und Ton für Ton eingegeben. In de
 - **Aufnahme.** Kimiko Ishizaka, *Open Well-Tempered Clavier* (2015), Fuge Nr. 2, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Für das Referenzpaket wurde die FLAC-Aufnahme in Stereo-WAV mit 44,1 kHz und 24 Bit umgewandelt. [Veröffentlichung des Projekts](https://welltemperedclavier.org/kimiko-ishizaka-releases-open-well-tempered-clavier.html) · [Originalaufnahme](https://commons.wikimedia.org/wiki/File:Kimiko_Ishizaka_-_Bach-_Well-Tempered_Clavier,_Book_1_-_04_Fugue_No._2_in_C_minor,_BWV_847.flac).
 - **MIDI.** Aus Kyle Rothers unter [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) veröffentlichter LilyPond-Transkription erzeugt. Die drei MIDI-Spuren bilden die geschriebenen Stimmen ab. Die MIDI verwendet Notenzeit. [IMSLP, LilyPond-Quellen Nr. 497226](https://imslp.org/wiki/Prelude_and_Fugue_in_C_minor,_BWV_847_(Bach,_Johann_Sebastian)).
 - **Druckvorlage.** Bach-Gesellschaft-Ausgabe, Band 14, herausgegeben von Franz Kroll, Leipzig 1866, S. 8–9. Gemeinfrei. Das Referenzpaket enthält einen Seitenauszug. [IMSLP, Scan Nr. 173661](https://imslp.org/wiki/Das_wohltemperierte_Klavier_I,_BWV_846-869_(Bach,_Johann_Sebastian)).
-- **Aktueller Notensatz.** [EtuSchlopf-PDF r2115](bwv847-fuge-r2115.pdf).
+- **Aktueller Notensatz.** [EtuSchlopf-PDF r2126](bwv847-fuge-r2126.pdf).
 
 ### Chopin · Etüde E-Dur op. 10 Nr. 3, Aufführung p01
 
 - **Aufnahme und MIDI.** Werner Goebl, *The Vienna 4×22 Piano Corpus*, Version 1.0 (2017), mdw – Universität für Musik und darstellende Kunst Wien. Die Originaldateien `Chopin_op10_no3_p01.wav` und `Chopin_op10_no3_p01.mid` sind als Referenzpaar unverändert. [Datensatz, DOI 10.21939/4X22](https://doi.org/10.21939/4X22) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - **Notationszuordnung.** EtuSchlopf hat die Tabelle aus `match/Chopin_op10_no3_p01.match` berechnet. Die Ausgangsdatei stammt aus der vom Institute of Computational Perception der Johannes Kepler Universität Linz aktualisierten Zuordnung. Für die Tabelle wurde ein vorhandener E3-Anschlag einem als ausgelassen markierten Notenereignis zugeordnet. Vier Vorschläge wurden mit ihrer jeweiligen Hauptnote verknüpft. [Quelle der Zuordnung](https://github.com/CPJKU/vienna4x22/blob/master/match/Chopin_op10_no3_p01.match) · [CC BY 4.0 für die Korpusdaten, Aktualisierungen und die abgeleitete Tabelle](https://creativecommons.org/licenses/by/4.0/).
 - **Druckvorlage.** Das verwendete Referenz-PDF ist bytegleich mit der PDF-Datei im CPJKU-Repository (Git-Blob `f339e12c4871d6369ab94b97e36d8e60c6b91c31`). Das Änderungsprotokoll dokumentiert gemeinfreie IMSLP-Scans als Quelle. Die konkrete Druckausgabe bleibt offen. [Referenz-PDF im Korpus](https://github.com/CPJKU/vienna4x22/blob/master/pdf/Chopin_op10_no3.pdf) · [Herkunft der Scans](https://github.com/CPJKU/vienna4x22/blob/master/CHANGES.md#04112019).
-- **Aktueller Notensatz.** [EtuSchlopf-PDF r2115](chopin-op10-no3-p01-r2115.pdf).
+- **Aktueller Notensatz.** [EtuSchlopf-PDF r2126](chopin-op10-no3-p01-r2126.pdf).
 
 ### Chopin · Etüde E-Dur op. 10 Nr. 3, Aufführung p02
 
 Die unveränderte Aufnahme und das Performance-MIDI dieser Einspielung stammen ebenfalls von Werner Goebl aus dem Vienna 4×22 Piano Corpus. [Datensatz](https://doi.org/10.21939/4X22) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). [Dateinamen, Namensnennung und Originalarchive](../THIRD_PARTY_NOTICES.md#chopin-etüde-e-dur-op-10-nr-3-aufführung-p02)
 
-[EtuSchlopf-PDF r2115](chopin-op10-no3-p02-r2115.pdf)
+[EtuSchlopf-PDF r2126](chopin-op10-no3-p02-r2126.pdf)
 
 ### Mozart · Klaviersonate A-Dur KV 331, Andante grazioso, Einspielung p01
 
 EtuSchlopf erzeugte den Notensatz aus unverändertem Performance-MIDI und WAV von Werner Goebl, *The Vienna 4×22 Piano Corpus*, Version 1.0 (2017), mdw – Universität für Musik und darstellende Kunst Wien. [Datensatz](https://doi.org/10.21939/4X22) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
-[EtuSchlopf-PDF r2115](mozart-k331-p01-r2115.pdf)
+[EtuSchlopf-PDF r2126](mozart-k331-p01-r2126.pdf)
 
 ### Schubert · Deutscher Tanz As-Dur D. 783 Nr. 15, Aufführung p18
 
 - **Aufnahme, MIDI und Zuordnung.** Werner Goebl, *The Vienna 4×22 Piano Corpus*, Version 1.0 (2017), mdw – Universität für Musik und darstellende Kunst Wien. Die Zuordnungsdatei nennt C. Zeilinger als Interpret. Die Audio-Onset-Liste nennt Siying Wang als Annotatorin. [Datensatz, DOI 10.21939/4X22](https://doi.org/10.21939/4X22) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - **Bearbeitungen für den Import.** Die Import-MIDI ergänzt Taktart, Tonart und Tempoverlauf und bindet Auftakt und Notationszeiten. Sie kennzeichnet Vorschläge und reine Wiedergabeereignisse. Die WAV-Arbeitsfassung wurde zeitlich ausgerichtet. Dazu wurde der Vorlauf gekürzt und Stille für die leeren Auftaktviertel vorangestellt.
 - **Druckvorlage.** Franz Schubert, *Deutsche Tänze und Ecossaisen*, herausgegeben von Julius Epstein, Breitkopf & Härtel, Leipzig 1889, Platte F.S. 126. Nr. 15 steht unten auf PDF-Seite 5 und oben auf Seite 6. Gemeinfrei. [IMSLP, Scan Nr. 03143](https://imslp.org/wiki/18_German_Dances_and_Esoccaises,_D.783_(Schubert,_Franz)).
-- **Aktueller Notensatz.** [EtuSchlopf-PDF r2115](schubert-d783-no15-p18-r2115.pdf).
+- **Aktueller Notensatz.** [EtuSchlopf-PDF r2126](schubert-d783-no15-p18-r2126.pdf).
 
 ### Chopin · Ballade Nr. 2 F-Dur op. 38, Andantino, Aufführung p01
 

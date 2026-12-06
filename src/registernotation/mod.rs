@@ -11,7 +11,7 @@ mod gemeinsamer_lesekurs;
 #[cfg(test)]
 pub(crate) use gemeinsamer_lesekurs::vergleiche_gebundene_lesekurse;
 pub(crate) use gemeinsamer_lesekurs::{
-    vergleiche_gebundene_lesekurse_mit_schreibsicht, JointLowerCourseCost,
+    vergleiche_gebundene_lesekurse_mit_schreibsicht, JointLowerCourseCost, JointLowerCourseMeasurement,
 };
 mod ottava_kontext;
 pub(crate) mod reader_policy;

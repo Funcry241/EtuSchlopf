@@ -7,10 +7,24 @@ mod tie_chain;
 
 pub(super) type StemEdit = (usize, usize, &'static str);
 
-#[derive(Clone, Copy, Eq, PartialEq)]
-enum Direction {
+#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+pub(crate) enum Direction {
     Up,
     Down,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct H3PrintGroup {
+    pub(crate) measure: usize,
+    pub(crate) staff: u8,
+    pub(crate) pitched_ordinals: Vec<usize>,
+    pub(crate) direction: Direction,
+    pub(crate) beamed: bool,
+}
+
+pub(super) struct H3StemProposal {
+    pub(super) edits: Vec<StemEdit>,
+    pub(super) groups: Vec<H3PrintGroup>,
 }
 
 impl Direction {
@@ -53,6 +67,7 @@ struct Attack<'a> {
     staff: usize,
     voice: &'a str,
     beam: Option<&'a str>,
+    beam_levels: Option<[Option<&'a str>; 8]>,
     flagged: bool,
     primary_only: bool,
     ordinary_beam_levels: Option<i64>,
@@ -561,6 +576,17 @@ fn collect_attacks<'a>(
             None if beams.next().is_some() => Some("unbound"),
             None => None,
         };
+        let beam_levels = node.children().filter(|n| n.has_tag_name("beam")).try_fold(
+            [None; 8],
+            |mut levels, beam| {
+                let level = beam.attribute("number").unwrap_or("1").parse::<usize>().ok()?;
+                let entry = levels.get_mut(level.checked_sub(1)?)?;
+                if entry.replace(beam.text()?.trim()).is_some() {
+                    return None;
+                }
+                Some(levels)
+            },
+        );
         let source = node.range();
         let note_type = field(node, "type");
         let head = Head {
@@ -608,6 +634,7 @@ fn collect_attacks<'a>(
                 staff,
                 voice,
                 beam,
+                beam_levels,
                 primary_only,
                 ordinary_beam_levels,
                 flagged: beam.is_none() && matches!(note_type,
@@ -910,6 +937,125 @@ fn isolated_direction(group: &Group<'_>) -> Option<Direction> {
         Some(Direction::Up)
     } else {
         None
+    }
+}
+
+fn complete_beam_levels(group: &Group<'_>) -> bool {
+    let mut open = [false; 8];
+    for attack in &group.attacks {
+        let Some(levels) = attack.beam_levels else { return false };
+        for (marker, pending) in levels.into_iter().zip(&mut open) {
+            match (marker, *pending) {
+                (Some("begin"), false) => *pending = true,
+                (Some("continue"), true) => {}
+                (Some("end"), true) => *pending = false,
+                (None | Some("forward hook" | "backward hook"), false) => {}
+                _ => return false,
+            }
+        }
+    }
+    !open.into_iter().any(|pending| pending)
+}
+
+fn unambiguous_tie_carry(measure: Node<'_, '_>, staff: usize) -> bool {
+    let Some(previous) = measure.prev_siblings().skip(1).find(|node| node.has_tag_name("measure"))
+    else {
+        return true;
+    };
+    let mut open = BTreeSet::new();
+    for note in previous.children().filter(|node| node.has_tag_name("note")) {
+        let lane = staff_index(field(note, "staff").unwrap_or("1"));
+        if lane.is_some_and(|lane| lane != staff) {
+            continue;
+        }
+        let Some(tie) = stem_ties(note) else { return false };
+        if tie.sides == TieSides::default() {
+            continue;
+        }
+        let Some(pitch) = child(note, "pitch") else { return false };
+        let key = (
+            field(note, "voice").unwrap_or("1"),
+            field(pitch, "step"),
+            field(pitch, "octave"),
+            tie.alteration,
+        );
+        if let Some(number) = tie.sides.stop {
+            open.remove(&(key, number));
+        }
+        if let Some(number) = tie.sides.start
+            && !open.insert((key, number))
+        {
+            return false;
+        }
+    }
+    open.is_empty()
+}
+
+fn isolated_h3_direction(
+    measure: Node<'_, '_>,
+    group: &Group<'_>,
+    relation: &Relation,
+    visible_voices: usize,
+    clear_tie_boundary: bool,
+    bound_ties: &BTreeSet<(usize, usize)>,
+) -> Option<Direction> {
+    if visible_voices != 1
+        || !clear_tie_boundary
+        || !relation.neighbors.is_empty()
+        || !group.writable()
+        || !complete_beam_levels(group)
+    {
+        return None;
+    }
+    let single_lane = measure.children().filter(|node| node.has_tag_name("note")).all(|note| {
+        let visible = note.attribute("print-object") != Some("no");
+        let pitched = child(note, "pitch").is_some();
+        let same_voice = field(note, "voice").unwrap_or("1") == group.voice();
+        match staff_index(field(note, "staff").unwrap_or("1")) {
+            Some(staff) if staff == group.staff() => {
+                if visible {
+                    same_voice
+                } else {
+                    !pitched
+                }
+            }
+            Some(_) => !same_voice || !(pitched || visible),
+            None => !pitched && !visible,
+        }
+    });
+    if !single_lane {
+        return None;
+    }
+    let mut low = i64::MAX;
+    let mut high = i64::MIN;
+    let mut above = 0;
+    let mut below = 0;
+    for attack in &group.attacks {
+        let mut positions = BTreeSet::new();
+        for head in &attack.heads {
+            if !head.ordinary_stem
+                || head.ties?.sides != TieSides::default()
+                || bound_ties.contains(&head.source)
+                // A shared staff position does not identify the number of printed heads.
+                || !positions.insert(head.distance)
+            {
+                return None;
+            }
+            low = low.min(head.distance);
+            high = high.max(head.distance);
+            above += usize::from(head.distance > 0);
+            below += usize::from(head.distance < 0);
+        }
+    }
+    use std::cmp::Ordering::{Equal, Greater, Less};
+    match (i128::from(low) + i128::from(high)).cmp(&0) {
+        Greater => Some(Direction::Down),
+        Less => Some(Direction::Up),
+        Equal => match above.cmp(&below) {
+            Greater => Some(Direction::Down),
+            Less => Some(Direction::Up),
+            Equal => None,
+        },
     }
 }
 
@@ -1557,7 +1703,7 @@ fn measure_edits(
 }
 
 pub(super) fn plan_master_stem_directions(xml: &str, allow_direct_master: bool) -> Vec<StemEdit> {
-    plan_stem_directions(xml, |measure, groups, _| {
+    plan_stem_directions(xml, false, |_, measure, groups, _| {
         let mut edits = separate_flag_from_beam(groups, &[], true);
         if allow_direct_master {
             let voices = visible_voice_counts(measure);
@@ -1578,6 +1724,79 @@ pub(super) fn plan_master_stem_directions(xml: &str, allow_direct_master: bool) 
     })
 }
 
+pub(super) fn plan_h3_stem_directions(
+    xml: &str,
+    authenticated_chains: &[Vec<std::ops::Range<usize>>],
+    incumbent: &[StemEdit],
+) -> Option<H3StemProposal> {
+    let bound_ties = authenticated_chains.iter().flatten()
+        .map(|range| (range.start, range.end)).collect();
+    let established: BTreeMap<_, _> = incumbent.iter().map(|&edit| (edit.0, edit)).collect();
+    let mut print_groups = Vec::new();
+    let mut unbound = false;
+    let mut edits = plan_stem_directions(xml, true, |ordinal, measure, groups, _| {
+        let voices = visible_voice_counts(measure);
+        let clear_boundary = [unambiguous_tie_carry(measure, 0), unambiguous_tie_carry(measure, 1)];
+        // The PDF reader counts all serialized pitched notes before selecting the
+        // visible, stem-bearing chord anchors used as occurrence keys.
+        let ordinals: BTreeMap<_, _> = measure.children()
+            .filter(|note| note.has_tag_name("note") && child(*note, "pitch").is_some())
+            .enumerate().map(|(index, note)| (note.range().start, index)).collect();
+        let mut edits = Vec::new();
+        for (group, relation) in groups.iter().zip(compare_groups(groups)) {
+            let staff = group.staff();
+            let Some(direction) = isolated_h3_direction(
+                measure, group, &relation, voices[staff], clear_boundary[staff], &bound_ties,
+            ) else { continue };
+            // A beamed line crossing the middle needs a clearance and phrasing
+            // comparison beyond the present direction and beam readback.
+            if group.attacks[0].beam.is_some() {
+                let mut heads = group.attacks.iter().flat_map(|attack| &attack.heads);
+                if heads.clone().any(|head| head.distance < 0)
+                    && heads.any(|head| head.distance > 0)
+                {
+                    continue;
+                }
+            }
+            let target = direction.xml();
+            let mut changes = Vec::new();
+            let mut conflict = false;
+            for head in group.attacks.iter().flat_map(|attack| &attack.heads) {
+                let Some((start, end, original)) = head.stem else { unbound = true; break };
+                if let Some(&(_, incumbent_end, incumbent_direction)) = established.get(&start) {
+                    if incumbent_end != end || incumbent_direction != target {
+                        conflict = true;
+                        break;
+                    }
+                } else if original != target {
+                    changes.push((start, end, target));
+                }
+            }
+            if conflict || changes.is_empty() {
+                continue;
+            }
+            let Some(pitched_ordinals) = group.attacks.iter().map(|attack| {
+                ordinals.get(&attack.heads.first()?.source.0).copied()
+            }).collect::<Option<Vec<_>>>() else { unbound = true; break };
+            print_groups.push(H3PrintGroup {
+                measure: ordinal,
+                staff: [1, 2][staff],
+                pitched_ordinals,
+                direction,
+                beamed: group.attacks[0].beam.is_some(),
+            });
+            edits.extend(changes);
+        }
+        edits
+    });
+    if unbound || edits.is_empty() {
+        return None;
+    }
+    edits.extend_from_slice(incumbent);
+    edits.sort_unstable_by_key(|edit| edit.0);
+    Some(H3StemProposal { edits, groups: print_groups })
+}
+
 pub(super) fn plan_final_stem_directions(
     xml: &str,
     authenticated_chains: &[Vec<std::ops::Range<usize>>],
@@ -1593,7 +1812,7 @@ fn plan_final_stem_directions_with_probe(
     let bound_ties = authenticated_chains.iter().flatten()
         .map(|range| (range.start, range.end)).collect();
     let mut simultaneous = Vec::default();
-    let established = plan_stem_directions(xml, |measure, groups, other_symbols| {
+    let established = plan_stem_directions(xml, false, |_, measure, groups, other_symbols| {
         measure_edits(measure, groups, other_symbols, &mut simultaneous, &bound_ties,
             |indices, decision| probe(measure, groups, indices, decision))
     });
@@ -1673,24 +1892,28 @@ pub(super) fn plan_productive_tied_stem_chains(
 
 fn plan_stem_directions(
     xml: &str,
-    mut decide: impl FnMut(Node<'_, '_>, &[Group<'_>], &[PositionedSymbol]) -> Vec<StemEdit>,
+    single_part_only: bool,
+    mut decide: impl FnMut(usize, Node<'_, '_>, &[Group<'_>], &[PositionedSymbol]) -> Vec<StemEdit>,
 ) -> Vec<StemEdit> {
     let Ok(document) = Document::parse(xml) else {
         return Vec::new();
     };
     let mut edits = Vec::new();
-    for part in document
+    let parts = document
         .root_element()
         .children()
-        .filter(|n| n.has_tag_name("part"))
-    {
+        .filter(|n| n.has_tag_name("part"));
+    if single_part_only && parts.clone().nth(1).is_some() {
+        return edits;
+    }
+    for part in parts {
         let mut context = PrintContext::default();
-        for measure in part.children().filter(|n| n.has_tag_name("measure")) {
+        for (index, measure) in part.children().filter(|n| n.has_tag_name("measure")).enumerate() {
             let print = context.for_measure(measure);
             if print.iter().any(Option::is_some)
                 && let Some(printed) = collect_attacks(xml, measure, print)
             {
-                edits.extend(decide(measure, &beam_groups(printed.attacks), &printed.other_symbols));
+                edits.extend(decide(index + 1, measure, &beam_groups(printed.attacks), &printed.other_symbols));
             }
         }
     }
@@ -2060,6 +2283,144 @@ mod tests {
             )),
         ] {
             assert!(plan_master_stem_directions(&input, true).is_empty(), "{input}");
+        }
+    }
+
+    fn h3_chord(staff_pitches: &[(&str, u8)], stem: &str) -> String {
+        let body = staff_pitches.iter().enumerate().map(|(index, (step, octave))| {
+            let chord = if index == 0 { "" } else { "<chord/>" };
+            format!("<note>{chord}<pitch><step>{step}</step><octave>{octave}</octave></pitch>\
+                <duration>8</duration><voice>1</voice><type>quarter</type><stem>{stem}</stem></note>")
+        }).collect::<String>();
+        score(&body)
+    }
+
+    fn preview_h3(source: &str) -> String {
+        super::super::project_final_stem_directions_with_h3(source, &[], |_, _, _| true).unwrap()
+            .map_or_else(|| source.to_owned(), |(output, receipt)| {
+                receipt.validate_preserving_transition::<super::super::NotationPolishPreservingMint>(source, &output).unwrap();
+                output
+            })
+    }
+
+    #[test]
+    fn h3_uses_the_farthest_head_then_the_majority_at_equal_extrema() {
+        for (pitches, source, expected) in [
+            (&[("F", 4), ("D", 5), ("C", 5)][..], "down", "up"),
+            (&[("G", 4), ("D", 5), ("C", 5)][..], "up", "down"),
+            (&[("G", 4), ("D", 5), ("B", 4)][..], "up", "up"),
+        ] {
+            let input = h3_chord(pitches, source);
+            let output = h3_chord(pitches, expected);
+            assert_eq!(preview_h3(&input), output);
+            let direct = super::super::project_master_stem_directions_with_h3(&input, true, |_, _, _| true).unwrap();
+            assert_eq!(direct.as_ref().map_or(input.as_str(), |(xml, _)| xml.as_str()), output);
+            assert!(plan_master_stem_directions(&input, false).is_empty());
+            assert_eq!(preview_h3(&output), output);
+        }
+    }
+
+    #[test]
+    fn h3_retains_the_incumbent_for_unresolved_physical_heads_and_second_voices() {
+        let single = h3_chord(&[("G", 4), ("D", 5), ("C", 5)], "up");
+        let rest = "<note><rest/><duration>8</duration><voice>2</voice><type>quarter</type></note>";
+        let hidden = "<note print-object=\"no\"><pitch><step>E</step><octave>4</octave></pitch>\
+            <duration>8</duration><voice>2</voice></note>";
+        for input in [
+            h3_chord(&[("G", 4), ("D", 5), ("C", 5), ("C", 5)], "up"),
+            single.replace("</measure>", &format!("{}{}", rest, "</measure>")),
+            single.replace("</measure>", &format!("{}{}", hidden, "</measure>")),
+        ] {
+            assert_eq!(preview_h3(&input), input);
+            assert!(super::super::project_master_stem_directions_with_h3(&input, true, |_, _, _| {
+                panic!("ineligible groups must not request proof")
+            }).unwrap().is_none());
+        }
+    }
+
+    #[test]
+    fn h3_decides_a_complete_beam_under_a_resolved_octave_course() {
+        let opening = "<direction><direction-type><octave-shift type=\"down\" size=\"8\"/></direction-type></direction>";
+        let closing = "<direction><direction-type><octave-shift type=\"stop\" size=\"8\"/></direction-type></direction>";
+        let beamed = |step, marker| note(step, 4, 1, "up", &format!("<beam>{marker}</beam>"))
+            .replace("<octave>5</octave>", "<octave>6</octave>")
+            .replace("<stem>", "<type>eighth</type><stem>");
+        let first = beamed("C", "begin");
+        let second = beamed("D", "end");
+        let input = score(&format!("{opening}{first}{second}{closing}"));
+        let output = input.replace("<stem>up</stem>", "<stem>down</stem>");
+        assert_eq!(preview_h3(&input), output);
+        let master = super::super::project_master_stem_directions_with_h3(&input, true, |before, after, groups| {
+            assert_eq!(before, input);
+            assert_eq!(after, output);
+            assert_eq!(groups, &[H3PrintGroup {
+                measure: 1, staff: 1, pitched_ordinals: vec![0, 1], direction: Direction::Down, beamed: true,
+            }]);
+            true
+        }).unwrap().unwrap();
+        assert_eq!(master.0, output);
+        assert!(super::super::project_master_stem_directions_with_h3(&input, false, |_, _, _| {
+            panic!("a Master that does not own the print must not request proof")
+        }).unwrap().is_none());
+        let partly_matching = input.replace(&second, &second.replace("<stem>up</stem>", "<stem>down</stem>"));
+        assert_eq!(super::super::project_final_stem_directions_with_h3(&partly_matching, &[], |_, after, groups| {
+            assert_eq!(after, output);
+            assert_eq!(groups[0].pitched_ordinals, [0, 1]);
+            true
+        }).unwrap().unwrap().0, output);
+        let incomplete = input.replace("<beam>end</beam>", "<beam>continue</beam>");
+        assert_eq!(preview_h3(&incomplete), incomplete);
+        let bad_second_level = input.replace("<beam>end</beam>", "<beam>end</beam><beam number=\"2\">end</beam>");
+        assert_eq!(preview_h3(&bad_second_level), bad_second_level);
+    }
+
+    #[test]
+    fn h3_leaves_a_beamed_line_crossing_the_middle_at_its_incumbent_direction() {
+        let lower = note("A", 4, 1, "up", "<beam>begin</beam>")
+            .replace("<octave>5</octave>", "<octave>4</octave>")
+            .replace("<stem>", "<type>eighth</type><stem>");
+        let higher = note("E", 4, 1, "up", "<beam>end</beam>")
+            .replace("<stem>", "<type>eighth</type><stem>");
+        let input = score(&format!("{lower}{higher}"));
+        let absent = |_: &str, _: &str, _: &[H3PrintGroup]| {
+            panic!("a crossing beam cannot be submitted for direction-only print evidence")
+        };
+        assert!(super::super::project_final_stem_directions_with_h3(&input, &[], absent)
+            .unwrap().is_none());
+        assert!(super::super::project_master_stem_directions_with_h3(&input, true, absent)
+            .unwrap().is_none());
+    }
+
+    #[test]
+    fn unproved_h3_preserves_the_whole_incumbent_and_proved_h3_selects_the_whole_proposal() {
+        let quarter = h2_quarter("D", 1, "up");
+        let incumbent_quarter = quarter.replace("<stem>up</stem>", "<stem>down</stem>");
+        let chord = h3_chord(&[("F", 4), ("D", 5), ("C", 5)], "down");
+        let (_, chord) = chord.split_once("</attributes>").unwrap();
+        let (chord, _) = chord.split_once("</measure>").unwrap();
+        let grace = "<note><grace/><pitch><step>A</step><octave>4</octave></pitch>\
+            <voice>2</voice><staff>2</staff></note>";
+        let input = score(&quarter).replace("</part>",
+            &format!("<measure number=\"independent-label\">{grace}{chord}</measure></part>"));
+        let incumbent = input.replace(&quarter, &incumbent_quarter);
+        let proposed = incumbent.replace(chord, &chord.replace("<stem>down</stem>", "<stem>up</stem>"));
+        let expected = [H3PrintGroup {
+            measure: 2, staff: 1, pitched_ordinals: vec![1], direction: Direction::Up, beamed: false,
+        }];
+        assert_eq!(preview(&input), incumbent);
+        for proved in [false, true] {
+            let proof = |before: &str, after: &str, groups: &[H3PrintGroup]| {
+                assert_eq!(before, incumbent);
+                assert_eq!(after, proposed);
+                assert_eq!(groups, &expected);
+                proved
+            };
+            let render = super::super::project_final_stem_directions_with_h3(&input, &[], proof).unwrap().unwrap();
+            let master = super::super::project_master_stem_directions_with_h3(&input, true, proof).unwrap().unwrap();
+            for (output, receipt) in [render, master] {
+                assert_eq!(output, if proved { &proposed } else { &incumbent }.as_str());
+                receipt.validate_preserving_transition::<super::super::NotationPolishPreservingMint>(&input, &output).unwrap();
+            }
         }
     }
 

@@ -45,6 +45,26 @@ nicht mit `--take` angewendet werden. Sein Inhalt gehört nur in den Git-Checkou
    auf GitHub prüfen. Vorhandene Dateien mit höherer GitHub-Suchpriorität dürfen
    die neuen `docs/`-Dateien nicht durch ältere Inhalte verdecken.
 
+## Notengalerie und Windows-Vorschau
+
+PDFs, bearbeitbare Druckquellen, Vorschaubilder und SHA-256-Prüfsummen für die
+Galerie stammen aus demselben angenommenen Windows-Export. Die erwartete
+Seitenzahl ergibt sich aus den belegten PDFs. Verweise auf ältere öffentliche
+Prüfbelege zeigen auf den jeweiligen Release-Tag oder einen festen Commit.
+
+Für die Windows-Vorschau dokumentiert `inventory_sha256` die Prüfsumme des
+nativ angenommenen Quellbestands. `build_inventory_sha256` bindet die für
+den öffentlichen Engine-Bau geprüften Eingaben. Der Workflow verifiziert
+diesen Stand und baut direkt im öffentlichen Git-Checkout.
+[Windows-Prüfnachweis](../evidence/r2126/README.md)
+
+Vor dem Wechsel der README-Downloadlinks prüfen wir die veröffentlichte EXE,
+das Beispiel-ZIP, die Prüfsummenliste und den Prüfnachweis-JSON. Die EXE muss in
+einer Windows-Startprobe mit WAV und einer weiteren mit MIDI allein jeweils ein
+PDF liefern. Beide Einstiege zeigen danach auf denselben Release-Tag. Die
+Galerie verlinkt Hörbeispiele bei den jeweiligen Notenbildern und führt dort
+die Rechteangaben.
+
 ## Grenzen der Kontaktwege
 
 Issues sind öffentlich. GitHubs private Sicherheitsmeldungen sind ausschließlich

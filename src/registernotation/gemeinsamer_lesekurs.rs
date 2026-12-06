@@ -13,19 +13,25 @@ pub(crate) struct JointLowerCourseCost {
 }
 
 
+/// A comparison bound is not a measured cost or a proof that a course is unavailable.
+#[derive(Clone, Debug)]
+pub(crate) enum JointLowerCourseMeasurement {
+    Measured(BTreeMap<String, JointLowerCourseCost>),
+    CannotImprove { part: String, total: i64 },
+}
 
 #[cfg(test)]
 pub(crate) fn vergleiche_gebundene_lesekurse(
     xml: &str,
     evaluate: impl Fn(&RegisternotationsSichtmaterialisierungsauftrag) -> Option<BTreeMap<String, JointLowerCourseCost>>,
 ) -> Result<(), String> {
-    vergleiche_gebundene_lesekurse_mit_schreibsicht(xml, xml, evaluate)
+    vergleiche_gebundene_lesekurse_mit_schreibsicht(xml, xml, |proposal, _| evaluate(proposal))
 }
 
 pub(crate) fn vergleiche_gebundene_lesekurse_mit_schreibsicht(
     xml: &str,
     written_geometry: &str,
-    evaluate: impl Fn(&RegisternotationsSichtmaterialisierungsauftrag) -> Option<BTreeMap<String, JointLowerCourseCost>>,
+    evaluate: impl Fn(&RegisternotationsSichtmaterialisierungsauftrag, Option<(&str, i64)>) -> Option<BTreeMap<String, JointLowerCourseCost>>,
 ) -> Result<(), String> {
     let original = sitzung().lock().unwrap_or_else(|e| e.into_inner()).clone();
     if original.eigener_eingang.as_deref() != Some(xml) || original.materialisierung.is_some() {
@@ -62,7 +68,7 @@ pub(crate) fn vergleiche_gebundene_lesekurse_mit_schreibsicht(
     let parts = proof.plaene.iter().filter(|p| p.system.trim() == "2")
         .map(|p| p.teil.clone()).collect::<BTreeSet<_>>();
     for part in parts {
-        let Some(baseline) = evaluate(&sichtauftrag_fuer_beweis(&proof, materialisierungsauftrag_fuer_beweis(&proof)?)?).and_then(|costs| costs.get(&part).cloned()) else {
+        let Some(baseline) = evaluate(&sichtauftrag_fuer_beweis(&proof, materialisierungsauftrag_fuer_beweis(&proof)?)?, None).and_then(|costs| costs.get(&part).cloned()) else {
             rows.push(format!("JointReadingOwner: PartHex {}; Status UNKNOWN; CompleteCourseUnavailable; MusicalDecision none.", hex(part.as_bytes())));
             continue;
         };
@@ -82,7 +88,7 @@ pub(crate) fn vergleiche_gebundene_lesekurse_mit_schreibsicht(
                     candidate.plaene = candidate.plaene.into_iter().enumerate()
                         .filter(|(i, _)| !remove.contains(i)).map(|(_, p)| p).collect();
                     candidate.plan_fingerabdruck = plan_fingerabdruck(&candidate.plaene);
-                    let Some(cost) = evaluate(&sichtauftrag_fuer_beweis(&candidate, materialisierungsauftrag_fuer_beweis(&candidate)?)?).and_then(|costs| costs.get(&part).cloned()) else { continue; };
+                    let Some(cost) = evaluate(&sichtauftrag_fuer_beweis(&candidate, materialisierungsauftrag_fuer_beweis(&candidate)?)?, Some((&part, current.total))).and_then(|costs| costs.get(&part).cloned()) else { continue; };
                     if cost.objects != current.objects || cost.total >= current.total
                         || cost.transitions + cost.octave_changes >= current.transitions + current.octave_changes { continue; }
                     if best.as_ref().is_none_or(|(_, previous, count)|

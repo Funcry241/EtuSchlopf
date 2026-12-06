@@ -164,11 +164,45 @@ fn actual_received_note_refusal_exposes_bytes_without_replacing_its_origin() {
     let foreign = original.replace("<staff>1</staff>", "<staff>2</staff>");
     assert_ne!(foreign, original);
     let refusal = received.measure(&foreign, 0, 384).err().expect("foreign note must remain refused").to_string();
+    let inputs = arrangement_measure_inputs(&xml, Some(&seed), Some(&received));
+    assert_eq!(received.indexed_measure(&foreign, &inputs[0]).err().unwrap().to_string(), refusal);
     assert!(refusal.starts_with("Physical course continuation moved or changed support:"));
     assert!(refusal.contains("exact_note=false; observation_only=true;"));
     assert!(refusal.contains("expected_sha256=") && refusal.contains("observed_context_hex="));
     received.validate_binding(&xml).unwrap();
     received.measure(original, 0, 384).unwrap();
+}
+
+#[test]
+fn measure_index_inherits_metric_and_respects_the_physical_extent() {
+    let xml = r#"<part><measure implicit="yes"><attributes><divisions>24</divisions>
+        <time><beats>3</beats><beat-type>4</beat-type></time></attributes>
+        <note><rest/><duration>12</duration><voice>1</voice><staff>1</staff></note></measure>
+        <measure></measure><measure><attributes><time><beats>2</beats><beat-type>4</beat-type>
+        </time></attributes></measure><measure></measure></part>"#;
+    let inputs = arrangement_measure_inputs(xml, None, None);
+    let ranges = inputs.iter().map(|m| m.interval.clone()).collect::<Vec<_>>();
+    assert_eq!(ranges, [0..12, 12..84, 84..132, 132..180]);
+}
+
+#[test]
+fn measure_index_assigns_boundary_notes_and_preserves_physical_order() {
+    use crate::midi_seed::rhythmic_course_creation_tests::arrangement_source_lengths_fixture;
+    let (xml, seed) = arrangement_source_lengths_fixture(&[
+        (1, 0, 96, 1, 72), (2, 0, 96, 1, 76), (3, 96, 96, 1, 74),
+        (4, 0, 384, 2, 48), (5, 384, 96, 1, 76),
+    ], 3);
+    let received = ArrangementRhythmicCourses::receive(&seed, &xml).unwrap();
+    let inputs = arrangement_measure_inputs(&xml, Some(&seed), Some(&received));
+    assert!(received.occurrences.windows(2).any(|p| p[0].interval.start > p[1].interval.start));
+    assert!(received.occurrences.windows(2).any(|p| p[0].interval.start == p[1].interval.start));
+    assert!(inputs[1].occurrences.iter().any(|&i| received.occurrences[i].source == Some(5)));
+    for (i, input) in inputs.iter().enumerate() {
+        let text = &xml[input.span.start..input.span.end];
+        let old = received.measure(text, i as i64 * 384, 384).unwrap();
+        let new = received.indexed_measure(text, input).unwrap();
+        assert!(old.incoming.iter().map(|o| o.creation).eq(new.incoming.iter().map(|o| o.creation)));
+    }
 }
 
 #[test]
@@ -197,11 +231,14 @@ fn single_target_trials_reuse_only_received_roots_and_keep_the_full_arrangement(
         let foreign = arrange_piano_musicxml_with_profile(&separate_input, cached_trial);
         assert_eq!(foreign.xml, expected.xml);
         assert!(reuse.received.get().is_none());
+        assert!(reuse.measure_inputs.get().is_none());
         let first = arrange_piano_musicxml_with_profile(&xml, cached_trial);
         let received = reuse.received.get().expect("exact input custody received");
+        let inputs = reuse.measure_inputs.get().expect("exact input measures indexed");
         assert_eq!(reuse.hits(), 0);
         let second = arrange_piano_musicxml_with_profile(&xml, cached_trial);
         assert!(std::ptr::eq(received, reuse.received.get().unwrap()));
+        assert!(std::ptr::eq(inputs, reuse.measure_inputs.get().unwrap()));
         assert_eq!(reuse.hits(), reuse.measures.borrow().len());
         assert!(reuse.measures.borrow().contains_key(&2));
         assert!(!reuse.measures.borrow().contains_key(&3));

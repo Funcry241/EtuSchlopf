@@ -304,7 +304,7 @@ const _: () = assert!(DESTRUCTIVE_TRANSFORMATION_SURFACE_BASELINE_V1_FNV1A64 == 
 const _: () = assert!(THIRTY_SURFACE_BATCH_SCAN_FNV1A64 == 0xf7cb74bb1ed893ec);
 const _: () = assert!(KODEX_GATE_CORE_OWNERSHIP_FNV1A64 == 0xa928770e3293682a);
 const _: () = assert!(TAKE_BOOTSTRAP_FNV1A64 == 0x27b08e1c9eee388c);
-const _: () = assert!(LAUNCHER_FNV1A64 == 0x16f88aa7d62d0416);
+const _: () = assert!(LAUNCHER_FNV1A64 == 0x573a569020e02e20);
 const _: () = assert!(LAUNCHER_ASSISTANT_EXPORT_FNV1A64 == 0xe40c03ac61d100e3);
 const _: () = assert!(LAUNCHER_INVENTORY_EXPORT_FNV1A64 == 0x57e121ec614b372e);
 const _: () = assert!(PUBLIC_ARTIFACT_RECOVERY_FNV1A64 == 0xe43e7b5445de988b);

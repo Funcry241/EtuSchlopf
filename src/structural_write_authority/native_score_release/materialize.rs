@@ -92,7 +92,7 @@ struct Edit {
     replacement: String,
 }
 
-fn parse_xml(xml: &str) -> Result<Document<'_>, String> {
+pub(super) fn parse_xml(xml: &str) -> Result<Document<'_>, String> {
     // The pinned stock MusicXML exporter writes this external declaration. It
     // needs no external data. Other declarations are left to the strict parser.
     let allow_dtd = xml.matches("<!DOCTYPE").count() == 1 && xml.contains(PARTWISE_DOCTYPE);
@@ -980,49 +980,65 @@ fn tempo_edits(
     Ok(edits)
 }
 
-/// Writes only the native bridge. Its successful output is still a proposal
-/// until the caller has checked stock direct vs native A/A and all print gates.
-pub(super) fn materialize(
-    marked_source_xml: &str,
-    marked_import_mscx: &str,
-    native_mscx: &str,
-    direct_layout_xml: &str,
-    reopened_layout_xml: &str,
-    effective_style_mss: &str,
-    tempo_offsets: &[TempoOffset],
-) -> Result<String, String> {
-    let source = parse_xml(marked_source_xml)?;
-    let marked_import = parse_xml(marked_import_mscx)?;
-    let native_doc = parse_xml(native_mscx)?;
-    let native_score = native_score(&native_doc)?;
-    let marked = native_chords(self::native_score(&marked_import)?)?;
-    let native = native_chords(native_score)?;
-    let part = one_part(&source)?;
-    let timing = timed_part(part)?;
-    let authored = bind_stems(&read_authored_markers(part, &timing)?, &marked, &timing)?;
-    let direct = layout_part(&parse_xml(direct_layout_xml)?)?;
-    let reopened = layout_part(&parse_xml(reopened_layout_xml)?)?;
-    let mut edits = plan_stem_edits(&marked, &native, &authored, &direct, &reopened)?;
-    edits.extend(tempo_edits(native_score, native_mscx, tempo_offsets)?);
-    let style = embedded_style(&source, effective_style_mss)?;
-    let range = if let Some(existing) = child(native_score, "Style") {
-        existing.range()
-    } else {
-        let insertion = native_score
-            .children()
-            .find(Node::is_element)
-            .ok_or("empty native score")?
-            .range()
-            .start;
-        insertion..insertion
-    };
-    edits.push(Edit {
-        range,
-        replacement: style,
-    });
-    let output = edits_applied(native_mscx, edits)?;
-    parse_xml(&output)?;
-    Ok(output)
+/// The chord maps borrow the exact plain and marked imports used to prove custody.
+/// Layout exports are only needed after this binding succeeds.
+pub(super) struct BoundNativeImport<'a, 'input> {
+    source: &'a Document<'input>,
+    score: Node<'a, 'input>,
+    marked: BTreeMap<ChordKey, Node<'a, 'input>>,
+    native: BTreeMap<ChordKey, Node<'a, 'input>>,
+    authored: BTreeMap<ChordKey, Direction>,
+}
+
+impl<'a, 'input> BoundNativeImport<'a, 'input> {
+    pub(super) fn bind(
+        source: &'a Document<'input>,
+        marked_import: &'a Document<'input>,
+        native_doc: &'a Document<'input>,
+    ) -> Result<Self, String> {
+        let score = native_score(native_doc)?;
+        let marked = native_chords(native_score(marked_import)?)?;
+        let native = native_chords(score)?;
+        let part = one_part(source)?;
+        let timing = timed_part(part)?;
+        let authored = bind_stems(&read_authored_markers(part, &timing)?, &marked, &timing)?;
+        Ok(Self { source, score, marked, native, authored })
+    }
+
+    /// Writes only the native bridge. The caller still checks the direct and
+    /// reopened print geometry and all final print gates.
+    pub(super) fn materialize(
+        &self,
+        direct_layout_xml: &str,
+        reopened_layout_xml: &str,
+        effective_style_mss: &str,
+        tempo_offsets: &[TempoOffset],
+    ) -> Result<String, String> {
+        let direct = layout_part(&parse_xml(direct_layout_xml)?)?;
+        let reopened = layout_part(&parse_xml(reopened_layout_xml)?)?;
+        let mut edits = plan_stem_edits(&self.marked, &self.native, &self.authored, &direct, &reopened)?;
+        let native_mscx = self.score.document().input_text();
+        edits.extend(tempo_edits(self.score, native_mscx, tempo_offsets)?);
+        let style = embedded_style(self.source, effective_style_mss)?;
+        let range = if let Some(existing) = child(self.score, "Style") {
+            existing.range()
+        } else {
+            let insertion = self.score
+                .children()
+                .find(Node::is_element)
+                .ok_or("empty native score")?
+                .range()
+                .start;
+            insertion..insertion
+        };
+        edits.push(Edit {
+            range,
+            replacement: style,
+        });
+        let output = edits_applied(native_mscx, edits)?;
+        parse_xml(&output)?;
+        Ok(output)
+    }
 }
 
 #[cfg(test)]
@@ -1079,14 +1095,8 @@ mod tests {
     ) -> Result<BTreeMap<ChordKey, Direction>, String> {
         let source = mark_stems(source)?;
         let doc = parse_xml(&source)?;
-        let part = one_part(&doc)?;
-        let timing = timed_part(part)?;
         let native_doc = parse_xml(native)?;
-        bind_stems(
-            &read_authored_markers(part, &timing)?,
-            &native_chords(native_score(&native_doc)?)?,
-            &timing,
-        )
+        Ok(BoundNativeImport::bind(&doc, &native_doc, &native_doc)?.authored)
     }
 
     #[test]
@@ -1105,6 +1115,24 @@ mod tests {
     }
 
     #[test]
+    fn bound_import_still_checks_the_reopened_layout_before_applying_the_stem() {
+        let source = musicxml(&format!("<measure>{}</measure>", note("up", "C", "", "")));
+        let marked_source = mark_stems(&source).unwrap();
+        let plain = stock_xml("<Chord><durationType>quarter</durationType><Note><pitch>84</pitch></Note></Chord>");
+        let marked = plain.replace("</pitch>", r#"</pitch><color r="113" g="0" b="0"/>"#);
+        let source_doc = parse_xml(&marked_source).unwrap();
+        let marked_doc = parse_xml(&marked).unwrap();
+        let plain_doc = parse_xml(&plain).unwrap();
+        let import = BoundNativeImport::bind(&source_doc, &marked_doc, &plain_doc).unwrap();
+        let style = "<museScore><Style/></museScore>";
+        let expected = plain.replace("<Staff", "<Style/><Staff")
+            .replace("<Note>", "<StemDirection>up</StemDirection><Note>");
+        assert_eq!(import.materialize(&source, &source, style, &[]).unwrap(), expected);
+        let wrong_pitch = source.replace("<step>C</step>", "<step>D</step>");
+        assert!(import.materialize(&source, &wrong_pitch, style, &[]).is_err());
+    }
+
+    #[test]
     fn missing_hidden_marker_needs_a_visible_bound_carrier_in_its_own_chord() {
         let head = note("up", "C", "", "");
         let hidden = note("up", "E", "<chord/>", r#" print-object="no""#);
@@ -1113,7 +1141,10 @@ mod tests {
             r#"<Chord><durationType>quarter</durationType><Note><pitch>84</pitch><color r="113" g="0" b="0"/></Note></Chord>"#,
         );
         assert_eq!(bind_test_stems(&source, &native).unwrap().len(), 1);
-        assert!(bind_test_stems(&source.replace(" print-object=\"no\"", ""), &native).is_err());
+        assert_eq!(
+            bind_test_stems(&source.replace(" print-object=\"no\"", ""), &native).unwrap_err(),
+            "stock import retained 1/2 authored stem markers; 1 without chord custody"
+        );
         assert!(bind_test_stems(&source.replace("<chord/>", ""), &native).is_err());
         assert!(
             bind_test_stems(

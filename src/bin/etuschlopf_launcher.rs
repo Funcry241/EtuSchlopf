@@ -91,7 +91,7 @@ const TAKE_ATTEMPT_EVIDENCE_WRITER_OWNER_FILE: &str = "WRITER_OWNER_PID.txt";
 const STRICT_TEST_VALIDATION_RECEIPT: &str =
     "target/etuschlopf_strict_test_validation.receipt";
 const STRICT_TEST_VALIDATION_CONTRACT: &str =
-    "cargo-test-locked-profile-strict-all-targets-no-fail-fast-opt0-build-override-opt1-repository-observation-v4";
+    "cargo-test-locked-profile-strict-all-targets-no-fail-fast-opt0-build-override-opt1-repository-observation-windows-no-incremental-v5";
 const STRICT_CLIPPY_VALIDATION_RECEIPT: &str =
     "target/etuschlopf_strict_clippy_validation.receipt";
 const STRICT_CLIPPY_VALIDATION_CONTRACT: &str =
@@ -2297,7 +2297,7 @@ fn run_integrated_launcher_tests(
             heartbeat: "Tests",
             completion_summary: CompletionSummary::CargoTestCounts,
         },
-        ProcessEnvMode::NormalCargoTarget,
+        ProcessEnvMode::StrictTestCargo,
     )?;
     let authoritative_timing_report = prewarm_timing_report.is_none().then(|| {
         fs::read_to_string(&strict_test_log).ok()
@@ -2370,6 +2370,16 @@ fn strict_test_cargo_args(cargo_jobs: usize) -> Vec<String> {
     ]
 }
 
+fn configure_launcher_cargo(command: &mut Command, mode: &ProcessEnvMode, windows: bool) {
+    command
+        .env_remove("CARGO_TARGET_DIR")
+        .env("CARGO_PROFILE_STRICT_BUILD_OVERRIDE_OPT_LEVEL", "1");
+    if windows && matches!(mode, ProcessEnvMode::StrictTestCargo) {
+        // The Windows compiler can abort while decoding a prior strict-test dep graph.
+        command.env("CARGO_INCREMENTAL", "0");
+    }
+}
+
 const STRICT_TEST_PREWARM_LOG: &str = "target/etuschlopf_logs/strict_test_prewarm.log";
 const STRICT_TEST_BUILD_TIMING: &str =
     "target/etuschlopf_logs/strict-test-build-timing.html";
@@ -2434,10 +2444,10 @@ impl StrictTestPrewarm {
         let mut args = strict_test_cargo_args(jobs);
         args.extend(["--no-run", "--timings", "--color", "never"].map(str::to_string));
         let started = Instant::now();
-        let child = Command::new("cargo")
+        let mut command = Command::new("cargo");
+        configure_launcher_cargo(&mut command, &ProcessEnvMode::StrictTestCargo, cfg!(windows));
+        let child = command
             .args(&args)
-            .env_remove("CARGO_TARGET_DIR")
-            .env("CARGO_PROFILE_STRICT_BUILD_OVERRIDE_OPT_LEVEL", "1")
             .stdin(Stdio::null())
             .stdout(Stdio::from(log))
             .stderr(Stdio::from(log_err))
@@ -3806,6 +3816,7 @@ fn invoke_logged_observed_target(
 enum ProcessEnvMode {
     Inherit,
     NormalCargoTarget,
+    StrictTestCargo,
     ObservedTarget(observation::ObservationSessionContext),
 }
 
@@ -3908,9 +3919,19 @@ fn invoke_logged_program_with_env(
         completion_summary,
     } = spec;
     append_command_header(log_path, header, exe, args)?;
-    if matches!(env_mode, ProcessEnvMode::NormalCargoTarget) {
-        writeln!(OpenOptions::new().create(true).append(true).open(log_path)?,
-            "CargoHostBuildProfile: strict.build-override.opt-level=1; gates unchanged")?;
+    let cargo_process = matches!(
+        &env_mode,
+        ProcessEnvMode::NormalCargoTarget | ProcessEnvMode::StrictTestCargo
+    );
+    if cargo_process {
+        let mut log = OpenOptions::new().create(true).append(true).open(log_path)?;
+        writeln!(
+            log,
+            "CargoHostBuildProfile: strict.build-override.opt-level=1; gates unchanged"
+        )?;
+        if cfg!(windows) && matches!(&env_mode, ProcessEnvMode::StrictTestCargo) {
+            writeln!(log, "StrictTestCargoIncremental: 0 (Windows)")?;
+        }
     }
     let stdout_file = OpenOptions::new().create(true).append(true).open(log_path)?;
     let stderr_file = stdout_file.try_clone()?;
@@ -3921,14 +3942,8 @@ fn invoke_logged_program_with_env(
         .stdout(Stdio::from(stdout_file))
         .stderr(Stdio::from(stderr_file));
     match &env_mode {
-        ProcessEnvMode::NormalCargoTarget => {
-            // run.cmd verwendet fuer beide kleinen Bootstrap-Binaries ein gemeinsames
-            // --target-dir. Die eigentlichen Cargo-Builds des Werkzeugs muessen weiter
-            // das normale target/ nutzen, sonst zeigt target_exe_for_profile() falsch.
-            // Ein geerbtes CARGO_TARGET_DIR wird deshalb weiterhin entfernt.
-            command.env_remove("CARGO_TARGET_DIR");
-            // Optimize host build scripts and proc macros; productive/test profiles stay unchanged.
-            command.env("CARGO_PROFILE_STRICT_BUILD_OVERRIDE_OPT_LEVEL", "1");
+        ProcessEnvMode::NormalCargoTarget | ProcessEnvMode::StrictTestCargo => {
+            configure_launcher_cargo(&mut command, &env_mode, cfg!(windows));
         }
         ProcessEnvMode::ObservedTarget(context) => {
             bind_runtime_producer_environment(&mut command, exe, &launcher.version);
@@ -3962,8 +3977,7 @@ fn invoke_logged_program_with_env(
         .get(header)
         .copied();
     // Start before spawning, so old shared-log commands cannot supply this hint.
-    let mut cargo_activity = (matches!(&env_mode, ProcessEnvMode::NormalCargoTarget)
-        && launcher.stdout_progress_mode() == ProgressMode::Inline)
+    let mut cargo_activity = (cargo_process && launcher.stdout_progress_mode() == ProgressMode::Inline)
         .then(|| console_cargo_activity::CargoActivityReader::starting_at_current_end(log_path));
     let spawn_started = Instant::now();
     let mut child = command.spawn()?;
@@ -4373,7 +4387,7 @@ fn append_run_diagnostic(state: &RunState, run_mode: &str) -> AppResult<()> {
     )?;
     writeln!(
         file,
-        "StrictPolicy: Strict is the unconditional public baseline: project, corpus and visual-preflight execution default to ValidationPlan::Strict even without --strict. Every normal run requires the exact cargo clippy --locked --profile strict --jobs {} --color never blocking correctness/suspicious/perf contract. A prior clean Clippy invocation may satisfy that contract only through an exact derived receipt bound to current source signature, rustc identity, cargo identity, clippy identity and the immutable Clippy-contract id; receipts are written only for zero-warning successful Clippy runs, and any mismatch, unreadable receipt or non-clean prior run executes current Clippy again. The productive build profile is {}, cargo build uses --locked --bin etuschlopf --jobs {}, and every normal project/corpus run requires the exact cargo --config profile.strict.package.etuschlopf.opt-level=0 test --locked --profile strict --all-targets --no-fail-fast validation contract. A prior successful invocation may satisfy that test contract only through an exact derived receipt bound to current source signature, strict executable FNV, rustc identity, cargo identity, the complete managed repository plus existing test-target input scope and the immutable test-contract id; any mismatch or unreadable receipt runs the full test command again. Only EtuSchlopf test-target codegen changes, while the productive strict/opt3 build remains separate; no-fail-fast erweitert nur die Fehlerinventur, jeder Testfehler bleibt blockierend. --strict remains only an idempotent backwards-compatible marker; no separate Clippy CLI switch is required.",
+        "StrictPolicy: Strict is the unconditional public baseline: project, corpus and visual-preflight execution default to ValidationPlan::Strict even without --strict. Every normal run requires the exact cargo clippy --locked --profile strict --jobs {} --color never blocking correctness/suspicious/perf contract. A prior clean Clippy invocation may satisfy that contract only through an exact derived receipt bound to current source signature, rustc identity, cargo identity, clippy identity and the immutable Clippy-contract id; receipts are written only for zero-warning successful Clippy runs, and any mismatch, unreadable receipt or non-clean prior run executes current Clippy again. The productive build profile is {}, cargo build uses --locked --bin etuschlopf --jobs {}, and every normal project/corpus run requires the exact cargo --config profile.strict.package.etuschlopf.opt-level=0 test --locked --profile strict --all-targets --no-fail-fast validation contract. A prior successful invocation may satisfy that test contract only through an exact derived receipt bound to current source signature, strict executable FNV, rustc identity, cargo identity, the complete managed repository plus existing test-target input scope and the immutable test-contract id; any mismatch or unreadable receipt runs the full test command again. The Windows test prewarm and authoritative test commands both disable incremental compilation. The productive strict/opt3 build remains separate; no-fail-fast erweitert nur die Fehlerinventur, jeder Testfehler bleibt blockierend. --strict remains only an idempotent backwards-compatible marker; no separate Clippy CLI switch is required.",
         state.thread_plan.cargo_jobs, state.build_outcome.profile().as_str(), state.thread_plan.cargo_jobs
     )?;
     writeln!(
@@ -4395,7 +4409,7 @@ fn append_run_diagnostic(state: &RunState, run_mode: &str) -> AppResult<()> {
     )?;
     writeln!(
         file,
-        "TempCleanupPolicy: stale OS temp dirs and old Rust-launcher bootstrap targets are cleaned by the Rust launcher; active bootstrap target is skipped until a later run. BuildCacheHygiene retains productive target/strict and target/bc Cargo caches, including their incremental state; run.cmd sets CARGO_INCREMENTAL=1. Cleanup removes only the retired target/etuschlopf_bootstrap_cache root and fingerprinted stale target/debug, target/release and root-level debug directories, while protecting active executables and current project output files. Retained Cargo artifacts are derived cache, never build-reuse or validation authority. RootHygiene keeps Cargo/run/src/docs/tools/target plus WAV/MIDI inputs and current standard outputs; stale root ZIP/log/temp/output residue and legacy assistant README/manifest root docs are removed."
+        "TempCleanupPolicy: stale OS temp dirs and old Rust-launcher bootstrap targets are cleaned by the Rust launcher; active bootstrap target is skipped until a later run. BuildCacheHygiene retains productive target/strict and target/bc Cargo caches, including their incremental state. run.cmd sets CARGO_INCREMENTAL=1. The Windows strict-test prewarm and authoritative test commands set CARGO_INCREMENTAL=0 for their child processes. Cleanup removes only the retired target/etuschlopf_bootstrap_cache root and fingerprinted stale target/debug, target/release and root-level debug directories, while protecting active executables and current project output files. Retained Cargo artifacts are derived cache, never build-reuse or validation authority. RootHygiene keeps Cargo/run/src/docs/tools/target plus WAV/MIDI inputs and current standard outputs; stale root ZIP/log/temp/output residue and legacy assistant README/manifest root docs are removed."
     )?;
     writeln!(
         file,
@@ -6302,6 +6316,31 @@ PdfSource: adopted nein; label MusicXML.
         let authoritative = crate::strict_test_cargo_args(19);
         let jobs = authoritative.iter().position(|arg| arg == "--jobs").unwrap();
         assert_eq!(authoritative[jobs + 1], "19");
+    }
+
+    #[test]
+    fn strict_test_cargo_disables_incremental_only_for_windows() {
+        use std::{collections::BTreeMap, ffi::OsStr, process::Command};
+        use super::ProcessEnvMode::{NormalCargoTarget, StrictTestCargo};
+
+        for (mode, windows, incremental) in [
+            (StrictTestCargo, true, Some("0")),
+            (StrictTestCargo, false, None),
+            (NormalCargoTarget, true, None),
+        ] {
+            let mut command = Command::new("cargo");
+            crate::configure_launcher_cargo(&mut command, &mode, windows);
+            let env = command.get_envs().collect::<BTreeMap<_, _>>();
+            assert_eq!(env.get(OsStr::new("CARGO_TARGET_DIR")), Some(&None));
+            assert_eq!(
+                env.get(OsStr::new("CARGO_INCREMENTAL")).copied(),
+                incremental.map(|value| Some(OsStr::new(value))),
+            );
+            assert_eq!(
+                env.get(OsStr::new("CARGO_PROFILE_STRICT_BUILD_OVERRIDE_OPT_LEVEL")),
+                Some(&Some(OsStr::new("1"))),
+            );
+        }
     }
 
     // Historical KodexNegativeCheck symbol retained intentionally: the protected invariant evolved
