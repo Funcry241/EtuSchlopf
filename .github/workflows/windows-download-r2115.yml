@@ -134,12 +134,14 @@ jobs:
           New-Item -ItemType Directory -Force -Path $leland | Out-Null
           $fontFiles = @{
             'Leland.otf' = 'cacca69cb750d851023d52a8e41d3373904aa82afc7247085f37d4ee6823506c'
-            'LelandText.otf' = '47f83d02ed3e89df2ee10a29e012bd6eb6b9a2fa291cfc20c640d147cf85ea94'
+            'LelandText.otf' = '929a932304431f2f72047c2052695435ad006925b172981e3b0a518c96a524a1'
             'leland_metadata.json' = '24b62d2eaf2f55447fd76eddc010997ea099ca2c694c9c3bf2be4f4698cb8ab4'
           }
           foreach ($name in $fontFiles.Keys) {
             $destination = Join-Path $leland $name
-            Invoke-WebRequest "https://raw.githubusercontent.com/MuseScoreFonts/Leland/v0.77/$name" -OutFile $destination
+            # The accepted r2115 PDFs use Leland 0.77 and LelandText 0.80.
+            $fontRevision = if ($name -eq 'LelandText.otf') { 'd91cf5d21045e2c294541676ad386b7ffb4ac881' } else { 'v0.77' }
+            Invoke-WebRequest "https://raw.githubusercontent.com/MuseScoreFonts/Leland/$fontRevision/$name" -OutFile $destination
             if ((Get-FileHash $destination -Algorithm SHA256).Hash.ToLowerInvariant() -ne $fontFiles[$name]) {
               throw "Leland reference asset checksum mismatch for $name"
             }
@@ -279,6 +281,8 @@ jobs:
               renderer = 'MuseScore Studio 4.7.5'
               p02_leland_version = '0.77'
               p02_leland_font_sha256 = (Get-FileHash (Join-Path $env:P02_MUSIC_FONTS 'Leland/Leland.otf') -Algorithm SHA256).Hash.ToLowerInvariant()
+              p02_leland_text_version = '0.80'
+              p02_leland_text_font_sha256 = (Get-FileHash (Join-Path $env:P02_MUSIC_FONTS 'Leland/LelandText.otf') -Algorithm SHA256).Hash.ToLowerInvariant()
               ms_gothic_font_sha256 = $env:P02_FONT_SHA256
             }
             downloads_sha256 = $hashes
