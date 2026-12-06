@@ -28,9 +28,9 @@ Die Galerie verwendet die PDFs aus dem Windows-Lauf mit WAV.
 
 ## Portabler Windows-Download
 
-Die verfügbare portable Windows-EXE hat den Stand **r2097** und setzt eine
-gleichnamige WAV derselben Einspielung voraus.
-[Windows-Download](../.github/README.md#dein-erstes-stück) · [Prüfnachweis des Downloadpakets r2097](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2097-windows-preview/Windows-Pruefnachweis-r2097.json) · [Notenbilder r2097](https://github.com/Funcry241/EtuSchlopf/blob/v0.10.1839-r2097-windows-preview/docs/examples/README.md#notenbilder)
+Die portable Windows-EXE **r2115** verarbeitet MIDI mit oder ohne WAV. Für PDFs
+nutzt sie eine lokale MuseScore-Installation.
+[Windows-Download](../.github/README.md#dein-erstes-stück) · [Prüfnachweis des Downloadpakets r2115](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2115-windows-preview/Windows-Pruefnachweis-r2115.json) · [Notenbilder r2115](examples/README.md#notenbilder)
 
 Nach Angabe des Projektinhabers entsteht der Code vollständig mit KI-Assistenten.
 Zielsetzung, Gegenprüfung und Abnahme liegen beim Menschen.

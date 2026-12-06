@@ -1,56 +1,37 @@
 # Windows-Download
 
-Die Windows-Vorschau enthält die x64-EXE, das Startbeispiel, den
-Prüfnachweis und die SHA-256-Prüfsummen der Downloads. GitHub bietet den
-öffentlichen Quellcode des Release-Commits als Archiv an. Die EXE
-benötigt für die PDF-Ausgabe eine MuseScore-Installation.
-[Windows-Downloads](https://github.com/Funcry241/EtuSchlopf/releases)
-
-Der [Windows-Vollkorpus r2097](../../docs/evidence/r2097/README.md) umfasst
-15 Partituren und 58 PDF-Seiten. Der Beleg nennt die Druckquellen und
-Dateiprüfsummen für alle Stücke.
+Die Windows-Vorschau r2115 enthält die x64-EXE, das Startbeispiel, den
+Prüfnachweis und die SHA-256-Prüfsummen. Eine MIDI-Datei genügt. Die EXE
+übernimmt eine gleichnamige WAV derselben Einspielung, wenn sie im selben
+Ordner liegt. Für PDFs verwendet sie eine lokale MuseScore-Installation.
+[Windows-Vorschau r2115](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2115-windows-preview) ·
+[Erster Start](../README.md#dein-erstes-stück)
 
 ## Abnahme des Windows-Pakets
 
-Das [Windows-Paket](../workflows/windows-download-r2097.yml) verwendet
-2.386 Dateien anhand des veröffentlichten Quellinventars. Der Build prüft
-die Quelldateien gegen die Windows-Abnahme und die redaktionellen
-Begleitdateien gegen die im Abnahmebeleg ausgewiesenen öffentlichen
-Fassungen. Für die öffentliche Mathematik-Seite überprüft er außerdem
-die einzelne Anpassung der Prüfsumme in der Änderungsliste.
-Es baut mit Rust 1.98.0 für
-`x86_64-pc-windows-msvc` auf dem Runner `windows-2025`. Der Prüfnachweis
-bindet den getesteten Commit, das Inventar, den angenommenen Take,
-den Buildkontext und die SHA-256-Werte der Downloads zusammen.
+Der [Build](../workflows/windows-download-r2115.yml) bindet 2.397
+Quelldateien an die Windows-Abnahme. Die Prüfdaten nennen die abweichenden
+öffentlichen Begleittexte mit ihren Prüfsummen. Gebaut wird mit Rust 1.98.0
+für `x86_64-pc-windows-msvc` auf `windows-2025`.
+[Quellinventar](../../docs/evidence/r2115/accepted-source.tsv) ·
+[Windows-Vollkorpus](../../docs/evidence/r2115/README.md)
 
-Die Prüfungen mit der fertigen EXE verwenden die öffentlich verfügbaren,
-per SHA-256 gebundenen MIDI/WAV-Paare Chopin p01, Chopin p02 und Mozart
-p01. Jedes Projekt liefert zwei MusicXML-Dateien. Die Master- und
-Render-Dateien müssen exakt zur Windows-Abnahme passen. Für Chopin p02
-bindet der Laufbericht auch PDF und MSCX. Der Prüfer vergleicht die zehn gesetzten
-Pausenoffsets in der MSCX und die PDF-Seite mit der Abnahme. Ein
-separater MuseScore-Aufruf öffnet die ausgegebene MSCX erneut und
-prüft das daraus erzeugte PDF.
+Die fertige EXE verarbeitet Chopin p01, Chopin p02 und Mozart p01 je
+einmal mit und ohne WAV. Der Workflow vergleicht zwölf Master- und
+Render-MusicXML-Dateien mit der Windows-Abnahme. Er prüft für Chopin p02
+zusätzlich die MSCX-Pausenpositionen und den PDF-Export nach erneutem
+Öffnen der MSCX. MuseScore Studio 4.7.5 reproduziert separat alle 58
+Seiten der Galerie.
+[Prüfnachweis der EXE](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2115-windows-preview/Windows-Pruefnachweis-r2115.json)
 
-Die GitHub-Prüfung reproduziert zusätzlich alle 58 Galerieseiten bei
-144 dpi aus ihren veröffentlichten Druckquellen. MuseScore Studio 4.7.5
-verwendet dabei das Referenzprofil mit Leland 0.77 und den zugehörigen
-SMuFL-Metadaten. Im Release-Beleg sind dieser Renderer-Lauf und der
-MusicXML-Vergleich aus der paketierten Engine als getrennte Prüfungen
-ausgewiesen. Die übrigen zwölf Projekte stützen sich auf den bestätigten
-Windows-Vollkorpus für denselben Quellstand und dieselben
-Werkzeugversionen.
-
-Ein Pull Request kann das Paket prüfen. Die Veröffentlichung läuft auf
-dem dafür angelegten Release-Branch nach bestandener Prüfung. Sie bindet
-den Release-Tag an den geprüften Commit und überprüft die Prüfsummen vor
-dem Upload.
+Ein Pull Request prüft Quellinventar und Galerie. Der Windows-Paketbau
+läuft nach dem Merge auf `main`. Nach bestandenen Prüfungen veröffentlicht
+der Workflow die Downloads und bindet den Release-Tag an den geprüften Commit.
 
 ## Startbeispiel
 
 Das Startpaket enthält MIDI und WAV aus dem bisherigen öffentlichen
-Beispiel. Der Workflow prüft die SHA-256-Prüfsumme des Eingabearchivs
-und erzeugt das Beispiel-PDF mit der geprüften EXE. [Erster Start](../README.md#dein-erstes-stück) ·
+Beispiel und ein PDF, das die geprüfte EXE erzeugt hat.
 [Skript für das Startbeispiel](start-example.ps1)
 
 <a name="fermate"></a>

@@ -12,9 +12,9 @@ Anschlagsgruppen `PlaybackOnly` und erscheinen ohne WAV im Bericht als
 akustisch unbestätigt.
 [Windows-Abnahme und Gegenprobe](../evidence/r2115/README.md)
 
-Die portable Windows-EXE **r2097** setzt eine passende WAV voraus. Die
+Die portable Windows-EXE **r2115** verarbeitet MIDI mit oder ohne WAV. Die
 Partiturgalerie zeigt die native Windows-Abnahme von **r2115**.
-[Windows-Vollkorpus r2097](../evidence/r2097/README.md) ·
+[Windows-Vorschau r2115](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2115-windows-preview) ·
 [Notenbilder r2115](../examples/README.md#notenbilder)
 
 Bei Schuberts Deutschem Tanz in As-Dur zeigen die Hälse der gebundenen
