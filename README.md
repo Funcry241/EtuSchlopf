@@ -10,8 +10,8 @@ auch die editierbare MuseScore-Druckquelle.
 
 ## Stand der Notenausgabe
 
-Die Galerie zeigt 15 Partituren mit 58 PDF-Seiten aus der Windows-Abnahme des
-Quellstands **r2115 / 0.10.1839**. Die portable Windows-Vorschau r2115 verarbeitet
+Die Galerie zeigt 15 Partituren mit 57 PDF-Seiten aus der Windows-Abnahme des
+Quellstands **r2126 / 0.10.1839**. Die portable Windows-Vorschau r2115 verarbeitet
 MIDI mit oder ohne WAV.
 
 [Galerie](docs/examples/README.md#notenbilder) ·
@@ -19,7 +19,7 @@ MIDI mit oder ohne WAV.
 [Windows-x64-Vorschau](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2115-windows-preview) ·
 [Prüfnachweis zur Windows-EXE](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2115-windows-preview/Windows-Pruefnachweis-r2115.json)
 
-[![Schubert, Deutscher Tanz in As-Dur](docs/images/schubert-d783-no15-p18-r2115-seite1.png)](docs/examples/schubert-d783-no15-p18-r2115.pdf)
+[![Schubert, Deutscher Tanz in As-Dur](docs/images/schubert-d783-no15-p18-r2126-seite1.png)](docs/examples/schubert-d783-no15-p18-r2126.pdf)
 
 <a name="dein-erstes-stück"></a>
 
@@ -38,7 +38,7 @@ Scheitert die Ableitung, meldet der Lauf die Ursache.
 | Den Korpuslauf im Browser verfolgen | `.\run.cmd --watch --all` |
 | Einen passenden Take einspielen und den Korpus prüfen | `.\run.cmd --take --all` |
 
-Watch zeigt Fortschritt, Laufzeiten und PDF-Links.
+Watch zeigt den Fortschritt für jedes Stück und verlinkt die fertigen PDFs.
 
 ## Vollständige Aufrufreferenz
 

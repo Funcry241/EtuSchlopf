@@ -1,5 +1,6 @@
 #[path = "notation_final_stems.rs"]
 mod final_stem_direction;
+pub(crate) use final_stem_direction::{Direction as H3PrintDirection, H3PrintGroup};
 
 // v0.10.1521 pipeline-owned notation support module.
 // No musical behavior changes; the module now shares the pipeline owner explicitly.
@@ -276,6 +277,21 @@ mod final_stem_direction;
         xml: &str,
         chains: &[Vec<std::ops::Range<usize>>],
     ) -> anyhow::Result<Option<(String, PreservingTransformationReceipt)>> {
+        project_stem_directions(xml, &final_stem_edits(xml, chains)?)
+    }
+
+    pub(super) fn project_final_stem_directions_with_h3(
+        xml: &str,
+        chains: &[Vec<std::ops::Range<usize>>],
+        verify_print: impl FnOnce(&str, &str, &[H3PrintGroup]) -> bool,
+    ) -> anyhow::Result<Option<(String, PreservingTransformationReceipt)>> {
+        project_stem_directions_with_h3(xml, chains, &final_stem_edits(xml, chains)?, verify_print)
+    }
+
+    fn final_stem_edits(
+        xml: &str,
+        chains: &[Vec<std::ops::Range<usize>>],
+    ) -> anyhow::Result<Vec<final_stem_direction::StemEdit>> {
         let (mut edits, simultaneous) = final_stem_direction::plan_final_stem_directions(xml, chains);
         let independent = final_stem_direction::plan_productive_tied_stem_chains(xml, chains)
             .into_iter()
@@ -297,7 +313,7 @@ mod final_stem_direction;
             edits.windows(2).all(|pair| pair[0].1 <= pair[1].0),
             "Final stem directions contain overlapping edits"
         );
-        project_stem_directions(xml, &edits)
+        Ok(edits)
     }
 
     pub(crate) fn project_master_stem_directions(
@@ -305,6 +321,18 @@ mod final_stem_direction;
         direct_master: bool,
     ) -> anyhow::Result<Option<(String, PreservingTransformationReceipt)>> {
         project_stem_directions(xml, &final_stem_direction::plan_master_stem_directions(xml, direct_master))
+    }
+
+    pub(crate) fn project_master_stem_directions_with_h3(
+        xml: &str,
+        direct_master: bool,
+        verify_print: impl FnOnce(&str, &str, &[H3PrintGroup]) -> bool,
+    ) -> anyhow::Result<Option<(String, PreservingTransformationReceipt)>> {
+        if !direct_master {
+            return project_master_stem_directions(xml, direct_master);
+        }
+        let established = final_stem_direction::plan_master_stem_directions(xml, direct_master);
+        project_stem_directions_with_h3(xml, &[], &established, verify_print)
     }
 
     pub(crate) fn tied_stem_plan_counts(
@@ -331,9 +359,42 @@ mod final_stem_direction;
     fn project_stem_directions(
         xml: &str, stems: &[final_stem_direction::StemEdit],
     ) -> anyhow::Result<Option<(String, PreservingTransformationReceipt)>> {
+        finish_stem_projection(xml, prepare_stem_projection(xml, stems)?)
+    }
+
+    fn project_stem_directions_with_h3(
+        xml: &str,
+        chains: &[Vec<std::ops::Range<usize>>],
+        established: &[final_stem_direction::StemEdit],
+        verify_print: impl FnOnce(&str, &str, &[H3PrintGroup]) -> bool,
+    ) -> anyhow::Result<Option<(String, PreservingTransformationReceipt)>> {
+        let incumbent = prepare_stem_projection(xml, established)?;
+        let Some(proposal) = final_stem_direction::plan_h3_stem_directions(xml, chains, established)
+        else { return finish_stem_projection(xml, incumbent) };
+        let Ok(Some(prepared)) = prepare_stem_projection(xml, &proposal.edits)
+        else { return finish_stem_projection(xml, incumbent) };
+        let incumbent_xml = incumbent.as_ref().map_or(xml, |projection| projection.output.as_str());
+        let selected = if verify_print(incumbent_xml, &prepared.output, &proposal.groups) {
+            Some(prepared)
+        } else {
+            incumbent
+        };
+        finish_stem_projection(xml, selected)
+    }
+
+    struct PreparedStemProjection {
+        output: String,
+        edits: Vec<(std::ops::Range<usize>, String)>,
+    }
+
+    fn prepare_stem_projection(
+        xml: &str, stems: &[final_stem_direction::StemEdit],
+    ) -> anyhow::Result<Option<PreparedStemProjection>> {
         if stems.is_empty() {
             return Ok(None);
         }
+        anyhow::ensure!(stems.windows(2).all(|pair| pair[0].1 <= pair[1].0),
+            "Final stem directions contain overlapping edits");
         let mut edits = Vec::with_capacity(stems.len());
         let mut output = String::with_capacity(xml.len());
         let mut last = 0;
@@ -364,6 +425,13 @@ mod final_stem_direction;
         output.push_str(&xml[last..]);
         anyhow::ensure!(pending.next().is_none() && final_stem_direction::matches_planned_stem_edit(xml, &output, stems),
             "Final stem direction changed a byte outside its plan");
+        Ok(Some(PreparedStemProjection { output, edits }))
+    }
+
+    fn finish_stem_projection(
+        xml: &str, prepared: Option<PreparedStemProjection>,
+    ) -> anyhow::Result<Option<(String, PreservingTransformationReceipt)>> {
+        let Some(PreparedStemProjection { output, edits }) = prepared else { return Ok(None) };
         let mint = NotationPolishPreservingMint { _sealed: () };
         let receipt = PreservingTransformationReceipt::mint_preserving_receipt(NotationPolishPreservingMint { _sealed: () }, xml, &output)
             .context("Final stem direction did not preserve musical identity")?;

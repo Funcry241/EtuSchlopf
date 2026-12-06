@@ -21,7 +21,7 @@ MIDI_SHA256 = "cb10989cb0fd534ba9cbee5473e321e9b68d3e6464356625c080e67fb3391d47"
 WAV_SHA256 = "4171005671699df29f58a2a29ea9685b56956e20b270d91a4e22f9aa28eedcba"
 RENDERER_CREATOR = "MuseScore Studio Version: 4.7.5"
 DPI = 144
-GALLERY_PAGES = 58
+CURRENT_REVISION = "r2126"
 GALLERY_SLUGS = {
     *(f"etude-{number}" for number in range(1, 11)),
     "bwv847-fuge",
@@ -53,103 +53,12 @@ PUBLIC_INPUTS = {
     ),
 }
 
-# Bound directly to the accepted r2076 Windows corpus Master and Render.
-PUBLIC_XML_R2076 = {
-    "Chopin_op10_no3_p01": (
-        "e381f50c7fe4195c152cb2434b40802066b09d263b993c24951b330d4c9e5718",
-        "300fc3beb59b86cb857449cfdc2a85b5774338f48690a18a1bbf96c1f62cdbd6",
-    ),
-    "Mozart_K331_1st-mov_p01": (
-        "abf2e84aa1b94e7da4b844d7b859ef34a46962e9af2380287d972e32a2f9b0ff",
-        "abf2e84aa1b94e7da4b844d7b859ef34a46962e9af2380287d972e32a2f9b0ff",
-    ),
-}
-
-
-PUBLIC_XML_R2082 = {
-    "Chopin_op10_no3_p01": (
-        "e381f50c7fe4195c152cb2434b40802066b09d263b993c24951b330d4c9e5718",
-        "1f48575fdc756ef021eb6b7f1f382d8d57de547fba08bcc29ba06f89985496ed",
-    ),
-    "Mozart_K331_1st-mov_p01": (
-        "8f58b9f80036ce010a7e72ed3c88ffaa0a0dd7c22e07033098e024a4c23c11d6",
-        "8f58b9f80036ce010a7e72ed3c88ffaa0a0dd7c22e07033098e024a4c23c11d6",
-    ),
-}
-
-PUBLIC_XML_R2097 = {
-    "Chopin_op10_no3_p01": (
-        "e381f50c7fe4195c152cb2434b40802066b09d263b993c24951b330d4c9e5718",
-        "e2db8f544cfa65b749b8203724d49a959a07b1e4d4e853349c31edd6d10ee9c3",
-    ),
-    "Mozart_K331_1st-mov_p01": (
-        "8f58b9f80036ce010a7e72ed3c88ffaa0a0dd7c22e07033098e024a4c23c11d6",
-        "8f58b9f80036ce010a7e72ed3c88ffaa0a0dd7c22e07033098e024a4c23c11d6",
-    ),
-}
-
-PUBLIC_XML_R2115 = {
-    "Chopin_op10_no3_p01": (
-        "1f60668f8e90db97ab8fbcb79db9ffb3a5e5ff6e1983a5c1f7a371f61ed6e3b3",
-        "6fcdeb10cdc741e2ad7cabbb0bd9675f3dc6ac430380aeff481ada248a25da17",
-    ),
-    "Mozart_K331_1st-mov_p01": (
-        "02f1dadeaf59b1b099c244425e36161c40506426699072957af3aecd31f2d9f2",
-        "02f1dadeaf59b1b099c244425e36161c40506426699072957af3aecd31f2d9f2",
-    ),
-}
-
-PUBLIC_XML_ACCEPTANCE = {
-    "r2076": PUBLIC_XML_R2076, "r2082": PUBLIC_XML_R2082, "r2097": PUBLIC_XML_R2097,
-    "r2115": PUBLIC_XML_R2115,
-}
-
-
 class Acceptance(NamedTuple):
     master_sha256: str
     render_sha256: str
     pdf_sha256: str
     mscx_sha256: str
     positioned_rests: int
-
-
-P02_ACCEPTANCE = {
-    "r2070": Acceptance(
-        "7de6379c93d1190547734888a320566a1d0a6849b5605b64e69a13fcf42d524d",
-        "720355be9dee029786487f3824182dc18c6f5cf52426afcae59266a4a45eab96",
-        "c006c4633a2c4733171a8170fc22123f05161c00c4d7b21984fa509b4954403a",
-        "1be58677a4ceda2e6a73a2fc055dda793aea986508ac2bce97f205a9bae853c4",
-        9,
-    ),
-    "r2076": Acceptance(
-        "fd34dd7be746e76e5b3123366f44a239a2a7d7fc949a38a769ee050caa20e11b",
-        "73895f551e07b112d2ec4e77e85082e80dd76432d29152f79b81ae0eb27c07fa",
-        "42e364b75a35714ce27c2026dad1c8856f651e9931d773b8f4ad88baac3a6029",
-        "9213d8e03dc57ab72f31796c24ad9af26bdefdd8bc9930d90efce202aa92280c",
-        10,
-    ),
-    "r2082": Acceptance(
-        "fd34dd7be746e76e5b3123366f44a239a2a7d7fc949a38a769ee050caa20e11b",
-        "73895f551e07b112d2ec4e77e85082e80dd76432d29152f79b81ae0eb27c07fa",
-        "3a43e580e96fc3350d72ad5beaf7e077c3e61184c5d79589c0d0d70ae4fd9bc7",
-        "c771142fe534f9c4fabb4c677a5d73c20a83d61accf72de412efe5fa064f5339",
-        10,
-    ),
-    "r2097": Acceptance(
-        "fd34dd7be746e76e5b3123366f44a239a2a7d7fc949a38a769ee050caa20e11b",
-        "122567eb093ff01754304f3d9e3a698a68be2f79c56f8548434a37ad48ed35e8",
-        "ae3c8d23d1e4c98fecf287a29d22acf06e17cd08e782bccdbbbb526fe218b06f",
-        "278e3b3c98bc58a90195b349f4ff2f0227b7610e0a32630abdea09694011a5ca",
-        10,
-    ),
-    "r2115": Acceptance(
-        "a019f796ffe951b01f7e181b3aaf4be0d2d5c2d6c9748575c23fd0145791d0bd",
-        "e3d943ed5fc3b517002ed708bb7060f3acd3a43c8e5fd728192e501796aae96d",
-        "3be339180e16bdc24a13cca99217494e1df1d8f16bb7fb7c2e81cf404c4e876b",
-        "e4dc7f1db181dbdc54a86815aba6175a9dadf91a49651bffafd3d1c5b0d84228",
-        10,
-    ),
-}
 
 
 class ProbeError(Exception):
@@ -306,26 +215,34 @@ def verify_pdf(actual_pdf, reference_pdf, *, single_page=True):
         return reference.page_count
 
 
-def verify_gallery(generated, gallery, revision="r2067"):
+def accepted_gallery_metadata(gallery, revision):
+    evidence = gallery.parent / "evidence" / revision / "accepted-release.json"
+    metadata = json.loads(evidence.read_bytes())
+    require(metadata["revision"] == revision == CURRENT_REVISION and metadata["version"] == "0.10.1839",
+            "Unexpected accepted gallery reference revision")
+    return metadata
+
+
+def verify_gallery(generated, gallery, revision=CURRENT_REVISION):
     expected = {f"{slug}-{revision}.pdf" for slug in GALLERY_SLUGS}
     for label, directory in (("Gallery", gallery), ("Generated", generated)):
         names = {path.name for path in directory.glob(f"*-{revision}.pdf") if path.is_file()}
         require(names == expected,
                 f"{label} {revision} PDFs differ from the expected 15 scores "
                 f"(missing={len(expected - names)}, extra={len(names - expected)})")
-    if revision != "r2067":
-        evidence = gallery.parent / "evidence" / revision / "accepted-release.json"
-        metadata = json.loads(evidence.read_bytes())
-        artifacts = metadata["score_artifacts"]
-        references = {record["pdf"]: record["pdf_sha256"] for record in artifacts.values()}
-        require(metadata["revision"] == revision and metadata["version"] == "0.10.1839"
-                and len(artifacts) == len(expected) and set(references) == expected,
-                "Unexpected accepted gallery reference inventory")
-        for name, reference_sha256 in sorted(references.items()):
-            require(sha256((gallery / name).read_bytes()) == reference_sha256,
-                    f"Accepted gallery PDF changed: {name}")
+    metadata = accepted_gallery_metadata(gallery, revision)
+    artifacts = metadata["score_artifacts"]
+    references = {record["pdf"]: record["pdf_sha256"] for record in artifacts.values()}
+    require(len(artifacts) == len(expected) and set(references) == expected,
+            "Unexpected accepted gallery reference inventory")
+    expected_pages = sum(row["pdf_pages"] for row in artifacts.values())
+    require(expected_pages == metadata["windows_acceptance"]["pdf_pages"],
+            "Accepted gallery page total differs from its manifest")
+    for name, reference_sha256 in sorted(references.items()):
+        require(sha256((gallery / name).read_bytes()) == reference_sha256,
+                f"Accepted gallery PDF changed: {name}")
     pages = sum(verify_pdf(generated / name, gallery / name, single_page=False) for name in sorted(expected))
-    require(pages == GALLERY_PAGES, f"Expected {GALLERY_PAGES} gallery pages, checked {pages}")
+    require(pages == expected_pages, f"Expected {expected_pages} gallery pages, checked {pages}")
     return {"passed": True, "scores": len(expected), "pages": pages, "dpi": DPI}
 
 
@@ -358,7 +275,7 @@ def positioned_rests(path):
     return positions
 
 
-def verify_native_score(actual, reference, acceptance=P02_ACCEPTANCE["r2070"]):
+def verify_native_score(actual, reference, acceptance):
     require(sha256(reference.read_bytes()) == acceptance.mscx_sha256, "Accepted MSCX reference changed")
     expected = positioned_rests(reference)
     observed = positioned_rests(actual)
@@ -410,12 +327,21 @@ def verify_input_form(actual, midi_only):
             f"Packaged workspace WAV does not match the input form: {actual.name}")
 
 
-def verify_run(directory, gallery, proof, reopened_pdf, revision="r2070", *, midi_only=False):
-    acceptance = P02_ACCEPTANCE[revision]
+def p02_acceptance(gallery, revision):
+    metadata = accepted_gallery_metadata(gallery, revision)
+    art = metadata["score_artifacts"][STEM]
+    xml = metadata["public_musicxml_sha256"][STEM]
+    require(art["print_source_role"] == "MSCX" and art["pdf_pages"] == 1,
+            "Expected accepted one-page p02 with native MSCX")
+    return Acceptance(xml[".musicxml"], xml[".render.musicxml"], art["pdf_sha256"],
+                      art["print_source_sha256"], metadata["p02_positioned_rests"])
+
+
+def verify_run(directory, gallery, proof, reopened_pdf, revision=CURRENT_REVISION, *, midi_only=False):
+    acceptance = p02_acceptance(gallery, revision)
     verify_inputs(directory, STEM, midi_only)
     actual = result_stem(directory)
-    if revision == "r2115":
-        verify_input_form(actual, midi_only)
+    verify_input_form(actual, midi_only)
     require(sha256(actual.with_suffix(".musicxml").read_bytes()) == acceptance.master_sha256,
             "Chopin p02 Master MusicXML differs from the Windows acceptance run")
     require(sha256(actual.with_suffix(".render.musicxml").read_bytes()) == acceptance.render_sha256,
@@ -430,7 +356,7 @@ def verify_run(directory, gallery, proof, reopened_pdf, revision="r2070", *, mid
     verify_pdf(actual_pdf, reference_pdf)
     verify_pdf(reopened_pdf, actual_pdf)
     with proof.open("x", encoding="utf-8", newline="\n") as output:
-        json.dump({
+        result = {
             "project": STEM,
             "passed": True,
             "master_matches_acceptance": True,
@@ -441,16 +367,18 @@ def verify_run(directory, gallery, proof, reopened_pdf, revision="r2070", *, mid
             "reopened_native_pdf_pixels_match": True,
             "pdf_dpi": DPI,
             "pdf_pages": 1,
-        }, output, indent=2)
+            "input_form": "midi_only" if midi_only else "midi_wav",
+        }
+        json.dump(result, output, indent=2)
         output.write("\n")
 
 
-def verify_public_xml(directory, project, revision="r2076", *, midi_only=False):
+def verify_public_xml(directory, project, revision=CURRENT_REVISION, *, gallery, midi_only=False):
     verify_inputs(directory, project, midi_only)
     actual = result_stem(directory, project)
-    if revision == "r2115":
-        verify_input_form(actual, midi_only)
-    master, render = PUBLIC_XML_ACCEPTANCE[revision][project]
+    verify_input_form(actual, midi_only)
+    xml = accepted_gallery_metadata(gallery, revision)["public_musicxml_sha256"][project]
+    master, render = xml[".musicxml"], xml[".render.musicxml"]
     for suffix, digest in ((".musicxml", master), (".render.musicxml", render)):
         require(sha256(actual.with_suffix(suffix).read_bytes()) == digest,
                 f"{project}{suffix} differs from the Windows acceptance run")
@@ -469,37 +397,39 @@ def main():
     prepare_command.add_argument("--midi-only", action="store_true")
     public = commands.add_parser("verify-public-xml")
     public.add_argument("directory", type=Path)
-    public.add_argument("project", choices=tuple(PUBLIC_XML_R2076))
-    public.add_argument("--revision", choices=tuple(PUBLIC_XML_ACCEPTANCE), default="r2076")
+    public.add_argument("project", choices=tuple(p for p in PUBLIC_INPUTS if p != STEM))
+    public.add_argument("--revision", choices=(CURRENT_REVISION,), default=CURRENT_REVISION)
+    public.add_argument("--gallery", type=Path, default=Path(__file__).resolve().parents[2] / "docs/examples")
     public.add_argument("--midi-only", action="store_true")
     verify = commands.add_parser("verify")
     verify.add_argument("directory", type=Path)
     verify.add_argument("gallery", type=Path)
     verify.add_argument("proof", type=Path)
     verify.add_argument("reopened_pdf", type=Path)
-    verify.add_argument("--revision", choices=tuple(P02_ACCEPTANCE), default="r2070")
+    verify.add_argument("--revision", choices=(CURRENT_REVISION,), default=CURRENT_REVISION)
     verify.add_argument("--midi-only", action="store_true")
-    pdf = commands.add_parser("pdf", help="compare one p02 PDF page without downloading or running the EXE")
+    pdf = commands.add_parser("pdf", help="compare a rendered PDF with its gallery reference")
     pdf.add_argument("actual", type=Path)
     pdf.add_argument("reference", type=Path)
+    pdf.add_argument("--all-pages", action="store_true", help="compare every page of a complete score")
     gallery = commands.add_parser("gallery", help="compare the 15 public PDFs at 144 dpi")
     gallery.add_argument("generated", type=Path)
     gallery.add_argument("reference", type=Path)
-    gallery.add_argument("--revision", choices=("r2067", "r2076", "r2082", "r2097", "r2115"), default="r2067")
+    gallery.add_argument("--revision", choices=(CURRENT_REVISION,), default=CURRENT_REVISION)
     args = parser.parse_args()
     probe = f"{args.revision} gallery comparison" if args.command == "gallery" else "Chopin p02 probe"
     try:
         if args.command == "prepare":
             prepare(args.directory, args.project, midi_only=args.midi_only)
         elif args.command == "verify-public-xml":
-            result = verify_public_xml(args.directory, args.project, args.revision, midi_only=args.midi_only)
+            result = verify_public_xml(args.directory, args.project, args.revision, midi_only=args.midi_only, gallery=args.gallery)
             print(json.dumps(result, separators=(",", ":")))
         elif args.command == "verify":
             verify_run(args.directory, args.gallery, args.proof, args.reopened_pdf, args.revision,
                        midi_only=args.midi_only)
         elif args.command == "pdf":
-            verify_pdf(args.actual, args.reference)
-            print(f"Chopin p02 PDF is pixel-identical to the gallery at {DPI} dpi")
+            pages = verify_pdf(args.actual, args.reference, single_page=not args.all_pages)
+            print(f"Compared {pages} PDF page(s) with the gallery at {DPI} dpi")
         else:
             print(json.dumps(verify_gallery(args.generated, args.reference, args.revision), separators=(",", ":")))
     except ProbeError as error:

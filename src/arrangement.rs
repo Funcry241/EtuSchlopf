@@ -154,13 +154,15 @@
         xml: &'a str,
         seed: &'a MidiSeedRhythmicCourses,
         received: std::cell::OnceCell<ArrangementRhythmicCourses>,
+        measure_inputs: std::cell::OnceCell<Vec<ArrangementMeasureInput>>,
         measures: std::cell::RefCell<BTreeMap<usize, ArrangedMeasure>>,
         hits: std::cell::Cell<usize>,
     }
 
     impl<'a> HumanPotentialMeasureReuse<'a> {
         pub(crate) fn new(xml: &'a str, seed: &'a MidiSeedRhythmicCourses) -> Self {
-            Self { xml, seed, received: Default::default(), measures: Default::default(), hits: Default::default() }
+            Self { xml, seed, received: Default::default(), measure_inputs: Default::default(),
+                measures: Default::default(), hits: Default::default() }
         }
 
         pub(crate) fn hits(&self) -> usize { self.hits.get() }
@@ -212,6 +214,31 @@
     struct MeasureSpan {
         start: usize,
         end: usize,
+    }
+    struct ArrangementMeasureInput {
+        span: MeasureSpan,
+        context: RhythmContext,
+        interval: std::ops::Range<i64>,
+        occurrences: Vec<usize>,
+    }
+
+    fn arrangement_measure_inputs(xml: &str, seed: Option<&MidiSeedRhythmicCourses>,
+        received: Option<&ArrangementRhythmicCourses>) -> Vec<ArrangementMeasureInput> {
+        let mut context = RhythmContext::default();
+        let mut offset = 0;
+        let mut measures = Vec::new();
+        for (ordinal, span) in find_measure_spans(xml).into_iter().enumerate() {
+            context = context.update_from_measure(&xml[span.start..span.end]);
+            context.physical_duration = seed.and_then(|seed| seed.physical_measure_duration(ordinal))
+                .or(context.physical_duration);
+            let interval = offset..offset + context.expected_duration();
+            offset = interval.end;
+            measures.push(ArrangementMeasureInput { span, context, interval, occurrences: Vec::new() });
+        }
+        if let Some(received) = received {
+            received.index_measure_occurrences(&mut measures);
+        }
+        measures
     }
     #[derive(Debug, Clone)]
     struct RawNote {
@@ -335,9 +362,15 @@
         };
         let mut continued_occurrences = Vec::new();
         let mut creation_history = BTreeMap::new();
-        let mut course_offset = 0;
-        let spans = find_measure_spans(xml);
-        if spans.is_empty() {
+        let prepare = || arrangement_measure_inputs(xml, profile.rhythmic_courses, received_courses);
+        let inputs_for_call;
+        let inputs = if let Some(reuse) = reuse {
+            reuse.measure_inputs.get_or_init(prepare)
+        } else {
+            inputs_for_call = prepare();
+            &inputs_for_call
+        };
+        if inputs.is_empty() {
             let arrangement_source_genesis = MasterGenesisIdentity::mint_genesis(
                 ArrangementGenesisMint { _sealed: () },
                 &profile_contract,
@@ -354,14 +387,11 @@
         let mut out = String::with_capacity(xml.len() + 1024);
         let mut last = 0_usize;
         let mut stats = ArrangementStats::default();
-        let mut rhythm_context = RhythmContext::default();
-        for span in spans {
+        for input in inputs {
+            let span = &input.span;
+            let rhythm_context = input.context;
             out.push_str(&xml[last..span.start]);
             let measure_text = &xml[span.start..span.end];
-            rhythm_context = rhythm_context.update_from_measure(measure_text);
-            rhythm_context.physical_duration = profile.rhythmic_courses
-                .and_then(|seed| seed.physical_measure_duration(stats.measures_seen))
-                .or(rhythm_context.physical_duration);
             let ordinal = stats.measures_seen + 1;
             let reuse = reuse.filter(|_| profile.human_potential_structural_target
                 .is_some_and(|target| target.measure_ordinal != ordinal));
@@ -374,7 +404,7 @@
             });
             let arranged = cached.unwrap_or_else(|| {
                 let mut course_measure = received_courses.map(|courses| {
-                    courses.measure(measure_text, course_offset, rhythm_context.expected_duration())
+                    courses.indexed_measure(measure_text, input)
                         .expect("Complete received measure custody")
                 });
                 let (xml, stats) = arrange_measure(measure_text, profile, rhythm_context,
@@ -391,7 +421,6 @@
             let ArrangedMeasure { xml: arranged, stats: local, occurrences, history } = arranged;
             continued_occurrences.extend(occurrences);
             creation_history.extend(history);
-            course_offset += rhythm_context.expected_duration();
             stats.measures_seen += 1;
             stats.notes_seen += local.notes_seen;
             stats.staff_added += local.staff_added;

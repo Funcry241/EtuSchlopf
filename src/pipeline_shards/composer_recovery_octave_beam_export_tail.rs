@@ -71,7 +71,7 @@ fn apply_octave_notation_policy(xml: &mut String) -> OctaveNotationPolish {
             crate::registernotation::vergleiche_gebundene_lesekurse_mit_schreibsicht(
                 xml,
                 written_geometry,
-                |proposal| input.evaluate(proposal),
+                |proposal, limit| input.evaluate_comparison(proposal, limit),
             ).map_err(|error| anyhow!("GemeinsamerLesekurs: {error}"))?;
         }
 
@@ -370,19 +370,31 @@ impl<'a> JointRegisterPreviewInput<'a> {
             format!("RegisternotationsSichtmaterialisierung: Dokumentordnung nicht lesbar: {error}")
         })).as_ref().map_err(|error| anyhow!("{error}"))
     }
-    fn evaluate(&self, proposal: &crate::registernotation::RegisternotationsSichtmaterialisierungsauftrag)
-        -> Option<JointRegisterPreviewCosts> {
+    #[cfg(test)]
+    fn evaluate(&self, proposal: &JointRegisterPreviewProposal) -> Option<JointRegisterPreviewCosts> {
+        self.evaluate_comparison(proposal, None)
+    }
+    fn evaluate_comparison(
+        &self, proposal: &JointRegisterPreviewProposal, limit: Option<(&str, i64)>,
+    ) -> Option<JointRegisterPreviewCosts> {
         {
             let mut memo = self.costs.borrow_mut();
             memo.requests += 1;
-            if let Some(result) = memo.lookup(proposal) {
+            if let Some(result) = memo.lookup(proposal, limit) {
                 memo.hits += 1;
                 return result;
             }
         }
-        let result = gemeinsame_registerkurs_gegenrechnung(self, proposal).ok();
-        self.costs.borrow_mut().remember(proposal, &result);
-        result
+        let result = measure_register_course_preview(self, proposal, limit).ok();
+        let mut memo = self.costs.borrow_mut();
+        memo.remember(proposal, &result);
+        match result? {
+            JointLowerCourseMeasurement::Measured(costs) => Some(costs),
+            JointLowerCourseMeasurement::CannotImprove { .. } => {
+                memo.skipped_readbacks += 1;
+                None
+            }
+        }
     }
 }
 // Each position is relative to one immutable source. The first part of a
@@ -468,20 +480,21 @@ impl Drop for JointRegisterPreviewInput<'_> {
     fn drop(&mut self) {
         let memo = self.costs.get_mut();
         if memo.requests != 0 {
-            eprintln!("JointRegisterPreviewMemo: InputSha256 {}; Requests {}; Hits {}; Evaluated {}; Entries {}; RetainedPayloadBytes {}; CapacityBypasses {}; MusicalDecision none.",
+            eprintln!("JointRegisterPreviewMemo: InputSha256 {}; Requests {}; Hits {}; Evaluated {}; Entries {}; RetainedPayloadBytes {}; CapacityBypasses {}; SkippedLosingReadbacks {}; MusicalDecision none.",
                 crate::sha256::hex(self.source.as_bytes()), memo.requests, memo.hits, memo.requests - memo.hits, memo.entries,
-                memo.payload_bytes, memo.capacity_bypasses);
+                memo.payload_bytes, memo.capacity_bypasses, memo.skipped_readbacks);
         }
     }
 }
 
+use crate::registernotation::JointLowerCourseMeasurement;
 type JointRegisterPreviewCosts = BTreeMap<String, crate::registernotation::JointLowerCourseCost>;
 type JointRegisterPreviewProposal = crate::registernotation::RegisternotationsSichtmaterialisierungsauftrag;
 
 struct JointRegisterPreviewMemo {
     // Fingerprints only locate a bucket. Every hit requires full proposal Eq,
     // including plans, repeats, both fingerprints and all metadata.
-    buckets: BTreeMap<String, Vec<(JointRegisterPreviewProposal, Option<JointRegisterPreviewCosts>)>>,
+    buckets: BTreeMap<String, Vec<(JointRegisterPreviewProposal, Option<JointLowerCourseMeasurement>)>>,
     entry_limit: usize,
     payload_limit: usize,
     entries: usize,
@@ -489,18 +502,26 @@ struct JointRegisterPreviewMemo {
     requests: usize,
     hits: usize,
     capacity_bypasses: usize,
+    skipped_readbacks: usize,
 }
 impl JointRegisterPreviewMemo {
     fn new(entry_limit: usize, payload_limit: usize) -> Self {
         Self { buckets: BTreeMap::new(), entry_limit, payload_limit,
-            entries: 0, payload_bytes: 0, requests: 0, hits: 0, capacity_bypasses: 0 }
+            entries: 0, payload_bytes: 0, requests: 0, hits: 0, capacity_bypasses: 0, skipped_readbacks: 0 }
     }
-    // Outer None is a cache miss; Some(None) is the exact cached UNKNOWN.
-    fn lookup(&self, proposal: &JointRegisterPreviewProposal) -> Option<Option<JointRegisterPreviewCosts>> {
+    // A bound answers only the same part with a threshold it still cannot beat.
+    fn lookup(&self, proposal: &JointRegisterPreviewProposal, limit: Option<(&str, i64)>)
+        -> Option<Option<JointRegisterPreviewCosts>> {
         self.buckets.get(&proposal.sicht_fingerabdruck)?.iter()
-            .find(|(saved, _)| saved == proposal).map(|(_, result)| result.clone())
+            .filter(|(saved, _)| saved == proposal)
+            .find_map(|(_, result)| match result {
+                None => Some(None),
+                Some(JointLowerCourseMeasurement::Measured(costs)) => Some(Some(costs.clone())),
+                Some(JointLowerCourseMeasurement::CannotImprove { part, total }) =>
+                    limit.filter(|(target, bound)| *target == part && total >= bound).map(|_| None),
+            })
     }
-    fn remember(&mut self, proposal: &JointRegisterPreviewProposal, result: &Option<JointRegisterPreviewCosts>) {
+    fn remember(&mut self, proposal: &JointRegisterPreviewProposal, result: &Option<JointLowerCourseMeasurement>) {
         let bytes = Self::payload(proposal, result);
         if self.entries >= self.entry_limit || bytes > self.payload_limit.saturating_sub(self.payload_bytes) {
             self.capacity_bypasses += 1;
@@ -513,10 +534,10 @@ impl JointRegisterPreviewMemo {
     }
     // Retained logical payload, not an allocator/RSS measurement. The separate
     // entry bound also limits tree, bucket and allocator overhead. Limits only
-    // disable storage: every miss still executes the entire original preview.
-    fn payload(proposal: &JointRegisterPreviewProposal, result: &Option<JointRegisterPreviewCosts>) -> usize {
+    // disable storage without changing the comparison.
+    fn payload(proposal: &JointRegisterPreviewProposal, result: &Option<JointLowerCourseMeasurement>) -> usize {
         let mut bytes = std::mem::size_of::<JointRegisterPreviewProposal>()
-            .saturating_add(std::mem::size_of::<Option<JointRegisterPreviewCosts>>())
+            .saturating_add(std::mem::size_of::<Option<JointLowerCourseMeasurement>>())
             .saturating_add(proposal.semantischer_plan_fingerabdruck.len())
             .saturating_add(proposal.sicht_fingerabdruck.len().saturating_mul(2));
         for plan in &proposal.plaene {
@@ -525,7 +546,10 @@ impl JointRegisterPreviewMemo {
                 .saturating_add(plan.sichtwiederholungen.len().saturating_mul(
                     std::mem::size_of::<crate::registernotation::RegisternotationsSichtwiederholung>()));
         }
-        if let Some(costs) = result {
+        if let Some(JointLowerCourseMeasurement::CannotImprove { part, .. }) = result {
+            bytes = bytes.saturating_add(part.len());
+        }
+        if let Some(JointLowerCourseMeasurement::Measured(costs)) = result {
             for (part, cost) in costs {
                 bytes = bytes.saturating_add(std::mem::size_of_val(part))
                     .saturating_add(part.len()).saturating_add(std::mem::size_of_val(cost));
@@ -535,12 +559,22 @@ impl JointRegisterPreviewMemo {
     }
 }
 
-/// Immutable preview using the original preparers. Only complete costs escape;
-/// this function cannot adopt, write a file, issue origins or mint a receipt.
+#[cfg(test)]
 fn gemeinsame_registerkurs_gegenrechnung(
     input: &JointRegisterPreviewInput<'_>,
     proposal: &crate::registernotation::RegisternotationsSichtmaterialisierungsauftrag,
 ) -> anyhow::Result<BTreeMap<String, crate::registernotation::JointLowerCourseCost>> {
+    let JointLowerCourseMeasurement::Measured(costs) = measure_register_course_preview(input, proposal, None)?
+        else { unreachable!("unbounded preview"); };
+    Ok(costs)
+}
+
+/// Immutable comparison; a losing bound confers no adoption or write authority.
+fn measure_register_course_preview(
+    input: &JointRegisterPreviewInput<'_>,
+    proposal: &JointRegisterPreviewProposal,
+    limit: Option<(&str, i64)>,
+) -> anyhow::Result<JointLowerCourseMeasurement> {
     let source = input.geometry;
     let document = input.document()?;
     let directions = registernotationsrichtungen_aus_intervallen(&proposal.plaene, |plan| {
@@ -577,7 +611,7 @@ fn gemeinsame_registerkurs_gegenrechnung(
         scan = end;
     }
     prepared.push(octave_preview[previous..].to_owned());
-    Ok(crate::structural_write_authority::RustigClefSurfaceDecision::joint_lower_course_measurements(&prepared.concat()))
+    Ok(crate::structural_write_authority::RustigClefSurfaceDecision::measure_joint_lower_course(&prepared.concat(), limit))
 }
 
 fn registernotationsrichtungen_aus_sichtauftrag(
@@ -5215,28 +5249,58 @@ mod joint_register_preview_parse_reuse_tests {
         let source = generated_comparison_source();
         let mut selected = Vec::new();
         let mut visited = Vec::new();
-        for memoized in [false, true] {
+        for mode in ["original", "exact-memo", "bounded"] {
             crate::registernotation::loesche();
             crate::registernotation::beobachte_vor_k00(&source);
             let initial = crate::registernotation::sichtmaterialisierungsauftrag().unwrap();
             assert!(initial.plaene.len() > 1, "exercise the actual multi-span comparison");
             let input = JointRegisterPreviewInput::new(&source);
             let visits = std::cell::RefCell::new(Vec::new());
-            crate::registernotation::vergleiche_gebundene_lesekurse(&source, |p| {
+            crate::registernotation::vergleiche_gebundene_lesekurse_mit_schreibsicht(&source, &source, |p, limit| {
                 visits.borrow_mut().push(p.clone());
-                let original = parent_preview(&source, p).ok();
-                if memoized {
-                    let reused = input.evaluate(p);
-                    assert_eq!(original, reused);
-                    reused
-                } else { original }
+                match mode {
+                    "original" => parent_preview(&source, p).ok(),
+                    "exact-memo" => input.evaluate(p),
+                    _ => input.evaluate_comparison(p, limit),
+                }
             }).unwrap();
             selected.push(crate::registernotation::sichtmaterialisierungsauftrag().unwrap());
             visited.push(visits.into_inner());
         }
         assert_eq!(selected[0], selected[1]);
         assert_eq!(visited[0], visited[1]);
+        assert_eq!(selected[0], selected[2]);
+        assert_eq!(visited[0], visited[2]);
         crate::registernotation::loesche();
+    }
+    #[test]
+    fn losing_bound_applies_to_the_same_part_and_keeps_equal_cost_out() {
+        let source = score("threshold", "F");
+        let p = proposal(Vec::new());
+        let exact = parent_preview(&source, &p).unwrap();
+        let value = exact["synthetic"].total;
+        for next in [None, Some(("synthetic", value + 1)), Some(("another-part", value))] {
+            let input = JointRegisterPreviewInput::new(&source);
+            assert_eq!(input.evaluate_comparison(&p, Some(("synthetic", value))), None);
+            assert_eq!(input.evaluate_comparison(&p, Some(("synthetic", value - 1))), None);
+            assert_eq!(input.costs.borrow().skipped_readbacks, 1);
+            assert_eq!(input.costs.borrow().hits, 1);
+            assert_eq!(input.evaluate_comparison(&p, next).as_ref(), Some(&exact));
+        }
+    }
+
+    #[test]
+    fn duplicate_part_ids_use_the_original_cost_overwrite_order() {
+        let source = score("first", "F");
+        let other = score("second", "G");
+        let second_part = other.trim_start_matches("<score-partwise>").trim_end_matches("</score-partwise>");
+        let duplicate = source.replace("</score-partwise>", &format!("{second_part}</score-partwise>"));
+        let p = proposal(Vec::new());
+        let exact = parent_preview(&duplicate, &p).unwrap();
+        assert!(exact.contains_key("synthetic"));
+        let input = JointRegisterPreviewInput::new(&duplicate);
+        assert_eq!(input.evaluate_comparison(&p, Some(("synthetic", i64::MIN))).as_ref(), Some(&exact));
+        assert_eq!(input.costs.borrow().skipped_readbacks, 0);
     }
     #[test]
     #[ignore = "manual synthetic timing only; no native corpus runtime claim"]

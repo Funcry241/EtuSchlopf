@@ -128,6 +128,7 @@ impl CommittedMasterExport {
 }
 
 struct CommittedPdfSourceAndRendererOracleOutcome {
+    h3_print_proof: Option<render::H3PrintProof>,
     committed_master_export: CommittedMasterExport,
     render_xml_selected_for_pdf: bool,
     pdf_source_label: &'static str,
@@ -141,6 +142,7 @@ struct CommittedPdfSourceAndRendererOracleOutcome {
     final_pdf_pruned_omissions: std::collections::BTreeSet<structural_write_authority::RenderPrunedFinalChordOmissionKey>,
     renderer_feasibility_oracle_outcome: RendererFeasibilityOracleOutcome,
     fixed_page_balance_evidence: Option<RendererFixedPageBalanceEvidence>,
+    page_ceiling_evidence: Option<RendererPageCeilingEvidence>,
     render_write_pdf_source_adoption_truth_gate_audit:
         RenderWritePdfSourceAdoptionTruthGateAudit,
     render_write_pdf_source_adoption_truth_gate_blocks_release: bool,
@@ -193,6 +195,7 @@ fn run_render_pdf_source_selection_stage(
         committed_pdf_source_and_renderer_oracle,
     } = inputs;
     let CommittedPdfSourceAndRendererOracleOutcome {
+        h3_print_proof,
         committed_master_export,
         render_xml_selected_for_pdf,
         pdf_source_label,
@@ -206,6 +209,7 @@ fn run_render_pdf_source_selection_stage(
         final_pdf_pruned_omissions,
         renderer_feasibility_oracle_outcome,
         fixed_page_balance_evidence,
+        page_ceiling_evidence,
         render_write_pdf_source_adoption_truth_gate_audit,
         render_write_pdf_source_adoption_truth_gate_blocks_release,
         authorized_writer_entry_boundary_audit,
@@ -514,12 +518,21 @@ fn run_render_pdf_source_selection_stage(
         let final_pdf_source_commit = final_pdf_source_commit.as_ref().with_context(|| {
             "FinalNotationLayoutSnapshotClosure requires the existing final PDF-source commit before rendering"
         })?;
-        let render = render_pdf_if_possible(
-            pdf_source_path,
-            &source.pdf_out,
-            final_pdf_source_commit,
-            phrase_preview.slur_paint_plan(),
-            Some((source, &phrase_preview)),
+        let h3_active = h3_print_proof.is_some();
+        let render = render::with_h3_release_proof(h3_print_proof, || {
+            render_pdf_if_possible(
+                pdf_source_path,
+                &source.pdf_out,
+                final_pdf_source_commit,
+                phrase_preview.slur_paint_plan(),
+                Some((source, &phrase_preview)),
+                page_ceiling_evidence.as_ref().and_then(|evidence| evidence.native_spacing.as_ref()),
+            )
+        });
+        anyhow::ensure!(
+            !h3_active
+                || matches!(render.status, RenderStatus::Written),
+            "H3: der gebundene Druck konnte nicht freigegeben werden: {}", render.message,
         );
         anyhow::ensure!(
             phrase_preview.slur_paint_plan().is_none() || matches!(render.status, RenderStatus::Written),
@@ -547,6 +560,28 @@ fn run_render_pdf_source_selection_stage(
             anyhow::ensure!(final_geometry.systems.iter().map(|s|s.page).collect::<Vec<_>>() == evidence.selected_system_pages && fixed_page_balance_final_gain(&evidence.before, &final_geometry, evidence.pair),
                 "PageBalance: geometric gain not retained by final consumed representation");
             eprintln!("ETUSCHLOPF: RendererFixedPageBalance: Phase=final_confirmed | SameBoundConsumer=true | PhysicalGainRetained=true");
+        }
+        if let Some(evidence) = &page_ceiling_evidence {
+            anyhow::ensure!(matches!(render.status, RenderStatus::Written)
+                && render.probe_identity.as_ref().is_some_and(|actual| evidence.consumer.same_consumer_for_bound_paths(
+                    actual, &evidence.shadow_input, &evidence.shadow_output, pdf_source_path, &source.pdf_out)),
+                "PageCeiling: final rendering environment differs from the confirmed trial");
+            if evidence.native_spacing.is_some() {
+                // The native publisher checks the marked and unmarked staged PDF
+                // together before exposing either artifact.
+                anyhow::ensure!(pdf_actual_pages == Some(evidence.pages), "PageCeiling: native page count changed");
+            } else {
+                let physical = crate::audit_only::renderer_system_break_readback::page_compaction_clearance(
+                    &selected_final_notation_xml_before_renderer, &source.pdf_out)?;
+                anyhow::ensure!(physical.geometry.gaps.len() == evidence.pages && physical.has_reserve()
+                    && same_ordered_page_compaction_systems(&evidence.before, &physical.geometry),
+                    "PageCeiling: the final PDF does not confirm the measured reserve or ordered systems");
+                console_progress(format!(
+                    "RendererPageCeilingFinal: Pages {} -> {} | BetweenSystemsSp {:?} | BetweenStavesSp {:.3}",
+                    evidence.before.gaps.len(), evidence.pages,
+                    physical.min_inter_system_spatium, physical.min_intra_system_spatium,
+                ));
+            }
         }
         let engraving_collision_readback =
             (std::env::var("ETUSCHLOPF_ENGRAVING_COLLISION_AUDIT").as_deref() == Ok("1")).then(|| {

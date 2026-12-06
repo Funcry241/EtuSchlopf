@@ -11,7 +11,7 @@ Die Einspielung p02 stammt von Werner Goebl aus *The Vienna 4×22 Piano Corpus*,
 
 ## Ausschnitt aus r2067
 
-Der Ausschnitt zeigt die Takte 10 bis 14 derselben Einspielung. Takt 12 ist der dritte Takt des Systems. Die neue Lage der Sechzehntelpause aus r2064 ist im Basssystem zu sehen. Für den Ausschnitt wurde die erste Seite der angenommenen r2067-Partitur mit 144 dpi gerastert und zugeschnitten. Die oben genannte Quellenangabe und Lizenz gelten auch hier. [Ausschnitt mit Takt 12](chopin-p02-takt12-r2067.png) · [Partitur r2067](../../examples/chopin-op10-no3-p02-r2067.pdf) · [Prüfbefund](../../evidence/r2067/README.md#chopin-p02-takt-12)
+Der Ausschnitt zeigt die Takte 10 bis 14 derselben Einspielung. Takt 12 ist der dritte Takt des Systems. Die neue Lage der Sechzehntelpause aus r2064 ist im Basssystem zu sehen. Für den Ausschnitt wurde die erste Seite der angenommenen r2067-Partitur mit 144 dpi gerastert und zugeschnitten. Die oben genannte Quellenangabe und Lizenz gelten auch hier. [Ausschnitt mit Takt 12](chopin-p02-takt12-r2067.png) · [Partitur r2067](https://github.com/Funcry241/EtuSchlopf/blob/a2d04f2ea8bb608a8161f8d2b694e5cf13ef2867/docs/examples/chopin-op10-no3-p02-r2067.pdf) · [Prüfbefund](https://github.com/Funcry241/EtuSchlopf/blob/a2d04f2ea8bb608a8161f8d2b694e5cf13ef2867/docs/evidence/r2067/README.md#chopin-p02-takt-12)
 
 ## Pausenvergleich r2067 und r2070
 
@@ -28,7 +28,7 @@ korrigierten Pausen. Die Bildbearbeitung umfasst Zuschnitt und Beschriftung.
 
 Die Bildpaare stammen aus den jeweiligen Windows-PDFs. Beide Fassungen
 eines Bildpaares stehen im selben Maßstab. Die Beschriftung nennt die
-beiden Revisionen. [Windows-Abnahme r2076](../../evidence/r2076/README.md) ·
+beiden Revisionen. [Windows-Abnahme r2076](https://github.com/Funcry241/EtuSchlopf/blob/a2d04f2ea8bb608a8161f8d2b694e5cf13ef2867/docs/evidence/r2076/README.md) ·
 [Aktuelle Notengalerie](../../examples/README.md#notenbilder)
 
 | Ausschnitt | Revisionen | Befund |

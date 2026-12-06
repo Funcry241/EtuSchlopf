@@ -615,9 +615,20 @@ pub(super) fn derive_clef_readability_primary_course_plan(xml: &str) -> RustigCl
 /// Complete original-owner solution costs for an immutable prepared course.
 /// This read-only edge exports no plan, candidate XML, edit or writer token.
 impl RustigClefSurfaceDecision {
+#[cfg(test)]
 pub(crate) fn joint_lower_course_measurements(xml: &str) -> BTreeMap<String, crate::registernotation::JointLowerCourseCost> {
+    let crate::registernotation::JointLowerCourseMeasurement::Measured(costs) =
+        Self::measure_joint_lower_course(xml, None) else { unreachable!("unbounded measurement"); };
+    costs
+}
+
+pub(crate) fn measure_joint_lower_course(
+    xml: &str,
+    limit: Option<(&str, i64)>,
+) -> crate::registernotation::JointLowerCourseMeasurement {
+    use crate::registernotation::JointLowerCourseMeasurement;
     let mut result = BTreeMap::new();
-    let Ok(document) = roxmltree::Document::parse(xml) else { return result; };
+    let Ok(document) = roxmltree::Document::parse(xml) else { return JointLowerCourseMeasurement::Measured(result); };
     for node in document.root_element().children().filter(|n| n.has_tag_name("part")) {
         let Some(id) = node.attribute("id") else { continue; };
         let part = &xml[node.range()];
@@ -628,6 +639,15 @@ pub(crate) fn joint_lower_course_measurements(xml: &str) -> BTreeMap<String, cra
         let Some(first) = surfaces.first() else { continue; };
         if pitches.iter().any(|pitch| pitch.at < first.at) { continue; }
         let Some(solution) = solve_readability_course(part, &surfaces, &pitches, &temporal, &boundaries) else { continue; };
+        // A successful post-projection readback must reproduce solution.cost below.
+        // Duplicate part IDs retain the unbounded path and its existing overwrite order.
+        if limit.is_some_and(|(part, bound)| id == part && solution.cost.total() >= bound)
+            && document.root_element().children()
+                .filter(|sibling| sibling.has_tag_name("part") && sibling.attribute("id") == Some(id))
+                .nth(1).is_none()
+        {
+            return JointLowerCourseMeasurement::CannotImprove { part: id.to_owned(), total: solution.cost.total() };
+        }
         let mut removals = surfaces.iter().zip(&solution.retained)
             .filter_map(|(surface, keep)| (!keep).then_some((surface.start, surface.end))).collect::<Vec<_>>();
         let mut insertions = solution.insertions.clone();
@@ -674,7 +694,7 @@ pub(crate) fn joint_lower_course_measurements(xml: &str) -> BTreeMap<String, cra
         }).max().unwrap_or(0),
         });
     }
-    result
+    JointLowerCourseMeasurement::Measured(result)
 }
 
 }

@@ -368,6 +368,7 @@ pub(super) fn prepare(
     renderer: &StockRenderer,
     scratch: &Scratch,
     bytes: &[u8],
+    fixed_page_layout_requested: bool,
 ) -> Result<Option<Prepared>> {
     let source_xml = std::str::from_utf8(bytes)?;
     let marked_xml = match materialize::mark_stems(source_xml) {
@@ -394,43 +395,44 @@ pub(super) fn prepare(
         &marked_source,
         &marked_xml,
     )?;
-    let direct = renderer.svg(&source, &folder, "direct")?;
-    let native_xml = xml_export(renderer, &source, &imported)?;
-    let marked_native = xml_export(renderer, &marked_source, &stem_proof)?;
-    let from_source = xml_export(renderer, &source, &folder.join("direct-layout.musicxml"))?;
-    let from_import = xml_export(
-        renderer,
-        &imported,
-        &folder.join("reopened-layout.musicxml"),
-    )?;
-    let style = fs::read_to_string(import_dir.join("score_style.mss"))?;
-    let materialize_with = |tempo: &[TempoOffset]| {
-        materialize::materialize(
-            &marked_xml,
-            &marked_native,
-            &native_xml,
-            &from_source,
-            &from_import,
-            &style,
-            tempo,
-        )
-        .map_err(anyhow::Error::msg)
-    };
     let neutral_path = folder.join("neutral.mscx");
-    let mut neutral = materialize_with(&[])?;
-    fs::write(&neutral_path, &neutral)?;
-    let mut preview = renderer.svg(&neutral_path, &folder, "neutral")?;
-    if !native_observe::same_layout(&direct, &preview) {
-        let tempo = single_tempo_offset(&neutral, &direct, &preview)
-            .context("MusicXML-Import und native Nullprobe haben verschiedene Konturen")?;
-        neutral = materialize_with(&[tempo])?;
+    let (direct, neutral, preview) = {
+        let native_xml = xml_export(renderer, &source, &imported)?;
+        let marked_native = xml_export(renderer, &marked_source, &stem_proof)?;
+        let marked_source_doc = materialize::parse_xml(&marked_xml).map_err(anyhow::Error::msg)?;
+        let marked_import_doc = materialize::parse_xml(&marked_native).map_err(anyhow::Error::msg)?;
+        let native_doc = materialize::parse_xml(&native_xml).map_err(anyhow::Error::msg)?;
+        let bound = materialize::BoundNativeImport::bind(
+            &marked_source_doc, &marked_import_doc, &native_doc,
+        ).map_err(anyhow::Error::msg)?;
+        let direct = renderer.svg(&source, &folder, "direct")?;
+        let from_source = xml_export(renderer, &source, &folder.join("direct-layout.musicxml"))?;
+        let from_import = xml_export(
+            renderer,
+            &imported,
+            &folder.join("reopened-layout.musicxml"),
+        )?;
+        let style = fs::read_to_string(import_dir.join("score_style.mss"))?;
+        let materialize_with = |tempo: &[TempoOffset]| {
+            bound.materialize(&from_source, &from_import, &style, tempo)
+                .map_err(anyhow::Error::msg)
+        };
+        let mut neutral = materialize_with(&[])?;
         fs::write(&neutral_path, &neutral)?;
-        preview = renderer.svg(&neutral_path, &folder, "neutral-tempo")?;
-        ensure!(
-            native_observe::same_layout(&direct, &preview),
-            "MusicXML und native Nullprobe haben verschiedene Konturen"
-        );
-    }
+        let mut preview = renderer.svg(&neutral_path, &folder, "neutral")?;
+        if !native_observe::same_layout(&direct, &preview) {
+            let tempo = single_tempo_offset(&neutral, &direct, &preview)
+                .context("MusicXML-Import und native Nullprobe haben verschiedene Konturen")?;
+            neutral = materialize_with(&[tempo])?;
+            fs::write(&neutral_path, &neutral)?;
+            preview = renderer.svg(&neutral_path, &folder, "neutral-tempo")?;
+            ensure!(
+                native_observe::same_layout(&direct, &preview),
+                "MusicXML und native Nullprobe haben verschiedene Konturen"
+            );
+        }
+        (direct, neutral, preview)
+    };
 
     let native = NativeScore::parse(&neutral).map_err(anyhow::Error::msg)?;
     let spos = xml_export(renderer, &neutral_path, &folder.join("neutral.spos"))?;
@@ -518,6 +520,11 @@ pub(super) fn prepare(
     let plans = native_placement::plans(&observation)
         .context("keine gemeinsame kollisionsfreie Pausenlage nachgewiesen")?;
     if plans.first().is_none_or(Vec::is_empty) {
+        if fixed_page_layout_requested {
+            // A qualified native null rendition may host layout only. Its
+            // score and rests already match the imported source above.
+            return Ok(Some(Prepared { score: neutral, svg: preview }));
+        }
         return Ok(None);
     }
     let trial = PreviewTrial {

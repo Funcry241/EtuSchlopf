@@ -1,5 +1,95 @@
 use super::*;
 
+fn ceiling_fixture(
+    course: &[Vec<usize>],
+    page_bottom: Vec<f64>,
+) -> (HorizontalLayoutPlan, GlobalHorizontalPageSystemPlanAudit, PageClearanceObservation) {
+    use crate::audit_only::renderer_system_break_readback::PageClearanceSystem;
+
+    let mut slots = Vec::new();
+    let mut systems = Vec::new();
+    let mut gaps = Vec::new();
+    for (page, lengths) in course.iter().enumerate() {
+        for (row, &length) in lengths.iter().enumerate() {
+            let top = 25.0 + row as f64 * 32.0;
+            systems.push(PageClearanceSystem {
+                start: slots.len() + 1,
+                end: slots.len() + length,
+                page,
+                ink_top: top,
+                ink_bottom: top + 20.0,
+            });
+            for slot_in_system in 0..length {
+                slots.push(HorizontalLayoutPlannedSlot::from_directives_as_seed(
+                    HorizontalLayoutDirectiveState {
+                        explicit_width: Some("24".into()),
+                        starts_new_system: row > 0 && slot_in_system == 0,
+                        starts_new_page: page > 0 && row == 0 && slot_in_system == 0,
+                    },
+                ));
+            }
+        }
+        gaps.push(vec![12.0; lengths.len().saturating_sub(1)]);
+    }
+    let plan = HorizontalLayoutPlan { manual_page_target: false, terminal_rest_reserve: None, slots };
+    let mut basis = bound_basis(course, 3, &[course.len()]);
+    basis.compact_geometry_planned = true;
+    let observation = PageClearanceObservation {
+        glyphs: vec![std::collections::BTreeMap::new(); systems.len()],
+        systems,
+        gaps,
+        page_top: vec![25.0; course.len()],
+        page_bottom,
+    };
+    (plan, basis, observation)
+}
+
+#[test]
+fn ceiling_trial_keeps_systems_and_only_removes_one_page_boundary() {
+    let course = vec![vec![2, 1], vec![1, 2]];
+    let (plan, basis, observed) = ceiling_fixture(&course, vec![170.0, 170.0]);
+    let select = || build_renderer_page_ceiling_trial(&plan, &basis, &observed).unwrap().unwrap();
+    let trial = select();
+    let independent_observation = observed.clone();
+    let _ = build_renderer_page_ceiling_trial(&plan, &basis, &independent_observation).unwrap();
+    assert_eq!(trial.compare_decisions(&select()).unwrap().changed_slots, 0);
+    assert_eq!(authoritative_page_shape(&trial).unwrap().page_system_lengths,
+        vec![vec![2, 1, 1, 2]]);
+    assert_eq!(authoritative_page_shape(&plan).unwrap().page_system_lengths, course);
+    let drift = plan.compare_decisions(&trial).unwrap();
+    assert_eq!((drift.changed_slots, drift.page_break_changes, drift.system_break_changes,
+        drift.width_changes), (1, 1, 1, 0));
+    assert!(trial.provenance_complete());
+}
+
+#[test]
+fn ceiling_trial_needs_an_automatic_bound_plan_and_room() {
+    let (mut plan, mut basis, mut observed) =
+        ceiling_fixture(&[vec![1, 2], vec![1]], vec![75.0, 140.0]);
+    assert!(build_renderer_page_ceiling_trial(&plan, &basis, &observed).unwrap().is_none());
+    observed.page_bottom[0] = 170.0;
+    basis.feasible_page_counts.push(1);
+    assert!(build_renderer_page_ceiling_trial(&plan, &basis, &observed).unwrap().is_none());
+    basis.feasible_page_counts.pop();
+    plan.manual_page_target = true;
+    assert!(build_renderer_page_ceiling_trial(&plan, &basis, &observed).unwrap().is_none());
+    plan.manual_page_target = false;
+    observed.systems[1].end -= 1;
+    assert!(build_renderer_page_ceiling_trial(&plan, &basis, &observed).is_err());
+}
+
+#[test]
+fn ceiling_trial_selects_from_geometry_and_leaves_ties_unresolved() {
+    let (plan, basis, mut observed) = ceiling_fixture(
+        &[vec![1], vec![2], vec![3]], vec![170.0, 170.0, 170.0],
+    );
+    assert!(build_renderer_page_ceiling_trial(&plan, &basis, &observed).unwrap().is_none());
+    observed.page_bottom[1] = 175.0;
+    let trial = build_renderer_page_ceiling_trial(&plan, &basis, &observed).unwrap().unwrap();
+    assert_eq!(authoritative_page_shape(&trial).unwrap().page_system_lengths,
+        vec![vec![1], vec![2, 3]]);
+}
+
 fn bound_basis(course: &[Vec<usize>], ceiling: usize, frontier: &[usize]) -> GlobalHorizontalPageSystemPlanAudit {
     let slots = course.iter().flatten().sum();
     GlobalHorizontalPageSystemPlanAudit {

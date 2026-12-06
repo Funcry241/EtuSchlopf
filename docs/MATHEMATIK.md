@@ -39,8 +39,8 @@ geschriebener Dauer. Die Kapitelnummern bleiben als Verweise stabil.
   - [6.11 Graphzeugen der Spielformel](#kapitel-6-11)
   - [6.12 Audio: Pulsanalyse und Goertzel-Rekurrenz](#kapitel-6-12)
   - [6.13 Horizontaler Umbruch und begrenzte gemeinsame Planung](#kapitel-6-13)
-  - [6.14 Beschleunigung mit gleichen Entscheidungen](#kapitel-6-14)
-  - [6.15 Speicherplanung für den Korpus](#kapitel-6-15)
+  - [6.14 Passagenkosten und Phrasenvergleich](#kapitel-6-14)
+  - [6.15 Metrum und Seitensatz in den Notenbeispielen](#kapitel-6-15)
   - [6.16 Projektion und Integrität](#kapitel-6-16)
   - [6.17 Phrasierungsbögen und Konturabstände](#kapitel-6-17)
   - [6.18 Halsanschluss und Abstände in Haltebogenketten](#kapitel-6-18)
@@ -55,7 +55,7 @@ geschriebener Dauer. Die Kapitelnummern bleiben als Verweise stabil.
   - [10.1 Notendauern freier Einspielungen](#kapitel-10-1)
   - [10.2 Stimme und Hand über eine Passage](#kapitel-10-2)
   - [10.3 Lesbare Seitenfüllung](#kapitel-10-3)
-  - [10.4 Rechenzeit im gemeinsamen Registerplan](#kapitel-10-4)
+  - [10.4 Gleichwertige Zustände im Registerplan](#kapitel-10-4)
   - [10.5 Pausenhöhe und Seitenlage](#kapitel-10-5)
 - [11 Herkunft und Eigenanteil](#kapitel-11)
 - [12 Quellen](#kapitel-12)
@@ -162,7 +162,17 @@ $D$ bezeichnet übermäßige Dehnung, $U$ die Unausgewogenheit der Seitenfüllun
 
 $\mathcal F$ müsste die tatsächlich lesbaren und materialisierbaren Kandidaten enthalten. Lesbarkeit ist darin Voraussetzung. Horizontale Taktprofile, vertikale Systemhüllen und Seitenbelegung sind getrennte Größen; die Systemreihenfolge bleibt erhalten. Knuth und Plass bewerten Umbruchpläne für ganze Textabsätze. Renz untersucht im Notensatz, wie die Wahl der Systemumbrüche zugleich die Seitenfüllung beeinflusst.<a name="beleg-2-2-umbruch"></a><sup><a href="#quelle-knuth">[23]</a> <a href="#quelle-renz">[25]</a></sup>
 
-**Stand der Umsetzung.** Der produktive Layoutpfad umfasst die horizontale Systemplanung und eine begrenzte gemeinsame Seiten- und Systemplanung. Für die allgemeine Seitenverdichtung nach der Schlöpfchen-Formel fehlen belegte sichtbare Mindestabstände und eine durchgängige Vergleichsgrundlage. Aus einer großen beobachteten Lücke folgt weder ein Mindestabstand noch automatisch die Erlaubnis zum Zusammenrücken.
+**Seitenverdichtung.** Bei einem bestätigten, automatisch
+verdichteten Layout mit mindestens zwei Seiten prüft EtuSchlopf höchstens einen
+Plan mit einer Seite weniger. Der Plan führt ein eindeutig ausgewähltes
+benachbartes Seitenpaar zusammen. Systemfolge und Taktzuordnung bleiben gleich.
+Im gebundenen Druckweg muss zwischen den geprüften sichtbaren Zeichen mindestens
+ein Notenlinienabstand frei bleiben, innerhalb und zwischen Klaviersystemen. Bei
+Bedarf übernimmt die native MuseScore-Datei die Abstände innerhalb der
+Klaviersysteme aus der Ausgangsfassung. Fehlt der Nachweis, gilt der bestätigte
+Ausgangsplan. Die lexikografische Gesamtformel bleibt der Entwurf für die
+weitergehende Seitenoptimierung.
+[Die sechs Klaviersysteme in Schuberts Deutschem Tanz](MATHEMATIK-VOLLKORPUS.md#notenbeispiele)
 
 [Fehlerklasse zur unnötig beibehaltenen Seite](selector_derivation_contract_redundant_page_retention.md) · [Implementierter Seiten- und Systemplan](../src/pipeline_shards/horizontal_layout_global_page_system.rs)
 
@@ -346,7 +356,9 @@ er auf. Der Audit liest die ausgegebene Partitur.
 
 Die Materialbilanz zählt Quellanschläge, geschriebene Ereignisse und sichtbare Notenköpfe jeweils für sich.<a name="beleg-4-verfahren-3"></a><sup><a href="#quelle-bilanzen">[46]</a></sup> [Bilanz und Identität](#kapitel-6-1)
 
-Beschleunigung, Speicherplanung<a name="beleg-4-verfahren-38"></a><sup><a href="#quelle-speicher">[48]</a></sup> und technische Integritätsprüfungen<a name="beleg-4-verfahren-33"></a><sup><a href="#quelle-fnv">[21]</a> <a href="#quelle-nist">[22]</a></sup> sind in der [Entwicklerdokumentation](MATHEMATIK-TECHNIK.md) beschrieben.
+Die Vertiefung erklärt die [Kosten einer Schlüsselpassage](MATHEMATIK-TECHNIK.md#kapitel-6-14) und die [Prüfsummen der Druckquellen](MATHEMATIK-TECHNIK.md#kapitel-6-16).<a name="beleg-4-verfahren-33"></a><sup><a href="#quelle-fnv">[21]</a> <a href="#quelle-nist">[22]</a></sup>
+
+<a name="beleg-4-verfahren-38"></a>Die [Partituren der Galerie](examples/README.md#notenbilder) zeigen die Ergebnisse des Notensatzes.<sup><a href="#quelle-notenbeispiele">[48]</a></sup>
 
 <a name="kapitel-5"></a>
 <a name="lokale-entscheidungen-zu-pausen-und-stimmen"></a>
@@ -546,7 +558,7 @@ Der Quintenvergleich wertet die erste MusicXML-Fassung aus. Auf der Quintenachse
 
 Die Regel $R$ sucht für dieselbe MIDI-Tonhöhe die Quintenposition mit dem kleinsten Abstand zur Mitte. Bei Gleichstand, offener Vorzeichnung, ungebundenem Anschlag oder nötigem Doppelvorzeichen gilt die vorhandene Schreibung. Die Variante $R'$ beschränkt den Vorschlag auf den Wechsel zwischen einfachem Kreuz und einfachem ♭. Vor einem möglichen absteigenden Halbton an der nächsten Einsatzstelle derselben geschriebenen Stimme und Notenzeile setzt sie ein Kreuz nur bei einem eindeutig übereinstimmenden harmonischen Ziel aus dem Laufbericht.
 
-Im Windows-Vollkorpus r2096 schlägt $R$ 174 Änderungen vor, $R'$ 169. Die fünf zusätzlichen Vorschläge schreiben C als His der nächsttieferen geschriebenen Oktave. Die MIDI-Tonhöhe bleibt gleich. Für eine Übernahme in den Satzlauf braucht jede Änderung einen melodischen oder harmonischen Beleg. [Auswertung je Partitur und synthetische Gegenproben](evidence/tonschreibung.md)
+Die Regel $R$ kann C als His der nächsttieferen Oktave schreiben. Beide Schreibweisen bezeichnen dieselbe Klaviertaste. Eine Umdeutung im Notentext braucht einen melodischen oder harmonischen Beleg. [Beispiele zur Tonschreibung](evidence/tonschreibung.md)
 
 <a name="kapitel-6-10"></a>
 <a name="separater-schlüsselplan-und-gemeinsamer-registerkurs-sind-verschiedene-zielfunktionen"></a>
@@ -630,19 +642,21 @@ Der horizontale Umbruch vergleicht Systempartitionen unter Kapazitätsbedingunge
 Bleiben in zwei Systemen zusammen vier Kapazitätseinheiten frei, kosten die Verteilungen 2 und 2 beziehungsweise 0 und 4 in diesem Term $8$ und $16$. Bei gleichen vorrangigen Kriterien gewinnt die erste. Im Layoutpfad kann EtuSchlopf System- und Seitengrenzen in einem begrenzten Seitenzahlbereich gemeinsam prüfen.<a name="beleg-6-13-seiten"></a><sup><a href="#quelle-renz">[25]</a></sup> Die sichtbaren Abstände brauchen einen eigenen Nachweis anhand der gezeichneten Zeichen. [Horizontaler Umbruch](../src/pipeline_shards/horizontal_layout_global_reflow.rs) · [Gemeinsame Planung](../src/pipeline_shards/horizontal_layout_global_page_system.rs) · [Schlöpfchen-Formel](#kapitel-2-2)
 
 <a name="kapitel-6-14"></a>
-<a name="exakte-beschleunigung-ist-keine-neue-musikentscheidung"></a>
-<a name="beschleunigung-mit-gleichen-entscheidungen"></a>
 
-### 6.14 Beschleunigung mit gleichen Entscheidungen
+### 6.14 Passagenkosten und Phrasenvergleich
 
-Präfixsummen, indizierte Prüfungen und wiederverwendete Zeitanalysen sparen Rechenarbeit bei gleicher Entscheidung. Die Wiederholungssuche verwendet einen lokalen Sequenzvergleich.<a name="beleg-6-14-wiederholungen"></a><sup><a href="#quelle-smith">[3]</a></sup> [Entwicklerdokumentation](MATHEMATIK-TECHNIK.md#kapitel-6-14)
+Die Kosten einer Schlüsselpassage entsprechen der Summe ihrer Einzelkosten. Anfang und Ende der Passage bestimmen, welche Noten zur Summe beitragen. Die Wiederholungssuche verwendet einen lokalen Sequenzvergleich.<a name="beleg-6-14-wiederholungen"></a><sup><a href="#quelle-smith">[3]</a></sup> [Entwicklerdokumentation](MATHEMATIK-TECHNIK.md#kapitel-6-14)
 
 <a name="kapitel-6-15"></a>
 <a name="speicherplanung-für-den-korpus"></a>
 
-### 6.15 Speicherplanung für den Korpus
+<a name="615-speicherplanung-für-den-korpus"></a>
 
-Die Planung paralleler Projekte schätzt den Speicherbedarf von Prozess und Workern.<a name="beleg-6-15-speicher"></a><sup><a href="#quelle-speicher">[48]</a></sup> [Speichermodell und Formel](MATHEMATIK-TECHNIK.md#kapitel-6-15)
+### 6.15 Metrum und Seitensatz in den Notenbeispielen
+
+Mozarts Sonate KV 331 beginnt im 6/8-Takt mit einer punktierten Viertel als Metronomschlag. [Tempomarke in der Partitur](examples/mozart-k331-p01-r2126.pdf)
+
+Schuberts Deutscher Tanz D 783 Nr. 15 umfasst sechs Klaviersysteme auf einer Seite.<a name="beleg-6-15-speicher"></a><sup><a href="#quelle-notenbeispiele">[48]</a></sup> [Abstände zwischen den Notenzeilen und Systemen](MATHEMATIK-TECHNIK.md#kapitel-6-15)
 
 <a name="kapitel-6-16"></a>
 <a name="projektion-und-integrität"></a>
@@ -655,7 +669,7 @@ Eine Datenprojektion $\pi$ erhält eine Beobachtung $O_L$, wenn für die tatsäc
 \pi(D_1)=\pi(D_2)\Rightarrow O_L(D_1)=O_L(D_2)
 ```
 
-Die Take-Prüfung bindet Paketbytes mit FNV-1a und SHA-256 unter den jeweiligen Annahmen.<a name="beleg-6-16-hash"></a><sup><a href="#quelle-fnv">[21]</a> <a href="#quelle-nist">[22]</a></sup> [Aufbewahrung und Prüfsummen](MATHEMATIK-TECHNIK.md#kapitel-6-16)
+Die Take-Prüfung bindet Paketbytes mit FNV-1a und SHA-256 unter den jeweiligen Annahmen.<a name="beleg-6-16-hash"></a><sup><a href="#quelle-fnv">[21]</a> <a href="#quelle-nist">[22]</a></sup> [Projektion und Prüfsummen](MATHEMATIK-TECHNIK.md#kapitel-6-16)
 
 <a name="kapitel-6-17"></a>
 
@@ -726,6 +740,22 @@ Zwei freie Einzelköpfe mit gleichem notiertem Intervall können auf derselben Z
 
 Im Auftakt von Schuberts Deutschem Tanz D 783 Nr. 15 zeigen die Hälse des C und seiner angebundenen Fortsetzung nach unten. [Befund in der Render-MusicXML](evidence/tonschreibung.md#des-im-schubert-beispiel)
 
+#### Halsrichtung bei einer isolierten Balkengruppe
+
+Für den Richtungsvorschlag sei $p_i$ die geschriebene Lage eines Notenkopfs
+relativ zur Mittellinie, positiv oberhalb. Schlüssel, Oktavierung und
+endgültige Schreibung bestimmen $p_i$. Ist $s=\max_i p_i+\min_i p_i$ positiv,
+zeigt der Hals nach unten. Bei negativem $s$ zeigt er nach oben. Bei $s=0$
+entscheidet die Seite mit mehr Köpfen. Sind beide Seiten gleich stark besetzt,
+behält die Gruppe ihre bisherige Halsrichtung.
+
+Der Halsplan verlangt eine vollständig gebundene Gruppe ohne konkurrierende
+Stimme. Halteketten können die Änderung ausschließen. Balkengruppen mit Köpfen
+auf beiden Seiten der Mittellinie behalten ihre Richtung. Für die
+Übernahme solcher Vorschläge sind auf dem gebundenen Druckweg die Halsrichtung,
+die Balkenverbindung und die Abstände zu fremden Zeichen nachzuweisen.
+[Prüfung der Halsgruppe](#kapitel-6-18) · [Druckprüfung für native Notenhälse](../src/structural_write_authority/h3_print_proof.rs)
+
 #### Belege zu 6.19
 
 Vor dem ersten MusicXML-Schreiben prüft die Regel die Bindung der Pausen, Flankennoten und Zeitspuren. Ein Stimmenwechsel setzt voraus, dass die gebundenen Pausen auch im Druck an der vorgesehenen Stelle bleiben. Fehlt dieser Nachweis, behält die Pause ihre Zuordnung. [Zulassungsregel](selector_derivation_contract_owned_inner_role_channels.md)
@@ -792,14 +822,11 @@ Zwei zeitlich gebundene Noten können denselben Ausgabekanal belegen, wenn eine 
 
 ## 9 Korpusprüfung und Grenzen
 
-Der Korpus umfasst 15 Partituren mit 58 PDF-Seiten. Beim Prüflauf werden MusicXML und Druckausgabe für jedes Stück erfasst. Im musikalischen Referenzvergleich zählen zusätzlich Einsatz, Tonhöhe, geschriebene Dauer und Notation. [Stücke und Notenbilder](examples/README.md#notenbilder)
+Die Galerie enthält 15 Partituren mit 57 PDF-Seiten. Jede Partitur hat eine zugeordnete Druckquelle. [Notengalerie](examples/README.md#notenbilder) · [Druckquellennachweis](evidence/r2126/README.md)
 
-Im r2097-Beleg bezeichnet `main` mit Fermaten den damaligen Commit
-`32338bd` mit dem FNV-1a-64-Wert `a7925ba3098e14d1`. Der Release-Tag für
-den Windows-Download hält die separat geprüfte Mathe-Fassung mit dem
-Wert `361fa44c478a8adf` fest.
-[Fassung mit Fermaten](https://github.com/Funcry241/EtuSchlopf/blob/32338bd313eef49cab4f10f6db491c37be458bf1/docs/MATHEMATIK.md) ·
-[Beleg am r2097-Release-Tag](https://github.com/Funcry241/EtuSchlopf/blob/v0.10.1839-r2097-windows-preview/docs/evidence/r2097/README.md#mathe-datei-im-öffentlichen-checkout)
+An den Notenbeispielen lassen sich Metrum, Stimmen und Seitensatz ablesen. [Mozart, Chopin und Schubert](MATHEMATIK-VOLLKORPUS.md#notenbeispiele)
+
+Unter der [Fermate](#fermate) steht ein Notenrätsel.
 
 <a name="kapitel-9-1"></a>
 
@@ -836,9 +863,9 @@ Welche System- und Seitenumbrüche halten die geforderten Abstände für Noten, 
 
 <a name="kapitel-10-4"></a>
 
-### 10.4 Rechenzeit im gemeinsamen Registerplan
+### 10.4 Gleichwertige Zustände im Registerplan
 
-Welche weiteren Zustände haben für jede mögliche Fortsetzung dieselben Kosten und Bedingungen? Die Probe gegen vollständige Suche muss denselben Kurs und dieselbe Gleichstandsentscheidung liefern. Sie misst zusätzlich Laufzeit und Anzahl der besuchten Zustände. [Registerplan](#kapitel-6-10)<a name="beleg-10-4-zustand"></a><sup> <a href="#quelle-bellman">[12]</a></sup>
+Welche weiteren Zustände haben für jede mögliche Fortsetzung dieselben Kosten und Bedingungen? Die Probe gegen vollständige Suche muss denselben Kurs und dieselbe Gleichstandsentscheidung liefern. [Registerplan](#kapitel-6-10)<a name="beleg-10-4-zustand"></a><sup> <a href="#quelle-bellman">[12]</a></sup>
 
 <a name="kapitel-10-5"></a>
 
@@ -852,7 +879,7 @@ Kann die Stimmregel eine neue Pausenbindung schon vor der ersten MusicXML-Ausgab
 
 <a name="ersatzentscheidung-a-prime"></a>
 
-Können weitere ursprüngliche Pausenträger die Ersetzung durch neutrale Cursorzeit überspringen (A′)? Ein direkter Windows-Vergleich muss dafür die Bindung an das ursprüngliche Vorkommen, die späteren Entscheidungen und das Druckbild bestätigen. [Erhalt gebundener Pausen](#kapitel-6-20)
+Für welche weiteren Pausen lässt sich belegen, dass das ursprüngliche Vorkommen in derselben Stimme bis ins Druckbild erhalten bleibt? [Erhalt gebundener Pausen](#kapitel-6-20)
 
 <a name="konservative-abstandsmessung"></a>
 
@@ -981,7 +1008,7 @@ Die Einträge erläutern den Beitrag der Quellen und verlinken die Projektnachwe
 
 <a name="quelle-openai-113"></a>**[41]** OpenAI, *A Fully Polynomial Randomized Approximation Scheme for Perfect Matchings in General Graphs* (23. September 2026, Familie 113). Die Arbeit approximiert die Anzahl perfekter Matchings. Für die Stimmführung ist das Zählen möglicher Zuordnungen an einer Zeitgrenze von der musikalischen Bewertung ganzer Stimmverläufe zu unterscheiden. [Manuskript](https://github.com/openai/math/tree/main/preprints/A-Fully-Polynomial-Randomized-Approximation-Scheme-for-Perfect-Matchings-in-General-Graphs-September-23-2026) · [Formalisierte Aussage](https://github.com/openai/math/blob/main/lean/docs/113.md) · [↑ 10.2](#beleg-10-2-matching)
 
-<a name="quelle-openai-130"></a>**[42]** OpenAI, *Finite tensor savings and exact Fourier circuits* und *An explicit power saving for the exact discrete Fourier transform* (beide 25. September 2026, Familie 130). Die erste Arbeit behandelt exakte Fourier-Schaltungen für eine unbeschränkte Teilfolge von Längen, die zweite ein Verfahren für jede positive Länge mit exakter komplexer Arithmetik. Für EtuSchlopfs WAV-Analyse müssten Laufzeit und numerische Abweichung einer Alternative zu Goertzel an denselben Frequenzen und Fenstern gemessen werden. [Finite tensor savings and exact Fourier circuits](https://github.com/openai/math/tree/main/preprints/Finite-tensor-savings-and-exact-Fourier-circuits-September-25-2026) · [An explicit power saving for the exact discrete Fourier transform](https://github.com/openai/math/tree/main/preprints/An-explicit-power-saving-for-the-exact-discrete-Fourier-transform-September-25-2026) · [Formalisierte Aussagen](https://github.com/openai/math/blob/main/lean/docs/130.md) · [↑ 6.12](#beleg-6-12-fourier)
+<a name="quelle-openai-130"></a>**[42]** OpenAI, *Finite tensor savings and exact Fourier circuits* und *An explicit power saving for the exact discrete Fourier transform* (beide 25. September 2026, Familie 130). Die erste Arbeit behandelt exakte Fourier-Schaltungen für eine unbeschränkte Teilfolge von Längen, die zweite ein Verfahren für jede positive Länge mit exakter komplexer Arithmetik. Für EtuSchlopfs WAV-Analyse wäre die numerische Abweichung gegenüber Goertzel an denselben Frequenzen und Fenstern zu prüfen. [Finite tensor savings and exact Fourier circuits](https://github.com/openai/math/tree/main/preprints/Finite-tensor-savings-and-exact-Fourier-circuits-September-25-2026) · [An explicit power saving for the exact discrete Fourier transform](https://github.com/openai/math/tree/main/preprints/An-explicit-power-saving-for-the-exact-discrete-Fourier-transform-September-25-2026) · [Formalisierte Aussagen](https://github.com/openai/math/blob/main/lean/docs/130.md) · [↑ 6.12](#beleg-6-12-fourier)
 
 <a name="kapitel-12-6"></a>
 
@@ -997,7 +1024,7 @@ Die Einträge erläutern den Beitrag der Quellen und verlinken die Projektnachwe
 
 <a name="quelle-beams"></a>**[47]** EtuSchlopf, *Ursprüngliche Gegenstimmen und verbundene Primärbalkenpaare*. Die Rücklesung identifiziert die beiden Endnoten jeder Verbindung vor und nach einem Stimmenwechsel. [Rücklesung](../src/structural_write_authority/primary_beam_pair_readback.rs) · [↑ 6.3](#beleg-6-3-balken)
 
-<a name="quelle-speicher"></a>**[48]** EtuSchlopf, *Speicherabschätzung für den parallelen Korpuslauf*. Die Konstanten für Reserve, Prozess und Worker stammen aus der Projektplanung. [Berechnung und Voraussetzungen](../src/pipeline_shards/corpus_memory_capacity.rs) · [↑ 6.15](#beleg-6-15-speicher) · [↑ 4](#beleg-4-verfahren-38)
+<a name="quelle-speicher"></a><a name="quelle-notenbeispiele"></a>**[48]** EtuSchlopf, *Notenbeispiele und Druckquellen*. [Galerie](examples/README.md#notenbilder) · [Druckquellennachweis](evidence/r2126/README.md) · [↑ 6.15](#beleg-6-15-speicher) · [↑ 4](#beleg-4-verfahren-38)
 
 <a name="fermate"></a>
 

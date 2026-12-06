@@ -8,12 +8,56 @@ struct RendererFixedPageBalanceEvidence {
     shadow_output: std::path::PathBuf,
 }
 
-use crate::audit_only::renderer_system_break_readback::PageClearanceObservation;
+use crate::audit_only::renderer_system_break_readback::{PageClearanceObservation, PageClearanceReadback};
 
 struct RendererFixedPageBalanceTrial {
     incumbent: HorizontalLayoutPlan,
     before: PageClearanceObservation,
     objective: PageBalanceObjective,
+}
+
+struct RendererPageCeilingTrial {
+    incumbent: HorizontalLayoutPlan,
+    before: PageClearanceObservation,
+    consumer: render::RendererProbeIdentity,
+    profiles: Vec<crate::audit_only::renderer_system_break_readback::PageCompactionStaffProfile>,
+}
+
+struct RendererPageCeilingEvidence {
+    before: PageClearanceObservation,
+    pages: usize,
+    consumer: render::RendererProbeIdentity,
+    shadow_input: std::path::PathBuf,
+    shadow_output: std::path::PathBuf,
+    native_spacing: Option<render::native_mscx::NativePageSpacing>,
+}
+
+fn same_ordered_page_compaction_systems(
+    before: &PageClearanceObservation,
+    after: &PageClearanceObservation,
+) -> bool {
+    after.gaps.len().checked_add(1) == Some(before.gaps.len())
+        && before.systems.len() == after.systems.len()
+        && before.glyphs == after.glyphs
+        && before.systems.iter().zip(&after.systems).all(|(a, b)| {
+            a.start == b.start && a.end == b.end
+        })
+}
+
+fn page_ceiling_merge_profiles(
+    incumbent: &HorizontalLayoutPlan,
+    trial: &HorizontalLayoutPlan,
+    physical: &PageClearanceReadback,
+) -> anyhow::Result<Vec<crate::audit_only::renderer_system_break_readback::PageCompactionStaffProfile>> {
+    let removed = incumbent.slots.iter().zip(&trial.slots)
+        .position(|(old, new)| old.directives.starts_new_page && !new.directives.starts_new_page)
+        .context("PageCeiling: missing merged page boundary")?;
+    let start = incumbent.slots[..removed].iter().rposition(|slot| slot.directives.starts_new_page)
+        .unwrap_or(0);
+    let end = incumbent.slots.iter().enumerate().skip(removed + 1)
+        .find_map(|(index, slot)| slot.directives.starts_new_page.then_some(index))
+        .unwrap_or(incumbent.slots.len());
+    physical.staff_profiles_for(start, end)
 }
 
 fn fixed_page_pair_clearance(observation: &PageClearanceObservation, pair: usize) -> Option<f64> {

@@ -33,6 +33,28 @@ struct MetricFinalNotationReleaseEvidence {
             NotationVoiceCausalLanePressureAuditProjection,
 }
 
+fn beam_partition_shadow_slot(project_label: &str) -> String {
+    let digest = crate::sha256::hex(project_label.as_bytes());
+    // The hyphen keeps this slot distinct from ordinary renderer oracle slots.
+    format!("beam-{}", &digest[..20])
+}
+
+#[cfg(test)]
+#[test]
+fn beam_partition_shadow_slot_is_bounded_and_preserves_distinct_labels() {
+    let long_label = "Langer Projekttitel mit Umlauten äöü ".repeat(12);
+    let slot = beam_partition_shadow_slot(&long_label);
+
+    assert_eq!(slot.len(), 25);
+    assert!(slot.starts_with("beam-"));
+    assert!(slot[5..].bytes().all(|byte| byte.is_ascii_hexdigit()));
+    assert_eq!(slot, beam_partition_shadow_slot(&long_label));
+    assert_ne!(
+        beam_partition_shadow_slot("Probe Eins"),
+        beam_partition_shadow_slot("Probe-Eins")
+    );
+}
+
 fn run_metric_beam_and_final_notation_stage(
     inputs: MetricBeamAndFinalNotationStageInputs<'_>,
 ) -> anyhow::Result<MetricBeamAndFinalNotationStageOutcome> {
@@ -480,8 +502,13 @@ fn run_metric_beam_and_final_notation_stage(
         && render_state.document().is_none()
         && !final_notation_authority.final_render_source_available
         && !final_notation_authority.lower_clef_surface_materialization_audit.written;
-    let master_stems = notation::project_master_stem_directions(&final_chord_encoding_candidate, direct_master)
-        .context("Master-Halsrichtungen konnten nicht an den FinalChord-Plan gebunden werden")?;
+    let mut h3_master_print_proof = None;
+    let master_stems = notation::project_master_stem_directions_with_h3(
+        &final_chord_encoding_candidate, direct_master, |before, candidate, groups| {
+            h3_master_print_proof = render::qualify_h3_print(before, candidate, groups);
+            h3_master_print_proof.is_some()
+        },
+    ).context("Master-Halsrichtungen konnten nicht an den FinalChord-Plan gebunden werden")?;
     let master_export_candidate = master_stems.as_ref()
         .map_or(final_chord_encoding_candidate.as_str(), |(xml, _)| xml.as_str());
     let mut original_chains = if let Some((post, receipt)) = master_stems.as_ref() {
@@ -829,18 +856,9 @@ fn run_metric_beam_and_final_notation_stage(
         let project_root = std::fs::canonicalize(project_root_hint).with_context(|| {
             "PrimaryBeamVoicePartition baseline could not canonicalize project root"
         })?;
-        let shadow_project_slot = source
-            .input_label
-            .chars()
-            .map(|ch| if ch.is_ascii_alphanumeric() { ch } else { '_' })
-            .collect::<String>();
         let shadow_dir = crate::source::technical_work_dir(&project_root)
             .join("etuschlopf_renderer_feasibility_shadow")
-            .join(if shadow_project_slot.is_empty() {
-                "project__primary_beam_voice_partition_scope".to_string()
-            } else {
-                format!("{shadow_project_slot}__primary_beam_voice_partition_scope")
-            });
+            .join(beam_partition_shadow_slot(&source.input_label));
         let shadow_musicxml = shadow_dir.join("constraint_candidate.render.musicxml");
         let shadow_pdf = shadow_dir.join("constraint_candidate.pdf");
         std::fs::create_dir_all(&shadow_dir).with_context(|| {
@@ -901,7 +919,7 @@ None)?;
                 "PrimaryBeamVoicePartition baseline lost committed shadow source"
             })?
             .to_string();
-        let shadow_render = render_pdf_if_possible(&shadow_musicxml, &shadow_pdf, &shadow_commit, None, None);
+        let shadow_render = render_pdf_if_possible(&shadow_musicxml, &shadow_pdf, &shadow_commit, None, None, None);
         if !matches!(shadow_render.status, RenderStatus::Written) {
             anyhow::bail!(
                 "PrimaryBeamVoicePartition baseline shadow renderer not GREEN: {}",
@@ -1111,7 +1129,7 @@ None)?;
     } else {
         source.musicxml_out.as_path()
     };
-    let mut final_pdf_source_commit = if pdf_render_requested {
+    let (mut final_pdf_source_commit, h3_print_proof) = if pdf_render_requested {
         if render_xml_selected_for_pdf {
             let render_occurrence_continuation = render_pdf_source_occurrence_continuation
                 .as_ref()
@@ -1125,20 +1143,21 @@ None)?;
                 )),
             }
             let sustain_input = render_occurrence_continuation.with_source_sustain_inputs(notation_time);
-            Some(
+            let (commit, h3_proof) = render::capture_h3_render_proof(|| {
                 render::final_pdf_source_commit::finalize_pdf_source_before_renderer_authorized(&mut *render_state,
 pdf_source_path,
 render::final_pdf_source_commit::FinalPdfSourceDisposition::Live,
 render::final_pdf_source_commit::FinalPdfSourcePlans { chord: &render_final_chord_structural_plan, voice: &render_pdf_source_voice_plan },
 &render_pruned_final_chord_omissions,
 &sustain_input,
-primary_beam_voice_partition_plan.as_ref())?,
-            )
+primary_beam_voice_partition_plan.as_ref())
+            });
+            (Some(commit?), h3_proof)
         } else {
-            Some(committed_master_source)
+            (Some(committed_master_source), h3_master_print_proof)
         }
     } else {
-        None
+        (None, None)
     };
     if let (Some(commit), Some(course)) = (final_pdf_source_commit.as_mut(), approved_phrase_occurrence_course.as_ref()) {
         commit.continue_phrase_course(course)?;
@@ -1214,6 +1233,7 @@ primary_beam_voice_partition_plan.as_ref())?,
     }
 
     let mut fixed_page_balance_evidence: Option<RendererFixedPageBalanceEvidence> = None;
+    let mut page_ceiling_evidence = None;
     let renderer_feasibility_oracle_outcome = if pdf_render_requested {
         let oracle_result = (|| -> anyhow::Result<RendererFeasibilityOracleOutcome> {
             const MAX_ORACLE_ROUNDS: usize = 8;
@@ -1254,6 +1274,7 @@ primary_beam_voice_partition_plan.as_ref())?,
             let mut candidate_plan = initial_plan.clone();
             let mut same_system_incumbent: Option<HorizontalLayoutPlan> = None;
             let mut balance_trial: Option<RendererFixedPageBalanceTrial> = None;
+            let mut page_ceiling_trial: Option<RendererPageCeilingTrial> = None;
             let mut fixed_balance_attempted = false;
             let mut page_rejections = RendererPartitionRejections::new(&committed_source_xml);
             let mut no_goods = std::collections::BTreeSet::<(usize, usize)>::new();
@@ -1322,11 +1343,66 @@ primary_beam_voice_partition_plan.as_ref())?,
                     &shadow_commit,
                     None,
                     None,
+                    None,
                 );
                 eprintln!(
                     "ETUSCHLOPF: RendererFeasibilityRound: Project={:?} | Round={} | Phase=renderer_returned | Status={:?} | Message={:?} | ProjectionOnly=true | Authority=none",
                     source.input_label, round, shadow_render.status, shadow_render.message,
                 );
+                if let Some(trial) = page_ceiling_trial.take() {
+                    use crate::audit_only::renderer_system_break_readback::page_compaction_clearance;
+                    let checked = (|| -> anyhow::Result<_> {
+                        anyhow::ensure!(matches!(shadow_render.status, RenderStatus::Written)
+                            && shadow_render.probe_identity.as_ref() == Some(&trial.consumer),
+                            "renderer did not confirm the same rendering environment");
+                        let observation = crate::audit_only::renderer_system_break_readback::audit_paths(
+                            shadow_musicxml, &shadow_pdf)?;
+                        anyhow::ensure!(!observation.drifted(), "renderer did not realize the page partition");
+                        let direct = page_compaction_clearance(shadow_committed_xml, &shadow_pdf);
+                        let (physical, native_spacing) = if direct.as_ref().is_ok_and(|physical| physical.has_reserve())
+                            && render::native_mscx::probe_native_page_compaction(
+                                shadow_committed_xml, &trial.consumer, shadow_musicxml, &shadow_pdf, |pdf| {
+                                    page_compaction_clearance(shadow_committed_xml, pdf).is_ok_and(|native| {
+                                        native.has_reserve()
+                                            && same_ordered_page_compaction_systems(&trial.before, &native.geometry)
+                                    })
+                                })
+                        {
+                            (direct?, None)
+                        } else {
+                            let (spacing, proof) = render::native_mscx::probe_native_spaced_page_compaction(
+                                shadow_committed_xml, &trial.consumer, shadow_musicxml, &shadow_pdf, trial.profiles,
+                            )?;
+                            (proof, Some(spacing))
+                        };
+                        anyhow::ensure!(same_ordered_page_compaction_systems(&trial.before, &physical.geometry),
+                            "system membership or printed glyph inventory changed");
+                        crate::registernotation::reader_policy::observe_probe(
+                            &committed_source_xml, shadow_committed_xml, &shadow_directives, &observation.ottava_context);
+                        Ok((physical, native_spacing))
+                    })();
+                    let selected_plan = match checked {
+                        Ok((physical, native_spacing)) => {
+                            eprintln!("ETUSCHLOPF: RendererPageCeilingTrial: Confirmed | Pages {} -> {} | BetweenSystemsSp {:?} | BetweenStavesSp {:.3}",
+                                trial.before.gaps.len(), physical.geometry.gaps.len(),
+                                physical.min_inter_system_spatium, physical.min_intra_system_spatium);
+                            page_ceiling_evidence = Some(RendererPageCeilingEvidence {
+                                pages: physical.geometry.gaps.len(), before: trial.before, consumer: trial.consumer,
+                                shadow_input: shadow_musicxml.to_path_buf(), shadow_output: shadow_pdf.clone(),
+                                native_spacing,
+                            });
+                            candidate_plan
+                        }
+                        Err(error) => {
+                            eprintln!("ETUSCHLOPF: RendererPageCeilingTrial: Retained {} pages | Reason {:#}",
+                                trial.before.gaps.len(), error);
+                            trial.incumbent
+                        }
+                    };
+                    return Ok(RendererFeasibilityOracleOutcome::Confirmed {
+                        plan: selected_plan, rounds: round, no_goods, source_fingerprint,
+                    });
+                }
                 if !matches!(shadow_render.status, RenderStatus::Written) {
                     if let Some(trial) = balance_trial.take()
                         && matches!(trial.objective, PageBalanceObjective::AddSystem(_))
@@ -1431,19 +1507,37 @@ primary_beam_voice_partition_plan.as_ref())?,
                         continue;
                     }
                     if round < MAX_ORACLE_ROUNDS {
-                        let physical = crate::audit_only::renderer_system_break_readback::page_clearance_observation(shadow_committed_xml, &shadow_pdf);
+                        let physical = crate::audit_only::renderer_system_break_readback::page_clearance_with_profile_basis(shadow_committed_xml, &shadow_pdf);
                         match physical {
-                            Ok(before) => {
+                            Ok(physical) => {
+                                let before = &physical.geometry;
+                                if let Some(consumer) = shadow_render.probe_identity.as_ref()
+                                    && let Some(trial_plan) = build_renderer_page_ceiling_trial(
+                                        &candidate_plan, &renderer_feasibility_basis, before,
+                                    ).unwrap_or_else(|error| {
+                                        eprintln!("ETUSCHLOPF: RendererPageCeilingTrial: unavailable | Reason {:#}", error);
+                                        None
+                                    })
+                                {
+                                    let profiles = page_ceiling_merge_profiles(&candidate_plan, &trial_plan,
+                                        &physical).unwrap_or_default();
+                                    page_ceiling_trial = Some(RendererPageCeilingTrial {
+                                        incumbent: candidate_plan, before: physical.geometry, consumer: consumer.clone(),
+                                        profiles,
+                                    });
+                                    candidate_plan = trial_plan;
+                                    continue;
+                                }
                                 let fixed_trial = if fixed_balance_attempted {
                                     None
                                 } else {
                                     build_renderer_fixed_page_balance_candidate(
-                                        &confirmed_shape.page_system_lengths, &renderer_feasibility_basis, &before, &page_rejections.partitions,
+                                        &confirmed_shape.page_system_lengths, &renderer_feasibility_basis, before, &page_rejections.partitions,
                                     ).map(|(plan, pair)| (plan, PageBalanceObjective::PreserveSystems(pair)))
                                 };
                                 let next_trial = fixed_trial.or_else(|| {
                                     build_extra_system_page_fill_candidate(
-                                        &confirmed_shape.page_system_lengths, &renderer_feasibility_basis, &before,
+                                        &confirmed_shape.page_system_lengths, &renderer_feasibility_basis, before,
                                         &page_rejections.partitions, &no_goods,
                                     ).map(|(plan, page)| (plan, PageBalanceObjective::AddSystem(page)))
                                 });
@@ -1451,7 +1545,7 @@ primary_beam_voice_partition_plan.as_ref())?,
                                     fixed_balance_attempted = true;
                                     page_rejections.bind(&committed_source_xml, shadow_render.probe_identity.as_ref())?;
                                     same_system_incumbent = Some(candidate_plan.clone());
-                                    balance_trial = Some(RendererFixedPageBalanceTrial { incumbent: candidate_plan.clone(), before, objective });
+                                    balance_trial = Some(RendererFixedPageBalanceTrial { incumbent: candidate_plan.clone(), before: physical.geometry, objective });
                                     candidate_plan = promote_renderer_feasibility_constraint_candidate(&initial_plan, &trial, &renderer_feasibility_basis, &no_goods)?;
                                     page_rejections.validate(&candidate_plan)?;
                                     eprintln!("ETUSCHLOPF: RendererFixedPageBalance: Phase=trial_ready | Objective={:?} | SamePageCount={} | FreshPhysicalGainRequired=true", objective, trial.pages());
@@ -1639,6 +1733,7 @@ primary_beam_voice_partition_plan.as_ref())?,
 
     let committed_pdf_source_and_renderer_oracle =
         CommittedPdfSourceAndRendererOracleOutcome {
+            h3_print_proof,
             committed_master_export,
             render_xml_selected_for_pdf,
             pdf_source_label,
@@ -1658,6 +1753,7 @@ primary_beam_voice_partition_plan.as_ref())?,
             final_pdf_pruned_omissions: render_pruned_final_chord_omissions.clone(),
             renderer_feasibility_oracle_outcome,
             fixed_page_balance_evidence,
+            page_ceiling_evidence,
             render_write_pdf_source_adoption_truth_gate_audit,
             render_write_pdf_source_adoption_truth_gate_blocks_release,
             authorized_writer_entry_boundary_audit,

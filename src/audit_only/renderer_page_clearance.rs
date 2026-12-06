@@ -16,6 +16,49 @@ pub(crate) struct PageClearanceObservation {
     pub(crate) page_top: Vec<f64>,
     pub(crate) glyphs: Vec<BTreeMap<char, usize>>,
 }
+#[derive(Clone, Debug)]
+pub(crate) struct PageCompactionClearance {
+    pub(crate) geometry: PageClearanceObservation,
+    pub(crate) min_inter_system_spatium: Option<f64>,
+    pub(crate) min_intra_system_spatium: f64,
+}
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct NativePageInkOwner {
+    pub(crate) measure: usize,
+    pub(crate) staff: u8,
+}
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct PageCompactionStaffProfile {
+    pub(crate) start: usize,
+    pub(crate) inner_gap_sp: f64,
+    pub(crate) spatium_pt: f64,
+}
+
+pub(crate) struct PageClearanceReadback {
+    pub(crate) geometry: PageClearanceObservation,
+    cells: Vec<RendererStaffCell>,
+}
+
+impl PageClearanceReadback {
+    pub(crate) fn staff_profiles_for(
+        &self,
+        start_exclusive: usize,
+        end_inclusive: usize,
+    ) -> anyhow::Result<Vec<PageCompactionStaffProfile>> {
+        let profiles = page_compaction_staff_profiles_from_cells(&self.geometry, &self.cells)?;
+        Ok(profiles
+            .into_iter()
+            .filter(|profile| profile.start > start_exclusive && profile.start <= end_inclusive)
+            .collect())
+    }
+}
+
+impl PageCompactionClearance {
+    pub(crate) fn has_reserve(&self) -> bool {
+        self.min_inter_system_spatium.is_none_or(|gap| gap >= 1.0)
+            && self.min_intra_system_spatium >= 1.0
+    }
+}
 #[derive(Clone, Copy, Debug)]
 struct ClearanceBox([f64; 4]);
 impl ClearanceBox {
@@ -45,6 +88,16 @@ struct ClearanceComponent {
     glyph: Option<char>,
     text: Option<String>,
     bold: bool,
+    vertical_stroke: Option<VerticalClearanceStroke>,
+    label: Option<[u8; 3]>,
+    source_owner: Option<NativePageInkOwner>,
+}
+#[derive(Clone, Copy)]
+struct VerticalClearanceStroke {
+    x: f64,
+    top: f64,
+    bottom: f64,
+    width: f64,
 }
 #[derive(Clone)]
 struct ClearanceFontGlyph {
@@ -218,6 +271,8 @@ struct ClearanceState {
     stroke_white: bool,
     join: i32,
     clip: ClearanceBox,
+    label: Option<[u8; 3]>,
+    labeled_stroke: bool,
 }
 fn clearance_transform(matrix: Matrix, p: (f64, f64), height: f64) -> (f64, f64) {
     let (x, y) = matrix.point(p.0, p.1);
@@ -241,6 +296,7 @@ fn clearance_contents(
     width: f64,
     fonts: &BTreeMap<String, BTreeMap<u16, ClearanceFontGlyph>>,
     bold_fonts: &BTreeSet<String>,
+    labels: Option<&BTreeMap<[u8; 3], NativePageInkOwner>>,
 ) -> anyhow::Result<Vec<ClearanceComponent>> {
     let text = std::str::from_utf8(bytes)?;
     let mut state = ClearanceState {
@@ -250,6 +306,8 @@ fn clearance_contents(
         stroke_white: false,
         join: 0,
         clip: ClearanceBox::checked([0.0, 0.0, width, height])?,
+        label: None,
+        labeled_stroke: false,
     };
     let mut stack = Vec::new();
     let mut points = Vec::new();
@@ -307,14 +365,18 @@ fn clearance_contents(
                 }
                 "scn" | "SCN" | "rg" | "RG" => {
                     let rgb = [number(3)?, number(2)?, number(1)?];
+                    let fill = op == "scn" || op == "rg";
+                    let label = labels.and_then(|labels| recognized_page_ink_label(rgb, labels));
                     anyhow::ensure!(
-                        rgb == [0.0; 3] || rgb == [1.0; 3],
+                        rgb == [0.0; 3] || rgb == [1.0; 3] || label.is_some(),
                         "PageClearance: colored/pattern ink"
                     );
-                    if op == "scn" || op == "rg" {
+                    if fill {
                         state.fill_white = rgb == [1.0; 3];
+                        state.label = label;
                     } else {
                         state.stroke_white = rgb == [1.0; 3];
+                        state.labeled_stroke = label.is_some();
                     }
                 }
                 "cs" | "CS" => anyhow::ensure!(
@@ -370,6 +432,10 @@ fn clearance_contents(
                     let fill = !matches!(op, "S" | "s") && !state.fill_white;
                     if stroke || fill {
                         anyhow::ensure!(
+                            (!fill || state.label.is_none()) && (!stroke || !state.labeled_stroke),
+                            "PageClearance: source label on a non-glyph path"
+                        );
+                        anyhow::ensure!(
                             !stroke || state.join != 0 || points.len() <= 2,
                             "PageClearance: unsupported miter path"
                         );
@@ -380,11 +446,25 @@ fn clearance_contents(
                         };
                         let bounds = clearance_envelope(&points, pad)?;
                         anyhow::ensure!(bounds.inside(state.clip), "PageClearance: clipped path");
+                        let vertical_stroke = match points.as_slice() {
+                            [a, b] if stroke && !fill && a.0 == b.0 => {
+                                Some(VerticalClearanceStroke {
+                                    x: a.0,
+                                    top: a.1.min(b.1),
+                                    bottom: a.1.max(b.1),
+                                    width: 2.0 * pad,
+                                })
+                            }
+                            _ => None,
+                        };
                         out.push(ClearanceComponent {
                             bounds,
                             glyph: None,
                             text: None,
                             bold: false,
+                            vertical_stroke,
+                            label: None,
+                            source_owner: None,
                         });
                     }
                     points.clear();
@@ -473,6 +553,9 @@ fn clearance_contents(
                                 glyph: Some(glyph.character),
                                 text: None,
                                 bold: bold_fonts.contains(&font),
+                                vertical_stroke: None,
+                                label: state.label,
+                                source_owner: None,
                             });
                         }
                         group.push(glyph.character);
@@ -507,6 +590,19 @@ fn clearance_contents(
         "PageClearance: incomplete content stream"
     );
     Ok(out)
+}
+
+fn recognized_page_ink_label(
+    rgb: [f64; 3],
+    labels: &BTreeMap<[u8; 3], NativePageInkOwner>,
+) -> Option<[u8; 3]> {
+    let bytes = rgb.map(|channel| (channel * 255.0).round() as u8);
+    (labels.contains_key(&bytes)
+        && rgb
+            .iter()
+            .zip(bytes)
+            .all(|(&channel, byte)| (channel - f64::from(byte) / 255.0).abs() <= 0.000_001))
+    .then_some(bytes)
 }
 
 fn clearance_number_after(dict: &str, key: &str) -> anyhow::Result<f64> {
@@ -548,7 +644,15 @@ fn clearance_page_size(dict: &str) -> anyhow::Result<(f64, f64)> {
     );
     Ok((values[2], values[3]))
 }
-fn clearance_components(bytes: &[u8]) -> anyhow::Result<Vec<Vec<ClearanceComponent>>> {
+struct ClearancePage {
+    width: f64,
+    height: f64,
+    components: Vec<ClearanceComponent>,
+}
+fn clearance_components(
+    bytes: &[u8],
+    labels: Option<&BTreeMap<[u8; 3], NativePageInkOwner>>,
+) -> anyhow::Result<Vec<ClearancePage>> {
     let objects = parse_pdf_objects(bytes)?;
     let pages = page_ids_in_order(&objects)?;
     let mut output = Vec::new();
@@ -610,9 +714,85 @@ fn clearance_components(bytes: &[u8]) -> anyhow::Result<Vec<Vec<ClearanceCompone
             .ok_or_else(|| anyhow::anyhow!("PageClearance: content object"))?
             .decoded_stream(&objects)?
             .ok_or_else(|| anyhow::anyhow!("PageClearance: content stream"))?;
-        output.push(clearance_contents(&content, height, width, &fonts, &bold)?);
+        output.push(ClearancePage {
+            width,
+            height,
+            components: clearance_contents(&content, height, width, &fonts, &bold, labels)?,
+        });
     }
     Ok(output)
+}
+
+#[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
+struct PageInkKey {
+    bounds: [u64; 4],
+    glyph: Option<char>,
+    bold: bool,
+    vertical_stroke: Option<[u64; 4]>,
+}
+impl ClearanceComponent {
+    fn ink_key(&self) -> PageInkKey {
+        PageInkKey {
+            bounds: self.bounds.0.map(f64::to_bits),
+            glyph: self.glyph,
+            bold: self.bold,
+            vertical_stroke: self
+                .vertical_stroke
+                .as_ref()
+                .map(|s| [s.x, s.top, s.bottom, s.width].map(f64::to_bits)),
+        }
+    }
+}
+
+fn bind_page_ink_labels(
+    plain: &mut [ClearancePage],
+    marked: Vec<ClearancePage>,
+    labels: &BTreeMap<[u8; 3], NativePageInkOwner>,
+) -> anyhow::Result<()> {
+    anyhow::ensure!(
+        !labels.is_empty() && plain.len() == marked.len(),
+        "PageClearance: missing labels or different marked page count"
+    );
+    let mut seen = BTreeSet::new();
+    for (plain, marked) in plain.iter_mut().zip(marked) {
+        anyhow::ensure!(
+            plain.width == marked.width
+                && plain.height == marked.height
+                && plain.components.len() == marked.components.len(),
+            "PageClearance: marked print changed page or component count"
+        );
+        let mut plain_indices = (0..plain.components.len()).collect::<Vec<_>>();
+        plain_indices.sort_unstable_by_key(|&index| plain.components[index].ink_key());
+        let mut marked = marked.components;
+        marked.sort_unstable_by_key(ClearanceComponent::ink_key);
+        for (i, (&index, labeled)) in plain_indices.iter().zip(marked).enumerate() {
+            let key = labeled.ink_key();
+            anyhow::ensure!(
+                plain.components[index].ink_key() == key,
+                "PageClearance: marked print changed physical glyph or path geometry"
+            );
+            if let Some(rgb) = labeled.label {
+                anyhow::ensure!(
+                    labeled.glyph.is_some()
+                        && seen.insert(rgb)
+                        && (i == 0 || plain.components[plain_indices[i - 1]].ink_key() != key)
+                        && plain_indices
+                            .get(i + 1)
+                            .is_none_or(|&after| plain.components[after].ink_key() != key),
+                    "PageClearance: ambiguous or repeated source glyph label"
+                );
+                plain.components[index].source_owner =
+                    Some(*labels.get(&rgb).ok_or_else(|| {
+                        anyhow::anyhow!("PageClearance: unbound source glyph label")
+                    })?);
+            }
+        }
+    }
+    anyhow::ensure!(
+        seen.len() == labels.len(),
+        "PageClearance: missing rendered source glyph labels"
+    );
+    Ok(())
 }
 fn clearance_find(parents: &mut [usize], mut i: usize) -> usize {
     while parents[i] != i {
@@ -620,6 +800,26 @@ fn clearance_find(parents: &mut [usize], mut i: usize) -> usize {
         i = parents[i];
     }
     i
+}
+fn clearance_contacts(boxes: &[ClearanceBox]) -> Vec<usize> {
+    let mut parents = (0..boxes.len()).collect::<Vec<_>>();
+    let mut order = (0..boxes.len()).collect::<Vec<_>>();
+    order.sort_by(|&a, &b| boxes[a].0[1].total_cmp(&boxes[b].0[1]));
+    let mut active = Vec::<usize>::new();
+    for i in order {
+        active.retain(|&j| boxes[j].0[3] >= boxes[i].0[1]);
+        for &j in &active {
+            if boxes[i].intersects(boxes[j]) {
+                let a = clearance_find(&mut parents, i);
+                let b = clearance_find(&mut parents, j);
+                parents[b] = a;
+            }
+        }
+        active.push(i);
+    }
+    (0..boxes.len())
+        .map(|i| clearance_find(&mut parents, i))
+        .collect()
 }
 fn clearance_row_assignment(
     components: &[ClearanceComponent],
@@ -640,24 +840,10 @@ fn clearance_row_assignment(
         );
         Ok(distances[0].0)
     };
-    let mut parents = (0..components.len()).collect::<Vec<_>>();
-    let mut order = (0..components.len()).collect::<Vec<_>>();
-    order.sort_by(|&a, &b| components[a].bounds.0[1].total_cmp(&components[b].bounds.0[1]));
-    let mut active = Vec::<usize>::new();
-    for i in order {
-        active.retain(|&j| components[j].bounds.0[3] >= components[i].bounds.0[1]);
-        for &j in &active {
-            if components[i].bounds.intersects(components[j].bounds) {
-                let a = clearance_find(&mut parents, i);
-                let b = clearance_find(&mut parents, j);
-                parents[b] = a;
-            }
-        }
-        active.push(i);
-    }
+    let contacts = clearance_contacts(&components.iter().map(|c| c.bounds).collect::<Vec<_>>());
     let mut anchors = BTreeMap::<usize, BTreeSet<usize>>::new();
     for (i, component) in components.iter().enumerate() {
-        let key = clearance_find(&mut parents, i);
+        let key = contacts[i];
         let set = anchors.entry(key).or_default();
         if component.glyph.is_some() {
             set.insert(nearest(component.bounds)?);
@@ -681,7 +867,7 @@ fn clearance_row_assignment(
         .iter()
         .enumerate()
         .map(|(i, c)| {
-            let key = clearance_find(&mut parents, i);
+            let key = contacts[i];
             let owners = &anchors[&key];
             anyhow::ensure!(
                 owners.len() <= 1,
@@ -696,10 +882,213 @@ fn clearance_row_assignment(
         .collect()
 }
 
+fn grand_staff_clearance(
+    system_components: &[&ClearanceComponent],
+    upper: &RendererStaffCell,
+    lower: &RendererStaffCell,
+    edges: &[f64],
+    spatium: f64,
+    requires_source_owners: bool,
+) -> anyhow::Result<f64> {
+    let upper_top = upper.line_y_top[0];
+    let upper_bottom = upper.line_y_top[4];
+    let lower_top = lower.line_y_top[0];
+    let lower_bottom = lower.line_y_top[4];
+    anyhow::ensure!(
+        upper_bottom < lower_top,
+        "PageClearance: inverted grand staff"
+    );
+    // The full-height barline and outer brace deliberately join the staves.
+    // Exclude only the bound straight stroke or brace; they still contribute
+    // to the page and between-system envelopes.
+    let connector = |c: &ClearanceComponent| {
+        (c.glyph == Some('\u{e000}') && c.bounds.0[2] <= upper.x_left + spatium / 4.0)
+            || c.vertical_stroke.is_some_and(|s| {
+                let at_line = |endpoint: f64, line: f64| (line - endpoint).abs() <= spatium / 8.0;
+                let full_barline = at_line(s.top, upper_top)
+                    && (at_line(s.bottom, lower_top) || at_line(s.bottom, lower_bottom));
+                let lower_barline = at_line(s.top, lower_top) && at_line(s.bottom, lower_bottom);
+                (spatium / 8.0..=spatium * 0.6).contains(&s.width)
+                    && (full_barline || lower_barline)
+                    && edges
+                        .iter()
+                        .any(|edge| (edge - s.x).abs() <= spatium + s.width / 2.0)
+            })
+    };
+    let visible = system_components
+        .iter()
+        .filter(|c| !connector(c))
+        .collect::<Vec<_>>();
+    let boxes = visible.iter().map(|c| c.bounds).collect::<Vec<_>>();
+    let contacts = clearance_contacts(&boxes);
+    let mut origins = vec![(false, false); boxes.len()];
+    for (index, (b, &component)) in boxes.iter().zip(&contacts).enumerate() {
+        origins[component].0 |= b.0[1] <= upper_bottom && b.0[3] >= upper_top;
+        origins[component].1 |= b.0[1] <= lower_bottom && b.0[3] >= lower_top;
+        if let Some(owner) = visible[index].source_owner {
+            origins[component].0 |= owner.staff == 1;
+            origins[component].1 |= owner.staff == 2;
+        }
+    }
+    anyhow::ensure!(
+        origins.iter().all(|&(upper, lower)| !(upper && lower)),
+        "PageClearance: visible component crosses the grand staff"
+    );
+    let corridor = boxes
+        .iter()
+        .enumerate()
+        .filter(|&(_, b)| b.0[3] >= upper_bottom && b.0[1] <= lower_top)
+        .collect::<Vec<_>>();
+    anyhow::ensure!(
+        !requires_source_owners
+            || corridor
+                .iter()
+                .all(|(index, _)| { origins[contacts[*index]] != (false, false) }),
+        "PageClearance: an isolated inter-staff mark lacks a bound source owner"
+    );
+    let mut gap = lower_top - upper_bottom;
+    for (index, &(a, left)) in corridor.iter().enumerate() {
+        for &(b, right) in &corridor[index + 1..] {
+            let left_anchor = origins[contacts[a]];
+            let right_anchor = origins[contacts[b]];
+            if contacts[a] == contacts[b]
+                || (left_anchor == right_anchor && left_anchor != (false, false))
+                || left.0[0].max(right.0[0]) >= left.0[2].min(right.0[2])
+            {
+                continue;
+            }
+            gap = gap.min((right.0[1] - left.0[3]).max(left.0[1] - right.0[3]));
+        }
+    }
+    Ok(gap / spatium)
+}
+
 pub(crate) fn page_clearance_observation(
     xml: &str,
     pdf: &Path,
 ) -> anyhow::Result<PageClearanceObservation> {
+    page_clearance_with_profile_basis(xml, pdf).map(|bound| bound.geometry)
+}
+
+pub(crate) fn page_clearance_with_profile_basis(
+    xml: &str,
+    pdf: &Path,
+) -> anyhow::Result<PageClearanceReadback> {
+    read_page_clearance(xml, pdf, None, None)
+}
+
+pub(crate) fn page_compaction_staff_profiles(
+    xml: &str,
+    pdf: &Path,
+) -> anyhow::Result<Vec<PageCompactionStaffProfile>> {
+    let geometry = page_clearance_observation(xml, pdf)?;
+    let measures = geometry
+        .systems
+        .last()
+        .ok_or_else(|| anyhow::anyhow!("PageClearance: no system profiles"))?
+        .end;
+    let (segments, _) = extract_pdf_vector_geometry(&std::fs::read(pdf)?)?;
+    let cells = renderer_staff_cells(&segments, measures)?;
+    page_compaction_staff_profiles_from_cells(&geometry, &cells)
+}
+
+fn page_compaction_staff_profiles_from_cells(
+    geometry: &PageClearanceObservation,
+    cells: &[RendererStaffCell],
+) -> anyhow::Result<Vec<PageCompactionStaffProfile>> {
+    anyhow::ensure!(
+        !geometry.systems.is_empty(),
+        "PageClearance: no system profiles"
+    );
+    geometry
+        .systems
+        .iter()
+        .map(|system| {
+            let pair = cells
+                .get((system.start - 1) * 2..system.start * 2)
+                .ok_or_else(|| anyhow::anyhow!("PageClearance: unbound staff profile"))?;
+            let upper = &pair[0];
+            let lower = &pair[1];
+            let space = (upper.line_y_top[4] - upper.line_y_top[0]) / 4.0;
+            let gap = lower.line_y_top[0] - upper.line_y_top[4];
+            anyhow::ensure!(
+                space.is_finite()
+                    && space > 0.0
+                    && gap.is_finite()
+                    && gap > 0.0
+                    && pair.iter().all(|cell| cell.page_index == system.page + 1
+                        && cell
+                            .line_y_top
+                            .windows(2)
+                            .all(|lines| ((lines[1] - lines[0]) / space - 1.0).abs() <= 0.01)),
+                "PageClearance: unbound staff profile"
+            );
+            Ok(PageCompactionStaffProfile {
+                start: system.start,
+                inner_gap_sp: gap / space,
+                spatium_pt: space,
+            })
+        })
+        .collect()
+}
+
+pub(crate) fn page_compaction_clearance(
+    xml: &str,
+    pdf: &Path,
+) -> anyhow::Result<PageCompactionClearance> {
+    read_page_compaction_clearance(xml, pdf, None)
+}
+
+pub(crate) fn page_compaction_clearance_with_native_labels(
+    xml: &str,
+    plain_pdf: &Path,
+    marked_pdf: &Path,
+    labels: &BTreeMap<[u8; 3], NativePageInkOwner>,
+) -> anyhow::Result<PageCompactionClearance> {
+    read_page_compaction_clearance(xml, plain_pdf, Some((marked_pdf, labels)))
+}
+
+type MarkedPageInk<'a> = (&'a Path, &'a BTreeMap<[u8; 3], NativePageInkOwner>);
+
+fn read_page_compaction_clearance(
+    xml: &str,
+    pdf: &Path,
+    marked_ink: Option<MarkedPageInk<'_>>,
+) -> anyhow::Result<PageCompactionClearance> {
+    let mut reserve = ClearanceReserve {
+        spatium: 0.0,
+        inside: f64::INFINITY,
+    };
+    let geometry = read_page_clearance(xml, pdf, Some(&mut reserve), marked_ink)?.geometry;
+    anyhow::ensure!(
+        reserve.inside.is_finite() && reserve.spatium > 0.0,
+        "PageClearance: missing physical grand-staff reserve"
+    );
+    let min_inter_system_spatium = geometry
+        .gaps
+        .iter()
+        .flatten()
+        .copied()
+        .reduce(f64::min)
+        .map(|gap| gap / reserve.spatium);
+    Ok(PageCompactionClearance {
+        geometry,
+        min_inter_system_spatium,
+        min_intra_system_spatium: reserve.inside,
+    })
+}
+
+struct ClearanceReserve {
+    spatium: f64,
+    inside: f64,
+}
+
+fn read_page_clearance(
+    xml: &str,
+    pdf: &Path,
+    mut compaction: Option<&mut ClearanceReserve>,
+    marked_ink: Option<MarkedPageInk<'_>>,
+) -> anyhow::Result<PageClearanceReadback> {
     let document = Document::parse(xml)?;
     let parts = document
         .descendants()
@@ -724,7 +1113,11 @@ pub(crate) fn page_clearance_observation(
         !observation.drifted(),
         "PageClearance: unconfirmed partition"
     );
-    let pages = clearance_components(&bytes)?;
+    let mut pages = clearance_components(&bytes, None)?;
+    if let Some((marked_pdf, labels)) = marked_ink {
+        let marked = clearance_components(&std::fs::read(marked_pdf)?, Some(labels))?;
+        bind_page_ink_labels(&mut pages, marked, labels)?;
+    }
     anyhow::ensure!(
         pages.len() == page_starts.len(),
         "PageClearance: page domain"
@@ -744,6 +1137,39 @@ pub(crate) fn page_clearance_observation(
         .filter_map(|n| n.text())
         .map(normalize)
         .collect::<BTreeSet<_>>();
+    let scale = document
+        .descendants()
+        .find(|n| n.has_tag_name("scaling"))
+        .ok_or_else(|| anyhow::anyhow!("PageClearance: scaling"))?;
+    let value = |node: roxmltree::Node<'_, '_>, tag: &str| -> anyhow::Result<f64> {
+        let v = node
+            .children()
+            .find(|n| n.has_tag_name(tag))
+            .and_then(|n| n.text())
+            .ok_or_else(|| anyhow::anyhow!("PageClearance: geometry {tag}"))?
+            .parse::<f64>()?;
+        anyhow::ensure!(v.is_finite() && v > 0.0, "PageClearance: geometry value");
+        Ok(v)
+    };
+    let points_per_tenth = value(scale, "millimeters")? / value(scale, "tenths")? * 72.0 / 25.4;
+    let layout = document
+        .descendants()
+        .find(|n| n.has_tag_name("page-layout"))
+        .ok_or_else(|| anyhow::anyhow!("PageClearance: layout"))?;
+    let margin = layout
+        .children()
+        .find(|n| n.has_tag_name("page-margins") && n.attribute("type") == Some("both"))
+        .ok_or_else(|| anyhow::anyhow!("PageClearance: both margins"))?;
+    let height = value(layout, "page-height")? * points_per_tenth;
+    let bottom_margin = height - value(margin, "bottom-margin")? * points_per_tenth;
+    let mut width = 0.0;
+    let top_margin = if let Some(reserve) = compaction.as_deref_mut() {
+        reserve.spatium = 10.0 * points_per_tenth;
+        width = value(layout, "page-width")? * points_per_tenth;
+        value(margin, "top-margin")? * points_per_tenth
+    } else {
+        0.0
+    };
     let mut result = PageClearanceObservation {
         systems: Vec::new(),
         gaps: Vec::new(),
@@ -751,7 +1177,15 @@ pub(crate) fn page_clearance_observation(
         page_top: Vec::new(),
         glyphs: Vec::new(),
     };
-    for (pi, mut components) in pages.into_iter().enumerate() {
+    for (pi, page) in pages.into_iter().enumerate() {
+        if compaction.is_some() {
+            // The PDF page box is rounded to whole points by the consumer.
+            anyhow::ensure!(
+                (page.height - height).abs() <= 1.0 && (page.width - width).abs() <= 1.0,
+                "PageClearance: printed paper dimensions differ from the committed page layout"
+            );
+        }
+        let mut components = page.components;
         let indices = starts
             .iter()
             .enumerate()
@@ -833,6 +1267,53 @@ pub(crate) fn page_clearance_observation(
                 top.is_finite() && bottom.is_finite(),
                 "PageClearance: missing system components"
             );
+            if let Some(reserve) = compaction.as_deref_mut() {
+                anyhow::ensure!(
+                    top >= top_margin && bottom <= bottom_margin,
+                    "PageClearance: system {start}..{end} exceeds the vertical score area"
+                );
+                let pair = &cells[(start - 1) * 2..start * 2];
+                let scale_matches = pair.iter().all(|cell| {
+                    cell.line_y_top
+                        .windows(2)
+                        .all(|lines| ((lines[1] - lines[0]) / reserve.spatium - 1.0).abs() <= 0.01)
+                });
+                anyhow::ensure!(scale_matches, "PageClearance: physical staff scale differs");
+                let edges = cells[(start - 1) * 2..end * 2]
+                    .iter()
+                    .flat_map(|cell| [cell.x_left, cell.x_right])
+                    .collect::<Vec<_>>();
+                let row_components = components
+                    .iter()
+                    .zip(&assignment)
+                    .filter_map(|(component, &owner)| (owner == row).then_some(component))
+                    .collect::<Vec<_>>();
+                for component in &row_components {
+                    if let Some(owner) = component.source_owner {
+                        anyhow::ensure!(
+                            (start..=end).contains(&owner.measure)
+                                && (1..=2).contains(&owner.staff),
+                            "PageClearance: marked glyph has an unsupported system or staff owner"
+                        );
+                        let cell = &cells[(owner.measure - 1) * 2 + usize::from(owner.staff - 1)];
+                        let x = f64::midpoint(component.bounds.0[0], component.bounds.0[2]);
+                        anyhow::ensure!(
+                            x > cell.x_left && x < cell.x_right,
+                            "PageClearance: marked glyph is outside its source measure"
+                        );
+                    }
+                }
+                let inside = grand_staff_clearance(
+                    &row_components,
+                    &pair[0],
+                    &pair[1],
+                    &edges,
+                    reserve.spatium,
+                    marked_ink.is_some(),
+                )
+                .map_err(|error| error.context(format!("grand staff {start}..{end}")))?;
+                reserve.inside = reserve.inside.min(inside);
+            }
             result.systems.push(PageClearanceSystem {
                 start,
                 end,
@@ -855,32 +1336,7 @@ pub(crate) fn page_clearance_observation(
                 gaps.push(gap);
             }
         }
-        let scale = document
-            .descendants()
-            .find(|n| n.has_tag_name("scaling"))
-            .ok_or_else(|| anyhow::anyhow!("PageClearance: scaling"))?;
-        let value = |node: roxmltree::Node<'_, '_>, tag: &str| -> anyhow::Result<f64> {
-            let v = node
-                .children()
-                .find(|n| n.has_tag_name(tag))
-                .and_then(|n| n.text())
-                .ok_or_else(|| anyhow::anyhow!("PageClearance: geometry {tag}"))?
-                .parse::<f64>()?;
-            anyhow::ensure!(v.is_finite() && v > 0.0, "PageClearance: geometry value");
-            Ok(v)
-        };
-        let points_per_tenth = value(scale, "millimeters")? / value(scale, "tenths")? * 72.0 / 25.4;
-        let layout = document
-            .descendants()
-            .find(|n| n.has_tag_name("page-layout"))
-            .ok_or_else(|| anyhow::anyhow!("PageClearance: layout"))?;
-        let margin = layout
-            .children()
-            .find(|n| n.has_tag_name("page-margins") && n.attribute("type") == Some("both"))
-            .ok_or_else(|| anyhow::anyhow!("PageClearance: both margins"))?;
-        result.page_bottom.push(
-            (value(layout, "page-height")? - value(margin, "bottom-margin")?) * points_per_tenth,
-        );
+        result.page_bottom.push(bottom_margin);
         result.page_top.push(
             result
                 .systems
@@ -891,7 +1347,10 @@ pub(crate) fn page_clearance_observation(
         );
         result.gaps.push(gaps);
     }
-    Ok(result)
+    Ok(PageClearanceReadback {
+        geometry: result,
+        cells,
+    })
 }
 
 #[cfg(test)]

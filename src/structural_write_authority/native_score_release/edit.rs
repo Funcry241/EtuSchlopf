@@ -1,5 +1,6 @@
 //! Byte-preserving edits to a stock MuseScore native score for a proved rest placement.
 
+use crate::audit_only::renderer_system_break_readback::NativePageInkOwner;
 use roxmltree::{Document, Node};
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
@@ -971,8 +972,7 @@ impl<'source> NativeScore<'source> {
         &self.measures
     }
 
-    pub(super) fn marked(&self) -> Result<String, String> {
-        let mut patches = Patches::default();
+    fn mark_visible_rests(&self, patches: &mut Patches) -> Result<(), String> {
         for (rest, tags) in self
             .rests
             .iter()
@@ -981,7 +981,7 @@ impl<'source> NativeScore<'source> {
         {
             let mut add_to_rest = String::new();
             replace_or_append(
-                &mut patches,
+                patches,
                 &tags.color,
                 &mut add_to_rest,
                 &color_element(rest.primary),
@@ -990,9 +990,9 @@ impl<'source> NativeScore<'source> {
                 let xml = color_element(color);
                 if let Some(dot) = tags.dots.get(ordinal) {
                     let mut add_to_dot = String::new();
-                    replace_or_append(&mut patches, &dot.color, &mut add_to_dot, &xml)?;
+                    replace_or_append(patches, &dot.color, &mut add_to_dot, &xml)?;
                     if !add_to_dot.is_empty() {
-                        dot.owner.append(&mut patches, "NoteDot", &add_to_dot)?;
+                        dot.owner.append(patches, "NoteDot", &add_to_dot)?;
                     }
                 } else {
                     write!(&mut add_to_rest, "<NoteDot>{xml}</NoteDot>")
@@ -1000,9 +1000,15 @@ impl<'source> NativeScore<'source> {
                 }
             }
             if !add_to_rest.is_empty() {
-                tags.owner.append(&mut patches, "Rest", &add_to_rest)?;
+                tags.owner.append(patches, "Rest", &add_to_rest)?;
             }
         }
+        Ok(())
+    }
+
+    pub(super) fn marked(&self) -> Result<String, String> {
+        let mut patches = Patches::default();
+        self.mark_visible_rests(&mut patches)?;
         for head in &self.noteheads {
             let mut add_to_note = String::new();
             replace_or_append(
@@ -1016,6 +1022,80 @@ impl<'source> NativeScore<'source> {
             }
         }
         patches.finish(self.source)
+    }
+
+    pub(super) fn marked_for_page_clearance(
+        &self,
+    ) -> Result<(String, BTreeMap<[u8; 3], NativePageInkOwner>), String> {
+        let doc = Document::parse(self.source).map_err(|error| error.to_string())?;
+        let score = property(doc.root_element(), "Score")?
+            .ok_or_else(|| "missing native Score for page ink ownership".to_owned())?;
+        if children(score, "Staff").count() != 2 {
+            return Err("page ink ownership requires a bound native grand staff".into());
+        }
+        let owner = |measure, display| {
+            let staff = match display {
+                Some(1) => 1,
+                Some(2) => 2,
+                _ => return Err("unbound displayed staff in native page ink".to_owned()),
+            };
+            Ok(NativePageInkOwner { measure, staff })
+        };
+        let mut patches = Patches::default();
+        let mut owners = BTreeMap::new();
+        let mut colors = MarkColors::new(&doc);
+        self.mark_visible_rests(&mut patches)?;
+        for rest in self.rests.iter().filter(|rest| rest.visible) {
+            let ink = owner(rest.measure, rest.displayed_staff)?;
+            for color in std::iter::once(rest.primary).chain(rest.dot_colors.iter().copied()) {
+                colors.present.insert(color);
+                owners.insert(color, ink);
+            }
+        }
+
+        let mut mark = |node: Node<'_, '_>, ink| -> Result<(), String> {
+            let color = colors.next()?;
+            let mut append = String::new();
+            let existing = property(node, "color")?.map(|child| child.range());
+            replace_or_append(&mut patches, &existing, &mut append, &color_element(color))?;
+            if !append.is_empty() {
+                ElementSpan::read(node, self.source).append(
+                    &mut patches,
+                    node.tag_name().name(),
+                    &append,
+                )?;
+            }
+            owners.insert(color, ink);
+            Ok(())
+        };
+
+        // The rest-placement inventory has heads only at eligible rest onsets.
+        // Here every printed head and explicit accidental needs its own witness.
+        for (index, staff) in children(score, "Staff").enumerate() {
+            for (index_in_staff, measure) in children(staff, "Measure").enumerate() {
+                for chord in children(measure, "voice").flat_map(|voice| children(voice, "Chord")) {
+                    if !optional_flag(chord, "visible", true)? {
+                        continue;
+                    }
+                    let ink = owner(index_in_staff + 1, displayed_staff(chord, index + 1)?)?;
+                    for note in children(chord, "Note") {
+                        if !optional_flag(note, "visible", true)? {
+                            continue;
+                        }
+                        if property(note, "staffMove")?.is_some() {
+                            return Err("unbound per-note staff move in native page ink".into());
+                        }
+                        mark(note, ink)?;
+                        if let Some(accidental) = property(note, "Accidental")?
+                            && optional_flag(accidental, "visible", true)?
+                        {
+                            mark(accidental, ink)?;
+                        }
+                    }
+                }
+            }
+        }
+        Ok((patches.finish(self.source)?, owners))
     }
 
     /// Keep a rest in the stock renderer's autoplace pass. An x adjustment in
@@ -1159,6 +1239,54 @@ impl<'source> NativeScore<'source> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn page_markers_bind_all_visible_glyph_sources_to_their_displayed_staff() {
+        let fixture = r#"<museScore><Score><Division>480</Division>
+            <Staff id="1"><Measure><voice>
+                <Rest><durationType>quarter</durationType><dots>1</dots></Rest>
+            </voice></Measure></Staff>
+            <Staff id="2"><Measure><voice>
+                <Chord><durationType>quarter</durationType><Note><pitch>60</pitch></Note></Chord>
+                <Chord><durationType>quarter</durationType><staffMove>-1</staffMove><Note>
+                    <pitch>62</pitch><Accidental><subtype>accidentalNatural</subtype></Accidental>
+                </Note></Chord>
+            </voice></Measure></Staff>
+        </Score></museScore>"#;
+        let score = NativeScore::parse(fixture).unwrap();
+        assert_eq!(score.noteheads().len(), 1);
+        let (marked, owners) = score.marked_for_page_clearance().unwrap();
+        assert_eq!(owners.len(), 5);
+        let doc = Document::parse(&marked).unwrap();
+        let ink = |node| {
+            let color = property(node, "color").unwrap().unwrap();
+            owners[&["r", "g", "b"].map(|key| color.attribute(key).unwrap().parse().unwrap())]
+        };
+        let rest = doc
+            .descendants()
+            .find(|node| node.has_tag_name("Rest"))
+            .unwrap();
+        assert_eq!(ink(rest).staff, 1);
+        assert_eq!(ink(property(rest, "NoteDot").unwrap().unwrap()), ink(rest));
+        let mut notes = doc.descendants().filter(|node| node.has_tag_name("Note"));
+        assert_eq!(ink(notes.next().unwrap()).staff, 2);
+        let moved = notes.next().unwrap();
+        assert_eq!(ink(moved).staff, 1);
+        assert_eq!(
+            ink(property(moved, "Accidental").unwrap().unwrap()),
+            ink(moved)
+        );
+        let unsupported = fixture.replace(
+            "<pitch>62</pitch>",
+            "<pitch>62</pitch><staffMove>1</staffMove>",
+        );
+        assert!(
+            NativeScore::parse(&unsupported)
+                .unwrap()
+                .marked_for_page_clearance()
+                .is_err()
+        );
+    }
 
     #[test]
     fn interleaved_pitches_do_not_override_a_strict_voice_order_witness() {

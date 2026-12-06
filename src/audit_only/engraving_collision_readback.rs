@@ -171,9 +171,18 @@ fn diagnostic(
         .as_ref()
         .ok_or("unbound_pdf_invocation")?;
     let options = render_command_variants(&absolute_path(input), &absolute_path(output));
+    let staged_label = identity.direct_stage.as_ref().and_then(|_| {
+        identity.command_at_bound_paths(input, output)
+    });
     let command = options
         .iter()
-        .find(|v| format_command(&identity.executable, &v.args) == identity.command)
+        .find(|variant| {
+            if identity.direct_stage.is_some() {
+                staged_label == Some(variant.label)
+            } else {
+                format_command(&identity.executable, &variant.args) == identity.command
+            }
+        })
         .ok_or("unresolved_converter_profile")?;
     let fingerprint = renderer_executable_identity(&identity.executable);
     if fingerprint.starts_with("unavailable") || fingerprint.contains("bytes_unavailable") {

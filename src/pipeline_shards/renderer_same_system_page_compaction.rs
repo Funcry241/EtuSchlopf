@@ -67,6 +67,90 @@ fn build_renderer_same_system_page_candidate(
     Ok(dp[pages][systems.len()].clone())
 }
 
+// Outside the coarse automatic height model, a complete existing ink
+// observation can schedule one shadow. Only fresh readback can authorize it.
+fn build_renderer_page_ceiling_trial(
+    incumbent: &HorizontalLayoutPlan,
+    basis: &GlobalHorizontalPageSystemPlanAudit,
+    observed: &PageClearanceObservation,
+) -> anyhow::Result<Option<HorizontalLayoutPlan>> {
+    if incumbent.manual_page_target || !basis.compact_geometry_planned {
+        return Ok(None);
+    }
+    let shape = authoritative_page_shape(incumbent)?;
+    let pages = shape.page_starts.len();
+    if pages < 2 {
+        return Ok(None);
+    }
+    anyhow::ensure!(
+        incumbent.provenance_complete()
+            && incumbent.slots.len() == basis.slots_compared
+            && basis.vertical_max_systems_per_page > 0
+            && observed.page_top.len() == pages
+            && observed.page_bottom.len() == pages
+            && observed.gaps.len() == pages,
+        "RendererPageCeilingTrial: unbound confirmed page geometry"
+    );
+
+    let mut ink_heights = vec![0.0; pages];
+    let mut systems = observed.systems.iter();
+    let mut start = 1;
+    for (page, lengths) in shape.page_system_lengths.iter().enumerate() {
+        for &length in lengths {
+            let system = systems.next().context("RendererPageCeilingTrial: missing system")?;
+            let end = start + length - 1;
+            let height = system.ink_bottom - system.ink_top;
+            anyhow::ensure!(
+                system.page == page && system.start == start && system.end == end
+                    && height.is_finite() && height > 0.0,
+                "RendererPageCeilingTrial: confirmed system course disagrees with ink geometry"
+            );
+            ink_heights[page] += height;
+            start = end + 1;
+        }
+        anyhow::ensure!(
+            observed.gaps[page].len() == lengths.len().saturating_sub(1)
+                && observed.gaps[page].iter().all(|gap| gap.is_finite() && *gap > 0.0),
+            "RendererPageCeilingTrial: missing separation in confirmed page geometry"
+        );
+    }
+    anyhow::ensure!(systems.next().is_none(), "RendererPageCeilingTrial: foreign system");
+
+    let lower_count_admitted = basis.feasible_page_counts.contains(&(pages - 1));
+    let mut best: Option<(usize, f64)> = None;
+    let mut tied = false;
+    for pair in 0..pages - 1 {
+        let merged_count = shape.page_system_lengths[pair].len()
+            + shape.page_system_lengths[pair + 1].len();
+        if lower_count_admitted && merged_count <= basis.vertical_max_systems_per_page {
+            continue;
+        }
+        let available = observed.page_bottom[pair] - observed.page_top[pair];
+        let estimate = (available - ink_heights[pair] - ink_heights[pair + 1])
+            / (merged_count - 1) as f64;
+        if !estimate.is_finite() || estimate <= 0.0 {
+            continue;
+        }
+        if best.is_none_or(|(_, score)| estimate > score) {
+            best = Some((pair, estimate));
+            tied = false;
+        } else if best.is_some_and(|(_, score)| estimate == score) {
+            tied = true;
+        }
+    }
+    let Some((pair, _)) = best.filter(|_| !tied) else {
+        return Ok(None);
+    };
+
+    let mut trial = incumbent.clone();
+    let boundary = &mut trial.slots[shape.page_starts[pair + 1]];
+    boundary.directives.starts_new_page = false;
+    boundary.page_owner = None;
+    boundary.directives.starts_new_system = true;
+    boundary.system_owner = Some(HorizontalLayoutDecisionOwner::RendererFeasibility);
+    Ok(Some(trial))
+}
+
 #[cfg(test)]
 #[path = "../../tests/unit/renderer_same_system_page_compaction.rs"]
 mod renderer_same_system_page_compaction_tests;

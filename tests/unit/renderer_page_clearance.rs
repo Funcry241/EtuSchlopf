@@ -1,12 +1,157 @@
 use super::*;
 
+#[test]
+fn staff_profiles_check_unselected_and_missing_cells_before_filtering() {
+    let system = |measure, page| PageClearanceSystem {
+        start: measure,
+        end: measure,
+        page,
+        ink_top: 25.0,
+        ink_bottom: 85.0,
+    };
+    let staff = |measure, staff, top| RendererStaffCell {
+        page_index: measure,
+        x_left: 10.0,
+        x_right: 120.0,
+        staff,
+        measure,
+        line_y_top: (0..5).map(|i| top + 5.0 * f64::from(i)).collect(),
+    };
+    let mut readback = PageClearanceReadback {
+        geometry: PageClearanceObservation {
+            systems: vec![system(1, 0), system(2, 1)],
+            gaps: vec![vec![], vec![]],
+            page_bottom: vec![100.0, 100.0],
+            page_top: vec![25.0, 25.0],
+            glyphs: vec![BTreeMap::new(), BTreeMap::new()],
+        },
+        cells: vec![
+            staff(1, 1, 25.0),
+            staff(1, 2, 65.0),
+            staff(2, 1, 25.0),
+            staff(2, 2, 65.0),
+        ],
+    };
+    let profiles = readback.staff_profiles_for(0, 1).unwrap();
+    assert_eq!(profiles.len(), 1);
+    assert_eq!(profiles[0].start, 1);
+    assert_eq!(profiles[0].inner_gap_sp, 4.0);
+    assert_eq!(profiles[0].spatium_pt, 5.0);
+
+    readback.cells[3].line_y_top[2] += 1.0;
+    assert_eq!(
+        readback.staff_profiles_for(0, 1).unwrap_err().to_string(),
+        "PageClearance: unbound staff profile"
+    );
+    readback.cells.pop();
+    assert_eq!(
+        readback.staff_profiles_for(0, 1).unwrap_err().to_string(),
+        "PageClearance: unbound staff profile"
+    );
+}
+
 fn component(b: [f64; 4], glyph: Option<char>) -> ClearanceComponent {
     ClearanceComponent {
         bounds: ClearanceBox::checked(b).unwrap(),
         glyph,
         text: None,
         bold: false,
+        vertical_stroke: None,
+        label: None,
+        source_owner: None,
     }
+}
+#[test]
+fn grand_staff_reserve_counts_ink_and_only_ignores_bound_connectors() {
+    let staff = |staff, top| RendererStaffCell {
+        page_index: 1,
+        x_left: 10.0,
+        x_right: 120.0,
+        staff,
+        measure: 1,
+        line_y_top: (0..5).map(|i| top + 5.0 * f64::from(i)).collect(),
+    };
+    let upper = staff(1, 25.0);
+    let lower = staff(2, 65.0);
+    let mut bar = component([54.5, 24.5, 55.5, 85.5], None);
+    bar.vertical_stroke = Some(VerticalClearanceStroke {
+        x: 55.0,
+        top: 25.0,
+        bottom: 85.0,
+        width: 1.0,
+    });
+    let top = component([70.0, 40.0, 81.0, 49.0], Some('\u{e0a4}'));
+    let bottom = component([70.0, 62.0, 80.0, 67.0], Some('\u{e0a4}'));
+    let dynamic = component([74.0, 53.0, 79.0, 59.0], Some('\u{e520}'));
+    let measure = |components: &[&ClearanceComponent], edges: &[f64]| {
+        grand_staff_clearance(components, &upper, &lower, edges, 5.0, false)
+    };
+    assert_eq!(measure(&[&bar, &top, &bottom], &[55.0]).unwrap(), 2.6);
+    assert_eq!(
+        measure(&[&bar, &top, &bottom, &dynamic], &[55.0]).unwrap(),
+        0.6
+    );
+    assert!(measure(&[&bar, &top, &bottom], &[10.0]).is_err());
+    assert!(
+        grand_staff_clearance(
+            &[&bar, &top, &bottom, &dynamic],
+            &upper,
+            &lower,
+            &[55.0],
+            5.0,
+            true
+        )
+        .is_err()
+    );
+}
+#[test]
+fn native_page_ink_labels_need_unique_unchanged_painted_geometry() {
+    let page = |components| ClearancePage {
+        width: 100.0,
+        height: 100.0,
+        components,
+    };
+    let left = component([30.0, 40.0, 35.0, 45.0], Some('a'));
+    let right = component([50.0, 60.0, 51.0, 63.0], Some('b'));
+    let mut labeled = right.clone();
+    let owner = NativePageInkOwner {
+        measure: 2,
+        staff: 1,
+    };
+    let rgb = [127, 10, 70];
+    labeled.label = Some(rgb);
+    let labels = BTreeMap::from([(rgb, owner)]);
+    let mut original = vec![page(vec![left.clone(), right.clone()])];
+    bind_page_ink_labels(
+        &mut original,
+        vec![page(vec![labeled.clone(), left.clone()])],
+        &labels,
+    )
+    .unwrap();
+    assert_eq!(original[0].components[0].source_owner, None);
+    assert_eq!(original[0].components[1].source_owner, Some(owner));
+
+    assert!(
+        bind_page_ink_labels(
+            &mut [page(vec![left.clone(), right.clone()])],
+            vec![page(vec![left, right.clone()])],
+            &labels,
+        )
+        .is_err()
+    );
+    assert!(
+        bind_page_ink_labels(
+            &mut [page(vec![right.clone(), right.clone()])],
+            vec![page(vec![right.clone(), labeled.clone()])],
+            &labels,
+        )
+        .is_err()
+    );
+    labeled.bounds.0[0] += 0.001;
+    assert!(
+        bind_page_ink_labels(&mut [page(vec![right])], vec![page(vec![labeled])], &labels,)
+            .is_err()
+    );
 }
 #[test]
 fn connected_low_beam_keeps_its_anchored_stems_in_one_system() {
@@ -80,11 +225,11 @@ fn clipping_unknown_paint_and_incomplete_stacks_do_not_supply_geometry() {
         "0 0 m 20 20 l W n",
     ] {
         assert!(
-            clearance_contents(content.as_bytes(), 100.0, 100.0, &fonts, &bold).is_err(),
+            clearance_contents(content.as_bytes(), 100.0, 100.0, &fonts, &bold, None).is_err(),
             "{content}"
         );
     }
-    assert!(clearance_contents(b"q 1 0 1 1 0 0 cm Q", 100.0, 100.0, &fonts, &bold).is_err());
+    assert!(clearance_contents(b"q 1 0 1 1 0 0 cm Q", 100.0, 100.0, &fonts, &bold, None).is_err());
 }
 #[test]
 fn curves_and_strokes_use_conservative_painted_bounds_only() {
@@ -96,6 +241,7 @@ fn curves_and_strokes_use_conservative_painted_bounds_only() {
         100.0,
         &fonts,
         &bold,
+        None,
     )
     .unwrap();
     assert_eq!(boxes.len(), 2);
@@ -120,6 +266,7 @@ fn glyph_bounds_advance_and_line_offsets_are_separate() {
         100.0,
         &fonts,
         &BTreeSet::new(),
+        None,
     )
     .unwrap();
     assert_eq!(
@@ -132,7 +279,8 @@ fn glyph_bounds_advance_and_line_offsets_are_separate() {
             100.0,
             100.0,
             &fonts,
-            &BTreeSet::new()
+            &BTreeSet::new(),
+            None,
         )
         .is_err()
     );
