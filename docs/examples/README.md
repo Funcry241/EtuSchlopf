@@ -19,8 +19,7 @@ Die Galerie zeigt 15 Partituren mit 57 Seiten aus der Windows-Abnahme
 **r2126 / 0.10.1839**.
 [Windows-Abnahme r2126](../evidence/r2126/README.md) ·
 [Druckquellen](../evidence/r2126/score-source.tsv) ·
-[SHA-256-Prüfsummen](../evidence/r2126/score-sha256.txt) ·
-[Galerie r2115 im Archiv](https://github.com/Funcry241/EtuSchlopf/blob/v0.10.1839-r2115-windows-preview/docs/examples/README.md#notenbilder)
+[SHA-256-Prüfsummen](../evidence/r2126/score-sha256.txt)
 
 **Zu meinen zehn Etüden**
 

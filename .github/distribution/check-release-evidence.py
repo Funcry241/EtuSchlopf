@@ -17,8 +17,8 @@ from zoneinfo import ZoneInfo
 
 
 HERE = Path(__file__).resolve().parent
-PROBE = runpy.run_path(str(HERE / 'verify-p02-r2126.py'))
-REVISION = 'r2126'
+PROBE = runpy.run_path(str(HERE / 'verify-p02.py'))
+REVISION = PROBE['CURRENT_REVISION']
 PARENT_REVISION = 'r2125'
 VERSION = '0.10.1839'
 TAKE_SHA = 'f78bb73296b704e7cf9222592d0bb9e05cb5ac3cf5e56e26863575726eafb564'

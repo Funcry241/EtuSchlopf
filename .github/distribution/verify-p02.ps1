@@ -3,7 +3,7 @@ param(
     [Parameter(Mandatory, ParameterSetName = 'Binary')][string]$Exe,
     [Parameter(Mandatory)][string]$Renderer,
     [string]$MusicFonts,
-    [ValidateSet('r2070', 'r2076', 'r2082', 'r2097', 'r2115')][string]$Revision = 'r2070',
+    [ValidateSet('r2126')][string]$Revision = 'r2126',
     [Parameter(Mandatory, ParameterSetName = 'Binary')][string]$Proof,
     [Parameter(ParameterSetName = 'Binary')][string]$PublicProof,
     [Parameter(ParameterSetName = 'Binary')][switch]$MidiOnly,
@@ -24,8 +24,9 @@ $ErrorActionPreference = 'Stop'
 $rendererPath = (Resolve-Path -LiteralPath $Renderer).Path
 $gallery = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../../docs/examples')).Path
 $verifier = Join-Path $PSScriptRoot 'verify-p02.py'
-$galleryRevision = if ($Revision -eq 'r2070') { 'r2067' } else { $Revision }
-if ($MidiOnly -and $Revision -ne 'r2115') { throw 'The packaged MIDI-only probe requires r2115' }
+$evidence = Join-Path $PSScriptRoot "../../docs/evidence/$Revision"
+$metadata = Get-Content -LiteralPath (Join-Path $evidence 'accepted-release.json') -Raw | ConvertFrom-Json
+if ($metadata.revision -ne $Revision) { throw 'Unexpected gallery revision' }
 $modeArguments = @()
 if ($MidiOnly) { $modeArguments += '--midi-only' }
 if ($GalleryProof -and (Test-Path -LiteralPath $GalleryProof)) { throw 'A previous gallery proof already exists' }
@@ -56,7 +57,7 @@ try {
         python $verifier prepare $root @modeArguments
         if ($LASTEXITCODE -ne 0) { throw 'Chopin p02 fixture preparation failed' }
         if ($PublicProof) {
-            if ($Revision -eq 'r2070' -or (Test-Path -LiteralPath $PublicProof)) {
+            if (Test-Path -LiteralPath $PublicProof) {
                 throw 'Expected a fresh public input proof for this release'
             }
             $publicProjects = @('Chopin_op10_no3_p01', 'Mozart_K331_1st-mov_p01')
@@ -88,35 +89,39 @@ try {
             [Environment]::SetEnvironmentVariable($name, $rendererEnvironment[$name], 'Process')
         }
         if ($RendererOnly) {
-            $renderXml = Join-Path $gallery 'chopin-op10-no3-p02-r2067.render.musicxml'
-            $candidatePdf = Join-Path $root 'p02-r2067-renderer-check.pdf'
-            Export-ReferencePdf -Source $renderXml -Pdf $candidatePdf
-            $referenceNative = Join-Path $gallery "chopin-op10-no3-p02-$Revision.mscx"
-            $nativeReferencePdf = Join-Path $root "p02-$Revision-renderer-check.pdf"
-            Export-ReferencePdf -Source $referenceNative -Pdf $nativeReferencePdf
-        } elseif ($GalleryOnly) {
-            $evidence = Join-Path $PSScriptRoot "../../docs/evidence/$galleryRevision"
-            $sources = Join-Path $evidence 'score-source.tsv'
-            if ($galleryRevision -ne 'r2067') {
-                $metadata = Get-Content -LiteralPath (Join-Path $evidence 'accepted-release.json') -Raw | ConvertFrom-Json
-                $sourceHash = (Get-FileHash -LiteralPath $sources -Algorithm SHA256).Hash.ToLowerInvariant()
-                if ($metadata.revision -ne $galleryRevision -or $sourceHash -ne $metadata.score_source_manifest_sha256) {
-                    throw 'Gallery source inventory differs from the accepted manifest'
+            # Exercise both print formats with sources and PDFs from the accepted gallery.
+            foreach ($project in @('BWV847_Fuge', 'Chopin_op10_no3_p02')) {
+                $reference = $metadata.score_artifacts.$project
+                $source = Join-Path $gallery $reference.print_source
+                $referencePdf = Join-Path $gallery $reference.pdf
+                if ((Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash -ne $reference.print_source_sha256 -or
+                    (Get-FileHash -LiteralPath $referencePdf -Algorithm SHA256).Hash -ne $reference.pdf_sha256) {
+                    throw "Accepted renderer reference differs for $project"
                 }
+                $candidatePdf = Join-Path $root $reference.pdf
+                Export-ReferencePdf -Source $source -Pdf $candidatePdf
+                python $verifier pdf $candidatePdf $referencePdf --all-pages
+                if ($LASTEXITCODE -ne 0) { throw "Renderer reference verification failed for $project" }
+            }
+        } elseif ($GalleryOnly) {
+            $sources = Join-Path $evidence 'score-source.tsv'
+            $sourceHash = (Get-FileHash -LiteralPath $sources -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($sourceHash -ne $metadata.score_source_manifest_sha256) {
+                throw 'Gallery source inventory differs from the accepted manifest'
             }
             $rows = @(Import-Csv -LiteralPath $sources -Delimiter "`t")
             if ($rows.Count -ne 15 -or @($rows.Galeriedatei | Sort-Object -Unique).Count -ne 15) {
-                throw "Expected 15 distinct $galleryRevision gallery sources"
+                throw "Expected 15 distinct $Revision gallery sources"
             }
             $suffixByRole = @{ Master = '.musicxml'; Render = '.render.musicxml'; MSCX = '.mscx' }
             $nativeCount = @($rows | Where-Object Typ -eq 'MSCX').Count
-            $expectedNative = if ($galleryRevision -ne 'r2067') { 4 } else { 0 }
+            $expectedNative = @($metadata.score_artifacts.PSObject.Properties | Where-Object { $_.Value.print_source_role -eq 'MSCX' }).Count
             if ($nativeCount -ne $expectedNative) { throw 'Unexpected count of accepted native gallery sources' }
             foreach ($row in $rows) {
                 $name = $row.Galeriedatei
                 if (!$suffixByRole.ContainsKey($row.Typ)) { throw 'Unknown gallery source role' }
                 $suffix = [regex]::Escape($suffixByRole[$row.Typ])
-                $namePattern = '^[a-z0-9-]+-{0}{1}$' -f $galleryRevision, $suffix
+                $namePattern = '^[a-z0-9-]+-{0}{1}$' -f $Revision, $suffix
                 if ($name -cnotmatch $namePattern) { throw 'Unexpected gallery source name' }
                 $renderXml = Join-Path $gallery $name
                 if ((Get-FileHash -LiteralPath $renderXml -Algorithm SHA256).Hash.ToLowerInvariant() -ne $row.'SHA-256') {
@@ -146,22 +151,18 @@ try {
         }
     }
 
-    if ($RendererOnly) {
-        python $verifier pdf $candidatePdf (Join-Path $gallery 'chopin-op10-no3-p02-r2067.pdf')
-        if ($LASTEXITCODE -ne 0) { throw 'r2067 renderer reference verification failed' }
-        python $verifier pdf $nativeReferencePdf (Join-Path $gallery "chopin-op10-no3-p02-$Revision.pdf")
-    } elseif ($GalleryOnly) {
-        $galleryResult = python $verifier gallery $root $gallery --revision $galleryRevision
+    if ($GalleryOnly) {
+        $galleryResult = python $verifier gallery $root $gallery --revision $Revision
         if ($LASTEXITCODE -ne 0) { throw 'Gallery result verification failed' }
         if ($GalleryProof) { $galleryResult | Set-Content -LiteralPath $GalleryProof -Encoding utf8 }
         $galleryResult
-    } else {
+    } elseif (!$RendererOnly) {
         python $verifier verify $root $gallery $proofPath $reopenedPdf --revision $Revision @modeArguments
         if ($LASTEXITCODE -ne 0) { throw 'Chopin p02 result verification failed' }
         if ($PublicProof) {
             $publicResults = foreach ($project in $publicProjects) {
                 $fixture = Join-Path $root $project
-                $result = python $verifier verify-public-xml $fixture $project --revision $Revision @modeArguments
+                $result = python $verifier verify-public-xml $fixture $project --revision $Revision --gallery $gallery @modeArguments
                 if ($LASTEXITCODE -ne 0) { throw "Public MusicXML verification failed ($project)" }
                 $result | ConvertFrom-Json
             }

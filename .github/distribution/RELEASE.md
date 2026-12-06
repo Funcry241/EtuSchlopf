@@ -9,7 +9,7 @@ Ordner liegt. Für PDFs verwendet sie eine lokale MuseScore-Installation.
 
 ## Windows-Paket vorbereiten
 
-Der [Windows-Workflow](../workflows/windows-paket.yml) baut den aktuellen
+Der [Windows-Workflow](../workflows/windows-download.yml) baut den aktuellen
 Paketkandidaten r2126 auf Anforderung. In GitHub Actions wird
 **Windows-Paket vorbereiten** für den zu prüfenden Git-Stand gestartet. Als
 Eingabe dient die SHA-256 der anhand des Windows-Exports geprüften
@@ -29,11 +29,7 @@ die 57 Seiten der Galerie zum Vergleich erneut.
 
 Nach erfolgreicher Prüfung stehen EXE, Startbeispiel, Prüfnachweis und
 Prüfsummenliste als Actions-Artefakt bereit. Der öffentliche Release und
-der Wechsel der Downloadlinks sind eigene Schritte. Für die veröffentlichte
-Vorschau r2115 stehen der [Prüfnachweis der EXE](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2115-windows-preview/Windows-Pruefnachweis-r2115.json),
-der [angenommene Vollkorpus](https://github.com/Funcry241/EtuSchlopf/blob/v0.10.1839-r2115-windows-preview/docs/evidence/r2115/README.md)
-und die [damalige Build-Anleitung](https://github.com/Funcry241/EtuSchlopf/blob/v0.10.1839-r2115-windows-preview/.github/workflows/windows-download-r2115.yml)
-am Release-Tag.
+der Wechsel der Downloadlinks sind eigene Schritte.
 
 ## Startbeispiel
 

@@ -751,7 +751,7 @@ behält die Gruppe ihre bisherige Halsrichtung.
 
 Der Halsplan verlangt eine vollständig gebundene Gruppe ohne konkurrierende
 Stimme. Halteketten können die Änderung ausschließen. Balkengruppen mit Köpfen
-auf beiden Seiten der Mittellinie behalten in r2125 ihre Richtung. Für die
+auf beiden Seiten der Mittellinie behalten ihre Richtung. Für die
 Übernahme solcher Vorschläge sind auf dem gebundenen Druckweg die Halsrichtung,
 die Balkenverbindung und die Abstände zu fremden Zeichen nachzuweisen.
 [Prüfung der Halsgruppe](#kapitel-6-18) · [Druckprüfung für native Notenhälse](../src/structural_write_authority/h3_print_proof.rs)
@@ -826,7 +826,7 @@ Die Galerie enthält 15 Partituren mit 57 PDF-Seiten. Jede Partitur hat eine zug
 
 An den Notenbeispielen lassen sich Metrum, Stimmen und Seitensatz ablesen. [Mozart, Chopin und Schubert](MATHEMATIK-VOLLKORPUS.md#notenbeispiele)
 
-Die [Fermate](#fermate) ist auch in der [früheren Fassung dieser Seite](https://github.com/Funcry241/EtuSchlopf/blob/32338bd313eef49cab4f10f6db491c37be458bf1/docs/MATHEMATIK.md) zu finden.
+Unter der [Fermate](#fermate) steht ein Notenrätsel.
 
 <a name="kapitel-9-1"></a>
 

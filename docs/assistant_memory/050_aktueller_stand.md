@@ -10,7 +10,7 @@ Master- und Render-MusicXML sind in beiden Läufen bytegleich. Der Zeitplan
 entsteht aus der MIDI. Beim freien Raster bleiben vollständig leise
 Anschlagsgruppen `PlaybackOnly` und erscheinen ohne WAV im Bericht als
 akustisch unbestätigt.
-[Windows-Abnahme und Gegenprobe](../evidence/r2115/README.md)
+[Windows-Abnahme und Gegenprobe](https://github.com/Funcry241/EtuSchlopf/blob/a2d04f2ea8bb608a8161f8d2b694e5cf13ef2867/docs/evidence/r2115/README.md)
 
 Die portable Windows-EXE **r2115** verarbeitet MIDI mit oder ohne WAV. Die
 Partiturgalerie zeigt die native Windows-Abnahme von **r2115**.
