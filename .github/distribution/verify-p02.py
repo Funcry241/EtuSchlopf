@@ -88,8 +88,20 @@ PUBLIC_XML_R2097 = {
     ),
 }
 
+PUBLIC_XML_R2115 = {
+    "Chopin_op10_no3_p01": (
+        "1f60668f8e90db97ab8fbcb79db9ffb3a5e5ff6e1983a5c1f7a371f61ed6e3b3",
+        "6fcdeb10cdc741e2ad7cabbb0bd9675f3dc6ac430380aeff481ada248a25da17",
+    ),
+    "Mozart_K331_1st-mov_p01": (
+        "02f1dadeaf59b1b099c244425e36161c40506426699072957af3aecd31f2d9f2",
+        "02f1dadeaf59b1b099c244425e36161c40506426699072957af3aecd31f2d9f2",
+    ),
+}
+
 PUBLIC_XML_ACCEPTANCE = {
     "r2076": PUBLIC_XML_R2076, "r2082": PUBLIC_XML_R2082, "r2097": PUBLIC_XML_R2097,
+    "r2115": PUBLIC_XML_R2115,
 }
 
 
@@ -130,6 +142,13 @@ P02_ACCEPTANCE = {
         "278e3b3c98bc58a90195b349f4ff2f0227b7610e0a32630abdea09694011a5ca",
         10,
     ),
+    "r2115": Acceptance(
+        "a019f796ffe951b01f7e181b3aaf4be0d2d5c2d6c9748575c23fd0145791d0bd",
+        "e3d943ed5fc3b517002ed708bb7060f3acd3a43c8e5fd728192e501796aae96d",
+        "3be339180e16bdc24a13cca99217494e1df1d8f16bb7fb7c2e81cf404c4e876b",
+        "e4dc7f1db181dbdc54a86815aba6175a9dadf91a49651bffafd3d1c5b0d84228",
+        10,
+    ),
 }
 
 
@@ -163,7 +182,7 @@ def fetch(name, length, *, byte_range=None, archive_length=None):
         return data
 
 
-def prepare(directory, project=STEM):
+def prepare(directory, project=STEM, *, midi_only=False):
     # Werner Goebl, The Vienna 4×22 Piano Corpus (mdw, 2017), CC BY 4.0.
     # Archive references and attribution are in docs/THIRD_PARTY_NOTICES.md.
     expected = PUBLIC_INPUTS[project]
@@ -171,6 +190,11 @@ def prepare(directory, project=STEM):
     require(sha256(midi_zip) == MIDI_ARCHIVE_SHA256, "Official MIDI ZIP checksum mismatch")
     with zipfile.ZipFile(io.BytesIO(midi_zip)) as archive:
         midi = archive.read(f"midi/{project}.mid")
+    require(sha256(midi) == expected.midi_sha256, f"Original MIDI checksum mismatch: {project}")
+    if midi_only:
+        require(not (directory / f"{project}.wav").exists(), f"MIDI-only fixture already has WAV: {project}")
+        (directory / f"{project}.mid").write_bytes(midi)
+        return
     # Fetch only the exact deflate payload for this member in the pinned audio.zip.
     beginning, end = map(int, expected.wav_range.split("-"))
     wav_zip_member = fetch("audio.zip", end - beginning + 1, byte_range=expected.wav_range,
@@ -179,7 +203,6 @@ def prepare(directory, project=STEM):
     wav = inflater.decompress(wav_zip_member, expected.wav_size + 1)
     require(len(wav) == expected.wav_size and inflater.eof and not inflater.unused_data,
             "Official WAV did not decode as the pinned ZIP member")
-    require(sha256(midi) == expected.midi_sha256, f"Original MIDI checksum mismatch: {project}")
     require(sha256(wav) == expected.wav_sha256, f"Original WAV checksum mismatch: {project}")
     (directory / f"{project}.mid").write_bytes(midi)
     (directory / f"{project}.wav").write_bytes(wav)
@@ -290,7 +313,7 @@ def verify_gallery(generated, gallery, revision="r2067"):
         require(names == expected,
                 f"{label} {revision} PDFs differ from the expected 15 scores "
                 f"(missing={len(expected - names)}, extra={len(names - expected)})")
-    if revision in ("r2076", "r2082", "r2097"):
+    if revision != "r2067":
         evidence = gallery.parent / "evidence" / revision / "accepted-release.json"
         metadata = json.loads(evidence.read_bytes())
         artifacts = metadata["score_artifacts"]
@@ -362,13 +385,37 @@ def verify_native_receipts(report, native, pdf):
             "Chopin p02 report does not bind the generated PDF")
 
 
-def verify_run(directory, gallery, proof, reopened_pdf, revision="r2070"):
+def verify_inputs(directory, project, midi_only):
+    expected = PUBLIC_INPUTS[project]
+    require(sha256((directory / f"{project}.mid").read_bytes()) == expected.midi_sha256,
+            f"Original MIDI changed during the packaged run: {project}")
+    wav = directory / f"{project}.wav"
+    if midi_only:
+        require(not wav.exists(), f"MIDI-only fixture unexpectedly has WAV: {project}")
+        return
+    require(sha256(wav.read_bytes()) == expected.wav_sha256,
+            f"Original WAV changed during the packaged run: {project}")
+
+
+def verify_input_form(actual, midi_only):
+    report = actual.with_suffix(".result.txt").read_text(encoding="utf-8-sig").splitlines()
+    form = "midi_only" if midi_only else "midi_wav"
+    available = "false" if midi_only else "true"
+    require([line for line in report if line.startswith("ProjectInputForm: ")] == [f"ProjectInputForm: {form}"],
+            f"Packaged run did not record the expected input form: {actual.name}")
+    require([line for line in report if line.startswith("WavReferenceAvailable: ")]
+            == [f"WavReferenceAvailable: {available}"],
+            f"Packaged run did not record the expected WAV availability: {actual.name}")
+    require(actual.with_suffix(".wav").is_file() != midi_only,
+            f"Packaged workspace WAV does not match the input form: {actual.name}")
+
+
+def verify_run(directory, gallery, proof, reopened_pdf, revision="r2070", *, midi_only=False):
     acceptance = P02_ACCEPTANCE[revision]
-    require(sha256((directory / f"{STEM}.mid").read_bytes()) == MIDI_SHA256,
-            "Original Chopin p02 MIDI changed during the packaged run")
-    require(sha256((directory / f"{STEM}.wav").read_bytes()) == WAV_SHA256,
-            "Original Chopin p02 WAV changed during the packaged run")
+    verify_inputs(directory, STEM, midi_only)
     actual = result_stem(directory)
+    if revision == "r2115":
+        verify_input_form(actual, midi_only)
     require(sha256(actual.with_suffix(".musicxml").read_bytes()) == acceptance.master_sha256,
             "Chopin p02 Master MusicXML differs from the Windows acceptance run")
     require(sha256(actual.with_suffix(".render.musicxml").read_bytes()) == acceptance.render_sha256,
@@ -398,13 +445,11 @@ def verify_run(directory, gallery, proof, reopened_pdf, revision="r2070"):
         output.write("\n")
 
 
-def verify_public_xml(directory, project, revision="r2076"):
-    expected = PUBLIC_INPUTS[project]
-    require(sha256((directory / f"{project}.mid").read_bytes()) == expected.midi_sha256,
-            f"Original MIDI changed during the packaged run: {project}")
-    require(sha256((directory / f"{project}.wav").read_bytes()) == expected.wav_sha256,
-            f"Original WAV changed during the packaged run: {project}")
+def verify_public_xml(directory, project, revision="r2076", *, midi_only=False):
+    verify_inputs(directory, project, midi_only)
     actual = result_stem(directory, project)
+    if revision == "r2115":
+        verify_input_form(actual, midi_only)
     master, render = PUBLIC_XML_ACCEPTANCE[revision][project]
     for suffix, digest in ((".musicxml", master), (".render.musicxml", render)):
         require(sha256(actual.with_suffix(suffix).read_bytes()) == digest,
@@ -421,32 +466,37 @@ def main():
     prepare_command = commands.add_parser("prepare")
     prepare_command.add_argument("directory", type=Path)
     prepare_command.add_argument("--project", choices=tuple(PUBLIC_INPUTS), default=STEM)
+    prepare_command.add_argument("--midi-only", action="store_true")
     public = commands.add_parser("verify-public-xml")
     public.add_argument("directory", type=Path)
     public.add_argument("project", choices=tuple(PUBLIC_XML_R2076))
     public.add_argument("--revision", choices=tuple(PUBLIC_XML_ACCEPTANCE), default="r2076")
+    public.add_argument("--midi-only", action="store_true")
     verify = commands.add_parser("verify")
     verify.add_argument("directory", type=Path)
     verify.add_argument("gallery", type=Path)
     verify.add_argument("proof", type=Path)
     verify.add_argument("reopened_pdf", type=Path)
     verify.add_argument("--revision", choices=tuple(P02_ACCEPTANCE), default="r2070")
+    verify.add_argument("--midi-only", action="store_true")
     pdf = commands.add_parser("pdf", help="compare one p02 PDF page without downloading or running the EXE")
     pdf.add_argument("actual", type=Path)
     pdf.add_argument("reference", type=Path)
     gallery = commands.add_parser("gallery", help="compare the 15 public PDFs at 144 dpi")
     gallery.add_argument("generated", type=Path)
     gallery.add_argument("reference", type=Path)
-    gallery.add_argument("--revision", choices=("r2067", "r2076", "r2082", "r2097"), default="r2067")
+    gallery.add_argument("--revision", choices=("r2067", "r2076", "r2082", "r2097", "r2115"), default="r2067")
     args = parser.parse_args()
     probe = f"{args.revision} gallery comparison" if args.command == "gallery" else "Chopin p02 probe"
     try:
         if args.command == "prepare":
-            prepare(args.directory, args.project)
+            prepare(args.directory, args.project, midi_only=args.midi_only)
         elif args.command == "verify-public-xml":
-            print(json.dumps(verify_public_xml(args.directory, args.project, args.revision), separators=(",", ":")))
+            result = verify_public_xml(args.directory, args.project, args.revision, midi_only=args.midi_only)
+            print(json.dumps(result, separators=(",", ":")))
         elif args.command == "verify":
-            verify_run(args.directory, args.gallery, args.proof, args.reopened_pdf, args.revision)
+            verify_run(args.directory, args.gallery, args.proof, args.reopened_pdf, args.revision,
+                       midi_only=args.midi_only)
         elif args.command == "pdf":
             verify_pdf(args.actual, args.reference)
             print(f"Chopin p02 PDF is pixel-identical to the gallery at {DPI} dpi")

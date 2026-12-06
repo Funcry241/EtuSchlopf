@@ -43,7 +43,7 @@ fn runtime() -> Result<Runtime> {
     Ok(dir)
 }
 
-fn midi_pair(input: &Path) -> Result<(PathBuf, PathBuf, String)> {
+fn midi_input(input: &Path) -> Result<(PathBuf, Option<PathBuf>, String)> {
     let full = if input.is_absolute() { input.to_path_buf() } else { env::current_dir()?.join(input) };
     let parent = full.parent().ok_or("Eingabeordner fehlt")?;
     let stem = full.file_stem().and_then(|s| s.to_str()).ok_or("Dateiname fehlt")?.to_string();
@@ -58,13 +58,18 @@ fn midi_pair(input: &Path) -> Result<(PathBuf, PathBuf, String)> {
             wavs.push(p);
         }
     }
-    if wavs.len() != 1 { return Err(format!("Zu '{}' wird genau eine gleichnamige WAV-Datei benoetigt; gefunden: {}.", full.display(), wavs.len()).into()); }
-    Ok((full, wavs.remove(0), stem))
+    if wavs.len() > 1 {
+        return Err(format!(
+            "Zu '{}' wurden mehrere gleichnamige WAV-Dateien gefunden. Bitte nur eine davon neben der MIDI-Datei lassen.",
+            full.display()
+        ).into());
+    }
+    Ok((full, wavs.pop(), stem))
 }
 
 fn run(args: &[String]) -> Result<i32> {
     if args.len() == 1 && matches!(args[0].as_str(), "--help" | "-h") {
-        println!("EtuSchlopf fuer Windows\n\nZiehe deine .mid- oder .midi-Datei auf diese EXE.\nEine gleichnamige WAV-Datei muss daneben liegen.\nOhne Argument fragt das Programm nach dem Dateipfad.\n\nEtuSchlopf.exe \"Mein Stueck.mid\" [--no-pdf]\n--no-pdf erzeugt die Notendateien ohne PDF.\n--version zeigt die Programmversion.\nJeder Lauf legt einen neuen Ordner unter EtuSchlopf-Ergebnisse an.");
+        println!("EtuSchlopf fuer Windows\n\nZiehe deine .mid- oder .midi-Datei auf diese EXE.\nEine gleichnamige WAV-Datei daneben ist optional.\nOhne Argument fragt das Programm nach dem Dateipfad.\n\nEtuSchlopf.exe \"Mein Stueck.mid\" [--no-pdf]\n--no-pdf erzeugt die Notendateien ohne PDF.\n--version zeigt die Programmversion.\nJeder Lauf legt einen neuen Ordner unter EtuSchlopf-Ergebnisse an.");
         return Ok(0);
     }
     if args.len() == 1 && args[0] == "--version" {
@@ -75,17 +80,19 @@ fn run(args: &[String]) -> Result<i32> {
         return Err("Aufruf: EtuSchlopf.exe \"Mein Stueck.mid\" [--no-pdf]".into());
     }
     let input = if args.is_empty() {
-        println!("EtuSchlopf - aus MIDI und WAV zu einer Klavierfassung");
+        println!("EtuSchlopf - aus MIDI zu einer Klavierfassung");
         println!("Du kannst deine MIDI-Datei auch direkt auf diese EXE ziehen.");
         print!("Pfad zur MIDI-Datei: "); io::stdout().flush()?;
         let mut s = String::new();io::stdin().read_line(&mut s)?;s.trim().trim_matches('"').to_string()
     } else { args[0].clone() };
-    let (midi, wav, stem) = midi_pair(Path::new(&input))?;
+    let (midi, wav, stem) = midi_input(Path::new(&input))?;
     let output_root = midi.parent().ok_or("Eingabeordner fehlt")?.join("EtuSchlopf-Ergebnisse");
     let output = fresh_directory(&output_root, "Lauf")?;
     let project = output.join(&stem);
     fs::copy(&midi, output.join(format!("{stem}.mid")))?;
-    fs::copy(&wav, output.join(format!("{stem}.wav")))?;
+    if let Some(wav) = wav {
+        fs::copy(wav, output.join(format!("{stem}.wav")))?;
+    }
     println!("Ergebnisse dieses Laufs: {}", output.display());
     println!("Deine Originaldateien und bisherige Ergebnisordner bleiben erhalten.");
     let rt = runtime()?;
@@ -128,12 +135,23 @@ mod tests {
         let root = Runtime(fresh_directory(&env::temp_dir(), "distribution-test").unwrap());
         let midi=root.0.join("Example Ü.midi");let wav=root.0.join("Example Ü.WAV");
         fs::write(&midi,b"midi bytes").unwrap();fs::write(&wav,b"wav bytes").unwrap();
-        let (m,w,s)=midi_pair(&midi).unwrap();assert_eq!(m,midi);assert_eq!(w,wav);assert_eq!(s,"Example Ü");
+        let (resolved, matched_wav, stem) = midi_input(&midi).unwrap();
+        assert_eq!(resolved, midi);
+        assert_eq!(matched_wav.as_deref(), Some(wav.as_path()));
+        assert_eq!(stem, "Example Ü");
         assert_eq!(fs::read(midi).unwrap(),b"midi bytes");assert_eq!(fs::read(wav).unwrap(),b"wav bytes");
     }
     #[test]
-    fn missing_wav_is_reported_without_creating_output_workspaces() {
-        let root = Runtime(fresh_directory(&env::temp_dir(), "distribution-test").unwrap());let midi=root.0.join("Example.mid");fs::write(&midi,b"source").unwrap();
-        assert!(midi_pair(&midi).is_err());assert!(!root.0.join("EtuSchlopf-Ergebnisse").exists());assert_eq!(fs::read(midi).unwrap(),b"source");
+    fn midi_without_matching_wav_resolves_without_creating_output_workspaces() {
+        let root = Runtime(fresh_directory(&env::temp_dir(), "distribution-test").unwrap());
+        let midi = root.0.join("Example.mid");
+        fs::write(&midi, b"source").unwrap();
+        fs::write(root.0.join("Other.wav"), b"audio").unwrap();
+        let (resolved, wav, stem) = midi_input(&midi).unwrap();
+        assert_eq!(resolved, midi);
+        assert_eq!(wav, None);
+        assert_eq!(stem, "Example");
+        assert!(!root.0.join("EtuSchlopf-Ergebnisse").exists());
+        assert_eq!(fs::read(midi).unwrap(), b"source");
     }
 }

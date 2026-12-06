@@ -1,0 +1,417 @@
+name: Windows download r2115
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/windows-download-r2115.yml'
+      - '.github/distribution/Cargo.*'
+      - '.github/distribution/src/**'
+      - '.github/distribution/prepare-accepted-source.py'
+      - '.github/distribution/prepare-musescore.ps1'
+      - '.github/distribution/smoke.ps1'
+      - '.github/distribution/start-example.ps1'
+      - '.github/distribution/verify-p02.*'
+      - 'docs/evidence/r2115/accepted-*'
+      - 'docs/evidence/r2115/score-*.tsv'
+      - 'docs/evidence/r2115/score-sha256.txt'
+      - 'docs/examples/*-r2115.*'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/windows-download-r2115.yml'
+      - '.github/distribution/Cargo.*'
+      - '.github/distribution/src/**'
+      - '.github/distribution/prepare-accepted-source.py'
+      - '.github/distribution/prepare-musescore.ps1'
+      - '.github/distribution/smoke.ps1'
+      - '.github/distribution/start-example.ps1'
+      - '.github/distribution/verify-p02.*'
+      - 'docs/evidence/r2115/accepted-*'
+      - 'docs/evidence/r2115/score-*.tsv'
+      - 'docs/evidence/r2115/score-sha256.txt'
+      - 'docs/examples/*-r2115.*'
+permissions:
+  contents: read
+concurrency:
+  group: windows-download-r2115-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  RELEASE_REVISION: r2115
+  RELEASE_TAG: v0.10.1839-r2115-windows-preview
+  SOURCE_SHA256: 9fd02de054439b7f230a9352fb07869f3672eff9b33c0ee0519c68795f570cdd
+  ACCEPTED_TAKE_SHA256: 46ddc93087c51ff72890215a1f0e2549ae47b709b8e880df491851d3a25fd0bd
+  NATIVE_SNAPSHOT_SHA256: 1bb17c9087986bd2fadfaf308ac3c336220692d23901b0b469825245204a4405
+  ACCEPTANCE_MARKER_SHA256: 578e19f0cdf8df832ee3a57f83742ed189b14ac31f26490bbb2c187248dbe10f
+  MIDI_ONLY_EXPORT_SHA256: ab198c880dda2d441ea19cd36dd288cf678c626f620c0c52b329037d4a91d521
+jobs:
+  release-check:
+    if: github.repository == 'Funcry241/EtuSchlopf'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      pending: ${{ steps.release.outputs.pending }}
+    steps:
+      - name: Check whether r2115 is already published
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          status=$(curl --silent --show-error --max-time 20 --output "$RUNNER_TEMP/r2115-release.json" \
+            --write-out '%{http_code}' --header "Authorization: Bearer $GH_TOKEN" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG")
+          case "$status" in
+            404) echo 'pending=true' >> "$GITHUB_OUTPUT" ;;
+            200)
+              python - "$RUNNER_TEMP/r2115-release.json" <<'PY'
+          import json
+          import os
+          import sys
+
+          with open(sys.argv[1]) as stream:
+              release = json.load(stream)
+          names = {asset['name'] for asset in release['assets']
+                   if asset['state'] == 'uploaded' and asset['size'] > 0}
+          expected = {'EtuSchlopf-Windows-x64-r2115.exe', 'EtuSchlopf-Beispiel-r2115.zip',
+                      'Windows-Pruefnachweis-r2115.json', 'SHA256SUMS.txt'}
+          if (release['tag_name'] != os.environ['RELEASE_TAG'] or release['draft']
+                  or not release['prerelease'] or names != expected):
+              raise SystemExit('Existing r2115 release does not match the published preview')
+          PY
+              echo 'pending=false' >> "$GITHUB_OUTPUT" ;;
+            *) echo "GitHub release lookup failed with HTTP $status" >&2; exit 1 ;;
+          esac
+  verify-source:
+    needs: release-check
+    if: github.event_name == 'pull_request' && needs.release-check.outputs.pending == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify accepted source and gallery checksums
+        run: |
+          set -euo pipefail
+          python .github/distribution/prepare-accepted-source.py . "$RUNNER_TEMP/accepted-build" "$RUNNER_TEMP/accepted-archive" --revision "$RELEASE_REVISION"
+          python -m py_compile .github/distribution/verify-p02.py
+          cd "docs/evidence/$RELEASE_REVISION"
+          sha256sum --check score-sha256.txt
+  build:
+    needs: release-check
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      needs.release-check.outputs.pending == 'true'
+    runs-on: windows-2025
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: public
+    env:
+      CARGO_INCREMENTAL: '1'
+      CARGO_PROFILE_STRICT_BUILD_OVERRIDE_OPT_LEVEL: '1'
+      RUSTFLAGS: '-C target-feature=+crt-static'
+      ETU_BUILD_ROOT: D:\etu-r2115-build
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: public
+          persist-credentials: false
+      - name: Prepare the p02 reference renderer and fonts
+        run: |
+          $font = Join-Path $env:windir 'Fonts/msgothic.ttc'
+          if (!(Test-Path -LiteralPath $font -PathType Leaf)) {
+            & dism.exe /Online /Add-Capability '/CapabilityName:Language.Fonts.Jpan~~~und-JPAN~0.0.1.0' /NoRestart
+            if ($LASTEXITCODE -ne 0) { throw 'Japanese supplemental font installation failed' }
+          }
+          if (!(Test-Path -LiteralPath $font -PathType Leaf)) { throw 'MS Gothic font is unavailable on the p02 runner' }
+          $fontHash = (Get-FileHash $font -Algorithm SHA256).Hash.ToLowerInvariant()
+          "P02_FONT_SHA256=$fontHash" >> $env:GITHUB_ENV
+          # Open Font License assets, loaded through MuseScore's musical symbol font folder.
+          $musicFonts = Join-Path $env:RUNNER_TEMP 'etuschlopf-reference-music-fonts'
+          $leland = Join-Path $musicFonts 'Leland'
+          New-Item -ItemType Directory -Force -Path $leland | Out-Null
+          $fontFiles = @{
+            'Leland.otf' = 'cacca69cb750d851023d52a8e41d3373904aa82afc7247085f37d4ee6823506c'
+            'LelandText.otf' = '47f83d02ed3e89df2ee10a29e012bd6eb6b9a2fa291cfc20c640d147cf85ea94'
+            'leland_metadata.json' = '24b62d2eaf2f55447fd76eddc010997ea099ca2c694c9c3bf2be4f4698cb8ab4'
+          }
+          foreach ($name in $fontFiles.Keys) {
+            $destination = Join-Path $leland $name
+            Invoke-WebRequest "https://raw.githubusercontent.com/MuseScoreFonts/Leland/v0.77/$name" -OutFile $destination
+            if ((Get-FileHash $destination -Algorithm SHA256).Hash.ToLowerInvariant() -ne $fontFiles[$name]) {
+              throw "Leland reference asset checksum mismatch for $name"
+            }
+          }
+          "P02_MUSIC_FONTS=$musicFonts" >> $env:GITHUB_ENV
+          $renderer = & ./.github/distribution/prepare-musescore.ps1 -Root "$env:RUNNER_TEMP/etuschlopf-musescore"
+          "P02_RENDERER=$renderer" >> $env:GITHUB_ENV
+      - name: Install the pinned PDF comparator
+        run: |
+          $requirements = Join-Path $env:RUNNER_TEMP 'p02-pdf-requirements.txt'
+          'PyMuPDF==1.26.6 --hash=sha256:ce02ca96ed0d1acfd00331a4d41a34c98584d034155b06fd4ec0f051718de7ba' | Set-Content -Encoding ascii $requirements
+          python -m pip install --require-hashes --only-binary=:all: --no-deps -r $requirements
+          if ($LASTEXITCODE -ne 0) { throw 'PDF comparator installation failed' }
+      - name: Verify the 58 public r2115 gallery pages
+        run: |
+          ./.github/distribution/verify-p02.ps1 -GalleryOnly -Revision $env:RELEASE_REVISION -Renderer $env:P02_RENDERER -MusicFonts $env:P02_MUSIC_FONTS -GalleryProof "$env:RUNNER_TEMP/gallery-proof.json"
+      - name: Reconstruct and verify the accepted r2115 source
+        run: |
+          $acceptance = Get-Content -Raw "docs/evidence/$env:RELEASE_REVISION/accepted-release.json" | ConvertFrom-Json
+          if ($acceptance.inventory_sha256 -ne $env:SOURCE_SHA256) {
+            throw 'Accepted source inventory differs from the release checksum'
+          }
+          if ($acceptance.accepted_take_sha256 -ne $env:ACCEPTED_TAKE_SHA256 -or
+              $acceptance.acceptance_marker_sha256 -ne $env:ACCEPTANCE_MARKER_SHA256 -or
+              $acceptance.native_snapshot_sha256 -ne $env:NATIVE_SNAPSHOT_SHA256 -or
+              $acceptance.windows_acceptance.scope -ne 'full_corpus' -or
+              $acceptance.windows_acceptance.projects_passed -ne 15 -or
+              $acceptance.windows_acceptance.projects_total -ne 15 -or
+              $acceptance.windows_acceptance.pdf_pages -ne 58 -or
+              $acceptance.windows_acceptance.final_exit -ne 0 -or
+              $acceptance.midi_only_export_sha256 -ne $env:MIDI_ONLY_EXPORT_SHA256) {
+            throw 'Windows acceptance differs from the checked release take'
+          }
+          $scoreChecksums = "docs/evidence/$env:RELEASE_REVISION/score-sha256.txt"
+          $scoreChecksumsHash = (Get-FileHash -LiteralPath $scoreChecksums -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($scoreChecksumsHash -ne $acceptance.score_sha256_manifest_sha256) {
+            throw 'Gallery checksum inventory differs from the Windows acceptance evidence'
+          }
+          $sourceArchive = Join-Path $env:RUNNER_TEMP "etuschlopf-accepted-$env:RELEASE_REVISION"
+          python .github/distribution/prepare-accepted-source.py . $env:ETU_BUILD_ROOT $sourceArchive --revision $env:RELEASE_REVISION
+          if ($LASTEXITCODE -ne 0) { throw 'Accepted source verification failed' }
+      - name: Install Rust toolchain
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal
+          if ($LASTEXITCODE -ne 0) { throw 'Rust toolchain installation failed' }
+          $compiler = & rustc +1.98.0 -vV
+          if ($LASTEXITCODE -ne 0 -or
+              'commit-hash: 88d9e12ae178fab0fb5cc050a94da85685d449ea' -notin $compiler -or
+              'host: x86_64-pc-windows-msvc' -notin $compiler) {
+            throw 'Rust compiler differs from the accepted r2115 toolchain'
+          }
+      - name: Build accepted engine
+        working-directory: D:\etu-r2115-build
+        run: |
+          $jobs = [Environment]::ProcessorCount
+          cargo +1.98.0 build --locked --profile strict --bin etuschlopf --jobs $jobs --color never
+          if ($LASTEXITCODE -ne 0) { throw 'Accepted engine build failed' }
+      - name: Bundle runtime data and licences
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $bundle = Join-Path $env:RUNNER_TEMP 'etuschlopf-runtime'
+          New-Item -ItemType Directory -Force "$bundle/docs/normative_sources", "$bundle/docs/licenses", 'dist' | Out-Null
+          Copy-Item "$env:ETU_BUILD_ROOT/target/strict/etuschlopf.exe" "$bundle/etuschlopf_engine.exe"
+          Copy-Item -Recurse "$env:ETU_BUILD_ROOT/docs/normative_sources/musicxml" "$bundle/docs/normative_sources/"
+          Copy-Item -Recurse docs/licenses/* "$bundle/docs/licenses/"
+          Copy-Item docs/THIRD_PARTY_NOTICES.md "$bundle/docs/"
+          Copy-Item LICENSE "$bundle/"
+          Compress-Archive -Path "$bundle/*" -DestinationPath "$env:RUNNER_TEMP/etuschlopf-runtime.zip"
+      - name: Build and test the single downloadable EXE
+        env:
+          CARGO_INCREMENTAL: '0'
+        run: |
+          $env:ETUSCHLOPF_BUNDLE_ZIP = "$env:RUNNER_TEMP/etuschlopf-runtime.zip"
+          cargo +1.98.0 test --locked --manifest-path .github/distribution/Cargo.toml --release
+          if ($LASTEXITCODE -ne 0) { throw 'Distribution tests failed' }
+          cargo +1.98.0 build --locked --manifest-path .github/distribution/Cargo.toml --release
+          if ($LASTEXITCODE -ne 0) { throw 'Distribution build failed' }
+          Copy-Item .github/distribution/target/release/etuschlopf_windows_download.exe "dist/EtuSchlopf-Windows-x64-${env:RELEASE_REVISION}.exe"
+      - name: Test packaged EXE without developer PATH
+        run: |
+          $exe = (Resolve-Path "dist/EtuSchlopf-Windows-x64-${env:RELEASE_REVISION}.exe").Path
+          $originalPath = $env:PATH
+          try {
+            $env:PATH = "$env:windir\System32;$env:windir"
+            $version = & $exe --version
+            if ($LASTEXITCODE -ne 0 -or "$version" -notmatch '\b0\.10\.1839\b') { throw "Standalone version probe failed" }
+            & $exe --help
+            if ($LASTEXITCODE -ne 0) { throw 'Standalone help probe failed' }
+          } finally { $env:PATH = $originalPath }
+      - name: Verify isolated runtime and safe rejection
+        run: |
+          ./.github/distribution/smoke.ps1 -Exe (Resolve-Path "dist/EtuSchlopf-Windows-x64-${env:RELEASE_REVISION}.exe").Path
+      - name: Render the existing start example
+        run: |
+          $exe = (Resolve-Path "dist/EtuSchlopf-Windows-x64-${env:RELEASE_REVISION}.exe").Path
+          ./.github/distribution/start-example.ps1 -Exe $exe -Output "dist/EtuSchlopf-Beispiel-${env:RELEASE_REVISION}.zip" -Renderer $env:P02_RENDERER
+      - name: Verify public fixtures with and without WAV using the exact release EXE
+        run: |
+          $exe = (Resolve-Path "dist/EtuSchlopf-Windows-x64-${env:RELEASE_REVISION}.exe").Path
+          $exeHash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          ./.github/distribution/verify-p02.ps1 -Exe $exe -Revision $env:RELEASE_REVISION -Renderer $env:P02_RENDERER -MusicFonts $env:P02_MUSIC_FONTS -Proof "$env:RUNNER_TEMP/p02-midi-wav.json" -PublicProof "$env:RUNNER_TEMP/public-midi-wav.json"
+          ./.github/distribution/verify-p02.ps1 -Exe $exe -Revision $env:RELEASE_REVISION -Renderer $env:P02_RENDERER -MusicFonts $env:P02_MUSIC_FONTS -MidiOnly -Proof "$env:RUNNER_TEMP/p02-midi-only.json" -PublicProof "$env:RUNNER_TEMP/public-midi-only.json"
+          if ((Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant() -ne $exeHash) { throw 'Packaged EXE changed during verification' }
+          "VERIFIED_EXE_SHA256=$exeHash" >> $env:GITHUB_ENV
+      - name: Write the compact public release proof
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $gallery = Get-Content -Raw "$env:RUNNER_TEMP/gallery-proof.json" | ConvertFrom-Json
+          $compiler = & rustc +1.98.0 -vV
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to record the compiler version' }
+          $exe = "EtuSchlopf-Windows-x64-${env:RELEASE_REVISION}.exe"
+          $example = "EtuSchlopf-Beispiel-${env:RELEASE_REVISION}.zip"
+          $hashes = [ordered]@{}
+          foreach ($name in @($exe, $example)) {
+            $hashes[$name] = (Get-FileHash -Algorithm SHA256 "dist/$name").Hash.ToLowerInvariant()
+          }
+          if ($hashes[$exe] -ne $env:VERIFIED_EXE_SHA256) { throw 'Release EXE does not match the probe' }
+          $proof = [ordered]@{
+            revision = $env:RELEASE_REVISION
+            source_commit = $env:GITHUB_SHA
+            source_sha256 = $env:SOURCE_SHA256
+            accepted_take_sha256 = $env:ACCEPTED_TAKE_SHA256
+            native_snapshot_sha256 = $env:NATIVE_SNAPSHOT_SHA256
+            acceptance_marker_sha256 = $env:ACCEPTANCE_MARKER_SHA256
+            public_document_substitutions = (Get-Content -Raw "docs/evidence/$env:RELEASE_REVISION/accepted-release.json" | ConvertFrom-Json).public_document_substitutions
+            midi_only_export_sha256 = $env:MIDI_ONLY_EXPORT_SHA256
+            build_environment = [ordered]@{
+              compiler = $compiler
+              runner = 'windows-2025'
+              image_version = $env:ImageVersion
+              architecture = $env:RUNNER_ARCH
+              engine_profile = 'strict'
+              engine_build_override_opt_level = 1
+              engine_incremental = $env:CARGO_INCREMENTAL
+              engine_rustflags = $env:RUSTFLAGS
+              wrapper_profile = 'release, crt-static'
+              renderer = 'MuseScore Studio 4.7.5'
+              p02_leland_version = '0.77'
+              p02_leland_font_sha256 = (Get-FileHash (Join-Path $env:P02_MUSIC_FONTS 'Leland/Leland.otf') -Algorithm SHA256).Hash.ToLowerInvariant()
+              ms_gothic_font_sha256 = $env:P02_FONT_SHA256
+            }
+            downloads_sha256 = $hashes
+            engine_recheck = [ordered]@{
+              scope = 'public_fixture_subset'
+              projects = @('Chopin_op10_no3_p02', 'Chopin_op10_no3_p01', 'Mozart_K331_1st-mov_p01')
+              master_render_files_compared = 12
+              projects_in_accepted_windows_corpus = 15
+              input_forms = [ordered]@{
+                midi_wav = [ordered]@{
+                  p02 = Get-Content -Raw "$env:RUNNER_TEMP/p02-midi-wav.json" | ConvertFrom-Json
+                  additional_xml_results = @(Get-Content -Raw "$env:RUNNER_TEMP/public-midi-wav.json" | ConvertFrom-Json)
+                }
+                midi_only = [ordered]@{
+                  p02 = Get-Content -Raw "$env:RUNNER_TEMP/p02-midi-only.json" | ConvertFrom-Json
+                  additional_xml_results = @(Get-Content -Raw "$env:RUNNER_TEMP/public-midi-only.json" | ConvertFrom-Json)
+                }
+              }
+            }
+            gallery = $gallery
+            full_corpus_evidence = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/blob/$env:GITHUB_SHA/docs/evidence/$env:RELEASE_REVISION/README.md"
+          }
+          $proof | ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8 dist/Windows-Pruefnachweis-r2115.json
+          $sums = foreach ($name in @($exe, $example, 'Windows-Pruefnachweis-r2115.json')) {
+            $hash = (Get-FileHash -Algorithm SHA256 "dist/$name").Hash.ToLowerInvariant()
+            "$hash  $name"
+          }
+          $sums | Set-Content -Encoding ascii dist/SHA256SUMS.txt
+      - name: Keep only the checked public files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: EtuSchlopf-Windows-x64-r2115
+          path: |
+            public/dist/EtuSchlopf-Windows-x64-r2115.exe
+            public/dist/EtuSchlopf-Beispiel-r2115.zip
+            public/dist/Windows-Pruefnachweis-r2115.json
+            public/dist/SHA256SUMS.txt
+          retention-days: 7
+          if-no-files-found: error
+  publish:
+    if: >-
+      github.repository == 'Funcry241/EtuSchlopf' &&
+      github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Publish checked Windows preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          status=$(curl --silent --show-error --max-time 20 --output /dev/null \
+            --write-out '%{http_code}' --header "Authorization: Bearer $GH_TOKEN" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG")
+          case "$status" in
+            200) echo "Release $RELEASE_TAG already exists."; exit 0 ;;
+            404) ;;
+            *) echo "GitHub release lookup failed with HTTP $status" >&2; exit 1 ;;
+          esac
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name EtuSchlopf-Windows-x64-r2115 --dir dist
+          (
+            cd dist
+            sha256sum --check SHA256SUMS.txt
+            python - <<'PY'
+          from hashlib import file_digest
+          import json
+          import os
+          from pathlib import Path
+
+          with Path("Windows-Pruefnachweis-r2115.json").open() as stream:
+              proof = json.load(stream)
+          identities = {
+              "revision": "RELEASE_REVISION",
+              "source_commit": "GITHUB_SHA",
+              "source_sha256": "SOURCE_SHA256",
+              "accepted_take_sha256": "ACCEPTED_TAKE_SHA256",
+              "native_snapshot_sha256": "NATIVE_SNAPSHOT_SHA256",
+              "acceptance_marker_sha256": "ACCEPTANCE_MARKER_SHA256",
+              "midi_only_export_sha256": "MIDI_ONLY_EXPORT_SHA256",
+          }
+          if any(proof[key] != os.environ[variable] for key, variable in identities.items()):
+              raise SystemExit("Unexpected release proof identity")
+          engine = proof["engine_recheck"]
+          projects = ["Chopin_op10_no3_p02", "Chopin_op10_no3_p01", "Mozart_K331_1st-mov_p01"]
+          if (engine["scope"], engine["projects"], engine["master_render_files_compared"],
+              engine["projects_in_accepted_windows_corpus"]) != (
+                  "public_fixture_subset", projects, 12, 15
+              ):
+              raise SystemExit("Unexpected packaged engine verification scope")
+          expected_xml = [
+              {"project": project, "master_matches_acceptance": True, "render_matches_acceptance": True}
+              for project in projects[1:]
+          ]
+          expected_p02 = {
+              "project": projects[0],
+              "passed": True,
+              "master_matches_acceptance": True,
+              "render_matches_acceptance": True,
+              "pdf_pixels_match_acceptance": True,
+              "native_output_receipts_match": True,
+              "native_positioned_rests": 10,
+              "reopened_native_pdf_pixels_match": True,
+              "pdf_dpi": 144,
+              "pdf_pages": 1,
+          }
+          if engine["input_forms"] != {
+              form: {"p02": expected_p02, "additional_xml_results": expected_xml}
+              for form in ("midi_wav", "midi_only")
+          }:
+              raise SystemExit("Missing successful packaged probes with and without WAV")
+          if proof["gallery"] != {"passed": True, "scores": 15, "pages": 58, "dpi": 144}:
+              raise SystemExit("Missing successful r2115 gallery reproduction")
+          artifacts = {"EtuSchlopf-Windows-x64-r2115.exe", "EtuSchlopf-Beispiel-r2115.zip"}
+          if set(proof["downloads_sha256"]) != artifacts:
+              raise SystemExit("Unexpected release download list")
+          for name, expected in proof["downloads_sha256"].items():
+              with Path(name).open("rb") as stream:
+                  if file_digest(stream, "sha256").hexdigest() != expected:
+                      raise SystemExit("Download differs from the checked release")
+          PY
+          )
+          notes="Portable Windows-x64-EXE für EtuSchlopf 0.10.1839 r2115. Eine MIDI-Datei genügt. Die EXE verwendet eine passende gleichnamige WAV, wenn sie vorhanden ist. Die drei öffentlichen Einspielungen Chopin p01, Chopin p02 und Mozart p01 bestanden die MusicXML-Prüfung mit und ohne WAV. Für Chopin p02 wurden PDF und editierbare MSCX in beiden Läufen geprüft. Das Startbeispiel enthält MIDI, WAV und ein mit der EXE erzeugtes PDF. Für PDFs benötigt die unsignierte EXE eine MuseScore-Installation. [Windows-Vollkorpus und Prüfnachweis]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/evidence/r2115/README.md)"
+          if ! tag_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_TAG" --jq .sha 2>/dev/null); then
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$RELEASE_TAG" -f "sha=$GITHUB_SHA" >/dev/null
+            tag_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_TAG" --jq .sha)
+          fi
+          if [[ "$tag_sha" != "$GITHUB_SHA" ]]; then
+            echo "Release tag $RELEASE_TAG differs from the verified release commit." >&2
+            exit 1
+          fi
+          gh release create "$RELEASE_TAG" dist/EtuSchlopf-Windows-x64-r2115.exe dist/EtuSchlopf-Beispiel-r2115.zip dist/Windows-Pruefnachweis-r2115.json dist/SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease \
+            --title "EtuSchlopf r2115 Windows x64" --notes "$notes"

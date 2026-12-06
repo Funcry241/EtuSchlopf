@@ -6,13 +6,6 @@ on:
         description: Publish the verified preview from the release branch
         type: boolean
         default: false
-  pull_request:
-    branches: [main]
-    paths:
-      - '.github/workflows/windows-download-r2097.yml'
-      - '.github/distribution/**'
-      - 'docs/evidence/r2097/**'
-      - 'docs/examples/*-r2097.*'
   push:
     branches: ['codex/r2097-veroeffentlichung']
 permissions:
@@ -29,7 +22,10 @@ env:
   ACCEPTANCE_MARKER_SHA256: 6297ec3586f4ef526c37dc88a78392f3972c355a6841b12a98a092c4f1c61942
 jobs:
   build:
-    if: github.repository == 'Funcry241/EtuSchlopf'
+    if: >-
+      github.repository == 'Funcry241/EtuSchlopf' &&
+      (github.ref == 'refs/heads/codex/r2097-veroeffentlichung' ||
+      github.ref == 'refs/tags/v0.10.1839-r2097-windows-preview')
     runs-on: windows-2025
     timeout-minutes: 45
     defaults:
