@@ -2,13 +2,14 @@
 
 <a name="windows-abnahme"></a>
 
-## Windows-Abnahme des Quellstands
+## Windows-Prüfnachweis
 
-Windows nahm **r2126 / 0.10.1839** mit `.\run.cmd --take --all` an. Der Vollkorpus umfasst
-15 Projekte mit MIDI und WAV, 57 PDF-Seiten und 3.506 bestandene Strict-Tests.
-
-[Abnahmebeleg r2126](evidence/r2126/README.md) · [Notenbilder](examples/README.md#notenbilder) ·
-[Abnahme r2115](https://github.com/Funcry241/EtuSchlopf/blob/a2d04f2ea8bb608a8161f8d2b694e5cf13ef2867/docs/evidence/r2115/README.md)
+Der Windows-Lauf für die Notengalerie verarbeitete alle 15 Projekte vollständig.
+Build und Strict-Clippy bestanden. 3.515 Strict-Tests waren erfolgreich und
+elf waren ignoriert. Prüfsummen binden die verwendeten Quellen und die
+ausgegebenen Drucke.
+[Notenbilder](examples/README.md#notenbilder) · [Druckvergleich im Vollkorpus](MATHEMATIK-VOLLKORPUS.md#druckvergleich-im-vollkorpus) ·
+[Windows-Prüfnachweis zur Galerie](evidence/r2127/README.md)
 
 ## Vollkorpus-Gegenprobe ohne WAV
 

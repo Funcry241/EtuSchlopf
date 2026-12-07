@@ -654,7 +654,7 @@ Die Kosten einer Schlüsselpassage entsprechen der Summe ihrer Einzelkosten. Anf
 
 ### 6.15 Metrum und Seitensatz in den Notenbeispielen
 
-Mozarts Sonate KV 331 beginnt im 6/8-Takt mit einer punktierten Viertel als Metronomschlag. [Tempomarke in der Partitur](examples/mozart-k331-p01-r2126.pdf)
+Mozarts Sonate KV 331 beginnt im 6/8-Takt mit einer punktierten Viertel als Metronomschlag. [Tempomarke in der Partitur](examples/mozart-k331-p01-r2127.pdf)
 
 Schuberts Deutscher Tanz D 783 Nr. 15 umfasst sechs Klaviersysteme auf einer Seite.<a name="beleg-6-15-speicher"></a><sup><a href="#quelle-notenbeispiele">[48]</a></sup> [Abstände zwischen den Notenzeilen und Systemen](MATHEMATIK-TECHNIK.md#kapitel-6-15)
 
@@ -750,11 +750,21 @@ entscheidet die Seite mit mehr Köpfen. Sind beide Seiten gleich stark besetzt,
 behält die Gruppe ihre bisherige Halsrichtung.
 
 Der Halsplan verlangt eine vollständig gebundene Gruppe ohne konkurrierende
-Stimme. Halteketten können die Änderung ausschließen. Balkengruppen mit Köpfen
-auf beiden Seiten der Mittellinie behalten ihre Richtung. Für die
-Übernahme solcher Vorschläge sind auf dem gebundenen Druckweg die Halsrichtung,
-die Balkenverbindung und die Abstände zu fremden Zeichen nachzuweisen.
-[Prüfung der Halsgruppe](#kapitel-6-18) · [Druckprüfung für native Notenhälse](../src/structural_write_authority/h3_print_proof.rs)
+Stimme. Halteketten können die Änderung ausschließen. Liegen die Köpfe auf
+beiden Seiten der Mittellinie, wird der Richtungsvorschlag für die gesamte
+Primärbalkengruppe im gebundenen Druckweg geprüft. Der Druck muss die
+Richtung und die Anschlüsse aller Hälse, Balken und Haken bestätigen.
+
+Notenlinien, der erkannte weiße Seitenhintergrund und die einzeln gebundenen
+Anschlüsse sind von der Kontaktprüfung ausgenommen. Für die übrigen
+Fremdzeichen muss der um die Messreserven verminderte Konturabstand strikt
+positiv sein. Überlappen die waagerechten Bereiche eines Gruppenbalkens und
+eines fremden Balkens einschließlich der Messreserve, muss im Vorschlag
+zusätzlich die konservative Untergrenze der senkrechten Lücke größer sein
+als der Balkenplatz des verwendeten Stils. Die Seiten- und Systemanfänge sowie
+die unbeteiligten Konturen müssen in Ausgangs- und Vorschlagsfassung
+übereinstimmen. Fehlt der Nachweis, gilt die bestätigte Ausgangsfassung.
+[Prüfung der Halsgruppe](#kapitel-6-18) · [Druckvergleich im Vollkorpus](MATHEMATIK-VOLLKORPUS.md#druckvergleich-im-vollkorpus)
 
 #### Belege zu 6.19
 
@@ -822,7 +832,7 @@ Zwei zeitlich gebundene Noten können denselben Ausgabekanal belegen, wenn eine 
 
 ## 9 Korpusprüfung und Grenzen
 
-Die Galerie enthält 15 Partituren mit 57 PDF-Seiten. Jede Partitur hat eine zugeordnete Druckquelle. [Notengalerie](examples/README.md#notenbilder) · [Druckquellennachweis](evidence/r2126/README.md)
+Die Galerie enthält 15 Partituren mit 57 PDF-Seiten. Jede Partitur hat eine zugeordnete Druckquelle. [Notengalerie](examples/README.md#notenbilder) · [Druckquellennachweis](evidence/r2127/README.md)
 
 An den Notenbeispielen lassen sich Metrum, Stimmen und Seitensatz ablesen. [Mozart, Chopin und Schubert](MATHEMATIK-VOLLKORPUS.md#notenbeispiele)
 
@@ -1024,7 +1034,7 @@ Die Einträge erläutern den Beitrag der Quellen und verlinken die Projektnachwe
 
 <a name="quelle-beams"></a>**[47]** EtuSchlopf, *Ursprüngliche Gegenstimmen und verbundene Primärbalkenpaare*. Die Rücklesung identifiziert die beiden Endnoten jeder Verbindung vor und nach einem Stimmenwechsel. [Rücklesung](../src/structural_write_authority/primary_beam_pair_readback.rs) · [↑ 6.3](#beleg-6-3-balken)
 
-<a name="quelle-speicher"></a><a name="quelle-notenbeispiele"></a>**[48]** EtuSchlopf, *Notenbeispiele und Druckquellen*. [Galerie](examples/README.md#notenbilder) · [Druckquellennachweis](evidence/r2126/README.md) · [↑ 6.15](#beleg-6-15-speicher) · [↑ 4](#beleg-4-verfahren-38)
+<a name="quelle-speicher"></a><a name="quelle-notenbeispiele"></a>**[48]** EtuSchlopf, *Notenbeispiele und Druckquellen*. [Galerie](examples/README.md#notenbilder) · [Druckquellennachweis](evidence/r2127/README.md) · [↑ 6.15](#beleg-6-15-speicher) · [↑ 4](#beleg-4-verfahren-38)
 
 <a name="fermate"></a>
 
