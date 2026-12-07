@@ -1,10 +1,10 @@
 # Windows-Download
 
-Die Windows-Vorschau r2115 enthält die x64-EXE, das Startbeispiel, den
+Die Windows-Vorschau r2128 enthält die x64-EXE, das Startbeispiel, den
 Prüfnachweis und die SHA-256-Prüfsummen. Eine MIDI-Datei genügt. Die EXE
 übernimmt eine gleichnamige WAV derselben Einspielung, wenn sie im selben
 Ordner liegt. Für PDFs verwendet sie eine lokale MuseScore-Installation.
-[Windows-Vorschau r2115](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2115-windows-preview) ·
+[Windows-Vorschau r2128](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2128-windows-preview) ·
 [Erster Start](../README.md#dein-erstes-stück)
 
 ## Windows-Paket vorbereiten
