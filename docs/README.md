@@ -2,7 +2,7 @@
 
 [Windows-Prüfnachweis zur Notengalerie](evidence/r2128/README.md) ·
 [Notengalerie](examples/README.md#notenbilder) ·
-[Prüfnachweis zur Windows-EXE r2115](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2115-windows-preview/Windows-Pruefnachweis-r2115.json)
+[Prüfnachweis zur Windows-EXE r2128](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2128-windows-preview/Windows-Pruefnachweis-r2128.json)
 
 <details>
 <summary>Der Weg zu den schwarzen Tasten</summary>

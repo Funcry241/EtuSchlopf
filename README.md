@@ -16,8 +16,8 @@ oder ohne WAV.
 
 [Galerie](docs/examples/README.md#notenbilder) ·
 [Windows-Abnahme der Galerie](docs/evidence/r2128/README.md) ·
-[Windows-x64-Vorschau](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2115-windows-preview) ·
-[Prüfnachweis zur Windows-EXE](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2115-windows-preview/Windows-Pruefnachweis-r2115.json)
+[Windows-x64-Vorschau](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2128-windows-preview) ·
+[Prüfnachweis zur Windows-EXE](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2128-windows-preview/Windows-Pruefnachweis-r2128.json)
 
 [![Schubert, Deutscher Tanz in As-Dur](docs/images/schubert-d783-no15-p18-r2127-seite1.png)](docs/examples/schubert-d783-no15-p18-r2127.pdf)
 

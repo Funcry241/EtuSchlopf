@@ -121,14 +121,15 @@ Die [Quellen, Bearbeitungen und Lizenzangaben für Bach, Chopin, Mozart und Schu
 <a name="windows-vorschau-r2097-lizenzen"></a>
 
 <a name="windows-vorschau-r2115-lizenzen"></a>
+<a name="windows-vorschau-r2128-lizenzen"></a>
 
-### Lizenzhinweise zur Windows-Vorschau r2115
+### Lizenzhinweise zur Windows-Vorschau r2128
 
 Das [Rust-Lizenzinventar](license_inventory.md) erfasst die
 Paketversionen aus den Lockdateien der
-[Engine](https://github.com/Funcry241/EtuSchlopf/blob/v0.10.1839-r2115-windows-preview/Cargo.lock)
+[Engine](https://github.com/Funcry241/EtuSchlopf/blob/v0.10.1839-r2128-windows-preview/Cargo.lock)
 und des
-[Windows-Launchers](https://github.com/Funcry241/EtuSchlopf/blob/v0.10.1839-r2115-windows-preview/.github/distribution/Cargo.lock)
+[Windows-Launchers](https://github.com/Funcry241/EtuSchlopf/blob/v0.10.1839-r2128-windows-preview/.github/distribution/Cargo.lock)
 am Release-Tag. Die Liste verlinkt auf die Originaltexte zu jeder Paketversion.
 
 ### Chopin, Etüde E-Dur op. 10 Nr. 3, Aufführung p01
