@@ -1,6 +1,6 @@
 kind=EtuSchlopfTake
 version=0.10.1839
-revision=r2126
-name=Notenausgabe
-parent_revision=r2125
+revision=r2128
+name=Drucklast
+parent_revision=r2127
 change_class=RefactorOnly

@@ -4,12 +4,12 @@
 
 ## Windows-Prüfnachweis
 
-Der Windows-Lauf für die Notengalerie verarbeitete alle 15 Projekte vollständig.
-Build und Strict-Clippy bestanden. 3.515 Strict-Tests waren erfolgreich und
-elf waren ignoriert. Prüfsummen binden die verwendeten Quellen und die
-ausgegebenen Drucke.
+Die Windows-Prüfung umfasst alle 15 Projekte. Build und Strict-Clippy
+bestanden. 3.518 Strict-Tests waren erfolgreich und elf waren ignoriert.
+Der Prüfnachweis bindet den Quellstand und belegt die Übereinstimmung mit
+der Notengalerie.
 [Notenbilder](examples/README.md#notenbilder) · [Druckvergleich im Vollkorpus](MATHEMATIK-VOLLKORPUS.md#druckvergleich-im-vollkorpus) ·
-[Windows-Prüfnachweis zur Galerie](evidence/r2127/README.md)
+[Windows-Prüfnachweis](evidence/r2128/README.md)
 
 ## Vollkorpus-Gegenprobe ohne WAV
 

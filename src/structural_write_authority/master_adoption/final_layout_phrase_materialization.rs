@@ -1,13 +1,53 @@
 use super::{RenderPathBoundOutcome, RenderSinkKind, RenderSovereignState};
+use crate::arrangement::InteriorRoleEpoch;
 use crate::audit_only::phrase_boundary_evidence::PhraseNotationIntentProjection;
-use crate::master_state_identity::RenderTransitionReceipts;
-use crate::structural_write_authority::HorizontalLayoutMaterializationDirective;
+use crate::master_state_identity::{RenderDiscardReason, RenderTransitionReceipts};
+use crate::structural_write_authority::{FinalPdfSourceOccurrenceContinuation, HorizontalLayoutMaterializationDirective};
 use crate::structural_write_authority::final_notation_phrase_projection_transaction::{
-    PreparedFinalLayoutPhrase, prepare_final_render_notation_with_phrase_course,
+    ApprovedPhraseOccurrenceCourse, FinalLayoutPhrasePreservingMint, PreparedFinalLayoutPhrase,
+    prepare_final_render_notation_with_phrase_course,
 };
 use anyhow::{ensure, Context, Result};
 use std::cell::RefCell;
 use std::path::Path;
+
+impl ApprovedPhraseOccurrenceCourse {
+    /// Prepare the actual E007 projection on the witnessed shadow occurrences.
+    /// Its original receipt is checked and retired without adopting state.
+    pub(crate) fn preview_final_layout_for_shadow(
+        &self,
+        source: &FinalPdfSourceOccurrenceContinuation,
+        directives: &[HorizontalLayoutMaterializationDirective],
+        intents: &[PhraseNotationIntentProjection],
+        preview: &mut crate::pipeline::PhraseSvgPreview,
+        roles: Option<&InteriorRoleEpoch>,
+    ) -> Result<(String, Option<InteriorRoleEpoch>)> {
+        let bound = self.carry(source)?;
+        let pre = source.xml();
+        ensure!(roles.is_none_or(|roles| roles.source() == pre), "E007 shadow roles belong to another source");
+        let (prepared, receipt) = prepare_final_render_notation_with_phrase_course(
+            pre, directives, intents, Some(&bound), Some(preview),
+        );
+        let prepared = prepared?;
+        let post = prepared.final_post();
+        let carried_roles = if let Some(receipt) = receipt {
+            let (receipt, witness) = receipt.split_realized_post_document();
+            let binding = receipt.validate_preserving_transition::<FinalLayoutPhrasePreservingMint>(pre, post);
+            let mut receipts = RenderTransitionReceipts::new();
+            receipts.push_preserving(Some(receipt), post);
+            let carried_roles = binding.and_then(|()| {
+                ensure!(witness.as_deref() == Some(post), "E007 shadow receipt does not carry its exact post");
+                roles.map(|roles| receipts.interior_role_epoch_after(roles, pre, post, "FinalLayoutPhraseShadow")).transpose()
+            });
+            receipts.discard_unadopted(RenderDiscardReason::ReadOnlyProbe);
+            carried_roles?
+        } else {
+            ensure!(pre == post, "E007 shadow changed its source without a receipt");
+            roles.cloned()
+        };
+        Ok((prepared.into_parts().2, carried_roles))
+    }
+}
 
 pub(crate) fn mutate_final_layout_phrase_insertions(
     source: &str,
@@ -158,6 +198,47 @@ mod tests {
         HorizontalSystemBreakMaterialization, MasterAdoptedState,
         write_pruned_pdf_render_trial_authorized,
     };
+
+    #[test]
+    fn shadow_layout_uses_a_unique_verified_occurrence_readback() {
+        use crate::structural_write_authority::{
+            CanonicalFinalChordStructuralPlan, approve_phrase_occurrence_course,
+            bind_final_pdf_source_occurrence_continuation_to_exact_persisted_readback,
+        };
+        let input = crate::pipeline::actual_beam_owner_capture_tests::input().replace("probe", "17");
+        let (canonical, voices, source, _) =
+            CanonicalFinalChordStructuralPlan::original_beam_alignment_test_fixture(&input);
+        let bind = |xml| bind_final_pdf_source_occurrence_continuation_to_exact_persisted_readback(
+            &source, xml, &canonical, &voices, Some(&Default::default()),
+        );
+        let (_, wrong) = FinalPdfSourceOccurrenceContinuation::observe_shadow_final_notation(|| {
+            assert!(bind("stale").is_err());
+        });
+        let (_, multiple) = FinalPdfSourceOccurrenceContinuation::observe_shadow_final_notation(|| {
+            assert!(bind(source.xml()).is_ok());
+            assert!(bind(source.xml()).is_ok());
+        });
+        assert!(wrong.is_none());
+        assert!(multiple.is_none());
+        let (validated, witnessed) = FinalPdfSourceOccurrenceContinuation::observe_shadow_final_notation(|| {
+            bind(source.xml()).unwrap()
+        });
+        let witnessed = witnessed.unwrap();
+        assert_eq!(witnessed, validated);
+
+        let approval = approve_phrase_occurrence_course(&source, &[]).unwrap();
+        let directives = [HorizontalLayoutMaterializationDirective {
+            explicit_width: Some("901".to_owned()),
+            system_break: HorizontalSystemBreakMaterialization::None,
+            starts_new_page: false,
+        }];
+        let (post, roles) = approval.preview_final_layout_for_shadow(
+            &witnessed, &directives, &[], &mut crate::pipeline::PhraseSvgPreview::default(), None,
+        ).unwrap();
+        assert!(roles.is_none());
+        assert!(post.contains("width=\"901\""));
+        assert!(!witnessed.xml().contains("width=\"901\""));
+    }
 
     #[test]
     fn final_render_report_uses_the_committed_layout_of_its_exact_document() {

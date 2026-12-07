@@ -1,4 +1,4 @@
-"""Bind r2126 native evidence locally and check the public draft without publishing."""
+"""Bind r2128 native evidence locally and check the public draft without publishing."""
 
 import argparse
 import csv
@@ -19,15 +19,16 @@ from zoneinfo import ZoneInfo
 HERE = Path(__file__).resolve().parent
 PROBE = runpy.run_path(str(HERE / 'verify-p02.py'))
 REVISION = PROBE['CURRENT_REVISION']
-PARENT_REVISION = 'r2125'
+PARENT_REVISION = 'r2127'
 VERSION = '0.10.1839'
-TAKE_SHA = 'f78bb73296b704e7cf9222592d0bb9e05cb5ac3cf5e56e26863575726eafb564'
+TAKE_SHA = '9565689585e202ef70be7d915d30e6aa02c8b995ce705f634f0539d4f42a4615'
+GALLERY_EXPORT_SHA256 = '854fd91ea83e69ed2d70f4efe840d26cf335ddc10306d6dcf8cb5127da3539d8'
 HEADER = 'ZIP_KIND.txt'
 CHANGE_MANIFEST = 'src/build_gate/take_change_class.txt'
 REVISED_DOCUMENTS = {'README.md', 'docs/MATHEMATIK.md', 'docs/MATHEMATIK-VOLLKORPUS.md'}
 REGISTER_PREVIEW = 'docs/selector_derivation_contract_register_preview.md'
-PUBLIC_VARIANTS = REVISED_DOCUMENTS | {REGISTER_PREVIEW, HEADER, CHANGE_MANIFEST}
-PUBLIC_BASE = 'a2d04f2ea8bb608a8161f8d2b694e5cf13ef2867'
+PUBLIC_VARIANTS = REVISED_DOCUMENTS | {REGISTER_PREVIEW, CHANGE_MANIFEST}
+PUBLIC_BASE = '074046df10ff480c31b79bede2eab86890762f52'
 # The release-only crate manifest is discovered by the build gate in a GitHub checkout.
 PUBLIC_ONLY_FILES = {'.github/distribution/Cargo.toml'}
 PUBLIC_REASON = 'Ändert die interne Verarbeitung von Takteingaben, Registerplänen, Akkordbindungen und PDF-Seitengeometrie.'
@@ -126,13 +127,47 @@ def acceptance_receipt(receipt):
     return dt.datetime.fromtimestamp(epoch / 1000, tz=ZoneInfo('Europe/Berlin')).date().isoformat()
 
 
-def native_evidence(export_path, take_path, gallery_path):
+def stable_mscx(data):
+    data = re.sub(rb"(<eid>)[^<]*(</eid>)", rb"\1PROJECT-ID\2", data)
+    return re.sub(rb'(<metaTag name="creationDate">)[^<]*(</metaTag>)', rb"\1PROJECT-DATE\2", data)
+
+
+def compare_outputs(candidate, baseline, projects, probe):
+    import pymupdf
+
+    require(pymupdf.VersionBind == "1.26.6", "Use the release checker PyMuPDF 1.26.6")
+    result = {}
+    for project in sorted(projects):
+        for suffix in (".musicxml", ".render.musicxml"):
+            name = project + suffix
+            require(candidate.read(name) == baseline.read(name), f"MusicXML differs: {name}")
+        path = project + ".mscx"
+        require((path in candidate.namelist()) == (path in baseline.namelist()), f"MSCX availability differs: {project}")
+        if path in baseline.namelist():
+            require(stable_mscx(candidate.read(path)) == stable_mscx(baseline.read(path)),
+                    f"MSCX engraving changed outside generated IDs/date: {project}")
+        with pymupdf.open(stream=candidate.read(project + ".pdf"), filetype="pdf") as actual, \
+                pymupdf.open(stream=baseline.read(project + ".pdf"), filetype="pdf") as reference:
+            require(actual.page_count == reference.page_count > 0
+                    and actual.metadata.get("creator") == reference.metadata.get("creator") == probe["RENDERER_CREATOR"],
+                    f"PDF page count or renderer differs: {project}")
+            for page in range(reference.page_count):
+                probe["verify_page"](actual[page], reference[page], f"{project} page {page + 1}")
+            result[project] = actual.page_count
+    require(sum(result.values()) == 57, "The 57-page reference corpus differs")
+    return result
+
+
+def native_evidence(export_path, take_path, gallery_path, gallery_export_path):
+    require(file_digest(gallery_export_path) == GALLERY_EXPORT_SHA256,
+            'The gallery must come from the exact accepted r2127 Windows export')
     require(file_digest(take_path) == TAKE_SHA, f'Expected the distributed {REVISION} package SHA-256')
     export_sha = file_digest(export_path)
     gallery = json.loads(gallery_path.read_bytes())
     verify_fields(gallery, {'revision': REVISION, 'accepted_take_sha256': TAKE_SHA,
-                            'assistant_export_sha256': export_sha}, 'Gallery evidence')
-    with zipfile.ZipFile(export_path) as export:
+                            'assistant_export_sha256': export_sha, 'gallery_revision': PROBE['GALLERY_REVISION'],
+                            'gallery_assistant_export_sha256': GALLERY_EXPORT_SHA256}, 'Gallery evidence')
+    with zipfile.ZipFile(export_path) as export, zipfile.ZipFile(gallery_export_path) as gallery_export:
         names = export.namelist()
         require(len(names) == len({name.casefold() for name in names}), 'Duplicate export entry')
         lifecycle = fields(export.read('take_lifecycle_handover.txt'))
@@ -187,11 +222,13 @@ def native_evidence(export_path, take_path, gallery_path):
                         f'Expected Windows MIDI+WAV reference for {row["project"]}')
         artifacts = gallery['score_artifacts']
         require(set(artifacts) == set(projects), 'Gallery does not cover the accepted corpus')
+        gallery_pages = compare_outputs(export, gallery_export, projects, PROBE)
         for project, artifact in artifacts.items():
-            require(digest(export.read(f'{project}.pdf')) == artifact['pdf_sha256'],
+            require(artifact['pdf_pages'] == gallery_pages[project], f'Gallery page count differs: {project}')
+            require(digest(gallery_export.read(f'{project}.pdf')) == artifact['pdf_sha256'],
                     f'Gallery is not bound to the accepted PDF: {project}')
             suffix = {'MSCX': '.mscx', 'Render': '.render.musicxml', 'Master': '.musicxml'}
-            require(digest(export.read(project + suffix[artifact['print_source_role']])) == artifact['print_source_sha256'],
+            require(digest(gallery_export.read(project + suffix[artifact['print_source_role']])) == artifact['print_source_sha256'],
                     f'Gallery is not bound to the accepted edit source: {project}')
         public_xml = {project: {suffix: digest(export.read(project + suffix))
                                 for suffix in ('.musicxml', '.render.musicxml')}
@@ -210,8 +247,14 @@ def native_evidence(export_path, take_path, gallery_path):
                                          'pdf_pages': sum(row['pdf_pages'] for row in artifacts.values()),
                                          'strict_tests_passed': int(tests[1]),
                                          'strict_tests_failed': 0, 'strict_tests_ignored': int(tests[2])}}
-    acceptance.update({key: gallery[key] for key in ('score_artifacts', 'score_sha256_manifest_sha256',
+    acceptance.update({key: gallery[key] for key in ('score_artifacts', 'gallery_revision', 'gallery_assistant_export_sha256', 'score_sha256_manifest_sha256',
                       'score_source_manifest_sha256', 'public_musicxml_sha256')})
+    acceptance['output_comparison'] = {
+        'musicxml_files_byte_identical': 2 * len(gallery_pages),
+        'pdf_pages_pixel_identical': sum(gallery_pages.values()),
+        'raster_dpi': 144,
+        'mscx_identity': 'normalized_generated_eid_and_creation_date',
+    }
     return acceptance, source, receipt
 
 
@@ -219,7 +262,7 @@ def check_gallery(repo, acceptance):
     evidence = repo / 'docs/evidence' / REVISION
     artifacts = acceptance['score_artifacts']
     slugs = PROBE['GALLERY_SLUGS']
-    require({row['pdf'] for row in artifacts.values()} == {f'{slug}-{REVISION}.pdf' for slug in slugs}
+    require({row['pdf'] for row in artifacts.values()} == {f"{slug}-{PROBE['GALLERY_REVISION']}.pdf" for slug in slugs}
             and len(artifacts) == 15, 'Unexpected gallery score inventory')
     expected_paths = {}
     expected_sources = {}
@@ -274,6 +317,27 @@ def change_row(name, data, kind='modified'):
     return f'change={kind}|{name}|fnv64:{value:016x}\n'.encode('ascii')
 
 
+def public_manifest(source, public_documents):
+    rows = source[CHANGE_MANIFEST].splitlines(keepends=True)
+    for name in sorted(REVISED_DOCUMENTS | {REGISTER_PREVIEW}):
+        edited = public_documents[name]
+        if edited == source[name]:
+            continue
+        path_segment = ("|" + name + "|").encode("ascii")
+        existing = [(i, line) for i, line in enumerate(rows)
+                    if line.startswith(b"change=") and path_segment in line]
+        require(len(existing) < 2, f"Repeated public documentation manifest row: {name}")
+        if existing:
+            i, line = existing[0]
+            kind = line.split(b"|", 1)[0].split(b"=", 1)[1].decode("ascii")
+            require(kind in {"added", "modified"} and line == change_row(name, source[name], kind),
+                    f"Unexpected native documentation manifest row: {name}")
+            rows[i] = change_row(name, edited, kind)
+        else:
+            rows.append(change_row(name, edited))
+    return b"".join(rows)
+
+
 def validate_native_inputs(repo, source, public):
     native = {name for name in source if name in BUILD_FILES or name.startswith(tuple(d + '/' for d in BUILD_DIRS))}
     require(native == set(public) - PUBLIC_ONLY_FILES, 'Public and native build inputs have different coverage')
@@ -288,24 +352,10 @@ def validate_native_inputs(repo, source, public):
         previous = subprocess.check_output(['git', '-C', str(repo), 'cat-file', 'blob', f'{PUBLIC_BASE}:{name}'])
         require(digest(previous) == public[name], f'Tool manual differs from the verified public baseline: {name}')
 
-    header = public_file(repo, HEADER).read_bytes()
-    require(fields(header) == {**fields(source[HEADER]), 'name': 'Notenausgabe'},
-            'The public package header may differ only in its name')
-    native_row = change_row(HEADER, source[HEADER])
-    public_rows = change_row(HEADER, header) + b''.join(
-        change_row(name, public_file(repo, name).read_bytes()) for name in sorted(REVISED_DOCUMENTS)
-    )
-    native_preview = change_row(REGISTER_PREVIEW, source[REGISTER_PREVIEW], 'added')
-    public_preview = change_row(REGISTER_PREVIEW, public_file(repo, REGISTER_PREVIEW).read_bytes(), 'added')
-    manifest = source[CHANGE_MANIFEST]
-    reasons = [line for line in manifest.splitlines(keepends=True) if line.startswith(b'reason=')]
-    require(len(reasons) == 1, 'Expected one native change description')
-    public_reason = ('reason=' + PUBLIC_REASON + '\n').encode('utf-8')
-    expected = manifest.replace(reasons[0], public_reason, 1)
-    expected = expected.replace(native_row, public_rows, 1).replace(native_preview, public_preview, 1)
-    require(manifest.count(native_row) == manifest.count(native_preview) == 1
-            and public_file(repo, CHANGE_MANIFEST).read_bytes() == expected,
-            'The public change manifest must bind the public header and all edited documents')
+    public_documents = {name: public_file(repo, name).read_bytes()
+                        for name in REVISED_DOCUMENTS | {REGISTER_PREVIEW}}
+    require(public_file(repo, CHANGE_MANIFEST).read_bytes() == public_manifest(source, public_documents),
+            'The public change manifest must bind the edited documents')
 
 
 def check_evidence_directory(directory, expected):
@@ -315,8 +365,8 @@ def check_evidence_directory(directory, expected):
             'Unexpected files in the public evidence directory')
 
 
-def prepare_local(export, take, gallery, repo):
-    acceptance, source, receipt = native_evidence(export, take, gallery)
+def prepare_local(export, take, gallery, repo, gallery_export):
+    acceptance, source, receipt = native_evidence(export, take, gallery, gallery_export)
     checksums = {name: digest(data) for name, data in source.items()}
     public = build_inputs(repo)
     validate_native_inputs(repo, source, public)
@@ -357,7 +407,9 @@ def check_checkout(repo, metadata_sha):
     evidence = repo / 'docs/evidence' / REVISION
     accepted = check_build_inputs(repo, metadata_sha)
     verify_fields(accepted, {'revision': REVISION, 'version': VERSION, 'accepted_take_sha256': TAKE_SHA,
-                             'release_tag': f'v{VERSION}-{REVISION}-windows-preview'}, 'Pinned release evidence')
+                             'release_tag': f'v{VERSION}-{REVISION}-windows-preview',
+                             'gallery_assistant_export_sha256': GALLERY_EXPORT_SHA256,
+                             'gallery_revision': PROBE['GALLERY_REVISION']}, 'Pinned release evidence')
     receipt = (evidence / 'acceptance.txt').read_bytes()
     require(digest(receipt) == accepted['acceptance_marker_sha256'], 'Windows receipt SHA-256 differs')
     date = acceptance_receipt(receipt)
@@ -366,6 +418,12 @@ def check_checkout(repo, metadata_sha):
                   'Windows corpus receipt')
     require(accepted['windows_acceptance']['strict_tests_passed'] > 0, 'Windows Strict test count missing')
     require((evidence / 'README.md').is_file(), 'Missing Windows full-corpus evidence page')
+    verify_fields(accepted['output_comparison'], {
+        'musicxml_files_byte_identical': 30,
+        'pdf_pages_pixel_identical': 57,
+        'raster_dpi': 144,
+        'mscx_identity': 'normalized_generated_eid_and_creation_date',
+    }, 'Windows output equivalence')
     check_gallery(repo, accepted)
     print(f'Verified {REVISION} public build, native inventory, Windows receipt and 45 gallery files.')
     return accepted
@@ -389,6 +447,8 @@ def check_downloads(repo, metadata_sha, dist, commit):
                           'native_snapshot_sha256': accepted['native_snapshot_sha256'],
                           'acceptance_marker_sha256': accepted['acceptance_marker_sha256'],
                           'assistant_export_sha256': accepted['assistant_export_sha256'],
+                          'gallery_assistant_export_sha256': accepted['gallery_assistant_export_sha256'],
+                          'gallery_revision': accepted['gallery_revision'],
                           'full_corpus_evidence': f'https://github.com/Funcry241/EtuSchlopf/blob/{commit}/docs/evidence/{REVISION}/README.md'},
                   'Download evidence identity')
     require(proof['downloads_sha256'] == {name: file_digest(dist / name) for name in (EXE, EXAMPLE)},
@@ -438,6 +498,7 @@ def main():
     bind = commands.add_parser('bind', help='Check a local Windows export and bind release evidence')
     for argument in ('export', 'take', 'gallery', 'repo'):
         bind.add_argument(argument, type=Path)
+    bind.add_argument('--gallery-export', type=Path, required=True)
     check = commands.add_parser('check', help='Verify accepted evidence without the private Windows export')
     check.add_argument('repo', type=Path)
     check.add_argument('metadata_sha256')
@@ -452,7 +513,7 @@ def main():
     args = parser.parse_args()
     try:
         if args.command == 'bind':
-            prepare_local(args.export, args.take, args.gallery, args.repo.resolve(strict=True))
+            prepare_local(args.export, args.take, args.gallery, args.repo.resolve(strict=True), args.gallery_export)
         elif args.command == 'build-inputs':
             check_build_inputs(args.repo.resolve(strict=True), args.metadata_sha256)
         elif args.command == 'check':

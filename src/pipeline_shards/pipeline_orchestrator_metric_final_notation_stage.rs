@@ -919,7 +919,7 @@ None)?;
                 "PrimaryBeamVoicePartition baseline lost committed shadow source"
             })?
             .to_string();
-        let shadow_render = render_pdf_if_possible(&shadow_musicxml, &shadow_pdf, &shadow_commit, None, None, None);
+        let shadow_render = render_pdf_if_possible(&shadow_musicxml, &shadow_pdf, &shadow_commit, None, None, None, None);
         if !matches!(shadow_render.status, RenderStatus::Written) {
             anyhow::bail!(
                 "PrimaryBeamVoicePartition baseline shadow renderer not GREEN: {}",
@@ -1129,6 +1129,11 @@ None)?;
     } else {
         source.musicxml_out.as_path()
     };
+    let read_page_trial: PageTrialRenderer = |input, pdf, source| {
+        render_pdf_if_possible(input, pdf, source, None, None, None, None)
+    };
+    let mut verified_h3_owner_layout = None;
+    let mut mixed_print = None;
     let (mut final_pdf_source_commit, h3_print_proof) = if pdf_render_requested {
         if render_xml_selected_for_pdf {
             let render_occurrence_continuation = render_pdf_source_occurrence_continuation
@@ -1143,7 +1148,28 @@ None)?;
                 )),
             }
             let sustain_input = render_occurrence_continuation.with_source_sustain_inputs(notation_time);
-            let (commit, h3_proof) = render::capture_h3_render_proof(|| {
+            let winner = approved_phrase_occurrence_course.as_ref().and_then(|phrase_course| {
+                let root = render_state.require_state_root("H3 shadow roles");
+                let roles = render_state.interior_roles_for_root(&root).ok()?.cloned();
+                use render::final_pdf_source_commit::{FinalPdfSourceDisposition, FinalPdfSourcePlans, finalize_pdf_source_before_renderer_authorized};
+                let prepare_page_trial = |shadow: &Path| finalize_pdf_source_before_renderer_authorized(
+                    render_state, shadow, FinalPdfSourceDisposition::Shadow,
+                    FinalPdfSourcePlans { chord: &render_final_chord_structural_plan, voice: &render_pdf_source_voice_plan },
+                    &render_pruned_final_chord_omissions, &sustain_input, primary_beam_voice_partition_plan.as_ref(),
+                );
+                prove_h3_at_render_owner(H3OwnerTrialInputs {
+                    roles: roles.as_ref(), source, pdf_source_path, horizontal_layout_seed,
+                    committed_master_xml: &committed_master_xml,
+                    chord_plan: &render_final_chord_structural_plan,
+                    omissions: &render_pruned_final_chord_omissions,
+                    occurrence: &sustain_input,
+                    phrase_course,
+                }, prepare_page_trial, &read_page_trial)
+            });
+            let ((commit, h3_proof), _, _) = render::with_mixed_owner(
+                winner.as_ref().map(|winner| &winner.source),
+                None,
+                || render::capture_h3_render_proof(|| {
                 render::final_pdf_source_commit::finalize_pdf_source_before_renderer_authorized(&mut *render_state,
 pdf_source_path,
 render::final_pdf_source_commit::FinalPdfSourceDisposition::Live,
@@ -1151,8 +1177,19 @@ render::final_pdf_source_commit::FinalPdfSourcePlans { chord: &render_final_chor
 &render_pruned_final_chord_omissions,
 &sustain_input,
 primary_beam_voice_partition_plan.as_ref())
-            });
-            (Some(commit?), h3_proof)
+            }));
+            let commit = commit?;
+            if let Some(winner) = winner {
+                anyhow::ensure!(commit.committed_xml() == Some(winner.source.after.as_str()),
+                    "H3: der Quellencommit weicht vom bestätigten E051-Schattenlauf ab");
+                verified_h3_owner_layout = Some(winner.layout);
+                mixed_print = Some(render::h3_mixed_release::MixedReleasePrint {
+                    xml: winner.print.xml, stage: winner.print.stage,
+                });
+                (Some(commit), Some(winner.print.proof))
+            } else {
+                (Some(commit), h3_proof)
+            }
         } else {
             (Some(committed_master_source), h3_master_print_proof)
         }
@@ -1232,449 +1269,22 @@ primary_beam_voice_partition_plan.as_ref())
         );
     }
 
-    let mut fixed_page_balance_evidence: Option<RendererFixedPageBalanceEvidence> = None;
-    let mut page_ceiling_evidence = None;
-    let renderer_feasibility_oracle_outcome = if pdf_render_requested {
-        let oracle_result = (|| -> anyhow::Result<RendererFeasibilityOracleOutcome> {
-            const MAX_ORACLE_ROUNDS: usize = 8;
-            let source_fingerprint =
-                renderer_feasibility_source_fingerprint(&committed_source_xml);
-            let initial_plan = committed_initial_horizontal_layout_plan.clone();
-
-            let project_root_hint = source
-                .pdf_out
-                .parent()
-                .filter(|path| !path.as_os_str().is_empty())
-                .unwrap_or_else(|| std::path::Path::new("."));
-            let project_root = std::fs::canonicalize(project_root_hint).with_context(|| {
-                "RendererFeasibilityCommittedSourceOracle konnte Projektwurzel nicht kanonisieren"
-            })?;
-            let shadow_project_slot = source
-                .input_label
-                .chars()
-                .map(|ch| if ch.is_ascii_alphanumeric() { ch } else { '_' })
-                .collect::<String>();
-            let shadow_dir = crate::source::technical_work_dir(&project_root)
-                .join("etuschlopf_renderer_feasibility_shadow")
-                .join(if shadow_project_slot.is_empty() {
-                    "project".to_string()
-                } else {
-                    shadow_project_slot
-                });
-            let shadow_render_musicxml =
-                shadow_dir.join("constraint_candidate.render.musicxml");
-            let shadow_master_musicxml = shadow_dir.join("constraint_candidate.musicxml");
-            let shadow_musicxml = if render_xml_selected_for_pdf {
-                shadow_render_musicxml.as_path()
-            } else {
-                shadow_master_musicxml.as_path()
-            };
-            let shadow_pdf = shadow_dir.join("constraint_candidate.pdf");
-
-            let mut candidate_plan = initial_plan.clone();
-            let mut same_system_incumbent: Option<HorizontalLayoutPlan> = None;
-            let mut balance_trial: Option<RendererFixedPageBalanceTrial> = None;
-            let mut page_ceiling_trial: Option<RendererPageCeilingTrial> = None;
-            let mut fixed_balance_attempted = false;
-            let mut page_rejections = RendererPartitionRejections::new(&committed_source_xml);
-            let mut no_goods = std::collections::BTreeSet::<(usize, usize)>::new();
-            for round in 1..=MAX_ORACLE_ROUNDS {
-                eprintln!(
-                    "ETUSCHLOPF: RendererFeasibilityRound: Project={:?} | Round={} | Phase=begin | SourceFingerprint={:016x} | PlanPageStartsAndSystemLengths={:?} | SystemNoGoods={:?} | RejectedPartitions={:?} | ProjectionOnly=true | Authority=none",
-                    source.input_label, round, source_fingerprint,
-                    authoritative_page_shape(&candidate_plan).map(|shape| (shape.page_starts, shape.page_system_lengths)), no_goods, page_rejections.partitions,
-                );
-                if render_xml_selected_for_pdf {
-                    structural_write_authority::write_renderer_feasibility_shadow_candidate_authorized(
-                        &shadow_master_musicxml,
-                        &committed_master_xml,
-                    )?;
-                }
-
-                structural_write_authority::write_renderer_feasibility_shadow_candidate_authorized(
-                    shadow_musicxml,
-                    &committed_source_xml,
-                )?;
-                let shadow_directives = candidate_plan.materialization_directives();
-                let (shadow_layout_result, shadow_layout_receipt) = structural_write_authority::materialize_final_render_notation_with_phrase_projection_authorized(
-                    shadow_musicxml, &shadow_directives, &[]);
-                let shadow_layout_post = render::final_pdf_source_commit::discard_shadow_layout_receipt_post(
-                    &committed_source_xml, shadow_layout_receipt)?;
-                shadow_layout_result.inspect_err(|_error| {
-            crate::master_state_identity::count_render_closure_failure(crate::master_state_identity::RenderClosureMetric::CandidateCoverageFailures); })?;
-
-                let shadow_commit = if render_xml_selected_for_pdf {
-                    let committed_source = final_pdf_source_commit.as_ref().with_context(|| {
-                        "RendererFeasibilityCommittedSourceOracle verlor den committed FinalPdfSource-Zustand"
-                    })?;
-                    render::final_pdf_source_commit::
-                        preserve_pdf_source_commit_through_horizontal_layout_authorized(
-                            shadow_musicxml,
-                            committed_source,
-                            &committed_source_xml,
-                            &shadow_layout_post,
-                            &render_final_chord_structural_plan,
-                            &render_pdf_source_voice_plan,
-                            &render_pruned_final_chord_omissions,
-                        )
-                        .with_context(|| {
-                            "RendererFeasibilityCommittedSourceOracle konnte den bereits bewiesenen FinalPdfSource-Zustand nicht durch HorizontalLayout erhalten"
-                        })?
-                } else {
-                    render::final_pdf_source_commit::bind_committed_master_source_before_renderer_authorized(
-                        shadow_musicxml,
-                    )
-                };
-                let shadow_committed_xml = shadow_commit
-                    .committed_xml()
-                    .with_context(|| {
-                        "RendererFeasibilityCommittedSourceOracle konnte committed Shadow-Quelle nicht binden"
-                    })?;
-
-                if !candidate_plan.matches_materialized(shadow_committed_xml)? {
-                    anyhow::bail!(
-                        "RendererFeasibilityCommittedSourceOracle: committed Shadow-Quelle driftet vom Candidate-Plan"
-                    );
-                }
-
-                let shadow_render = render_pdf_if_possible(
-                    shadow_musicxml,
-                    &shadow_pdf,
-                    &shadow_commit,
-                    None,
-                    None,
-                    None,
-                );
-                eprintln!(
-                    "ETUSCHLOPF: RendererFeasibilityRound: Project={:?} | Round={} | Phase=renderer_returned | Status={:?} | Message={:?} | ProjectionOnly=true | Authority=none",
-                    source.input_label, round, shadow_render.status, shadow_render.message,
-                );
-                if let Some(trial) = page_ceiling_trial.take() {
-                    use crate::audit_only::renderer_system_break_readback::page_compaction_clearance;
-                    let checked = (|| -> anyhow::Result<_> {
-                        anyhow::ensure!(matches!(shadow_render.status, RenderStatus::Written)
-                            && shadow_render.probe_identity.as_ref() == Some(&trial.consumer),
-                            "renderer did not confirm the same rendering environment");
-                        let observation = crate::audit_only::renderer_system_break_readback::audit_paths(
-                            shadow_musicxml, &shadow_pdf)?;
-                        anyhow::ensure!(!observation.drifted(), "renderer did not realize the page partition");
-                        let direct = page_compaction_clearance(shadow_committed_xml, &shadow_pdf);
-                        let (physical, native_spacing) = if direct.as_ref().is_ok_and(|physical| physical.has_reserve())
-                            && render::native_mscx::probe_native_page_compaction(
-                                shadow_committed_xml, &trial.consumer, shadow_musicxml, &shadow_pdf, |pdf| {
-                                    page_compaction_clearance(shadow_committed_xml, pdf).is_ok_and(|native| {
-                                        native.has_reserve()
-                                            && same_ordered_page_compaction_systems(&trial.before, &native.geometry)
-                                    })
-                                })
-                        {
-                            (direct?, None)
-                        } else {
-                            let (spacing, proof) = render::native_mscx::probe_native_spaced_page_compaction(
-                                shadow_committed_xml, &trial.consumer, shadow_musicxml, &shadow_pdf, trial.profiles,
-                            )?;
-                            (proof, Some(spacing))
-                        };
-                        anyhow::ensure!(same_ordered_page_compaction_systems(&trial.before, &physical.geometry),
-                            "system membership or printed glyph inventory changed");
-                        crate::registernotation::reader_policy::observe_probe(
-                            &committed_source_xml, shadow_committed_xml, &shadow_directives, &observation.ottava_context);
-                        Ok((physical, native_spacing))
-                    })();
-                    let selected_plan = match checked {
-                        Ok((physical, native_spacing)) => {
-                            eprintln!("ETUSCHLOPF: RendererPageCeilingTrial: Confirmed | Pages {} -> {} | BetweenSystemsSp {:?} | BetweenStavesSp {:.3}",
-                                trial.before.gaps.len(), physical.geometry.gaps.len(),
-                                physical.min_inter_system_spatium, physical.min_intra_system_spatium);
-                            page_ceiling_evidence = Some(RendererPageCeilingEvidence {
-                                pages: physical.geometry.gaps.len(), before: trial.before, consumer: trial.consumer,
-                                shadow_input: shadow_musicxml.to_path_buf(), shadow_output: shadow_pdf.clone(),
-                                native_spacing,
-                            });
-                            candidate_plan
-                        }
-                        Err(error) => {
-                            eprintln!("ETUSCHLOPF: RendererPageCeilingTrial: Retained {} pages | Reason {:#}",
-                                trial.before.gaps.len(), error);
-                            trial.incumbent
-                        }
-                    };
-                    return Ok(RendererFeasibilityOracleOutcome::Confirmed {
-                        plan: selected_plan, rounds: round, no_goods, source_fingerprint,
-                    });
-                }
-                if !matches!(shadow_render.status, RenderStatus::Written) {
-                    if let Some(trial) = balance_trial.take()
-                        && matches!(trial.objective, PageBalanceObjective::AddSystem(_))
-                    {
-                        return Ok(RendererFeasibilityOracleOutcome::Confirmed {
-                            plan: trial.incumbent, rounds: round, no_goods, source_fingerprint,
-                        });
-                    }
-                    anyhow::bail!(
-                        "RendererFeasibilityCommittedSourceOracle: Shadow-Renderer nicht GREEN: {}",
-                        shadow_render.message
-                    );
-                }
-                let shadow_observation =
-                    crate::audit_only::renderer_system_break_readback::audit_paths(
-                        shadow_musicxml,
-                        &shadow_pdf,
-                    ).inspect_err(|error| {
-                        eprintln!(
-                            "ETUSCHLOPF: RendererFeasibilityRound: Project={:?} | Round={} | Phase=readback_error | Reason={:?} | ProjectionOnly=true | Authority=none",
-                            source.input_label, round, error.to_string(),
-                        );
-                    });
-                let shadow_observation = match shadow_observation {
-                    Err(_) if balance_trial.as_ref().is_some_and(|trial| matches!(trial.objective, PageBalanceObjective::AddSystem(_))) => {
-                        return Ok(RendererFeasibilityOracleOutcome::Confirmed {
-                            plan: balance_trial.take().expect("optional balance trial").incumbent,
-                            rounds: round, no_goods, source_fingerprint,
-                        });
-                    }
-                    observation => observation?,
-                };
-                eprintln!(
-                    "ETUSCHLOPF: RendererFeasibilityRound: Project={:?} | Round={} | Phase=readback | Observation={:?} | ProjectionOnly=true | Authority=none",
-                    source.input_label, round, shadow_observation,
-                );
-
-                if same_system_incumbent.is_some()
-                    || !page_rejections.partitions.is_empty() || !no_goods.is_empty() {
-                    page_rejections.bind(&committed_source_xml, shadow_render.probe_identity.as_ref())?;
-                    page_rejections.validate_horizontal_context(&initial_plan, &candidate_plan)?;
-                }
-                if shadow_observation.inserted_system_breaks.is_empty()
-                    && shadow_observation.collapsed_system_breaks.is_empty()
-                    && shadow_observation.inserted_page_breaks.is_empty()
-                    && shadow_observation.collapsed_page_breaks.is_empty()
-                {
-                    eprintln!(
-                        "ETUSCHLOPF: RendererFeasibilityRound: Project={:?} | Round={} | Phase=confirmed | Reason=all_four_boundary_differences_empty | ProjectionOnly=true | Authority=none",
-                        source.input_label, round,
-                    );
-                    if let Some(trial) = balance_trial.take() {
-                        let physical = crate::audit_only::renderer_system_break_readback::page_clearance_observation(shadow_committed_xml, &shadow_pdf);
-                        let improves = physical.as_ref().is_ok_and(|after| match trial.objective {
-                            PageBalanceObjective::PreserveSystems(pair) => fixed_page_balance_improves(&trial.before, after, pair),
-                            PageBalanceObjective::AddSystem(page) => extra_system_page_fill_improves(&trial.before, after, page),
-                        });
-                        eprintln!("ETUSCHLOPF: RendererFixedPageBalance: Phase=trial_observed | Objective={:?} | GeometricGain={} | PhysicalReadback={:?}", trial.objective, improves, physical.as_ref().map(|p| &p.gaps).map_err(|e| e.to_string()));
-                        if !improves {
-                            if matches!(trial.objective, PageBalanceObjective::PreserveSystems(_)) && round + 1 < MAX_ORACLE_ROUNDS {
-                                candidate_plan = trial.incumbent;
-                                same_system_incumbent = None;
-                                continue;
-                            }
-                            return Ok(RendererFeasibilityOracleOutcome::Confirmed {
-                                plan: trial.incumbent, rounds: round, no_goods, source_fingerprint,
-                            });
-                        }
-                        crate::registernotation::reader_policy::observe_probe(
-                            &committed_source_xml, shadow_committed_xml, &shadow_directives, &shadow_observation.ottava_context);
-                        fixed_page_balance_evidence = Some(RendererFixedPageBalanceEvidence {
-                            before: trial.before, pair: trial.objective,
-                            consumer: shadow_render.probe_identity.clone().with_context(|| "PageBalance: missing consumer binding")?,
-                            source_fingerprint,
-                            shadow_input: shadow_musicxml.to_path_buf(),
-                            shadow_output: shadow_pdf.clone(),
-                            selected_system_pages: physical.as_ref().map(|p|p.systems.iter().map(|s|s.page).collect()).unwrap_or_default(),
-                        });
-                        return Ok(RendererFeasibilityOracleOutcome::Confirmed {
-                            plan: candidate_plan, rounds: round, no_goods, source_fingerprint,
-                        });
-                    }
-                    crate::registernotation::reader_policy::observe_probe(
-                        &committed_source_xml, shadow_committed_xml, &shadow_directives, &shadow_observation.ottava_context);
-                    let confirmed_shape = authoritative_page_shape(&candidate_plan)?;
-                    if round < MAX_ORACLE_ROUNDS
-                        && let Some(refinement) = build_renderer_same_system_page_candidate(
-                            &confirmed_shape.page_system_lengths, &renderer_feasibility_basis,
-                        )?
-                        && !page_rejections.partitions.contains(&refinement.page_system_lengths)
-                    {
-                        page_rejections.bind(&committed_source_xml, shadow_render.probe_identity.as_ref())?;
-                        same_system_incumbent = Some(candidate_plan.clone());
-                        candidate_plan = promote_renderer_feasibility_constraint_candidate(
-                            &initial_plan, &refinement, &renderer_feasibility_basis, &no_goods,
-                        )?;
-                        page_rejections.validate(&candidate_plan)?;
-                        eprintln!(
-                            "ETUSCHLOPF: RendererSameSystemPageRefinement: Phase=trial_ready | FromPages={} | ToPages={} | SameOrderedSystems=true | SourceBound=true | FreshConsumerConfirmationRequired=true",
-                            confirmed_shape.page_starts.len(), refinement.pages(),
-                        );
-                        continue;
-                    }
-                    if round < MAX_ORACLE_ROUNDS {
-                        let physical = crate::audit_only::renderer_system_break_readback::page_clearance_with_profile_basis(shadow_committed_xml, &shadow_pdf);
-                        match physical {
-                            Ok(physical) => {
-                                let before = &physical.geometry;
-                                if let Some(consumer) = shadow_render.probe_identity.as_ref()
-                                    && let Some(trial_plan) = build_renderer_page_ceiling_trial(
-                                        &candidate_plan, &renderer_feasibility_basis, before,
-                                    ).unwrap_or_else(|error| {
-                                        eprintln!("ETUSCHLOPF: RendererPageCeilingTrial: unavailable | Reason {:#}", error);
-                                        None
-                                    })
-                                {
-                                    let profiles = page_ceiling_merge_profiles(&candidate_plan, &trial_plan,
-                                        &physical).unwrap_or_default();
-                                    page_ceiling_trial = Some(RendererPageCeilingTrial {
-                                        incumbent: candidate_plan, before: physical.geometry, consumer: consumer.clone(),
-                                        profiles,
-                                    });
-                                    candidate_plan = trial_plan;
-                                    continue;
-                                }
-                                let fixed_trial = if fixed_balance_attempted {
-                                    None
-                                } else {
-                                    build_renderer_fixed_page_balance_candidate(
-                                        &confirmed_shape.page_system_lengths, &renderer_feasibility_basis, before, &page_rejections.partitions,
-                                    ).map(|(plan, pair)| (plan, PageBalanceObjective::PreserveSystems(pair)))
-                                };
-                                let next_trial = fixed_trial.or_else(|| {
-                                    build_extra_system_page_fill_candidate(
-                                        &confirmed_shape.page_system_lengths, &renderer_feasibility_basis, before,
-                                        &page_rejections.partitions, &no_goods,
-                                    ).map(|(plan, page)| (plan, PageBalanceObjective::AddSystem(page)))
-                                });
-                                if let Some((trial, objective)) = next_trial {
-                                    fixed_balance_attempted = true;
-                                    page_rejections.bind(&committed_source_xml, shadow_render.probe_identity.as_ref())?;
-                                    same_system_incumbent = Some(candidate_plan.clone());
-                                    balance_trial = Some(RendererFixedPageBalanceTrial { incumbent: candidate_plan.clone(), before: physical.geometry, objective });
-                                    candidate_plan = promote_renderer_feasibility_constraint_candidate(&initial_plan, &trial, &renderer_feasibility_basis, &no_goods)?;
-                                    page_rejections.validate(&candidate_plan)?;
-                                    eprintln!("ETUSCHLOPF: RendererFixedPageBalance: Phase=trial_ready | Objective={:?} | SamePageCount={} | FreshPhysicalGainRequired=true", objective, trial.pages());
-                                    continue;
-                                }
-                            }
-                            Err(error) => eprintln!("ETUSCHLOPF: RendererFixedPageBalance: Phase=unavailable | Reason={:?} | Selected=confirmed_incumbent", error.to_string()),
-                        }
-                    }
-                    return Ok(RendererFeasibilityOracleOutcome::Confirmed {
-                        plan: candidate_plan,
-                        rounds: round,
-                        no_goods,
-                        source_fingerprint,
-                    });
-                }
-                // Keep additive drift in the bound search. System subdivisions
-                // exclude the affected intervals and extra pages exclude the
-                // submitted partition. The replacement needs fresh confirmation.
-                if renderer_feasibility_basis.compact_geometry_planned
-                    && !compact_layout_has_additive_nonrealization(&shadow_observation)
-                {
-                    anyhow::bail!(
-                        "Automatic compact layout: renderer did not confirm the planned system and page breaks"
-                    );
-                }
-                if balance_trial.as_ref().is_some_and(|trial| matches!(trial.objective, PageBalanceObjective::AddSystem(_))) {
-                    return Ok(RendererFeasibilityOracleOutcome::Confirmed {
-                        plan: balance_trial.take().expect("optional balance trial").incumbent,
-                        rounds: round, no_goods, source_fingerprint,
-                    });
-                }
-                if !shadow_observation.collapsed_system_breaks.is_empty()
-                    || !shadow_observation.collapsed_page_breaks.is_empty()
-                {
-                    eprintln!(
-                        "ETUSCHLOPF: RendererFeasibilityRound: Project={:?} | Round={} | Phase=rejected | Reason=collapsed_boundaries_unsupported | ProjectionOnly=true | Authority=none",
-                        source.input_label, round,
-                    );
-                    anyhow::bail!(
-                        "RendererFeasibilityCommittedSourceOracle: unsupported Renderer-Drift; collapsedSystems={:?} insertedPages={:?} collapsedPages={:?}",
-                        shadow_observation.collapsed_system_breaks,
-                        shadow_observation.inserted_page_breaks,
-                        shadow_observation.collapsed_page_breaks,
-                    );
-                }
-
-                // A complete, bound rejection of the optional page-only trial
-                // does not invalidate its already confirmed incumbent. Unknown
-                // output, changed consumers and collapsed boundaries still fail
-                // above exactly as before; no unconfirmed source is adopted.
-                if let Some(confirmed) = same_system_incumbent.take() {
-                    eprintln!(
-                        "ETUSCHLOPF: RendererSameSystemPageRefinement: Phase=trial_not_realized | Selected=previously_confirmed_incumbent | SameImmutableSource=true | SameBoundConsumer=true",
-                    );
-                    return Ok(RendererFeasibilityOracleOutcome::Confirmed {
-                        plan: confirmed,
-                        rounds: round,
-                        no_goods,
-                        source_fingerprint,
-                    });
-                }
-                let before = no_goods.len();
-                let page_before = page_rejections.partitions.len();
-                if !shadow_observation.inserted_page_breaks.is_empty() {
-                    eprintln!(
-                        "ETUSCHLOPF: RendererFeasibilityRound: Project={:?} | Round={} | Phase=rejected | Reason=inserted_pages_exclude_exact_complete_partition | ProjectionOnly=true | Authority=none",
-                        source.input_label, round,
-                    );
-                    page_rejections.bind(&committed_source_xml, shadow_render.probe_identity.as_ref())?;
-                    page_rejections.record(&candidate_plan, &shadow_observation)?;
-                }
-                if !shadow_observation.inserted_system_breaks.is_empty() {
-                    page_rejections.bind(&committed_source_xml, shadow_render.probe_identity.as_ref())?;
-                    let ranges = page_rejections.system_ranges(&initial_plan, &candidate_plan, &shadow_observation)?;
-                    eprintln!(
-                        "ETUSCHLOPF: RendererFeasibilityRound: Project={:?} | Round={} | Phase=rejected | Reason=bound_horizontal_internal_subdivision | SystemRanges={:?} | ProjectionOnly=true | Authority=none",
-                        source.input_label, round, ranges,
-                    );
-                    no_goods.extend(ranges);
-                }
-                if no_goods.len() == before && page_rejections.partitions.len() == page_before {
-                    anyhow::bail!(
-                        "RendererFeasibilityCommittedSourceOracle: Renderer-Rejection erzeugt kein neues run-lokales No-Good"
-                    );
-                }
-
-                let candidate = build_renderer_feasibility_frontier_candidate(
-                    &RendererFeasibilityFrontierRequest {
-                        measure_demands: &renderer_feasibility_basis.selected_measure_demand_evidence,
-                        measure_clearance_edges:
-                            &renderer_feasibility_basis.selected_measure_clearance_edge_evidence,
-                        feasible_page_counts: &renderer_feasibility_basis.feasible_page_counts,
-                        preferred_pages: renderer_feasibility_basis.preferred_pages,
-                        accepted_system_capacity: renderer_feasibility_basis.accepted_system_capacity,
-                        max_system_measures: renderer_feasibility_basis.max_allowed_system_measures,
-                        vertical_max_systems_per_page: renderer_feasibility_basis.vertical_max_systems_per_page,
-                        reference_systems: renderer_feasibility_basis.selected_systems,
-                        no_goods: &no_goods,
-                        rejected_partitions: &page_rejections.partitions,
-                    },
-                )?;
-                candidate_plan = promote_renderer_feasibility_constraint_candidate(
-                    &initial_plan,
-                    &candidate,
-                    &renderer_feasibility_basis,
-                    &no_goods,
-                )?;
-                page_rejections.validate(&candidate_plan)?;
-                eprintln!(
-                    "ETUSCHLOPF: RendererFeasibilityRound: Project={:?} | Round={} | Phase=next_plan_ready | NextPlanPageStartsAndSystemLengths={:?} | SystemNoGoods={:?} | RejectedPartitions={:?} | ProjectionOnly=true | Authority=none",
-                    source.input_label, round, authoritative_page_shape(&candidate_plan).map(|shape| (shape.page_starts, shape.page_system_lengths)),
-                    no_goods, page_rejections.partitions,
-                );
-            }
-            anyhow::bail!(
-                "RendererFeasibilityCommittedSourceOracle: keine Renderer-bestaetigte Joint-Plan-Konvergenz innerhalb von {} Runden",
-                MAX_ORACLE_ROUNDS
-            )
-        })();
-        match oracle_result {
-            Ok(outcome) => outcome,
-            Err(error) => RendererFeasibilityOracleOutcome::Rejected {
-                reason: error.to_string().replace(['\r', '\n'], " "),
-            },
-        }
-    } else {
-        RendererFeasibilityOracleOutcome::NotRequired
-    };
+    let FinalNotationOracle {
+        outcome: renderer_feasibility_oracle_outcome,
+        fixed_page_balance_evidence,
+        page_ceiling_evidence,
+    } = verified_h3_owner_layout.unwrap_or_else(|| run_final_notation_oracle(FinalNotationOracleInputs {
+        source, pdf_render_requested, render_xml_selected_for_pdf,
+        committed_master_xml: &committed_master_xml,
+        committed_source_xml: &committed_source_xml,
+        final_pdf_source_commit: final_pdf_source_commit.as_ref(),
+        committed_initial_horizontal_layout_plan: &committed_initial_horizontal_layout_plan,
+        renderer_feasibility_basis: &renderer_feasibility_basis,
+        render_final_chord_structural_plan: &render_final_chord_structural_plan,
+        render_pdf_source_voice_plan: &render_pdf_source_voice_plan,
+        render_pruned_final_chord_omissions: &render_pruned_final_chord_omissions,
+        independent_trial: None,
+    }, &read_page_trial));
 
     match &renderer_feasibility_oracle_outcome {
         RendererFeasibilityOracleOutcome::NotRequired => console_progress(
@@ -1734,6 +1344,7 @@ primary_beam_voice_partition_plan.as_ref())
     let committed_pdf_source_and_renderer_oracle =
         CommittedPdfSourceAndRendererOracleOutcome {
             h3_print_proof,
+            mixed_print,
             committed_master_export,
             render_xml_selected_for_pdf,
             pdf_source_label,
@@ -1780,3 +1391,6 @@ primary_beam_voice_partition_plan.as_ref())
 }
 
 include!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/structural_write_authority/metric_sovereign_caller_tests.rs"));
+
+const MAX_ORACLE_ROUNDS: usize = 8;
+include!("../structural_write_authority/h3_owner_print_trial.rs");

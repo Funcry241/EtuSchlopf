@@ -49,6 +49,7 @@ fn staged_pdf_rebinds_only_the_published_bytes() {
         published: published.clone(),
         consumed: staged,
         pdf_sha256: crate::sha256::hex(bytes),
+        consumed_input: None,
     });
     let actual = identity("renderer", &input, &published, 0);
     assert!(actual.same_consumer_for_bound_paths(&staged_identity, &input, &published, &input, &published));

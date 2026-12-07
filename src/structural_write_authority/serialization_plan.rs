@@ -11040,6 +11040,31 @@ pub(crate) fn transport_final_pdf_source_occurrence_continuation_through_committ
     )
 }
 
+thread_local! {
+    static SHADOW_FINAL_NOTATION_READBACK: std::cell::RefCell<Option<Vec<FinalPdfSourceOccurrenceContinuation>>> = const { std::cell::RefCell::new(None) };
+}
+
+impl FinalPdfSourceOccurrenceContinuation {
+    /// A feasibility shadow may observe the actual occurrence continuation
+    /// from its existing #58 readback. A missing or ambiguous read is no proof.
+    pub(crate) fn observe_shadow_final_notation<T>(
+        build: impl FnOnce() -> T,
+    ) -> (T, Option<Self>) {
+        struct Restore(Option<Vec<FinalPdfSourceOccurrenceContinuation>>);
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                SHADOW_FINAL_NOTATION_READBACK.replace(self.0.take());
+            }
+        }
+        let _restore = Restore(SHADOW_FINAL_NOTATION_READBACK.replace(Some(Vec::new())));
+        let result = build();
+        let witness = SHADOW_FINAL_NOTATION_READBACK.take().and_then(|mut witnesses| {
+            (witnesses.len() == 1).then(|| witnesses.remove(0))
+        });
+        (result, witness)
+    }
+}
+
 pub(crate) fn bind_final_pdf_source_occurrence_continuation_to_exact_persisted_readback(
     source: &FinalPdfSourceOccurrenceContinuation,
     persisted_xml: &str,
@@ -11060,6 +11085,11 @@ pub(crate) fn bind_final_pdf_source_occurrence_continuation_to_exact_persisted_r
         render_omissions,
         source,
     )?;
+    SHADOW_FINAL_NOTATION_READBACK.with_borrow_mut(|witnesses| {
+        if let Some(witnesses) = witnesses {
+            witnesses.push(source.clone());
+        }
+    });
     Ok(source.clone())
 }
 

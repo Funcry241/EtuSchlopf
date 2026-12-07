@@ -3,7 +3,7 @@ param(
     [Parameter(Mandatory, ParameterSetName = 'Binary')][string]$Exe,
     [Parameter(Mandatory)][string]$Renderer,
     [string]$MusicFonts,
-    [ValidateSet('r2126')][string]$Revision = 'r2126',
+    [ValidateSet('r2128')][string]$Revision = 'r2128',
     [Parameter(Mandatory, ParameterSetName = 'Binary')][string]$Proof,
     [Parameter(ParameterSetName = 'Binary')][string]$PublicProof,
     [Parameter(ParameterSetName = 'Binary')][switch]$MidiOnly,
@@ -27,6 +27,7 @@ $verifier = Join-Path $PSScriptRoot 'verify-p02.py'
 $evidence = Join-Path $PSScriptRoot "../../docs/evidence/$Revision"
 $metadata = Get-Content -LiteralPath (Join-Path $evidence 'accepted-release.json') -Raw | ConvertFrom-Json
 if ($metadata.revision -ne $Revision) { throw 'Unexpected gallery revision' }
+if ($metadata.gallery_revision -ne 'r2127') { throw 'Unexpected gallery filename edition' }
 $modeArguments = @()
 if ($MidiOnly) { $modeArguments += '--midi-only' }
 if ($GalleryProof -and (Test-Path -LiteralPath $GalleryProof)) { throw 'A previous gallery proof already exists' }
@@ -121,7 +122,7 @@ try {
                 $name = $row.Galeriedatei
                 if (!$suffixByRole.ContainsKey($row.Typ)) { throw 'Unknown gallery source role' }
                 $suffix = [regex]::Escape($suffixByRole[$row.Typ])
-                $namePattern = '^[a-z0-9-]+-{0}{1}$' -f $Revision, $suffix
+                $namePattern = '^[a-z0-9-]+-{0}{1}$' -f $metadata.gallery_revision, $suffix
                 if ($name -cnotmatch $namePattern) { throw 'Unexpected gallery source name' }
                 $renderXml = Join-Path $gallery $name
                 if ((Get-FileHash -LiteralPath $renderXml -Algorithm SHA256).Hash.ToLowerInvariant() -ne $row.'SHA-256') {

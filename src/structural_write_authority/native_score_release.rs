@@ -11,6 +11,8 @@ use super::{
     validate_renderer_executable,
 };
 use crate::source::SourcePlan;
+use crate::pipeline::H3MixedGroup;
+use crate::pipeline::svg_notation_geometry::h3_mixed::GroupMarks;
 use crate::audit_only::renderer_system_break_readback::{
     PageCompactionClearance, PageCompactionStaffProfile, page_compaction_clearance_with_native_labels,
 };
@@ -25,6 +27,8 @@ mod edit;
 mod materialize;
 #[path = "native_score_release/placement_plan.rs"]
 mod placement_plan;
+#[path = "native_score_release/proof_jobs.rs"]
+mod proof_jobs;
 
 const STOCK_VERSION: &str = "4.7.5";
 const NATIVE_SCHEME: &str = "NativeMscxFileSha256 ";
@@ -86,6 +90,7 @@ impl Drop for Scratch {
     }
 }
 
+#[derive(Clone, Eq, PartialEq)]
 struct StockRenderer {
     executable: String,
     label: String,
@@ -125,6 +130,15 @@ impl StockRenderer {
     }
 
     fn convert(&self, input: &Path, output: &Path) -> Result<CommandRun> {
+        self.convert_selected(input, output, None)
+    }
+
+    fn convert_selected(
+        &self,
+        input: &Path,
+        output: &Path,
+        page_zero_based: Option<usize>,
+    ) -> Result<CommandRun> {
         ensure!(
             super::super::persisted_schema_validation::shadow_renderer_paths_outside_products(input, output)
                 && !output.try_exists()?,
@@ -135,7 +149,13 @@ impl StockRenderer {
             .into_iter()
             .find(|candidate| candidate.label == self.label)
             .context("gebundener Renderer-Aufruf fehlt")?;
-        let run = run_renderer_command(&self.executable, &variant.args, input.parent())?;
+        let mut args = Vec::new();
+        if let Some(page) = page_zero_based {
+            let page_number = page.checked_add(1).context("ungültige Druckseite")?;
+            args.extend(["--page".to_owned(), page_number.to_string()]);
+        }
+        args.extend(variant.args);
+        let run = run_renderer_command(&self.executable, &args, input.parent())?;
         ensure!(run.code == Some(0), "Stock-Renderer-Export fehlgeschlagen: {}", output.display());
         ensure!(fs::read(input)? == before, "Stock-Renderer hat seine Eingabe verändert");
         Ok(run)
@@ -151,6 +171,10 @@ impl StockRenderer {
 
     fn svg(&self, input: &Path, folder: &Path, stem: &str) -> Result<Vec<String>> {
         self.convert(input, &folder.join(format!("{stem}.svg")))?;
+        Self::read_svg_pages(folder, stem)
+    }
+
+    fn read_svg_pages(folder: &Path, stem: &str) -> Result<Vec<String>> {
         let mut pages = std::collections::BTreeMap::new();
         for entry in fs::read_dir(folder)? {
             let path = entry?.path();
@@ -200,8 +224,9 @@ fn recorded_hash<'a>(report: &'a str, prefix: &str) -> Option<&'a str> {
 #[cfg(test)]
 mod tests {
     use super::{
-        NATIVE_SCHEME, PDF_SCHEME, Scratch, SourcePlan, archive_unbound_native,
-        check_native_output_archiveability, fs, publish_pair, recorded_hash,
+        NATIVE_SCHEME, PDF_SCHEME, Scratch, SourcePlan, StagedNativePrint, StockRenderer,
+        absolute_path, archive_unbound_native, check_native_output_archiveability, file_sha, fs,
+        publish_pair, publish_staged_native_print, recorded_hash, renderer_executable_identity,
     };
 
     fn archive_fixture() -> (Scratch, SourcePlan) {
@@ -283,6 +308,60 @@ mod tests {
         assert!(check_native_output_archiveability(&source).is_err());
         assert!(archive_unbound_native(&source).is_err());
         assert!(native.is_dir());
+    }
+
+    #[test]
+    fn refuses_stale_staged_native_without_replacing_the_previous_pdf() {
+        let (scratch, source) = archive_fixture();
+        let pdf = absolute_path(&source.pdf_out);
+        let native = absolute_path(&source.checked_native_score_output().unwrap());
+        let canonical = absolute_path(&source.musicxml_out);
+        let other_source = scratch.0.join("other.musicxml");
+        let executable = scratch.0.join("renderer");
+        let bytes = b"gebundene MusicXML";
+        fs::write(&pdf, b"vorheriges PDF").unwrap();
+        fs::write(&canonical, bytes).unwrap();
+        fs::write(&other_source, bytes).unwrap();
+        fs::write(&executable, b"renderer identity").unwrap();
+        let executable = executable.to_str().unwrap();
+
+        for (input, replace_native) in [(&other_source, false), (&canonical, true)] {
+            let trial = Scratch::create(&scratch.0).unwrap();
+            let staged_native = trial.0.join("trial.mscx");
+            let staged_pdf = trial.0.join("trial.pdf");
+            fs::write(&staged_native, b"native candidate").unwrap();
+            fs::write(&staged_pdf, b"PDF candidate").unwrap();
+            let stage = StagedNativePrint {
+                renderer: StockRenderer {
+                    executable: executable.to_owned(),
+                    label: "-o <pdf> <input>".to_owned(),
+                    identity: renderer_executable_identity(executable),
+                },
+                scratch: trial,
+                input: canonical.clone(),
+                source_bytes: bytes.as_slice().into(),
+                native: native.clone(),
+                pdf: pdf.clone(),
+                native_sha: file_sha(&staged_native).unwrap(),
+                pdf_sha: file_sha(&staged_pdf).unwrap(),
+                staged_native: staged_native.clone(),
+                staged_pdf,
+                svg: Vec::new(),
+                ink_custody: Default::default(),
+                beam_slot_sp: None,
+                page_spacing: None,
+                page_clearance: None,
+            };
+            if replace_native {
+                fs::write(staged_native, b"changed native candidate").unwrap();
+            }
+            let error = publish_staged_native_print(stage, input, &source, None, None)
+                .err().expect("a stale native stage must not publish");
+            let expected = if replace_native { "native Druck" } else { "MusicXML-Quelle" };
+            assert!(error.to_string().contains(expected), "{error}");
+            assert_eq!(fs::read(&pdf).unwrap(), b"vorheriges PDF");
+            assert!(!native.exists());
+        }
     }
 }
 
@@ -484,20 +563,22 @@ pub(in crate::pipeline) fn withdraw_previous_native(source: &SourcePlan, previou
 
 fn write_prepared_native_pdf(
     renderer: &StockRenderer,
-    prepared: &placement_plan::Prepared,
+    score: &str,
+    expected_svg: &[String],
     native: &Path,
     pdf: &Path,
+    page_zero_based: Option<usize>,
 ) -> Result<Vec<u8>> {
-    fs::write(native, prepared.score.as_bytes())?;
-    renderer.convert(native, pdf)?;
+    fs::write(native, score.as_bytes())?;
+    renderer.convert_selected(native, pdf, page_zero_based)?;
     let structure = pdf_structure_probe_v1110(pdf);
     ensure!(
-        structure.header_valid && structure.eof_marker_present && structure.page_count == Some(prepared.svg.len()),
+        structure.header_valid && structure.eof_marker_present && structure.page_count == Some(expected_svg.len()),
         "das PDF bestätigt den zuvor gebundenen nativen Seitenumfang nicht"
     );
     let pdf_bytes = fs::read(pdf)?;
     ensure!(
-        crate::pipeline::svg_notation_geometry::rests::native_observe::stock_pdf_stroke_evidence(&prepared.svg, &pdf_bytes),
+        crate::pipeline::svg_notation_geometry::rests::native_observe::stock_pdf_stroke_evidence(expected_svg, &pdf_bytes),
         "das PDF bestätigt die an die native Wiederöffnung gebundenen Strichbreiten"
     );
     Ok(pdf_bytes)
@@ -520,7 +601,7 @@ pub(super) fn probe_stem_pdf(
     if native {
         let prepared = placement_plan::prepare(&renderer, &scratch, xml.as_bytes(), false).ok()??;
         fs::create_dir_all(&folder).ok()?;
-        write_prepared_native_pdf(&renderer, &prepared, &folder.join("proof.mscx"), &pdf).ok()?;
+        write_prepared_native_pdf(&renderer, &prepared.score, &prepared.svg, &folder.join("proof.mscx"), &pdf, None).ok()?;
     } else {
         let input = folder.join("constraint_candidate.musicxml");
         crate::structural_write_authority::write_renderer_feasibility_shadow_candidate_authorized(
@@ -559,12 +640,13 @@ pub(in crate::pipeline) fn probe_native_page_compaction(
         };
         let folder = scratch.child("page-layout")?;
         let pdf = folder.join("trial.pdf");
-        write_prepared_native_pdf(&renderer, &prepared, &folder.join("trial.mscx"), &pdf)?;
+        write_prepared_native_pdf(&renderer, &prepared.score, &prepared.svg, &folder.join("trial.mscx"), &pdf, None)?;
         Ok(observe(&pdf) && renderer.still_bound())
     })();
     verify.unwrap_or(false)
 }
 
+#[derive(Clone)]
 pub(in crate::pipeline) struct NativePageSpacing {
     profiles: Vec<PageCompactionStaffProfile>,
     system_gap: f64,
@@ -602,7 +684,7 @@ fn prepare_fixed_page_spacing(
     let path = folder.join("spaced.mscx");
     fs::write(&path, &score)?;
     let svg = renderer.svg(&path, folder, "spaced")?;
-    Ok(placement_plan::Prepared { score, svg })
+    Ok(placement_plan::Prepared { score, svg, ink_custody: prepared.ink_custody })
 }
 
 fn bound_spaced_page_clearance(
@@ -653,42 +735,255 @@ pub(in crate::pipeline) fn probe_native_spaced_page_compaction(
     let folder = scratch.child("page-layout")?;
     let prepared = prepare_fixed_page_spacing(&renderer, &folder, prepared, &spacing)?;
     let pdf = folder.join("trial.pdf");
-    write_prepared_native_pdf(&renderer, &prepared, &folder.join("trial.mscx"), &pdf)?;
+    write_prepared_native_pdf(&renderer, &prepared.score, &prepared.svg, &folder.join("trial.mscx"), &pdf, None)?;
     let observed = bound_spaced_page_clearance(&renderer, xml, &prepared.score, &pdf, &folder, &spacing)?;
     ensure!(renderer.still_bound(), "PageCeiling: stock renderer changed during the native trial");
     Ok((spacing, observed))
 }
 
-pub(super) fn render_native(
+/// The ordinary native print route, completely staged beside the real products.
+/// Dropping the stage only discards scratch files. The score was materialized
+/// from the supplied MusicXML; neither the probe nor publication writes it.
+pub(in crate::pipeline) struct StagedNativePrint {
+    renderer: StockRenderer,
+    scratch: Scratch,
+    input: PathBuf,
+    source_bytes: Box<[u8]>,
+    native: PathBuf,
+    pdf: PathBuf,
+    staged_native: PathBuf,
+    staged_pdf: PathBuf,
+    native_sha: String,
+    pdf_sha: String,
+    svg: Vec<String>,
+    ink_custody: materialize::NativeInkCustody,
+    beam_slot_sp: Option<f64>,
+    page_spacing: Option<NativePageSpacing>,
+    page_clearance: Option<PageCompactionClearance>,
+}
+
+pub(in crate::pipeline) struct NativePrintObservation<'a> {
+    pub(in crate::pipeline) input: &'a Path,
+    pub(in crate::pipeline) source_bytes: &'a [u8],
+    pub(in crate::pipeline) pdf: &'a Path,
+    pub(in crate::pipeline) svg: &'a [String],
+    pub(in crate::pipeline) beam_slot_sp: Option<f64>,
+    pub(in crate::pipeline) renderer_identity: &'a str,
+    pub(in crate::pipeline) command_label: &'a str,
+}
+
+impl StagedNativePrint {
+    pub(in crate::pipeline) fn matches_page_spacing(
+        &self,
+        spacing: Option<&NativePageSpacing>,
+    ) -> bool {
+        match (&self.page_spacing, spacing) {
+            (None, None) => true,
+            (Some(staged), Some(selected)) => {
+                staged.system_gap.to_bits() == selected.system_gap.to_bits()
+                    && staged.profiles.len() == selected.profiles.len()
+                    && staged.profiles.iter().zip(&selected.profiles).all(|(a, b)| {
+                        a.start == b.start
+                            && a.inner_gap_sp.to_bits() == b.inner_gap_sp.to_bits()
+                            && a.spatium_pt.to_bits() == b.spatium_pt.to_bits()
+                    })
+            }
+            _ => false,
+        }
+    }
+
+    pub(in crate::pipeline) fn matches_preview(&self, preview: &PhraseSvgPreview) -> bool {
+        if preview.slur_paint_plan().is_some() || !self.renderer.still_bound() {
+            return false;
+        }
+        if let Some((executable, command, identity)) = &preview.renderer {
+            return self.renderer.executable == *executable
+                && self.renderer.label == *command
+                && self.renderer.identity == *identity;
+        }
+        !preview.adopted
+            && StockRenderer::from_preview(preview).as_ref() == Some(&self.renderer)
+    }
+
+    pub(in crate::pipeline) fn print_observation(&self) -> NativePrintObservation<'_> {
+        NativePrintObservation {
+            input: &self.input,
+            source_bytes: &self.source_bytes,
+            pdf: &self.staged_pdf,
+            svg: &self.svg,
+            beam_slot_sp: self.beam_slot_sp,
+            renderer_identity: &self.renderer.identity,
+            command_label: &self.renderer.label,
+        }
+    }
+
+    pub(in crate::pipeline) fn mixed_marked_svg(
+        &self,
+        groups: &[&H3MixedGroup],
+        marks: &[GroupMarks],
+    ) -> Option<Vec<String>> {
+        let (scratch, source) = self.mixed_marked_native(groups, marks, None)?;
+        let svg = self.renderer.svg(&source, &scratch.0, "marked").ok()?;
+        self.renderer.still_bound().then_some(svg)
+    }
+
+    pub(in crate::pipeline) fn mixed_marked_svg_page(
+        &self,
+        groups: &[&H3MixedGroup],
+        marks: &[GroupMarks],
+        page_zero_based: usize,
+    ) -> Option<String> {
+        let (scratch, source) = self.mixed_marked_native(groups, marks, Some(page_zero_based))?;
+        let output = scratch.0.join("marked.svg");
+        self.renderer.convert_selected(&source, &output, Some(page_zero_based)).ok()?;
+        let svg = fs::read_to_string(output).ok()?;
+        self.renderer.still_bound().then_some(svg)
+    }
+
+    fn mixed_marked_native(
+        &self,
+        groups: &[&H3MixedGroup],
+        marks: &[GroupMarks],
+        page_zero_based: Option<usize>,
+    ) -> Option<(Scratch, PathBuf)> {
+        let expected_svg = match page_zero_based {
+            Some(page) => std::slice::from_ref(self.svg.get(page)?),
+            None => self.svg.as_slice(),
+        };
+        let native = fs::read_to_string(&self.staged_native).ok()?;
+        if crate::sha256::hex(native.as_bytes()) != self.native_sha || !self.renderer.still_bound() {
+            return None;
+        }
+        let marked = materialize::with_h3_ink_marks(&native, &self.ink_custody, groups, marks).ok()?;
+        let scratch = Scratch::create(&self.scratch.0).ok()?;
+        let source = scratch.0.join("marked.mscx");
+        // The native converter checks the mark-only trial against the same
+        // unmarked stroke geometry before reopening it for SVG inspection.
+        write_prepared_native_pdf(
+            &self.renderer, &marked, expected_svg, &source, &scratch.0.join("marked.pdf"),
+            page_zero_based,
+        ).ok()?;
+        Some((scratch, source))
+    }
+}
+
+/// A stock invocation selected once for all comparisons of one print source.
+/// It becomes working evidence only after staging the exact incumbent.
+pub(in crate::pipeline) struct NativePrintProfile(StockRenderer);
+
+pub(in crate::pipeline) fn resolve_native_print_profile(
+    preview: &PhraseSvgPreview,
+) -> Option<NativePrintProfile> {
+    if preview.slur_paint_plan().is_some() {
+        return None;
+    }
+    StockRenderer::from_preview(preview).map(NativePrintProfile)
+}
+
+impl NativePrintProfile {
+    pub(in crate::pipeline) fn stage_bound_native_print(
+        &self,
+        input: &Path,
+        bytes: &[u8],
+        source: &SourcePlan,
+        page_spacing: Option<&NativePageSpacing>,
+    ) -> Result<Option<StagedNativePrint>> {
+        let renderer = &self.0;
+        ensure!(renderer.still_bound(), "der gebundene Stock-Renderer hat sich geändert");
+        let pdf = absolute_path(&source.pdf_out);
+        let parent = pdf.parent().context("PDF-Ausgabeordner fehlt")?;
+        let scratch = Scratch::create(parent)?;
+        let Some(mut prepared) =
+            placement_plan::prepare(renderer, &scratch, bytes, page_spacing.is_some())?
+        else {
+            return Ok(None);
+        };
+        if let Some(spacing) = page_spacing {
+            prepared = prepare_fixed_page_spacing(
+                renderer, &scratch.child("page-layout")?, prepared, spacing,
+            )?;
+        }
+        let native = absolute_path(&source.checked_native_score_output()?);
+        let release = scratch.child("print")?;
+        let staged_native = release.join(native.file_name().context("MSCX-Ausgabename fehlt")?);
+        let staged_pdf = release.join(pdf.file_name().context("PDF-Ausgabename fehlt")?);
+        let staged_pdf_bytes = write_prepared_native_pdf(
+            renderer, &prepared.score, &prepared.svg, &staged_native, &staged_pdf, None,
+        )?;
+        let page_clearance = page_spacing
+            .map(|spacing| {
+                bound_spaced_page_clearance(
+                    renderer,
+                    std::str::from_utf8(bytes)?,
+                    &prepared.score,
+                    &staged_pdf,
+                    &scratch.child("page-layout-proof")?,
+                    spacing,
+                )
+            })
+            .transpose()?;
+        ensure!(renderer.still_bound(), "der gebundene Stock-Renderer hat sich geändert");
+        let native_sha = file_sha(&staged_native)?;
+        let pdf_sha = crate::sha256::hex(&staged_pdf_bytes);
+        let beam_slot_sp = materialize::beam_slot_sp(&prepared.score);
+        Ok(Some(StagedNativePrint {
+            renderer: renderer.clone(),
+            scratch,
+            input: absolute_path(input),
+            source_bytes: bytes.into(),
+            native,
+            pdf,
+            staged_native,
+            staged_pdf,
+            native_sha,
+            pdf_sha,
+            svg: prepared.svg,
+            ink_custody: prepared.ink_custody,
+            beam_slot_sp,
+            page_spacing: page_spacing.cloned(),
+            page_clearance,
+        }))
+    }
+}
+
+pub(in crate::pipeline) fn stage_native_print(
     input: &Path,
     bytes: &[u8],
     source: &SourcePlan,
     preview: &PhraseSvgPreview,
+    page_spacing: Option<&NativePageSpacing>,
+) -> Result<Option<StagedNativePrint>> {
+    let Some(profile) = resolve_native_print_profile(preview) else {
+        return Ok(None);
+    };
+    profile.stage_bound_native_print(input, bytes, source, page_spacing)
+}
+
+pub(in crate::pipeline) fn publish_staged_native_print(
+    stage: StagedNativePrint,
+    input: &Path,
+    source: &SourcePlan,
     previous_native: Option<&str>,
     h3_proof: Option<&super::H3PrintProof>,
-    page_spacing: Option<&NativePageSpacing>,
-) -> Result<Option<RenderResult>> {
-    let Some(renderer) = StockRenderer::from_preview(preview) else {
-        return Ok(None);
-    };
-    let pdf = absolute_path(&source.pdf_out);
-    let parent = pdf.parent().context("PDF-Ausgabeordner fehlt")?;
-    let scratch = Scratch::create(parent)?;
-    let Some(mut prepared) = placement_plan::prepare(&renderer, &scratch, bytes, page_spacing.is_some())? else {
-        return Ok(None);
-    };
-    if let Some(spacing) = page_spacing {
-        prepared = prepare_fixed_page_spacing(&renderer, &scratch.child("page-layout")?, prepared, spacing)?;
-    }
-    let native = absolute_path(&source.checked_native_score_output()?);
+) -> Result<RenderResult> {
+    let StagedNativePrint {
+        renderer, scratch, input: staged_input, source_bytes, native, pdf, staged_native, staged_pdf,
+        native_sha, pdf_sha, page_clearance, ..
+    } = stage;
+    ensure!(
+        absolute_path(&source.pdf_out) == pdf && absolute_path(&source.checked_native_score_output()?) == native,
+        "der gebundene native Druck gehört zu anderen Ausgabezielen"
+    );
     check_native_output_ownership(source, previous_native)?;
-    let release = scratch.child("print")?;
-    let staged_native = release.join(native.file_name().context("MSCX-Ausgabename fehlt")?);
-    let staged_pdf = release.join(pdf.file_name().context("PDF-Ausgabename fehlt")?);
-    let staged_pdf_bytes =
-        write_prepared_native_pdf(&renderer, &prepared, &staged_native, &staged_pdf)?;
     ensure!(renderer.still_bound(), "der gebundene Stock-Renderer hat sich geändert");
-    ensure!(fs::read(input)? == bytes, "die MusicXML-Quelle hat sich geändert");
+    ensure!(
+        absolute_path(input) == staged_input && fs::read(input)? == source_bytes.as_ref(),
+        "die gebundene MusicXML-Quelle hat sich geändert"
+    );
+    ensure!(
+        file_sha(&staged_native)? == native_sha && file_sha(&staged_pdf)? == pdf_sha,
+        "der gebundene native Druck hat sich vor der Veröffentlichung geändert"
+    );
     let h3_evidence = super::validate_h3_staged_pdf(
         h3_proof,
         input,
@@ -697,13 +992,7 @@ pub(super) fn render_native(
         &renderer.identity,
         &renderer.label,
     )?;
-    let page_clearance = page_spacing.map(|spacing| {
-        bound_spaced_page_clearance(&renderer, std::str::from_utf8(bytes)?, &prepared.score,
-            &staged_pdf, &scratch.child("page-layout-proof")?, spacing)
-    }).transpose()?;
     let input = absolute_path(input);
-    let native_sha = file_sha(&staged_native)?;
-    let pdf_sha = crate::sha256::hex(&staged_pdf_bytes);
     let command = renderer.command_at(&staged_native, &staged_pdf)?;
     let backup = scratch.child("previous")?;
     if let Err(error) = publish_pair(source, &native, &pdf, &staged_native, &staged_pdf, &backup, previous_native) {
@@ -730,7 +1019,7 @@ pub(super) fn render_native(
             "\nRendererPageCeilingNative: Pages {} | BetweenSystemsSp {:?} | BetweenStavesSp {:.3}",
             proof.geometry.gaps.len(), proof.min_inter_system_spatium, proof.min_intra_system_spatium);
     }
-    Ok(Some(RenderResult {
+    Ok(RenderResult {
         message,
         status: RenderStatus::Written,
         probe_identity: Some(RendererProbeIdentity {
@@ -747,5 +1036,20 @@ pub(super) fn render_native(
                 pdf_sha,
             }),
         }),
-    }))
+    })
+}
+
+pub(super) fn render_native(
+    input: &Path,
+    bytes: &[u8],
+    source: &SourcePlan,
+    preview: &PhraseSvgPreview,
+    previous_native: Option<&str>,
+    h3_proof: Option<&super::H3PrintProof>,
+    page_spacing: Option<&NativePageSpacing>,
+) -> Result<Option<RenderResult>> {
+    let Some(stage) = stage_native_print(input, bytes, source, preview, page_spacing)? else {
+        return Ok(None);
+    };
+    publish_staged_native_print(stage, input, source, previous_native, h3_proof).map(Some)
 }

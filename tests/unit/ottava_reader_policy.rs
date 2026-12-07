@@ -81,6 +81,19 @@ fn stale_or_missing_probe_preserves_words_but_cleans_only_owned_metadata() {
     assert!(!omission_is_adopted(&xml, request.ordinal));
 }
 #[test]
+fn shadow_final_reader_plan_matches_live_without_adopting_it() {
+    let _guard = super::super::sperre_fuer_tests();
+    reset();
+    let xml = synthetic::course(RegisternotationsDarstellung::Achtva, "1", "renamed", "shadow");
+    let directives = synthetic::directives();
+    let shadow = with_shadow_final_plan(&xml, &directives, || final_removals(&xml, &directives)).unwrap();
+    assert_eq!(shadow.len(), 3);
+    assert!(final_removals(&xml, &directives).is_empty());
+    plan_final_document(&xml, &directives).unwrap();
+    assert_eq!(final_removals(&xml, &directives), shadow);
+}
+
+#[test]
 fn display_domain_scope_and_user_word_changes_are_unknown() {
     let _guard = super::super::sperre_fuer_tests();
     for replacement in ["size=\"15\"", "number=\"2\""] {

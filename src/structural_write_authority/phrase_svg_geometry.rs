@@ -934,3 +934,5 @@ mod tests {
 
 #[path = "rest_svg_geometry.rs"]
 pub(crate) mod rests;
+#[path = "h3_mixed_geometry.rs"]
+pub(crate) mod h3_mixed;

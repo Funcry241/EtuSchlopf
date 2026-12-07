@@ -22,6 +22,36 @@ pub(crate) struct H3PrintGroup {
     pub(crate) beamed: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum H3HookSide {
+    Forward,
+    Backward,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct H3BeamBand {
+    pub(crate) level: u8,
+    /// Zero-based attack indices within this group. A hook owns one attack.
+    pub(crate) attacks: Vec<usize>,
+    pub(crate) hook: Option<H3HookSide>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct H3MixedAttack {
+    /// Includes every pitched head at this attack in the source measure order.
+    pub(crate) pitched_ordinals: Vec<usize>,
+    pub(crate) staff_steps: Vec<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct H3MixedGroup {
+    pub(crate) print: H3PrintGroup,
+    pub(crate) incumbent_direction: Direction,
+    pub(crate) attacks: Vec<H3MixedAttack>,
+    pub(crate) bands: Vec<H3BeamBand>,
+    pub(super) edits: Vec<StemEdit>,
+}
+
 pub(super) struct H3StemProposal {
     pub(super) edits: Vec<StemEdit>,
     pub(super) groups: Vec<H3PrintGroup>,
@@ -957,6 +987,45 @@ fn complete_beam_levels(group: &Group<'_>) -> bool {
     !open.into_iter().any(|pending| pending)
 }
 
+fn mixed_beam_bands(group: &Group<'_>) -> Option<Vec<H3BeamBand>> {
+    let mut bands = Vec::new();
+    let mut starts = [None; 8];
+    for (index, attack) in group.attacks.iter().enumerate() {
+        for (slot, (marker, pending)) in attack.beam_levels?.into_iter().zip(&mut starts).enumerate() {
+            let level = u8::try_from(slot + 1).ok()?;
+            match (marker, *pending) {
+                (Some("begin"), None) => *pending = Some(index),
+                (Some("continue"), Some(_)) | (None, None) => {}
+                (Some("end"), Some(first)) => {
+                    bands.push(H3BeamBand {
+                        level, attacks: (first..=index).collect(), hook: None,
+                    });
+                    *pending = None;
+                }
+                (Some(hook @ ("forward hook" | "backward hook")), None) if level > 1 => {
+                    bands.push(H3BeamBand {
+                        level,
+                        attacks: vec![index],
+                        hook: Some(if hook == "forward hook" {
+                            H3HookSide::Forward
+                        } else {
+                            H3HookSide::Backward
+                        }),
+                    });
+                }
+                _ => return None,
+            }
+        }
+    }
+    if starts.into_iter().any(|start| start.is_some()) {
+        return None;
+    }
+    bands.sort_unstable_by_key(|band| (band.level, band.attacks[0]));
+    let primary = bands.first()?;
+    (primary.level == 1 && primary.hook.is_none() && primary.attacks.len() == group.attacks.len())
+        .then_some(bands)
+}
+
 fn unambiguous_tie_carry(measure: Node<'_, '_>, staff: usize) -> bool {
     let Some(previous) = measure.prev_siblings().skip(1).find(|node| node.has_tag_name("measure"))
     else {
@@ -1797,6 +1866,79 @@ pub(super) fn plan_h3_stem_directions(
     Some(H3StemProposal { edits, groups: print_groups })
 }
 
+fn mixed_group(
+    ordinal: usize,
+    group: &Group<'_>,
+    direction: Direction,
+    ordinals: &BTreeMap<usize, usize>,
+) -> Option<H3MixedGroup> {
+    let incumbent_direction = direction.opposite();
+    let mut edits = Vec::new();
+    let mut attacks = Vec::new();
+    for attack in &group.attacks {
+        let mut pitched_ordinals = Vec::new();
+        let mut staff_steps = Vec::new();
+        for head in &attack.heads {
+            let (start, end, original) = head.stem?;
+            if original != incumbent_direction.xml() {
+                return None;
+            }
+            edits.push((start, end, direction.xml()));
+            pitched_ordinals.push(*ordinals.get(&head.source.0)?);
+            staff_steps.push(head.distance);
+        }
+        if pitched_ordinals.is_empty() {
+            return None;
+        }
+        attacks.push(H3MixedAttack { pitched_ordinals, staff_steps });
+    }
+    let print = H3PrintGroup {
+        measure: ordinal,
+        staff: [1, 2][group.staff()],
+        pitched_ordinals: attacks.iter().map(|attack| attack.pitched_ordinals[0]).collect(),
+        direction,
+        beamed: true,
+    };
+    Some(H3MixedGroup {
+        print, incumbent_direction, attacks, bands: mixed_beam_bands(group)?, edits,
+    })
+}
+
+/// Read mixed-beam candidates from the frozen incumbent. Selecting candidates
+/// and authorizing their complete printed result belongs to the print path.
+pub(super) fn plan_h3_mixed_stem_directions(
+    xml: &str,
+    authenticated_chains: &[Vec<std::ops::Range<usize>>],
+) -> Option<Vec<H3MixedGroup>> {
+    let bound_ties = authenticated_chains.iter().flatten()
+        .map(|range| (range.start, range.end)).collect();
+    let mut mixed = Vec::new();
+    plan_stem_directions(xml, true, |ordinal, measure, groups, _| {
+        let voices = visible_voice_counts(measure);
+        let clear_boundary = [unambiguous_tie_carry(measure, 0), unambiguous_tie_carry(measure, 1)];
+        let ordinals = measure.children()
+            .filter(|note| note.has_tag_name("note") && child(*note, "pitch").is_some())
+            .enumerate().map(|(index, note)| (note.range().start, index)).collect();
+        for (group, relation) in groups.iter().zip(compare_groups(groups)) {
+            let mut heads = group.attacks.iter().flat_map(|attack| &attack.heads);
+            if group.attacks[0].beam.is_none()
+                || !heads.clone().any(|head| head.distance < 0)
+                || !heads.any(|head| head.distance > 0)
+            {
+                continue;
+            }
+            let staff = group.staff();
+            if let Some(direction) = isolated_h3_direction(
+                measure, group, &relation, voices[staff], clear_boundary[staff], &bound_ties,
+            ) && let Some(bound) = mixed_group(ordinal, group, direction, &ordinals) {
+                mixed.push(bound);
+            }
+        }
+        Vec::new()
+    });
+    (!mixed.is_empty()).then_some(mixed)
+}
+
 pub(super) fn plan_final_stem_directions(
     xml: &str,
     authenticated_chains: &[Vec<std::ops::Range<usize>>],
@@ -2389,6 +2531,67 @@ mod tests {
             .unwrap().is_none());
         assert!(super::super::project_master_stem_directions_with_h3(&input, true, absent)
             .unwrap().is_none());
+    }
+
+    fn synthetic_mixed_hook_line() -> String {
+        let attack = |step, duration, note_type, beams| {
+            note(step, duration, 1, "up", beams)
+                .replace("<stem>", &format!("<type>{note_type}</type><stem>"))
+        };
+        let first = attack("A", 2, "16th", "<beam>begin</beam><beam number=\"2\">forward hook</beam>")
+            .replace("<octave>5</octave>", "<octave>4</octave>");
+        let middle = attack("D", 4, "eighth", "<beam>continue</beam>");
+        let chord = attack("F", 4, "eighth", "").replace("<note>", "<note><chord/>");
+        let last = attack("E", 2, "16th", "<beam>end</beam><beam number=\"2\">backward hook</beam>");
+        format!("{first}{middle}{chord}{last}")
+    }
+
+    #[test]
+    fn mixed_h3_binds_all_heads_and_both_hook_sides_to_the_source() {
+        let grace = concat!("<note><grace/><pitch><step>A</step><octave>4</octave></pitch>",
+            "<voice>2</voice><staff>2</staff></note>");
+        let initial = score(&format!("{grace}{}", synthetic_mixed_hook_line()));
+        // The measure's printed label is not its source ordinal.
+        let initial = initial.replace("synthetic", "label");
+        assert!(plan_h3_stem_directions(&initial, &[], &[]).is_none());
+        let groups = plan_h3_mixed_stem_directions(&initial, &[]).unwrap();
+        let [group] = groups.as_slice() else { panic!("expected exactly one mixed group") };
+        assert_eq!(group.print, H3PrintGroup {
+            measure: 1, staff: 1, pitched_ordinals: vec![1, 2, 4], direction: Direction::Down, beamed: true,
+        });
+        assert_eq!(group.incumbent_direction, Direction::Up);
+        assert_eq!(group.attacks, [
+            H3MixedAttack { pitched_ordinals: vec![1], staff_steps: vec![-1] },
+            H3MixedAttack { pitched_ordinals: vec![2, 3], staff_steps: vec![2, 4] },
+            H3MixedAttack { pitched_ordinals: vec![4], staff_steps: vec![3] },
+        ]);
+        assert_eq!(group.bands, [
+            H3BeamBand { level: 1, attacks: vec![0, 1, 2], hook: None },
+            H3BeamBand { level: 2, attacks: vec![0], hook: Some(H3HookSide::Forward) },
+            H3BeamBand { level: 2, attacks: vec![2], hook: Some(H3HookSide::Backward) },
+        ]);
+        let selected = initial.replace("<stem>up</stem>", "<stem>down</stem>");
+        assert_eq!(group.edits.len(), 4);
+        assert!(matches_planned_stem_edit(&initial, &selected, &group.edits));
+        assert!(plan_h3_mixed_stem_directions(&selected, &[]).is_none());
+    }
+
+    #[test]
+    fn mixed_h3_keeps_unbound_or_competing_source_groups_unchanged() {
+        let line = synthetic_mixed_hook_line();
+        let second_voice = "<note><rest/><duration>4</duration><voice>2</voice><type>eighth</type></note>";
+        for body in [
+            format!("{line}{second_voice}"),
+            line.replacen("<voice>", "<tie type=\"start\"/><voice>", 1),
+            line.replacen("backward hook", "continue", 1),
+            line.replacen("<stem>up</stem>", "<stem>down</stem>", 1),
+        ] {
+            assert!(plan_h3_mixed_stem_directions(&score(&body), &[]).is_none(), "{body}");
+        }
+        let xml = score(&line);
+        let document = Document::parse(&xml).unwrap();
+        let first = document.descendants().find(|node| node.has_tag_name("note")).unwrap();
+        assert!(plan_h3_mixed_stem_directions(&xml, &[vec![first.range()]]).is_none());
     }
 
     #[test]

@@ -10,15 +10,15 @@ Ordner liegt. Für PDFs verwendet sie eine lokale MuseScore-Installation.
 ## Windows-Paket vorbereiten
 
 Der [Windows-Workflow](../workflows/windows-download.yml) baut den aktuellen
-Paketkandidaten r2126 auf Anforderung. In GitHub Actions wird
+Paketkandidaten auf Anforderung. In GitHub Actions wird
 **Windows-Paket vorbereiten** für den zu prüfenden Git-Stand gestartet. Als
 Eingabe dient die SHA-256 der anhand des Windows-Exports geprüften
-[`accepted-release.json`](../../docs/evidence/r2126/accepted-release.json).
+[`accepted-release.json`](../../docs/evidence/r2128/accepted-release.json).
 
 Der Workflow prüft die Windows-Quittung, 45 Galeriedateien und die Prüfsumme
 der öffentlichen Build-Eingaben. Auf `windows-2025` baut Cargo die Engine
 direkt aus diesem Git-Stand mit Rust 1.98.0 für `x86_64-pc-windows-msvc`.
-[Windows-Abnahme und Prüfsummen](../../docs/evidence/r2126/README.md)
+[Windows-Abnahme und Prüfsummen](../../docs/evidence/r2128/README.md)
 
 Die Startproben verwenden die paketierte EXE für Chopin p01, Chopin p02
 und Mozart p01, jeweils mit WAV und mit MIDI allein. Sie vergleichen

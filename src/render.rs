@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::env;
 use std::fs;
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Mutex, OnceLock};
@@ -351,7 +352,14 @@ pub(in crate::pipeline) mod engraving_collision_readback;
 pub(super) mod native_mscx;
 #[path = "structural_write_authority/h3_print_proof.rs"]
 mod h3_print_proof;
-pub(super) use h3_print_proof::{H3PrintProof, capture_h3_render_proof, qualify_h3_print, with_h3_release_proof};
+#[path = "structural_write_authority/h3_direct_stage.rs"]
+mod h3_direct_stage;
+#[path = "structural_write_authority/h3_mixed_release.rs"]
+pub(super) mod h3_mixed_release;
+pub(super) use h3_print_proof::{
+    H3PrintProof, MixedOwnerSource, capture_h3_render_proof, qualify_h3_print,
+    with_h3_release_proof, with_mixed_owner,
+};
 use h3_print_proof::{active_h3_release_proof, render_direct_with_h3, validate_h3_staged_pdf};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RenderStatus {
@@ -381,6 +389,7 @@ struct DirectPdfStageBinding {
     published: PathBuf,
     consumed: PathBuf,
     pdf_sha256: String,
+    consumed_input: Option<(PathBuf, String)>,
 }
 
 impl RendererProbeIdentity {
@@ -389,17 +398,24 @@ impl RendererProbeIdentity {
             Some(published) => published.consumed_paths(input, output)?,
             None => {
                 let output = absolute_path(output);
-                let consumed = if let Some(stage) = &self.direct_stage {
+                if let Some(stage) = &self.direct_stage {
                     if output != stage.published
                         || crate::sha256::hex(&fs::read(&output).ok()?) != stage.pdf_sha256
                     {
                         return None;
                     }
-                    stage.consumed.clone()
+                    let input = if let Some((consumed_input, source_sha256)) = &stage.consumed_input {
+                        if crate::sha256::hex(&fs::read(input).ok()?) != *source_sha256 {
+                            return None;
+                        }
+                        consumed_input.clone()
+                    } else {
+                        absolute_path(input)
+                    };
+                    (input, stage.consumed.clone())
                 } else {
-                    output
-                };
-                (absolute_path(input), consumed)
+                    (absolute_path(input), output)
+                }
             }
         };
         render_command_variants(&input, &output)
@@ -687,6 +703,7 @@ pub(super) fn render_pdf_if_possible(
     slur_plan: Option<&SlurPaintPlan>,
     project: Option<(&crate::source::SourcePlan, &PhraseSvgPreview)>,
     page_spacing: Option<&native_mscx::NativePageSpacing>,
+    mixed_stage: Option<h3_mixed_release::MixedStage>,
 ) -> RenderResult {
     let h3_proof = active_h3_release_proof();
     let h3_proof = h3_proof.as_ref();
@@ -796,7 +813,19 @@ pub(super) fn render_pdf_if_possible(
             RenderResult { message, status: RenderStatus::RendererFailed, probe_identity: None }
         })
     };
-    let mut rendered = match (project, before_renderer.as_deref()) {
+    let mut rendered = if let Some(stage) = mixed_stage {
+        let publication = match (project_source, h3_proof, &persisted_schema_gate_line) {
+            (Some(source), Some(proof), Some(_)) if slur_plan.is_none() => stage.publish_bound_mixed_print(
+                input_musicxml, output_pdf, source, previous_native.as_deref(), proof, legacy_admission,
+            ),
+            _ => Err(anyhow::anyhow!("H3: Veröffentlichung ohne gebundene Schlussdruckquelle")),
+        };
+        publication.unwrap_or_else(|error| RenderResult {
+            message: format!("H3: Schlussdruck blockiert; {error:#}"),
+            status: RenderStatus::RendererFailed,
+            probe_identity: None,
+        })
+    } else { match (project, before_renderer.as_deref()) {
         (Some((source, preview)), Some(bytes))
             if persisted_schema_gate_line.is_some() && slur_plan.is_none() =>
         {
@@ -820,7 +849,7 @@ pub(super) fn render_pdf_if_possible(
             }
         }
         _ => legacy_pdf(),
-    };
+    }};
     if let Some(line) = archive_line {
         rendered.message.push('\n');
         rendered.message.push_str(&line);
@@ -1515,12 +1544,28 @@ fn renderer_executable_identity(executable: &str) -> String {
             .and_then(|candidate| candidate.canonicalize().ok()))
     };
     let Some(path) = resolved else { return "unavailable_path_resolution; authority=none".to_string(); };
-    match fs::read(&path) {
-        Ok(bytes) => {
-            let fingerprint = bytes.iter().fold(0xcbf29ce484222325_u64, |hash, byte| (hash ^ u64::from(*byte)).wrapping_mul(0x100000001b3));
-            format!("path={}; bytes={}; fnv64={fingerprint:016x}; observation=after_winning_process; authority=none", path.display(), bytes.len())
+    match fs::File::open(&path).and_then(renderer_file_fingerprint) {
+        Ok((length, fingerprint)) => {
+            format!("path={}; bytes={length}; fnv64={fingerprint:016x}; observation=after_winning_process; authority=none", path.display())
         }
         Err(_) => format!("path={}; bytes_unavailable; authority=none", path.display()),
+    }
+}
+fn renderer_file_fingerprint(mut file: impl Read) -> io::Result<(u64, u64)> {
+    let mut block = [0; 64 * 1024];
+    let mut length = 0;
+    let mut fingerprint = 0xcbf2_9ce4_8422_2325_u64;
+    loop {
+        let count = match file.read(&mut block) {
+            Ok(0) => return Ok((length, fingerprint)),
+            Ok(count) => count,
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(error),
+        };
+        length += count as u64;
+        for &byte in &block[..count] {
+            fingerprint = (fingerprint ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
+        }
     }
 }
 fn validate_renderer_executable(executable: &str, source: &str) -> Option<String> {
@@ -2498,6 +2543,17 @@ mod renderer_identity_and_force_tests {
         let second=renderer_executable_identity(root.join("src/cli.rs").to_str().unwrap());
         assert!(first.contains("fnv64="));assert!(second.contains("fnv64="));assert_ne!(first,second);
         assert!(renderer_executable_identity(root.join("missing-renderer-identity-fixture").to_str().unwrap()).contains("unavailable"));
+    }
+
+    #[test]
+    fn renderer_fingerprint_matches_one_shot_hash_for_empty_and_multiblock_inputs() {
+        let bytes: Vec<u8> = (0..(2 * 64 * 1024 + 7))
+            .map(|index| (index % 251) as u8)
+            .collect();
+        for input in [&[], bytes.as_slice()] {
+            let expected = (input.len() as u64, pdf_render_input_binding_fnv1a64_v992(input));
+            assert_eq!(renderer_file_fingerprint(input).unwrap(), expected);
+        }
     }
 }
 
