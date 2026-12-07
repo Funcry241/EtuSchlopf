@@ -21,7 +21,8 @@ MIDI_SHA256 = "cb10989cb0fd534ba9cbee5473e321e9b68d3e6464356625c080e67fb3391d47"
 WAV_SHA256 = "4171005671699df29f58a2a29ea9685b56956e20b270d91a4e22f9aa28eedcba"
 RENDERER_CREATOR = "MuseScore Studio Version: 4.7.5"
 DPI = 144
-CURRENT_REVISION = "r2126"
+CURRENT_REVISION = "r2128"
+GALLERY_REVISION = "r2127"
 GALLERY_SLUGS = {
     *(f"etude-{number}" for number in range(1, 11)),
     "bwv847-fuge",
@@ -218,15 +219,16 @@ def verify_pdf(actual_pdf, reference_pdf, *, single_page=True):
 def accepted_gallery_metadata(gallery, revision):
     evidence = gallery.parent / "evidence" / revision / "accepted-release.json"
     metadata = json.loads(evidence.read_bytes())
-    require(metadata["revision"] == revision == CURRENT_REVISION and metadata["version"] == "0.10.1839",
+    require(metadata["revision"] == revision == CURRENT_REVISION and metadata["version"] == "0.10.1839"
+            and metadata["gallery_revision"] == GALLERY_REVISION,
             "Unexpected accepted gallery reference revision")
     return metadata
 
 
 def verify_gallery(generated, gallery, revision=CURRENT_REVISION):
-    expected = {f"{slug}-{revision}.pdf" for slug in GALLERY_SLUGS}
+    expected = {f"{slug}-{GALLERY_REVISION}.pdf" for slug in GALLERY_SLUGS}
     for label, directory in (("Gallery", gallery), ("Generated", generated)):
-        names = {path.name for path in directory.glob(f"*-{revision}.pdf") if path.is_file()}
+        names = {path.name for path in directory.glob(f"*-{GALLERY_REVISION}.pdf") if path.is_file()}
         require(names == expected,
                 f"{label} {revision} PDFs differ from the expected 15 scores "
                 f"(missing={len(expected - names)}, extra={len(names - expected)})")
@@ -346,7 +348,7 @@ def verify_run(directory, gallery, proof, reopened_pdf, revision=CURRENT_REVISIO
             "Chopin p02 Master MusicXML differs from the Windows acceptance run")
     require(sha256(actual.with_suffix(".render.musicxml").read_bytes()) == acceptance.render_sha256,
             "Chopin p02 Render MusicXML differs from the Windows acceptance run")
-    reference = gallery / f"chopin-op10-no3-p02-{revision}"
+    reference = gallery / f"chopin-op10-no3-p02-{GALLERY_REVISION}"
     reference_pdf = reference.with_suffix(".pdf")
     require(sha256(reference_pdf.read_bytes()) == acceptance.pdf_sha256, "Accepted PDF reference changed")
     actual_pdf = actual.with_suffix(".pdf")

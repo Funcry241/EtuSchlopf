@@ -4,6 +4,8 @@
 //! layout readbacks identify the effective owner and printed direction separately;
 //! an authored direction does not supersede a direction already resolved by import.
 
+use crate::pipeline::H3MixedGroup;
+use crate::pipeline::svg_notation_geometry::h3_mixed::GroupMarks;
 use roxmltree::{Document, Node, ParsingOptions};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
@@ -65,7 +67,20 @@ struct AuthoredStem {
     position: ScorePosition,
     chord_head: usize,
     hidden: bool,
+    pitched_note: (usize, usize),
 }
+
+#[derive(Clone)]
+struct NativeInkNote {
+    chord: ChordKey,
+    pitch: i32,
+    tpc: Option<String>,
+}
+
+/// Source pitched ordinals carried through the existing marked stock import.
+/// Native element IDs are deliberately not part of this binding.
+#[derive(Clone, Default)]
+pub(super) struct NativeInkCustody(BTreeMap<(usize, usize), NativeInkNote>);
 
 #[derive(Debug, Eq, PartialEq)]
 struct NativeChord<'a> {
@@ -462,8 +477,11 @@ fn read_authored_markers(
     timing: &ScoreTiming,
 ) -> Result<BTreeMap<u32, AuthoredStem>, String> {
     let mut marks = BTreeMap::new();
-    for measure in children_named(part, "measure") {
+    for (bar, measure) in children_named(part, "measure").enumerate() {
+        let mut pitched_ordinal = 0;
         for note in children_named(measure, "note") {
+            let pitched_note = (bar + 1, pitched_ordinal);
+            pitched_ordinal += usize::from(child(note, "pitch").is_some());
             let Some(direction) = authored_direction(note)? else {
                 continue;
             };
@@ -481,6 +499,7 @@ fn read_authored_markers(
                     position: time.position,
                     chord_head: time.chord_head,
                     hidden: note.attribute("print-object") == Some("no"),
+                    pitched_note,
                 },
             );
             if old.is_some() {
@@ -601,6 +620,7 @@ fn bind_stems(
     marks: &BTreeMap<u32, AuthoredStem>,
     marked_chords: &BTreeMap<ChordKey, Node<'_, '_>>,
     timing: &ScoreTiming,
+    ink_custody: &mut NativeInkCustody,
 ) -> Result<BTreeMap<ChordKey, Direction>, String> {
     let mut owners = BTreeMap::new();
     let mut seen = BTreeSet::new();
@@ -642,6 +662,14 @@ fn bind_stems(
                 && matches!(child_text(note, "visible"), None | Some("1"))
             {
                 visible_owners.insert(stem.chord_head, stem.direction);
+                let old = ink_custody.0.insert(stem.pitched_note, NativeInkNote {
+                    chord: key,
+                    pitch,
+                    tpc: child_text(note, "tpc").map(str::to_owned),
+                });
+                if old.is_some() {
+                    return Err("duplicate native ink custody".into());
+                }
             }
             if owners
                 .insert(key, stem.direction)
@@ -988,6 +1016,7 @@ pub(super) struct BoundNativeImport<'a, 'input> {
     marked: BTreeMap<ChordKey, Node<'a, 'input>>,
     native: BTreeMap<ChordKey, Node<'a, 'input>>,
     authored: BTreeMap<ChordKey, Direction>,
+    ink_custody: NativeInkCustody,
 }
 
 impl<'a, 'input> BoundNativeImport<'a, 'input> {
@@ -1001,8 +1030,15 @@ impl<'a, 'input> BoundNativeImport<'a, 'input> {
         let native = native_chords(score)?;
         let part = one_part(source)?;
         let timing = timed_part(part)?;
-        let authored = bind_stems(&read_authored_markers(part, &timing)?, &marked, &timing)?;
-        Ok(Self { source, score, marked, native, authored })
+        let mut ink_custody = NativeInkCustody::default();
+        let authored = bind_stems(
+            &read_authored_markers(part, &timing)?, &marked, &timing, &mut ink_custody,
+        )?;
+        Ok(Self { source, score, marked, native, authored, ink_custody })
+    }
+
+    pub(super) fn into_ink_custody(self) -> NativeInkCustody {
+        self.ink_custody
     }
 
     /// Writes only the native bridge. The caller still checks the direct and
@@ -1039,6 +1075,126 @@ impl<'a, 'input> BoundNativeImport<'a, 'input> {
         parse_xml(&output)?;
         Ok(output)
     }
+}
+
+pub(super) fn beam_slot_sp(native_xml: &str) -> Option<f64> {
+    let doc = parse_xml(native_xml).ok()?;
+    let style = required_child(native_score(&doc).ok()?, "Style").ok()?;
+    let width: f64 = required_child(style, "beamWidth").ok()?.text()?.trim().parse().ok()?;
+    let distance = match required_child(style, "useWideBeams").ok()?.text()?.trim() {
+        "0" => 0.75,
+        "1" => 1.0,
+        _ => return None,
+    };
+    // Stock 4.7.5 BeamLayout sets the ordinary beam center distance to
+    // 3/4 or 4/4 of a spatium, then applies the same staff scale to both.
+    (width.is_finite() && width > 0.0 && width < distance).then_some(distance)
+}
+
+fn ink_color(color: &str, red: u8, seen: &mut BTreeSet<u32>) -> Result<String, String> {
+    let raw = color.strip_prefix('#')
+        .filter(|value| value.len() == 6)
+        .and_then(|value| u32::from_str_radix(value, 16).ok())
+        .ok_or("invalid native H3 diagnostic color")?;
+    let [_, r, g, b] = raw.to_be_bytes();
+    if r != red || !seen.insert(raw) {
+        return Err("unbound or repeated native H3 diagnostic color".into());
+    }
+    Ok(format!(r#"<color r="{r}" g="{g}" b="{b}" a="255"/>"#))
+}
+
+fn ink_insertion(node: Node<'_, '_>, xml: &str) -> Result<Range<usize>, String> {
+    if child(node, "color").is_some() {
+        return Err("native H3 ink already has an authored color".into());
+    }
+    let owned = node.range();
+    let closing = xml[owned.clone()].rfind("</").ok_or("native H3 ink has no element body")?;
+    let insertion = owned.start + closing;
+    Ok(insertion..insertion)
+}
+
+pub(super) fn with_h3_ink_marks(
+    native_xml: &str,
+    custody: &NativeInkCustody,
+    groups: &[&H3MixedGroup],
+    marks: &[GroupMarks],
+) -> Result<String, String> {
+    if groups.is_empty() || groups.len() != marks.len() {
+        return Err("native H3 group markers are incomplete".into());
+    }
+    let doc = parse_xml(native_xml)?;
+    let chords = native_chords(native_score(&doc)?)?;
+    if doc.descendants().any(|node| node.has_tag_name("color")
+        && matches!(node.attribute("r"), Some("49" | "50")))
+    {
+        return Err("native score already uses the H3 witness colors".into());
+    }
+    let mut edits = Vec::new();
+    let mut seen_colors = BTreeSet::new();
+    let mut seen_chords = BTreeSet::new();
+    for (group, marks) in groups.iter().zip(marks) {
+        if group.attacks.is_empty() || group.attacks.len() != marks.len() {
+            return Err("native H3 attack markers are incomplete".into());
+        }
+        for (attack, marks) in group.attacks.iter().zip(marks) {
+            let Some(first) = attack.pitched_ordinals.first() else {
+                return Err("native H3 attack has no source note".into());
+            };
+            if attack.pitched_ordinals.len() != marks.heads.len() {
+                return Err("native H3 notehead markers are incomplete".into());
+            }
+            let key = custody.0.get(&(group.print.measure, *first))
+                .ok_or("native H3 attack lost marked import custody")?.chord;
+            if key.staff != usize::from(group.print.staff)
+                || key.measure != group.print.measure
+                || !seen_chords.insert(key)
+            {
+                return Err("native H3 chord is ambiguous or has moved to another staff".into());
+            }
+            let chord = *chords.get(&key).ok_or("native H3 chord missing from staged score")?;
+            let signature = native_signature(chord)?;
+            if signature.grace.is_some() || signature.stemless
+                || child_text(chord, "visible") == Some("0")
+                || !matches!(child_text(chord, "staffMove"), None | Some("0"))
+                || signature.notes.len() != attack.pitched_ordinals.len()
+            {
+                return Err("native H3 chord no longer has the bound visible heads and stem".into());
+            }
+            let mut seen_heads = BTreeSet::new();
+            for (&ordinal, color) in attack.pitched_ordinals.iter().zip(&marks.heads) {
+                let locate = custody.0.get(&(group.print.measure, ordinal))
+                    .ok_or("native H3 head lost marked import custody")?;
+                if locate.chord != key {
+                    return Err("native H3 source attack spans competing chords".into());
+                }
+                let mut matching = children_named(chord, "Note").filter(|note| {
+                    child_text(*note, "pitch").and_then(|pitch| pitch.parse().ok()) == Some(locate.pitch)
+                        && child_text(*note, "tpc") == locate.tpc.as_deref()
+                });
+                let note = matching.next().ok_or("native H3 pitch missing from staged chord")?;
+                if matching.next().is_some() || !seen_heads.insert(note.range().start)
+                    || child_text(note, "visible") == Some("0")
+                {
+                    return Err("ambiguous or hidden native H3 notehead".into());
+                }
+                edits.push(Edit {
+                    range: ink_insertion(note, native_xml)?,
+                    replacement: ink_color(color, 0x31, &mut seen_colors)?,
+                });
+            }
+            let color = ink_color(&marks.stem, 0x32, &mut seen_colors)?;
+            let stem = child(chord, "Stem");
+            let (range, replacement) = if let Some(stem) = stem {
+                (ink_insertion(stem, native_xml)?, color)
+            } else {
+                let start = child(chord, "Note").ok_or("native H3 chord has no Note")?
+                    .range().start;
+                (start..start, format!("<Stem>{color}</Stem>"))
+            };
+            edits.push(Edit { range, replacement });
+        }
+    }
+    edits_applied(native_xml, edits)
 }
 
 #[cfg(test)]

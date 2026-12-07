@@ -2168,17 +2168,55 @@ pub(super) fn materialize_silent_voice_visible_measure_coverage_for_pdf_source(
         let Ok(stem_projection) = stem_projection else {
             return rejected_pdf_preparation(receipts);
         };
-        if let Some((stem_post, stem_receipt)) = stem_projection {
-            let transported = course.through_final_stem_directions(&stem_post, &stem_receipt,
+        let mut append_stem_receipt = |course: &crate::structural_write_authority::FinalPdfSourceOccurrenceContinuation,
+            stem_post: &str, stem_receipt| {
+            let transported = course.through_final_stem_directions(stem_post, &stem_receipt,
                 final_chord_structural_plan, &effective_voice_plan,
                 Some(render_pruned_final_chord_omissions));
             let mut trial = RenderTransitionReceipts::new();
-            trial.push_preserving(Some(stem_receipt), &stem_post);
-            let Ok(transported) = transported else {
+            trial.push_preserving(Some(stem_receipt), stem_post);
+            if transported.is_ok() {
+                receipts.append(trial);
+            } else {
                 trial.discard_unadopted(RenderDiscardReason::LosingCandidate);
+            }
+            transported
+        };
+        if let Some((stem_post, stem_receipt)) = stem_projection {
+            let Ok(transported) = append_stem_receipt(course, &stem_post, stem_receipt) else {
                 return rejected_pdf_preparation(receipts);
             };
-            receipts.append(trial);
+            final_candidate = stem_post;
+            candidate_occurrence_continuation = Ok(transported);
+            stem_directions_written = true;
+        }
+
+        // The mixed proof belongs to the exact incumbent of this E051 owner.
+        super::h3_print_proof::observe_mixed_owner_source(&final_candidate);
+        if let Some((groups, verified)) = super::h3_print_proof::selected_mixed_source(&final_candidate) {
+            let Ok(course) = candidate_occurrence_continuation.as_ref() else {
+                return rejected_pdf_preparation(receipts);
+            };
+            let Ok(chains) = course.authenticated_tie_stem_chains_with_metric(
+                occurrence_continuation.bound_written_metric(),
+            ) else {
+                return rejected_pdf_preparation(receipts);
+            };
+            let Some(available) = super::super::notation::plan_h3_mixed_stems_with_ties(&final_candidate, &chains) else {
+                return rejected_pdf_preparation(receipts);
+            };
+            if !groups.iter().all(|group| available.contains(group)) {
+                return rejected_pdf_preparation(receipts);
+            }
+            let groups = groups.iter().collect::<Vec<_>>();
+            let Ok(Some((stem_post, stem_receipt))) = super::super::notation::project_verified_h3_mixed_stems(
+                &final_candidate, &groups, &verified,
+            ) else {
+                return rejected_pdf_preparation(receipts);
+            };
+            let Ok(transported) = append_stem_receipt(course, &stem_post, stem_receipt) else {
+                return rejected_pdf_preparation(receipts);
+            };
             final_candidate = stem_post;
             candidate_occurrence_continuation = Ok(transported);
             stem_directions_written = true;
@@ -2201,6 +2239,7 @@ pub(super) fn materialize_silent_voice_visible_measure_coverage_for_pdf_source(
         || source_sustain_written
         || stem_directions_written;
     if candidate_occurrence_continuation.is_err() { return rejected_pdf_preparation(receipts); }
+    super::h3_print_proof::observe_mixed_owner_roles(occurrence_continuation.xml(), &final_candidate, &receipts);
     let prepared_candidate = final_candidate.clone();
     let final_chord_structural_plan = final_chord_structural_plan.clone();
     let render_pruned_final_chord_omissions = render_pruned_final_chord_omissions.clone();

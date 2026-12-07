@@ -509,6 +509,50 @@ fn render_shadow(preview: &mut PhraseSvgPreview, source: &str) -> Option<Vec<Str
     })
 }
 
+pub(crate) fn preview_rest_height(
+    source: String, roles: Option<&crate::arrangement::InteriorRoleEpoch>,
+    preview: &mut PhraseSvgPreview,
+) -> Result<String> {
+    if preview.wants_slur_paint() {
+        return Ok(source);
+    }
+    let rests = roles.map(|roles| roles.rest_read_set(&source)).transpose()?.unwrap_or_default();
+    if let Some(verified) = placement(&source, &rests, |xml| render_shadow(preview, xml)) {
+        let (post, receipts, _) = prepare_verified_rest_height(&source, verified)?;
+        receipts.discard_unadopted(crate::master_state_identity::RenderDiscardReason::ReadOnlyProbe);
+        preview.adopted = true;
+        Ok(post)
+    } else {
+        Ok(source)
+    }
+}
+
+fn prepare_verified_rest_height(
+    source: &str, verified: VerifiedPlacement,
+) -> Result<(String, crate::master_state_identity::RenderTransitionReceipts, usize)> {
+    let edits = verified
+        .moves
+        .iter()
+        .map(|plan| plan.note_replacement(source))
+        .collect::<Option<Vec<_>>>()
+        .context("Rest-height proof spans")?;
+    let count = edits.len();
+    let (post, receipt) =
+        crate::structural_write_authority::apply_final_rest_glyph_height_authorized(
+            source,
+            edits,
+        );
+    let post = post.context("Rest-height authority rejected proven MusicXML spans")?;
+    let mut receipts = crate::master_state_identity::RenderTransitionReceipts::new();
+    receipts.push_exact(receipt);
+    if post != verified.plain_xml {
+        receipts
+            .discard_unadopted(crate::master_state_identity::RenderDiscardReason::LosingCandidate);
+        anyhow::bail!("Rest-height authority changed the proven bytes");
+    }
+    Ok((post, receipts, count))
+}
+
 pub(crate) fn adopt(
     state: &mut crate::structural_write_authority::RenderSovereignState,
     preview: &mut PhraseSvgPreview,
@@ -523,26 +567,7 @@ pub(crate) fn adopt(
     }) else {
         return Ok(0);
     };
-    let edits = verified
-        .moves
-        .iter()
-        .map(|plan| plan.note_replacement(root.document()))
-        .collect::<Option<Vec<_>>>()
-        .context("Rest-height proof spans")?;
-    let count = edits.len();
-    let (post, receipt) =
-        crate::structural_write_authority::apply_final_rest_glyph_height_authorized(
-            root.document(),
-            edits,
-        );
-    let post = post.context("Rest-height authority rejected proven MusicXML spans")?;
-    let mut receipts = crate::master_state_identity::RenderTransitionReceipts::new();
-    receipts.push_exact(receipt);
-    if post != verified.plain_xml {
-        receipts
-            .discard_unadopted(crate::master_state_identity::RenderDiscardReason::LosingCandidate);
-        anyhow::bail!("Rest-height authority changed the proven bytes");
-    }
+    let (post, receipts, count) = prepare_verified_rest_height(root.document(), verified)?;
     use crate::structural_write_authority::{RenderCheckpointSink, RenderSinkKind};
     state.adopt_transition(
         root,

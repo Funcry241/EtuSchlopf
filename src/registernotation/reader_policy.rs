@@ -81,6 +81,9 @@ struct Session {
     claims: BTreeMap<String, FinalClaim>,
 }
 static SESSION: OnceLock<Mutex<Session>> = OnceLock::new();
+thread_local! {
+    static SHADOW_FINAL_PLAN: std::cell::RefCell<Option<FinalPlan>> = const { std::cell::RefCell::new(None) };
+}
 fn session() -> &'static Mutex<Session> {
     SESSION.get_or_init(|| Mutex::new(Session::default()))
 }
@@ -568,9 +571,36 @@ pub(crate) fn plan_final_document(
     source: &str,
     directives: &[HorizontalLayoutMaterializationDirective],
 ) -> Result<()> {
-    let document = roxmltree::Document::parse(source)?;
     let mut state = session().lock().unwrap_or_else(|e| e.into_inner());
-    let requests = requests_with(&state, source);
+    let plan = build_final_plan(&state, source, directives)?;
+    state.plans.insert(digest(source), plan);
+    Ok(())
+}
+
+pub(crate) fn with_shadow_final_plan<T>(
+    source: &str,
+    directives: &[HorizontalLayoutMaterializationDirective],
+    project_layout: impl FnOnce() -> T,
+) -> Result<T> {
+    struct Restore(Option<FinalPlan>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            SHADOW_FINAL_PLAN.replace(self.0.take());
+        }
+    }
+    let plan = {
+        let state = session().lock().unwrap_or_else(|e| e.into_inner());
+        build_final_plan(&state, source, directives)?
+    };
+    let _scope = Restore(SHADOW_FINAL_PLAN.replace(Some(plan)));
+    Ok(project_layout())
+}
+
+fn build_final_plan(
+    state: &Session, source: &str, directives: &[HorizontalLayoutMaterializationDirective],
+) -> Result<FinalPlan> {
+    let document = roxmltree::Document::parse(source)?;
+    let requests = requests_with(state, source);
     let observed = state
         .probes
         .get(&(digest(source), layout_key(directives)))
@@ -620,25 +650,30 @@ pub(crate) fn plan_final_document(
         }
     }
     removals.sort_by_key(|range| range.start);
-    let plan = FinalPlan {
+    Ok(FinalPlan {
         source: source.to_owned(),
         directives: layout_key(directives),
         removals,
         omissions,
-    };
-    state.plans.insert(digest(source), plan);
-    Ok(())
+    })
 }
 pub(crate) fn final_removals(
     source: &str,
     directives: &[HorizontalLayoutMaterializationDirective],
 ) -> Vec<Range<usize>> {
+    let directives_key = layout_key(directives);
+    let matches = |plan: &&FinalPlan| plan.source == source && plan.directives == directives_key;
+    if let Some(removals) = SHADOW_FINAL_PLAN.with_borrow(|plan| {
+        plan.as_ref().filter(matches).map(|p| p.removals.clone())
+    }) {
+        return removals;
+    }
     session()
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .plans
         .get(&digest(source))
-        .filter(|p| p.source == source && p.directives == layout_key(directives))
+        .filter(matches)
         .map(|p| p.removals.clone())
         .unwrap_or_default()
 }

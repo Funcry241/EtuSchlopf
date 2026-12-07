@@ -10,16 +10,16 @@ auch die editierbare MuseScore-Druckquelle.
 
 ## Stand der Notenausgabe
 
-Die Galerie zeigt 15 Partituren mit 57 PDF-Seiten aus der Windows-Abnahme des
-Quellstands **r2126 / 0.10.1839**. Die portable Windows-Vorschau r2115 verarbeitet
-MIDI mit oder ohne WAV.
+Die Galerie zeigt 15 Partituren mit 57 PDF-Seiten aus dem
+Windows-Vollkorpuslauf. Die portable Windows-Vorschau verarbeitet MIDI mit
+oder ohne WAV.
 
 [Galerie](docs/examples/README.md#notenbilder) ·
-[Windows-Abnahme des Quellstands](docs/DEVELOPMENT.md#windows-abnahme) ·
+[Windows-Abnahme der Galerie](docs/evidence/r2128/README.md) ·
 [Windows-x64-Vorschau](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2115-windows-preview) ·
 [Prüfnachweis zur Windows-EXE](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2115-windows-preview/Windows-Pruefnachweis-r2115.json)
 
-[![Schubert, Deutscher Tanz in As-Dur](docs/images/schubert-d783-no15-p18-r2126-seite1.png)](docs/examples/schubert-d783-no15-p18-r2126.pdf)
+[![Schubert, Deutscher Tanz in As-Dur](docs/images/schubert-d783-no15-p18-r2127-seite1.png)](docs/examples/schubert-d783-no15-p18-r2127.pdf)
 
 <a name="dein-erstes-stück"></a>
 

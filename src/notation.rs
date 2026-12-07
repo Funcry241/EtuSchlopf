@@ -1,6 +1,8 @@
 #[path = "notation_final_stems.rs"]
 mod final_stem_direction;
-pub(crate) use final_stem_direction::{Direction as H3PrintDirection, H3PrintGroup};
+pub(crate) use final_stem_direction::{
+    Direction as H3PrintDirection, H3BeamBand, H3HookSide, H3MixedGroup, H3PrintGroup,
+};
 
 // v0.10.1521 pipeline-owned notation support module.
 // No musical behavior changes; the module now shares the pipeline owner explicitly.
@@ -286,6 +288,38 @@ pub(crate) use final_stem_direction::{Direction as H3PrintDirection, H3PrintGrou
         verify_print: impl FnOnce(&str, &str, &[H3PrintGroup]) -> bool,
     ) -> anyhow::Result<Option<(String, PreservingTransformationReceipt)>> {
         project_stem_directions_with_h3(xml, chains, &final_stem_edits(xml, chains)?, verify_print)
+    }
+
+    pub(super) fn plan_h3_mixed_stems(xml: &str) -> Option<Vec<H3MixedGroup>> {
+        plan_h3_mixed_stems_with_ties(xml, &[])
+    }
+
+    pub(super) fn plan_h3_mixed_stems_with_ties(
+        xml: &str,
+        chains: &[Vec<std::ops::Range<usize>>],
+    ) -> Option<Vec<H3MixedGroup>> {
+        final_stem_direction::plan_h3_mixed_stem_directions(xml, chains)
+    }
+
+    fn prepare_h3_mixed_stem_projection(
+        xml: &str, groups: &[&H3MixedGroup],
+    ) -> anyhow::Result<Option<PreparedStemProjection>> {
+        let mut edits = groups.iter().flat_map(|group| group.edits.iter().copied()).collect::<Vec<_>>();
+        edits.sort_unstable_by_key(|edit| edit.0);
+        prepare_stem_projection(xml, &edits)
+    }
+
+    pub(super) fn draft_h3_mixed_stems(xml: &str, groups: &[&H3MixedGroup]) -> Option<String> {
+        prepare_h3_mixed_stem_projection(xml, groups).ok().flatten().map(|plan| plan.output)
+    }
+
+    pub(super) fn project_verified_h3_mixed_stems(
+        xml: &str, groups: &[&H3MixedGroup], verified: &str,
+    ) -> anyhow::Result<Option<(String, PreservingTransformationReceipt)>> {
+        let plan = prepare_h3_mixed_stem_projection(xml, groups)?;
+        anyhow::ensure!(plan.as_ref().is_some_and(|plan| plan.output == verified),
+            "H3: Druckfassung stimmt nicht mit der gebundenen Halsprojektion überein");
+        finish_stem_projection(xml, plan)
     }
 
     fn final_stem_edits(

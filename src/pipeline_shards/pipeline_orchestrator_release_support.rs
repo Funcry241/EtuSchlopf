@@ -129,6 +129,7 @@ impl CommittedMasterExport {
 
 struct CommittedPdfSourceAndRendererOracleOutcome {
     h3_print_proof: Option<render::H3PrintProof>,
+    mixed_print: Option<render::h3_mixed_release::MixedReleasePrint>,
     committed_master_export: CommittedMasterExport,
     render_xml_selected_for_pdf: bool,
     pdf_source_label: &'static str,
@@ -196,6 +197,7 @@ fn run_render_pdf_source_selection_stage(
     } = inputs;
     let CommittedPdfSourceAndRendererOracleOutcome {
         h3_print_proof,
+        mixed_print,
         committed_master_export,
         render_xml_selected_for_pdf,
         pdf_source_label,
@@ -519,6 +521,20 @@ fn run_render_pdf_source_selection_stage(
             "FinalNotationLayoutSnapshotClosure requires the existing final PDF-source commit before rendering"
         })?;
         let h3_active = h3_print_proof.is_some();
+        let mixed_stage = if let Some(print) = mixed_print {
+            let source_matches = print.xml == selected_final_notation_xml_before_renderer;
+            let consumer_matches = print.stage.matches_preview(&phrase_preview);
+            let spacing_matches = print.stage.matches_page_spacing(
+                page_ceiling_evidence.as_ref().and_then(|e| e.native_spacing.as_ref()),
+            );
+            anyhow::ensure!(
+                source_matches && consumer_matches && spacing_matches,
+                "H3: Schlussquelle oder Druckweg weicht vom bestätigten E051-Schattenlauf ab (Quelle {source_matches}, Renderer {consumer_matches}, Seitenabstand {spacing_matches})"
+            );
+            Some(print.stage)
+        } else {
+            None
+        };
         let render = render::with_h3_release_proof(h3_print_proof, || {
             render_pdf_if_possible(
                 pdf_source_path,
@@ -527,6 +543,7 @@ fn run_render_pdf_source_selection_stage(
                 phrase_preview.slur_paint_plan(),
                 Some((source, &phrase_preview)),
                 page_ceiling_evidence.as_ref().and_then(|evidence| evidence.native_spacing.as_ref()),
+                mixed_stage,
             )
         });
         anyhow::ensure!(

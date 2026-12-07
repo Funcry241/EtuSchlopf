@@ -2,6 +2,7 @@ use super::{
     Scratch, StockRenderer,
     edit::{NativeScore, RelativeSide, RestEdit, StaffGap},
     materialize::{self, TempoOffset},
+    proof_jobs,
 };
 use crate::audit_only::native_staff_brace::{BraceScales, native_staff_brace_scales};
 use crate::pipeline::svg_notation_geometry::rests::{
@@ -26,6 +27,7 @@ const SVG_OBSERVATION_RESERVE: f64 = 0.16;
 pub(super) struct Prepared {
     pub(super) score: String,
     pub(super) svg: Vec<String>,
+    pub(super) ink_custody: materialize::NativeInkCustody,
 }
 
 fn xml_export(renderer: &StockRenderer, input: &Path, output: &Path) -> Result<String> {
@@ -196,6 +198,7 @@ struct PreviewTrial<'a> {
     direct: &'a [String],
     segment_measures: &'a [usize],
     cells: &'a [RestCell],
+    ink_custody: &'a materialize::NativeInkCustody,
 }
 
 impl PreviewTrial<'_> {
@@ -308,6 +311,7 @@ impl PreviewTrial<'_> {
                 return Ok(Some(Prepared {
                     score: candidate,
                     svg: plain,
+                    ink_custody: self.ink_custody.clone(),
                 }));
             }
         }
@@ -396,7 +400,7 @@ pub(super) fn prepare(
         &marked_xml,
     )?;
     let neutral_path = folder.join("neutral.mscx");
-    let (direct, neutral, preview) = {
+    let (direct, neutral, preview, ink_custody) = {
         let native_xml = xml_export(renderer, &source, &imported)?;
         let marked_native = xml_export(renderer, &marked_source, &stem_proof)?;
         let marked_source_doc = materialize::parse_xml(&marked_xml).map_err(anyhow::Error::msg)?;
@@ -405,8 +409,13 @@ pub(super) fn prepare(
         let bound = materialize::BoundNativeImport::bind(
             &marked_source_doc, &marked_import_doc, &native_doc,
         ).map_err(anyhow::Error::msg)?;
-        let direct = renderer.svg(&source, &folder, "direct")?;
-        let from_source = xml_export(renderer, &source, &folder.join("direct-layout.musicxml"))?;
+        let (direct, from_source) = match proof_jobs::direct_layout(renderer, &folder, &source)? {
+            Some(layout) => layout,
+            None => (
+                renderer.svg(&source, &folder, "direct")?,
+                xml_export(renderer, &source, &folder.join("direct-layout.musicxml"))?,
+            ),
+        };
         let from_import = xml_export(
             renderer,
             &imported,
@@ -431,25 +440,33 @@ pub(super) fn prepare(
                 "MusicXML und native Nullprobe haben verschiedene Konturen"
             );
         }
-        (direct, neutral, preview)
+        (direct, neutral, preview, bound.into_ink_custody())
     };
 
     let native = NativeScore::parse(&neutral).map_err(anyhow::Error::msg)?;
-    let spos = xml_export(renderer, &neutral_path, &folder.join("neutral.spos"))?;
-    let mpos = xml_export(renderer, &neutral_path, &folder.join("neutral.mpos"))?;
     let segment_measures = native
         .segments()
         .iter()
         .map(|n| n.measure)
         .collect::<Vec<_>>();
-    let cells = native_cells::read(
-        &spos,
-        &mpos,
-        native.measures().len(),
-        &segment_measures,
-        POSITION_UNITS_PER_SVG_UNIT,
-    )
-    .map_err(anyhow::Error::msg)?;
+    let read_cells = |spos: &str, mpos: &str| {
+        native_cells::read(
+            spos,
+            mpos,
+            native.measures().len(),
+            &segment_measures,
+            POSITION_UNITS_PER_SVG_UNIT,
+        )
+        .map_err(anyhow::Error::msg)
+    };
+    let cells = match proof_jobs::positions(renderer, &folder, &neutral_path, read_cells)? {
+        Some(cells) => cells,
+        None => {
+            let spos = xml_export(renderer, &neutral_path, &folder.join("neutral.spos"))?;
+            let mpos = xml_export(renderer, &neutral_path, &folder.join("neutral.mpos"))?;
+            read_cells(&spos, &mpos)?
+        }
+    };
     let mut onset_heads = BTreeMap::<_, Vec<_>>::new();
     for head in native.noteheads() {
         onset_heads
@@ -523,7 +540,7 @@ pub(super) fn prepare(
         if fixed_page_layout_requested {
             // A qualified native null rendition may host layout only. Its
             // score and rests already match the imported source above.
-            return Ok(Some(Prepared { score: neutral, svg: preview }));
+            return Ok(Some(Prepared { score: neutral, svg: preview, ink_custody }));
         }
         return Ok(None);
     }
@@ -536,6 +553,7 @@ pub(super) fn prepare(
         direct: &direct,
         segment_measures: &segment_measures,
         cells: &cells,
+        ink_custody: &ink_custody,
     };
     let remaining = if observation.uses_optional(&plans[0])
         && plans.len() > 1

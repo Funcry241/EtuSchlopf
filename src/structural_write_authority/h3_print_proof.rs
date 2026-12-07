@@ -7,6 +7,7 @@ use crate::audit_only::renderer_system_break_readback::{
     primary_beam_geometry_readback,
 };
 use crate::pipeline::notation::{H3PrintDirection, H3PrintGroup};
+use crate::pipeline::H3MixedGroup;
 use std::cell::RefCell;
 use std::fmt;
 use std::fs;
@@ -16,6 +17,77 @@ use std::sync::Arc;
 thread_local! {
     static LIVE_STEM_SCOPE: RefCell<Option<Option<H3PrintProof>>> = const { RefCell::new(None) };
     static RELEASE_STEM_SCOPE: RefCell<Option<H3PrintProof>> = const { RefCell::new(None) };
+    static MIXED_OWNER_TRIAL: RefCell<Option<MixedOwnerTrial>> = const { RefCell::new(None) };
+}
+
+#[derive(Clone)]
+pub(in crate::pipeline) struct MixedOwnerSource {
+    pub(in crate::pipeline) before: String,
+    pub(in crate::pipeline) after: String,
+    pub(in crate::pipeline) groups: Vec<H3MixedGroup>,
+}
+
+struct MixedOwnerTrial {
+    winner: Option<MixedOwnerSource>,
+    observed: Option<String>,
+    role_input: Option<crate::arrangement::InteriorRoleEpoch>,
+    role_output: Option<MixedRoleWitness>,
+}
+
+pub(in crate::pipeline) struct MixedRoleWitness {
+    pub(in crate::pipeline) xml: String,
+    pub(in crate::pipeline) roles: Option<crate::arrangement::InteriorRoleEpoch>,
+}
+
+pub(in crate::pipeline) fn with_mixed_owner<T>(
+    winner: Option<&MixedOwnerSource>,
+    role_input: Option<&crate::arrangement::InteriorRoleEpoch>,
+    action: impl FnOnce() -> T,
+) -> (T, Option<String>, Option<MixedRoleWitness>) {
+    struct Reset(Option<MixedOwnerTrial>);
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            MIXED_OWNER_TRIAL.replace(self.0.take());
+        }
+    }
+    let _reset = Reset(MIXED_OWNER_TRIAL.replace(Some(MixedOwnerTrial {
+        winner: winner.cloned(), observed: None, role_input: role_input.cloned(), role_output: None,
+    })));
+    let outcome = action();
+    let trial = MIXED_OWNER_TRIAL.replace(None).expect("mixed owner scope");
+    (outcome, trial.observed, trial.role_output)
+}
+
+pub(super) fn observe_mixed_owner_source(xml: &str) {
+    MIXED_OWNER_TRIAL.with_borrow_mut(|trial| {
+        if let Some(trial) = trial {
+            trial.observed = Some(xml.to_owned());
+        }
+    });
+}
+
+pub(super) fn selected_mixed_source(xml: &str) -> Option<(Vec<H3MixedGroup>, String)> {
+    MIXED_OWNER_TRIAL.with_borrow(|trial| {
+        let winner = trial.as_ref()?.winner.as_ref()?;
+        (winner.before == xml).then(|| (winner.groups.clone(), winner.after.clone()))
+    })
+}
+
+pub(super) fn observe_mixed_owner_roles(
+    before: &str, after: &str, receipts: &crate::master_state_identity::RenderTransitionReceipts,
+) {
+    MIXED_OWNER_TRIAL.with_borrow_mut(|trial| {
+        let Some(trial) = trial else { return };
+        let roles = if let Some(input) = &trial.role_input {
+            let Ok(carried) = receipts.interior_role_epoch_after(input, before, after, "H3 owner shadow") else {
+                return;
+            };
+            Some(carried)
+        } else {
+            None
+        };
+        trial.role_output = Some(MixedRoleWitness { xml: after.to_owned(), roles });
+    });
 }
 
 // The existing notation writer is also invoked for several read-only plans.
@@ -372,6 +444,15 @@ fn verify_note_binding(binding: &SourceBinding, xml: &str) -> anyhow::Result<()>
 
 type Breaks = (Vec<usize>, Vec<usize>, usize);
 
+pub(super) fn page_starts(xml: &str, pdf: &Path) -> Option<Vec<usize>> {
+    let bytes = fs::read(pdf).ok()?;
+    let layout = audit_paths_text(xml, &bytes).ok()?;
+    let pages = layout.rendered_page_starts;
+    (pages.len() == layout.pdf_pages
+        && pages.first() == Some(&1)
+        && pages.windows(2).all(|pair| pair[0] < pair[1])).then_some(pages)
+}
+
 fn inspect(xml: &str, pdf: &Path) -> Option<(RendererPrimaryBeamGeometryReadback, Breaks)> {
     let bytes = std::fs::read(pdf).ok()?;
     let layout = audit_paths_text(xml, &bytes).ok()?;
@@ -410,6 +491,83 @@ fn expected(group: &H3PrintGroup) -> RendererStemDirection {
         H3PrintDirection::Up => RendererStemDirection::Up,
         H3PrintDirection::Down => RendererStemDirection::Down,
     }
+}
+
+pub(super) struct BoundPrint<'a> {
+    pub(super) pdf: &'a Path,
+    pub(super) native: bool,
+    pub(super) renderer: &'a str,
+    pub(super) command: &'a str,
+}
+
+impl BoundPrint<'_> {
+    fn same_route(&self, other: &Self) -> bool {
+        self.native == other.native
+            && self.renderer == other.renderer
+            && self.command == other.command
+    }
+
+    fn matches(&self, route: &PrintRoute) -> bool {
+        self.native == route.native
+            && self.renderer == route.renderer
+            && self.command == route.command
+    }
+}
+
+pub(super) fn qualify_staged_mixed_print(
+    before: (&str, BoundPrint<'_>),
+    after: (&str, BoundPrint<'_>),
+    groups: &[&crate::pipeline::H3MixedGroup],
+    prior: Option<&H3PrintProof>,
+) -> Option<H3PrintProof> {
+    let (before_xml, before) = before;
+    let (after_xml, after) = after;
+    if groups.is_empty() || !before.same_route(&after) {
+        return None;
+    }
+    let (old_ink, old_breaks) = inspect(before_xml, before.pdf)?;
+    let (new_ink, new_breaks) = inspect(after_xml, after.pdf)?;
+    if old_breaks != new_breaks {
+        return None;
+    }
+    let all_in_direction = |ink, group: &H3PrintGroup| {
+        observed_group(ink, group).is_some_and(|directions| {
+            directions.into_iter().all(|direction| direction == expected(group))
+        })
+    };
+    let mut verified = Vec::new();
+    if let Some(prior) = prior {
+        verify_note_binding(&prior.note_binding, before_xml).ok()?;
+        if !prior.routes.iter().any(|route| before.matches(route))
+            || !prior.groups.iter().all(|group| all_in_direction(&old_ink, group))
+        {
+            return None;
+        }
+        verified.clone_from(&prior.groups);
+    }
+    for group in groups {
+        let mut incumbent = group.print.clone();
+        incumbent.direction = group.incumbent_direction;
+        if !all_in_direction(&old_ink, &incumbent) {
+            return None;
+        }
+        verified.push(group.print.clone());
+    }
+    if !verified.iter().all(|group| all_in_direction(&new_ink, group)) {
+        return None;
+    }
+    Some(H3PrintProof {
+        groups: verified,
+        note_binding: SourceBinding {
+            digest: note_binding(after_xml)?,
+            qualified_source: Arc::from(after_xml),
+        },
+        routes: vec![PrintRoute {
+            native: after.native,
+            renderer: after.renderer.to_owned(),
+            command: after.command.to_owned(),
+        }],
+    })
 }
 
 pub(in crate::pipeline) fn qualify_h3_print(
@@ -585,6 +743,7 @@ pub(super) fn render_direct_with_h3(
     admit()?;
     fs::rename(&staged_pdf, &output)?;
     consumer.direct_stage = Some(DirectPdfStageBinding {
+        consumed_input: None,
         published: output.clone(),
         consumed: staged_pdf.clone(),
         pdf_sha256,

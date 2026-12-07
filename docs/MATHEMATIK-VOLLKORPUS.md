@@ -1,6 +1,6 @@
 # Mathematik in EtuSchlopf
 
-Die Galerie zeigt zu jeder Partitur das PDF und seine Druckquelle. [Notengalerie](examples/README.md#notenbilder) · [Notennachweis zu r2126](evidence/r2126/README.md)
+Die Galerie zeigt zu jeder Partitur das PDF und seine Druckquelle. [Notengalerie](examples/README.md#notenbilder) · [Notennachweis](evidence/r2128/README.md)
 
 <a name="wie-die-aussagen-zu-lesen-sind"></a>
 <a name="prüfstände-und-verbleibende-grenzen"></a>
@@ -12,15 +12,25 @@ Die Galerie zeigt zu jeder Partitur das PDF und seine Druckquelle. [Notengalerie
 
 | Stück | Was im Notenbild steht | Musikalische Erklärung |
 | --- | --- | --- |
-| Mozart, KV 331, Andante grazioso | Über dem ersten System steht die punktierte Viertel mit „ca. 43“. Der Takt ist 6/8. | Eine punktierte Viertel umfasst drei Achtel. Die rund 64,39 Viertel pro Minute der Wiedergabe ergeben auf dieser Zählzeit $64{,}39 / 1{,}5 \approx 42{,}93$, gerundet 43. [Mozart, Seite 1](examples/mozart-k331-p01-r2126.pdf) |
-| Chopin, Etüde op. 10 Nr. 3, Einspielung p02 | In Takt 12 richtet sich die Sechzehntelpause im Bass nach den flankierenden Noten. | Die gezeichneten Konturen der Pause und der Nachbarzeichen lassen sich getrennt verfolgen, auch wenn ihre umschließenden Rechtecke überlappen. Für die verankerte Lage verlangt die Regel mindestens 0,50 Notenlinienabstände. [Chopin, Takt 12](examples/chopin-op10-no3-p02-r2126.pdf) |
-| Schubert, Deutscher Tanz As-Dur D. 783 Nr. 15 | Die sechs Klaviersysteme stehen auf einer Seite. | Die kleinste bestätigte Abstandsreserve beträgt 4,418 Notenlinienabstände zwischen aufeinanderfolgenden Klaviersystemen und 2,147 zwischen den beiden Notenzeilen innerhalb eines Klaviersystems. [Schuberts Notenseite](examples/schubert-d783-no15-p18-r2126.pdf) |
+| Mozart, KV 331, Andante grazioso | Über dem ersten System steht die punktierte Viertel mit „ca. 43“. Der Takt ist 6/8. | Eine punktierte Viertel umfasst drei Achtel. Die rund 64,39 Viertel pro Minute der Wiedergabe ergeben auf dieser Zählzeit $64{,}39 / 1{,}5 \approx 42{,}93$, gerundet 43. [Mozart, Seite 1](examples/mozart-k331-p01-r2127.pdf) |
+| Chopin, Etüde op. 10 Nr. 3, Einspielung p02 | In Takt 12 richtet sich die Sechzehntelpause im Bass nach den flankierenden Noten. | Die gezeichneten Konturen der Pause und der Nachbarzeichen lassen sich getrennt verfolgen, auch wenn ihre umschließenden Rechtecke überlappen. Für die verankerte Lage verlangt die Regel mindestens 0,50 Notenlinienabstände. [Chopin, Takt 12](examples/chopin-op10-no3-p02-r2127.pdf) |
+| Schubert, Deutscher Tanz As-Dur D. 783 Nr. 15 | Die sechs Klaviersysteme stehen auf einer Seite. | Die im Abstandsnachweis gemessene kleinste Reserve beträgt 4,418 Notenlinienabstände zwischen aufeinanderfolgenden Klaviersystemen und 2,147 innerhalb eines Klaviersystems. [Abstandsnachweis](https://github.com/Funcry241/EtuSchlopf/blob/074046df10ff480c31b79bede2eab86890762f52/docs/MATHEMATIK-VOLLKORPUS.md#notenbeispiele) · [Schuberts Notenseite](examples/schubert-d783-no15-p18-r2127.pdf) |
 
 <a name="windows-abnahme-r2121-und-vergleich-mit-r2125"></a>
 
 ### Schuberts Seitensatz
 
-Schuberts Seite lässt Platz für Bögen und Dynamikzeichen zwischen den Notenzeilen jedes Klaviersystems. Der Abstand zum nächsten System wird zwischen den äußersten Zeichen beider Gruppen bestimmt. [Bedingungen für den Seitensatz](MATHEMATIK.md#kapitel-2-2) · [Notenseite](examples/schubert-d783-no15-p18-r2126.pdf)
+Schuberts Seite lässt Platz für Bögen und Dynamikzeichen zwischen den Notenzeilen jedes Klaviersystems. Der Abstand zum nächsten System wird zwischen den äußersten Zeichen beider Gruppen bestimmt. [Bedingungen für den Seitensatz](MATHEMATIK.md#kapitel-2-2) · [Notenseite](examples/schubert-d783-no15-p18-r2127.pdf)
+
+## Druckvergleich im Vollkorpus
+
+Der Vergleich mit der vorherigen Druckfassung belegt 92 zusätzlich
+korrigierte vollständige Balkengruppen in 71 Takten. Die 15
+Master-MusicXML-Fassungen sind bytegleich.
+In zehn Render-MusicXML-Fassungen änderten sich ausschließlich 489
+Halsrichtungen. In den nativen MuseScore-Druckquellen änderten sich drei
+Balkenrichtungen. Die Anfänge aller 57 Seiten und 217 Systeme stimmen überein.
+[Halsrichtung und Druckprüfung](MATHEMATIK.md#kapitel-6-19) · [Windows-Prüfnachweis](evidence/r2128/README.md)
 
 ## Vom Anschlag zur geschriebenen Dauer
 
@@ -66,7 +76,7 @@ Der erste Kopf trägt den Anschlag. Jeder folgende Kopf bewahrt seine Tonhöhe u
 [t,e)=[t,b)\cup[b,e),\qquad e-t=(b-t)+(e-b).
 ```
 
-Im Auftakt von Schuberts Tanz verbindet der Bogen eine Viertel mit einer punktierten Viertel im Folgetakt. Zusammen belegen beide Fragmente $96+144=240$ Einheiten. [Schuberts Auftakt](examples/schubert-d783-no15-p18-r2126.pdf)
+Im Auftakt von Schuberts Tanz verbindet der Bogen eine Viertel mit einer punktierten Viertel im Folgetakt. Zusammen belegen beide Fragmente $96+144=240$ Einheiten. [Schuberts Auftakt](examples/schubert-d783-no15-p18-r2127.pdf)
 
 <a name="quellzeit-pausen-und-balken-in-r1938"></a>
 <a name="stimmfortsetzungen-im-vollkorpus-r1961"></a>

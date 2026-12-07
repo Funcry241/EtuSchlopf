@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       accepted_metadata_sha256:
-        description: SHA-256 printed by the local check of the actual r2126 Windows export
+        description: SHA-256 printed by the local check of the actual r2128 Windows export
         required: true
         type: string
 permissions:
@@ -12,7 +12,7 @@ concurrency:
   group: windows-paket-${{ github.ref }}
   cancel-in-progress: false
 env:
-  RELEASE_REVISION: r2126
+  RELEASE_REVISION: r2128
   ACCEPTED_METADATA_SHA256: ${{ inputs.accepted_metadata_sha256 }}
   PYTHONUTF8: '1'
 jobs:
@@ -37,7 +37,7 @@ jobs:
       CARGO_INCREMENTAL: '1'
       CARGO_PROFILE_STRICT_BUILD_OVERRIDE_OPT_LEVEL: '1'
       RUSTFLAGS: '-C target-feature=+crt-static'
-      ETU_ENGINE_TARGET: D:\etu-r2126-target
+      ETU_ENGINE_TARGET: D:\etu-r2128-target
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -64,7 +64,7 @@ jobs:
           }
           foreach ($name in $fontFiles.Keys) {
             $destination = Join-Path $leland $name
-            # Compare against the accepted r2126 PDFs using the pinned reference fonts.
+            # Compare against the accepted r2128 PDFs using the pinned reference fonts.
             $fontRevision = if ($name -eq 'LelandText.otf') { 'd91cf5d21045e2c294541676ad386b7ffb4ac881' } else { 'v0.77' }
             Invoke-WebRequest "https://raw.githubusercontent.com/MuseScoreFonts/Leland/$fontRevision/$name" -OutFile $destination
             if ((Get-FileHash $destination -Algorithm SHA256).Hash.ToLowerInvariant() -ne $fontFiles[$name]) {
@@ -80,7 +80,7 @@ jobs:
           'PyMuPDF==1.26.6 --hash=sha256:ce02ca96ed0d1acfd00331a4d41a34c98584d034155b06fd4ec0f051718de7ba' | Set-Content -Encoding ascii $requirements
           python -m pip install --require-hashes --only-binary=:all: --no-deps -r $requirements
           if ($LASTEXITCODE -ne 0) { throw 'PDF comparator installation failed' }
-      - name: Reproduce all accepted r2126 gallery pages
+      - name: Reproduce all accepted r2128 gallery pages
         run: |
           ./.github/distribution/verify-p02.ps1 -GalleryOnly -Revision $env:RELEASE_REVISION -Renderer $env:P02_RENDERER -MusicFonts $env:P02_MUSIC_FONTS -GalleryProof "$env:RUNNER_TEMP/gallery-proof.json"
       - name: Verify the public Cargo checkout
@@ -95,7 +95,7 @@ jobs:
           if ($LASTEXITCODE -ne 0 -or
               'commit-hash: 88d9e12ae178fab0fb5cc050a94da85685d449ea' -notin $compiler -or
               'host: x86_64-pc-windows-msvc' -notin $compiler) {
-            throw 'Rust compiler differs from the accepted r2126 toolchain'
+            throw 'Rust compiler differs from the accepted r2128 toolchain'
           }
       - name: Build the public engine
         run: |
@@ -175,6 +175,8 @@ jobs:
             native_snapshot_sha256 = $acceptance.native_snapshot_sha256
             acceptance_marker_sha256 = $acceptance.acceptance_marker_sha256
             assistant_export_sha256 = $acceptance.assistant_export_sha256
+            gallery_assistant_export_sha256 = $acceptance.gallery_assistant_export_sha256
+            gallery_revision = $acceptance.gallery_revision
             build_environment = [ordered]@{
               compiler = $compiler
               runner = 'windows-2025'
@@ -212,8 +214,8 @@ jobs:
             gallery = $gallery
             full_corpus_evidence = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/blob/$env:GITHUB_SHA/docs/evidence/$env:RELEASE_REVISION/README.md"
           }
-          $proof | ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8 dist/Windows-Pruefnachweis-r2126.json
-          $sums = foreach ($name in @($exe, $example, 'Windows-Pruefnachweis-r2126.json')) {
+          $proof | ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8 dist/Windows-Pruefnachweis-r2128.json
+          $sums = foreach ($name in @($exe, $example, 'Windows-Pruefnachweis-r2128.json')) {
             $hash = (Get-FileHash -Algorithm SHA256 "dist/$name").Hash.ToLowerInvariant()
             "$hash  $name"
           }
@@ -223,11 +225,11 @@ jobs:
       - name: Keep checked files as workflow artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: EtuSchlopf-Windows-x64-r2126
+          name: EtuSchlopf-Windows-x64-r2128
           path: |
-            public/dist/EtuSchlopf-Windows-x64-r2126.exe
-            public/dist/EtuSchlopf-Beispiel-r2126.zip
-            public/dist/Windows-Pruefnachweis-r2126.json
+            public/dist/EtuSchlopf-Windows-x64-r2128.exe
+            public/dist/EtuSchlopf-Beispiel-r2128.zip
+            public/dist/Windows-Pruefnachweis-r2128.json
             public/dist/SHA256SUMS.txt
           retention-days: 7
           if-no-files-found: error

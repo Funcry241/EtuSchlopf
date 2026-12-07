@@ -21,11 +21,11 @@ Der Lauf arbeitet mit Kopien. Fehler meldet die Konsole, ein vorhandener Laufber
 
 ## Notenbilder
 
-Die Galerie r2126 umfasst 15 Partituren mit 57 Seiten. [Alle Notenbilder r2126](../docs/examples/README.md#notenbilder) · [Musikquellen](../docs/examples/README.md#quellen-und-rechte)
+Die Galerie umfasst 15 Partituren mit 57 Seiten. [Alle Notenbilder](../docs/examples/README.md#notenbilder) · [Musikquellen](../docs/examples/README.md#quellen-und-rechte)
 
 | Bach · Fuge c-Moll BWV 847 | Chopin · Etüde E-Dur op. 10 Nr. 3 | Schubert · Deutscher Tanz As-Dur D. 783 Nr. 15 |
 | --- | --- | --- |
-| [![Bach, Fuge c-Moll, r2126](../docs/images/bwv847-fuge-r2126-seite1.png)](../docs/examples/bwv847-fuge-r2126.pdf) | [![Chopin, Etüde E-Dur, p02, r2126](../docs/images/chopin-op10-no3-p02-r2126-seite1.png)](../docs/examples/chopin-op10-no3-p02-r2126.pdf) | [![Schubert, Deutscher Tanz, r2126](../docs/images/schubert-d783-no15-p18-r2126-seite1.png)](../docs/examples/schubert-d783-no15-p18-r2126.pdf) |
+| [![Bach, Fuge c-Moll](../docs/images/bwv847-fuge-r2127-seite1.png)](../docs/examples/bwv847-fuge-r2127.pdf) | [![Chopin, Etüde E-Dur, p02](../docs/images/chopin-op10-no3-p02-r2127-seite1.png)](../docs/examples/chopin-op10-no3-p02-r2127.pdf) | [![Schubert, Deutscher Tanz](../docs/images/schubert-d783-no15-p18-r2127-seite1.png)](../docs/examples/schubert-d783-no15-p18-r2127.pdf) |
 
 <details>
 <summary>Was klopft da im Klavier?</summary>
@@ -36,7 +36,7 @@ Der Otter drückt das rechte Pedal, ruft ins offene Klavier und lauscht. Die Sai
 
 ## Stand auf main
 
-Der Quellstand **r2126 / 0.10.1839** ist unter Windows geprüft. Bei mehrdeutigen Einsätzen oder Taktgrenzen kann der Lauf abbrechen. [Aus dem Quellcode starten](../README.md#aus-dem-quellcode-starten) · [Windows-Abnahme](../docs/DEVELOPMENT.md#windows-abnahme) · [Prüfnachweis zur Windows-EXE r2115](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2115-windows-preview/Windows-Pruefnachweis-r2115.json)
+Bei mehrdeutigen Einsätzen oder Taktgrenzen kann der Lauf abbrechen. [Aus dem Quellcode starten](../README.md#aus-dem-quellcode-starten) · [Windows-Prüfnachweis zur Notengalerie](../docs/evidence/r2128/README.md) · [Prüfnachweis zur Windows-EXE r2115](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2115-windows-preview/Windows-Pruefnachweis-r2115.json)
 
 ## Dokumentation und Beiträge
 
