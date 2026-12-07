@@ -1,8 +1,8 @@
 name: Publish verified EtuSchlopf r2128 preview
 on:
-  push:
-    branches: [codex/publish-r2128]
-    paths: [.github/workflows/publish-r2128.yml]
+  pull_request:
+    types: [opened]
+    branches: [main]
 
 permissions:
   actions: read
@@ -10,7 +10,10 @@ permissions:
 
 jobs:
   publish:
-    if: github.repository == 'Funcry241/EtuSchlopf'
+    if: >-
+      github.repository == 'Funcry241/EtuSchlopf' &&
+      github.event.pull_request.head.repo.full_name == 'Funcry241/EtuSchlopf' &&
+      github.event.pull_request.head.ref == 'codex/publish-r2128'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
