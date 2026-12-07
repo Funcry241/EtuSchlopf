@@ -56,7 +56,7 @@ Für die Windows-Vorschau dokumentiert `inventory_sha256` die Prüfsumme des
 nativ angenommenen Quellbestands. `build_inventory_sha256` bindet die für
 den öffentlichen Engine-Bau geprüften Eingaben. Der Workflow verifiziert
 diesen Stand und baut direkt im öffentlichen Git-Checkout.
-[Windows-Prüfnachweis](../evidence/r2128/README.md) · [Herkunft der Galerie](../evidence/r2127/README.md)
+[Windows-Prüfnachweis](../evidence/r2128/README.md) · [Herkunft der Galerie](../evidence/r2128/README.md#herkunft-der-galerie)
 
 Vor dem Wechsel der README-Downloadlinks prüfen wir die veröffentlichte EXE,
 das Beispiel-ZIP, die Prüfsummenliste und den Prüfnachweis-JSON. Die EXE muss in

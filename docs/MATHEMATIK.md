@@ -832,7 +832,7 @@ Zwei zeitlich gebundene Noten können denselben Ausgabekanal belegen, wenn eine 
 
 ## 9 Korpusprüfung und Grenzen
 
-Die Galerie enthält 15 Partituren mit 57 PDF-Seiten. Jede Partitur hat eine zugeordnete Druckquelle. [Notengalerie](examples/README.md#notenbilder) · [Druckquellennachweis](evidence/r2127/README.md)
+Die Galerie enthält 15 Partituren mit 57 PDF-Seiten. Jede Partitur hat eine zugeordnete Druckquelle. [Notengalerie](examples/README.md#notenbilder) · [Druckquellennachweis](evidence/r2128/README.md)
 
 An den Notenbeispielen lassen sich Metrum, Stimmen und Seitensatz ablesen. [Mozart, Chopin und Schubert](MATHEMATIK-VOLLKORPUS.md#notenbeispiele)
 
@@ -1034,7 +1034,7 @@ Die Einträge erläutern den Beitrag der Quellen und verlinken die Projektnachwe
 
 <a name="quelle-beams"></a>**[47]** EtuSchlopf, *Ursprüngliche Gegenstimmen und verbundene Primärbalkenpaare*. Die Rücklesung identifiziert die beiden Endnoten jeder Verbindung vor und nach einem Stimmenwechsel. [Rücklesung](../src/structural_write_authority/primary_beam_pair_readback.rs) · [↑ 6.3](#beleg-6-3-balken)
 
-<a name="quelle-speicher"></a><a name="quelle-notenbeispiele"></a>**[48]** EtuSchlopf, *Notenbeispiele und Druckquellen*. [Galerie](examples/README.md#notenbilder) · [Druckquellennachweis](evidence/r2127/README.md) · [↑ 6.15](#beleg-6-15-speicher) · [↑ 4](#beleg-4-verfahren-38)
+<a name="quelle-speicher"></a><a name="quelle-notenbeispiele"></a>**[48]** EtuSchlopf, *Notenbeispiele und Druckquellen*. [Galerie](examples/README.md#notenbilder) · [Druckquellennachweis](evidence/r2128/README.md) · [↑ 6.15](#beleg-6-15-speicher) · [↑ 4](#beleg-4-verfahren-38)
 
 <a name="fermate"></a>
 

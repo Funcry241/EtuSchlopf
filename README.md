@@ -15,7 +15,7 @@ Windows-Vollkorpuslauf. Die portable Windows-Vorschau verarbeitet MIDI mit
 oder ohne WAV.
 
 [Galerie](docs/examples/README.md#notenbilder) ·
-[Windows-Abnahme der Galerie](docs/evidence/r2127/README.md) ·
+[Windows-Abnahme der Galerie](docs/evidence/r2128/README.md) ·
 [Windows-x64-Vorschau](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2115-windows-preview) ·
 [Prüfnachweis zur Windows-EXE](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2115-windows-preview/Windows-Pruefnachweis-r2115.json)
 

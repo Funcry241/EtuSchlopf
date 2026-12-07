@@ -62,7 +62,7 @@ Eine Dateiprüfsumme beantwortet eine andere Frage. Sie bezieht sich auf die Byt
 h_{i+1}=\bigl((h_i\mathbin{\mathrm{XOR}} b_i)\cdot1099511628211\bigr)\bmod 2^{64}.
 ```
 
-Der [Galerienachweis](evidence/r2127/README.md) nennt die gewählte Druckquelle jeder Partitur und verzeichnet die SHA-256-Prüfsummen der zugehörigen Dateien. Die musikalische Bedeutung eines Zeichens wird aus der Partitur bestimmt. [FNV-1a](MATHEMATIK.md#quelle-fnv) · [SHA-256](MATHEMATIK.md#quelle-nist)
+Der [Galerienachweis](evidence/r2128/README.md) nennt die gewählte Druckquelle jeder Partitur und verzeichnet die SHA-256-Prüfsummen der zugehörigen Dateien. Die musikalische Bedeutung eines Zeichens wird aus der Partitur bestimmt. [FNV-1a](MATHEMATIK.md#quelle-fnv) · [SHA-256](MATHEMATIK.md#quelle-nist)
 
 ## Herleitung der SchlopfKopfFormel
 
@@ -127,7 +127,7 @@ d(B(P),B(H))\le d(P,H),\qquad
 \min_H\frac{\max(0,d(B(P),B(H))-2\varepsilon)}{s}\ge 0{,}50 .
 ```
 
-Bei geschwungenen Zeichen können sich die Rechtecke überschneiden, obwohl zwischen den gezeichneten Konturen Luft bleibt. In Chopins Einspielung p02, Takt 12, liegt die Sechzehntelpause dadurch näher an den flankierenden Bassnoten. Ihre Kontur lässt den erforderlichen Abstand zu den Nachbarzeichen einschließlich der Hilfslinien. Notenlinien bilden die Führung für die Lage und dürfen die Pause kreuzen. [Notengalerie](examples/README.md#notenbilder) · [Aktuelle Druckquellen und Notennachweise](evidence/r2127/README.md)
+Bei geschwungenen Zeichen können sich die Rechtecke überschneiden, obwohl zwischen den gezeichneten Konturen Luft bleibt. In Chopins Einspielung p02, Takt 12, liegt die Sechzehntelpause dadurch näher an den flankierenden Bassnoten. Ihre Kontur lässt den erforderlichen Abstand zu den Nachbarzeichen einschließlich der Hilfslinien. Notenlinien bilden die Führung für die Lage und dürfen die Pause kreuzen. [Notengalerie](examples/README.md#notenbilder) · [Aktuelle Druckquellen und Notennachweise](evidence/r2128/README.md)
 
 ### Automatische Pausen und zulässige Layoutlagen
 

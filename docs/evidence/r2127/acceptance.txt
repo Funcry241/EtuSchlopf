@@ -1,7 +1,0 @@
-schema=2
-from_version=0.10.1839
-to_version=0.10.1839
-take_revision=2127
-accepted_zip_sha256=be8339cecc1763e4693d0578d79873c61245afd92e2a7e20576d4b820f3e8abb
-prior_rejections=633
-accepted_epoch_millis=1796659034958
