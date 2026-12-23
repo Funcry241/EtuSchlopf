@@ -22,7 +22,7 @@ Schließe die Augen und ertaste am Klavier eine Zweiergruppe schwarzer Tasten. D
 | Sicherheitslücke melden | [Sicherheitsrichtlinie](SECURITY.md) |
 | Umgang miteinander und Moderation | [Verhaltenskodex](CODE_OF_CONDUCT.md) |
 | Bedienhürden und bekannte Grenzen | [Barrierefreiheit](ACCESSIBILITY.md) |
-| Mathematische Verfahren und ihre Wirkung | [Kapitelübersicht](MATHEMATIK.md) · [Native Pausenlage](MATHEMATIK.md#kapitel-6-21) · [Nebenstimmenpausen](MATHEMATIK.md#kapitel-6-20) |
+| Mathematische Verfahren und ihre Wirkung | [Kapitelübersicht](MATHEMATIK.md) · [Eigener Notensatz](MATHEMATIK.md#kapitel-6-22) · [Pausenlage](MATHEMATIK.md#kapitel-6-21) · [Nebenstimmenpausen](MATHEMATIK.md#kapitel-6-20) |
 | Lizenzen und Fremdkomponenten | [Fremdlizenzhinweise](THIRD_PARTY_NOTICES.md) und [Musikquellen](examples/README.md#quellen-und-rechte) |
 
 <a name="fermate"></a>

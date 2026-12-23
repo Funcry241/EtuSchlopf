@@ -1,4 +1,6 @@
-# Mathematik in EtuSchlopf
+# Mathematik in EtuSchlopf · Notenbeispiele
+
+Diese Seite erklärt die Verfahren an der veröffentlichten Galerie. Den eigenen Notensatz des aktuellen Programms beschreibt die [Mathematik-Seite](MATHEMATIK.md#kapitel-6-22).
 
 Die Galerie zeigt zu jeder Partitur das PDF und seine Druckquelle. [Notengalerie](examples/README.md#notenbilder) · [Notennachweis](evidence/r2128/README.md)
 
@@ -24,12 +26,9 @@ Schuberts Seite lässt Platz für Bögen und Dynamikzeichen zwischen den Notenze
 
 ## Druckvergleich im Vollkorpus
 
-Der Vergleich mit der vorherigen Druckfassung belegt 92 zusätzlich
-korrigierte vollständige Balkengruppen in 71 Takten. Die 15
-Master-MusicXML-Fassungen sind bytegleich.
-In zehn Render-MusicXML-Fassungen änderten sich ausschließlich 489
-Halsrichtungen. In den nativen MuseScore-Druckquellen änderten sich drei
-Balkenrichtungen. Die Anfänge aller 57 Seiten und 217 Systeme stimmen überein.
+Die 15 Partituren umfassen 57 Seiten mit 217 Systemen. Der Windows-Lauf und die
+Galerie stimmen in allen 30 MusicXML-Dateien bytegenau und bei 144 dpi in allen
+57 Seiten pixelgenau überein.
 [Halsrichtung und Druckprüfung](MATHEMATIK.md#kapitel-6-19) · [Windows-Prüfnachweis](evidence/r2128/README.md)
 
 ## Vom Anschlag zur geschriebenen Dauer
@@ -209,10 +208,10 @@ p(l)=l^2+8\max(l-3,0)
 Beim gemeinsamen Plan für Schlüssel und Oktavzeichen werden die Kriterien in dieser Reihenfolge verglichen.
 
 ```math
-(h_8,h_7,h_6,h_5,h_4,k_o,u_k,k_s,g_b,c_h,h_3,h_2,h_1).
+(h_8,h_7,h_6,h_5,h_4,\ k_o,u_k,k_s,g_b,\ 4c_h+h_3,\ c_h,h_3,h_2,h_1).
 ```
 
-$h_j$ zählt Köpfe mit $j$ Hilfslinien, $h_8$ bündelt acht und mehr. Danach berücksichtigen $k_o$ einen gleichzeitigen Schlüssel- und Oktavwechsel, $u_k$ ungewöhnliche Schlüssel-Oktav-Kombinationen, $k_s$ Abschnitte kürzer als ein Takt und $g_b$ Grenzen innerhalb gebundener Gruppen. $c_h$ zählt wirksame Registerzeichenwechsel. Für eine diatonische Tonposition $d$ und eine Verschiebung um $q$ Oktaven steht der Kopf an der geschriebenen Position $d-7q$.
+$h_j$ zählt Köpfe mit $j$ Hilfslinien, $h_8$ bündelt acht und mehr. Danach berücksichtigen $k_o$ einen gleichzeitigen Schlüssel- und Oktavwechsel, $u_k$ ungewöhnliche Schlüssel-Oktav-Kombinationen, $k_s$ Abschnitte kürzer als ein Takt und $g_b$ Grenzen innerhalb gebundener Gruppen. $c_h$ zählt wirksame Registerzeichenwechsel. Ein Wechsel wiegt so viel wie vier Köpfe mit drei Hilfslinien. Für eine diatonische Tonposition $d$ und eine Verschiebung um $q$ Oktaven steht der Kopf an der geschriebenen Position $d-7q$.
 
 Ein zulässiger Plan darf die Hilfslinienzahl eines Kopfes $n$ gegenüber der Ausgangslage $L_0(n)$ ab vier Hilfslinien weder neu erreichen noch weiter erhöhen.
 
@@ -275,7 +274,7 @@ x^\star\in\underset{x\in\mathcal F}{\operatorname{argmin}_{\mathrm{lex}}}
  \bigl(N_{\mathrm{Seiten}}(x),D(x),U(x)\bigr).
 ```
 
-Die Seitenzahl entscheidet erst unter den zulässigen Plänen. Die vollständige gemeinsame Optimierung ist ein Entwurf. Die bestehende Seiten- und Systemplanung kann konkrete zulässige Umbrüche bewerten. Schuberts gedruckte Seite zeigt eine solche Aufteilung. [Seitensatz am Beispiel Schubert](#schuberts-seitensatz)
+Die Seitenzahl entscheidet erst unter den zulässigen Plänen. Seitenzahl und Dehnung optimiert der eigene Notensatz, die Ausgewogenheit ist ein Entwurf. [Stand der Umsetzung](MATHEMATIK.md#kapitel-2-2) Schuberts gedruckte Seite zeigt eine solche Aufteilung. [Seitensatz am Beispiel Schubert](#schuberts-seitensatz)
 
 ### Symbolische Spielformel für Hand und Finger
 
