@@ -1,6 +1,6 @@
 # Mathematik in EtuSchlopf · Technische Vertiefung
 
-Wie erkennt man einen sinnvollen Schlüsselwechsel? Wann darf eine Pause näher an die Noten ihrer Stimme rücken? Die Formeln auf dieser Seite beziehen sich auf die Zeichen, die im Notenbild zu sehen sind. Die [Mathematik-Seite](MATHEMATIK.md) erklärt die musikalischen Grundlagen.
+Wie erkennt man einen sinnvollen Schlüsselwechsel? Wann darf eine Pause näher an die Noten ihrer Stimme rücken? Die Formeln auf dieser Seite beziehen sich auf die Zeichen, die im Notenbild zu sehen sind. Die [Mathematik-Seite](MATHEMATIK.md) erklärt die musikalischen Grundlagen. Mit ◆ gekennzeichnete Abschnitte gehören zum aktuellen Programm, ihr Quellcode ist noch nicht in diesem Repository enthalten.
 
 ## Verfahren im Quellcode
 
@@ -114,7 +114,39 @@ Bei einer Überdeckung ist der Abstand der gezeichneten Flächen bereits null. I
 \land\bigl(\forall q\in Q\setminus\widehat P:\ \mathrm{Ausschluss\ belegt}(q)\bigr).
 ```
 
+## Herleitungen zum eigenen Notensatz ◆
+
+<a name="pareto-umbruch"></a>
+
+### Warum wenige Zwischenstände für den besten Umbruch genügen
+
+Ein Zwischenstand an einer Taktgrenze ist $(p,h,c)$ mit Seitennummer, belegter Höhe auf dieser Seite und bisherigen Kosten. Für zwei Stände an derselben Grenze gelte
+
+```math
+p\le p',\qquad h\le h',\qquad c\le c'.
+```
+
+Jede Folge weiterer Systeme, die ab dem zweiten Stand auf die Seiten passt, passt auch ab dem ersten. Auf der laufenden Seite ist mindestens so viel Platz, alle folgenden Seiten beginnen gleich. Seitenzahl und Kosten am Ende sind höchstens so groß wie beim zweiten Stand. Der zweite kann also entfallen, ohne dass die beste Lösung verloren geht. Übrig bleibt je Taktgrenze eine Pareto-Front. Haben Seiten verschieden hohe Kopfzeilen, vergleicht das Programm nur Stände mit gleicher Seitennummer. [Umbruch](MATHEMATIK.md#kapitel-6-13)
+
+<a name="balkenachse"></a>
+
+### Warum ein Durchgang die nächste freie Balkenachse findet
+
+Die Sperrintervalle $(u_1,v_1),\dots,(u_n,v_n)$ sind nach $u_i$ geordnet. Die Achse beginnt bei $a_0$ und springt auf $v_i$, wenn $u_i\lt a\lt v_i$. Springt sie, kann ihr früherer Platz und alles bis $v_i$ nicht frei sein. Sie überspringt daher keine freie Lage. Für jedes frühere Intervall $j\lt i$ gilt nach dem Sprung $a=v_i\gt u_i\ge u_j$. Vor dem Sprung lag $a$ ebenfalls über $u_j$ und zugleich außerhalb von $(u_j,v_j)$, also bei mindestens $v_j$. Kein früheres Intervall wird erneut getroffen. Am Ende ist $a$ die kleinste freie Lage ab $a_0$. [Balkenachse](MATHEMATIK.md#kapitel-6-24)
+
+### Warum die Zwischenlage einer Zeile zulässig bleibt
+
+Erfüllen $x^{\delta}$ und $x^{\omega}$ dieselbe Bedingung $x_k-x_j\ge d_{jk}$, dann gilt für $0\le\lambda\le1$
+
+```math
+(1-\lambda)(x^{\delta}_k-x^{\delta}_j)+\lambda(x^{\omega}_k-x^{\omega}_j)\ge(1-\lambda)d_{jk}+\lambda d_{jk}=d_{jk}.
+```
+
+Rundungen beim Rechnen mit Gleitkommazahlen gleicht das Programm danach nach außen aus. [Waagerechte Abstände](MATHEMATIK.md#kapitel-6-22)
+
 ## Geometrische Vorarbeiten zur Pausenlage
+
+Die folgenden Messungen beziehen sich auf den veröffentlichten Quellstand und seine Galerie. Die Pausenlage des eigenen Notensatzes steht in [Kapitel 6.21](MATHEMATIK.md#kapitel-6-21).
 
 Für eine kurze Basspause seien $y_-$ und $y_+$ die Höhen der benachbarten Notenköpfe. Gehören beide Töne zur selben Stimme, schließen unmittelbar an die Pause an und liegen innerhalb der Rundungstoleranz auf gleicher Höhe, gilt für die Zielhöhe $y_*=(y_-+y_+)/2$. Unter den zulässigen Lagen erhält diejenige mit dem kleinsten Abstand zu $y_*$ Vorrang. Bei gleicher Entfernung zählt die kleinere Verschiebung von der Ausgangslage.
 
