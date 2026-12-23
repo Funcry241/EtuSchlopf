@@ -33,7 +33,7 @@ der Wechsel der Downloadlinks sind eigene Schritte.
 
 ## Startbeispiel
 
-Das Startpaket enthält MIDI und WAV aus dem bisherigen öffentlichen
+Das Startpaket enthält MIDI und WAV aus dem öffentlichen
 Beispiel und ein PDF, das die geprüfte EXE erzeugt hat.
 [Skript für das Startbeispiel](start-example.ps1)
 
