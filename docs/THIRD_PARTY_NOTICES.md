@@ -69,10 +69,10 @@ Quellen:
 - [W3C FSA](https://www.w3.org/community/about/agreements/final/)
 - [W3C Software and Document License 2015](https://www.w3.org/copyright/software-license-2015/)
 
-## PDF-Diagnose: pypdfium2 und PDFium
+## PDF-Prüfung: pypdfium2, PDFium und PyMuPDF
 
-Die separaten Python-Diagnosewerkzeuge verwenden `pypdfium2 5.14.0` anstelle
-von PyMuPDF. pypdfium2: Copyright 2026 geisserml <geisserml@gmail.com>,
+Der Exportvergleich unter `tools/assistant_diagnostics` verwendet
+`pypdfium2 5.14.0`. pypdfium2: Copyright 2026 geisserml <geisserml@gmail.com>,
 Apache-2.0 **oder** BSD-3-Clause. Seine Dokumentation und Beispiele stehen unter
 CC-BY-4.0. PDFium und die im jeweiligen Binärbuild enthaltenen Fremdkomponenten
 besitzen zusätzliche Lizenzen.
@@ -88,8 +88,15 @@ enthaltenen Hinweise bei.
 
 - [Upstream-Lizenzinformationen](https://pypdfium2-team.github.io/pypdfium2/readme.html#licensing)
 
-Für die früheren Diagnoseversionen mit PyMuPDF galten zusätzlich dessen
-AGPL- oder kommerzielle Bedingungen. Diese Fassungen stehen im Git-Verlauf.
+Die Prüfskripte des Windows-Pakets unter `.github/distribution` verwenden
+`PyMuPDF 1.26.6`. Die Satzprüfung `engraving_check` und `shadow_stem_group.py`
+unter `tools/assistant_diagnostics` verwenden ebenfalls PyMuPDF. PyMuPDF steht
+unter der AGPL-3.0 oder einer kommerziellen Lizenz von Artifex. Es wird für
+diese Prüfungen separat installiert und gehört weder zum Repository noch zum
+Windows-Download. [Lizenzangaben von PyMuPDF](https://pymupdf.readthedocs.io/en/latest/about.html#license-and-copyright)
+
+Einzelne Werkzeuge nutzen außerdem die separat installierten Pakete
+`fontTools` (MIT) und `pypdf` (BSD-3-Clause).
 
 ## Basic Pitch
 
