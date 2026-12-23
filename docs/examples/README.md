@@ -44,9 +44,9 @@ Ich habe diese Etüden nach Gehör komponiert und Ton für Ton eingegeben. In de
 
 ## Quellen und Rechte
 
-### Wolfgang Mair · Zehn Etüden
+### Funcry241 · Zehn Etüden
 
-© 2026 Wolfgang Mair. Alle Rechte an den Kompositionen, Notenbildern,
+© 2026 Funcry241. Alle Rechte an den Kompositionen, Notenbildern,
 Druckquellen und Aufnahmen der Etüden Nr. 1 bis 10 sind vorbehalten.
 
 ### Bach · Fuge c-Moll BWV 847
