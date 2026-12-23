@@ -11,13 +11,13 @@ der Notengalerie.
 [Notenbilder](examples/README.md#notenbilder) · [Druckvergleich im Vollkorpus](MATHEMATIK-VOLLKORPUS.md#druckvergleich-im-vollkorpus) ·
 [Windows-Prüfnachweis](evidence/r2128/README.md)
 
-## Vollkorpus-Gegenprobe ohne WAV
+## Gegenprobe ohne WAV
 
-Unter Windows lief r2115 für alle 15 Stücke auch mit **MIDI ohne WAV**.
-Im Vergleich zum Windows-Lauf mit WAV sind alle 15 Master- und 15
-Render-MusicXML bytegleich. Alle 58 PDF-Seiten sind bei 144 dpi pixelgleich.
-Die Galerie r2115 verwendet die PDFs aus diesem Windows-Lauf mit WAV.
-[Prüfumfang und Herkunft](https://github.com/Funcry241/EtuSchlopf/blob/a2d04f2ea8bb608a8161f8d2b694e5cf13ef2867/docs/evidence/r2115/README.md#gegenprobe-ohne-wav)
+Die Windows-EXE **r2128** ist für Chopin p01, Chopin p02 und Mozart p01 mit
+**MIDI ohne WAV** und mit MIDI und WAV geprüft. In beiden Eingabearten stimmen
+die Master- und Render-MusicXML mit dem angenommenen Vollkorpuslauf überein.
+Bei Chopin p02 stimmt auch das Druckbild bei 144 dpi pixelgenau.
+[Prüfnachweis zur Windows-EXE](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2128-windows-preview/Windows-Pruefnachweis-r2128.json)
 
 ## Portabler Windows-Download
 
