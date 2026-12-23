@@ -44,6 +44,11 @@ Ich habe diese Etüden nach Gehör komponiert und Ton für Ton eingegeben. In de
 
 ## Quellen und Rechte
 
+### Wolfgang Mair · Zehn Etüden
+
+© 2026 Wolfgang Mair. Alle Rechte an den Kompositionen, Notenbildern,
+Druckquellen und Aufnahmen der Etüden Nr. 1 bis 10 sind vorbehalten.
+
 ### Bach · Fuge c-Moll BWV 847
 
 - **Aufnahme.** Kimiko Ishizaka, *Open Well-Tempered Clavier* (2015), Fuge Nr. 2, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Für das Referenzpaket wurde die FLAC-Aufnahme in Stereo-WAV mit 44,1 kHz und 24 Bit umgewandelt. [Veröffentlichung des Projekts](https://welltemperedclavier.org/kimiko-ishizaka-releases-open-well-tempered-clavier.html) · [Originalaufnahme](https://commons.wikimedia.org/wiki/File:Kimiko_Ishizaka_-_Bach-_Well-Tempered_Clavier,_Book_1_-_04_Fugue_No._2_in_C_minor,_BWV_847.flac).
