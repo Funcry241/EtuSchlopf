@@ -10,7 +10,7 @@ def invoke(exe,wd,args,fail=False):
     env=os.environ.copy()
     for k in list(env):
         if k.upper().startswith(('ETUSCHLOPF','MUSESCORE','ETU_')): del env[k]
-    env['PATH']=str(Path(env['SystemRoot'])/'System32') if os.name=='nt' else '/nonexistent'
+    env['PATH']=str(Path(os.environ['SYSTEMROOT'])/'System32') if os.name=='nt' else '/nonexistent'
     env['TMP']=env['TEMP']=env['TMPDIR']=str(wd)
     r=subprocess.run([exe,*args],cwd=wd,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=1200)
     log=r.stdout.decode('utf-8','replace')
@@ -40,7 +40,10 @@ def corpus(exe,directory,jobs=1):
     cases=json.loads((HERE/'reference.json').read_text(encoding='utf8'))
     need(len({c['name'] for c in cases})==len(cases)==16 and sum(c['pages'] for c in cases)==86,'Unvollständige Referenz')
     with ThreadPoolExecutor(max_workers=jobs) as pool:
-        return list(pool.map(lambda c:test(exe,directory,c),cases))
+        checks=[pool.submit(test,exe,directory,c) for c in cases]
+        for case,check in zip(cases,checks):
+            if check.exception(): print(case['name'], str(check.exception())[-1100:],flush=True)
+        return [check.result() for check in checks]
 
 def smoke(exe):
     with tempfile.TemporaryDirectory() as d:

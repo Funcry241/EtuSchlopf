@@ -13,10 +13,10 @@ with tempfile.TemporaryDirectory() as d:
             (inputs/name).write_bytes(archive.read(name))
             need(sha(inputs/name)==case['mid'],name)
     (tmp/'proben.zip').unlink()
-    smoke(exe)
     results=corpus(exe,inputs,2)
+    smoke(exe)
 need(sha(exe)==original,'EXE geändert')
-report=dict(revision='r2272',commit=os.environ['GITHUB_SHA'],sha256=original,results=results,pages=86)
+report=dict(revision='r2272',commit=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip(),sha256=original,results=results,pages=86)
 (out/'Pruefung.json').write_text(json.dumps(report,indent=2,ensure_ascii=False),encoding='utf8')
 with ZipFile(out/'Lizenzen.zip','x',ZIP_DEFLATED) as z,ZipFile(tmp/'build/runtime.zip') as src:
     for n in src.namelist():
