@@ -14,7 +14,7 @@ with tempfile.TemporaryDirectory() as d:
             need(sha(inputs/name)==case['mid'],name)
     (tmp/'proben.zip').unlink()
     results=corpus(exe,inputs,2)
-    smoke(exe)
+    smoke(exe,inputs)
 need(sha(exe)==original,'EXE geändert')
 report=dict(revision='r2272',commit=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip(),sha256=original,results=results,pages=86)
 (out/'Pruefung.json').write_text(json.dumps(report,indent=2,ensure_ascii=False),encoding='utf8')

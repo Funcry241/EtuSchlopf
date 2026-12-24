@@ -45,7 +45,7 @@ def corpus(exe,directory,jobs=1):
             if check.exception(): print(case['name'], str(check.exception())[-1100:],flush=True)
         return [check.result() for check in checks]
 
-def smoke(exe):
+def smoke(exe,inputs):
     with tempfile.TemporaryDirectory() as d:
         wd=Path(d).resolve()
         version=invoke(exe,wd,['--version'])
@@ -57,7 +57,7 @@ def smoke(exe):
         folder=wd/'Mein Test ü'
         folder.mkdir()
         src=folder/'Übung Nr. 1.midi'
-        shutil.copyfile(HERE/'Proben/Chopin_op10_no3_p01.mid',src)
+        shutil.copyfile(inputs/'Chopin_op10_no3_p01.mid',src)
         original=sha(src)
         invoke(exe,wd,[src,'--no-pdf'])
         base=folder/'EtuSchlopf-Ergebnisse'
