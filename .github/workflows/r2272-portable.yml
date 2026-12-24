@@ -1,14 +1,14 @@
 name: r2272 portable Windows x64
 on:
-  push:
-    branches: [satzmaus/windows-r2272]
+  pull_request:
+    branches: [main]
     paths: ['.github/workflows/r2272-portable.yml', 'portable/**']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   portable:
-    if: github.ref == 'refs/heads/satzmaus/windows-r2272'
+    if: github.ref == 'refs/heads/satzmaus/windows-r2272' || (github.head_ref == 'satzmaus/windows-r2272' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: windows-2025
     timeout-minutes: 65
     env:
@@ -19,6 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - name: Create temporary public key for the private MIDI inputs
         id: key
