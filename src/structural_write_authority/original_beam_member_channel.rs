@@ -5,6 +5,9 @@ use super::*;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
+#[path = "original_beam_paired_end.rs"]
+mod paired_end;
+
 type Identity = (usize, usize, usize);
 
 struct RolePair {
@@ -136,7 +139,9 @@ impl FrozenSerializationVoiceChannelPlan {
         let reuse = &cross_role_channel_sharing::ProjectionReuse::new(canonical, original)
             .with_source_voice_gaps(before);
         let mut proposed = BTreeMap::new();
+        let mut anchored = Vec::new();
         let mut incompatible_proposals = false;
+        let mut refused_groups = Vec::new();
         for group in canonical.allocation_original_beam_groups() {
             let sources = group.allocation_sources();
             let Some(targets) = sources
@@ -179,6 +184,19 @@ impl FrozenSerializationVoiceChannelPlan {
                 out,
                 "OriginalBeamMemberComponent: sources={sources:?}; admissible_channels={admitted:?}; authority=none"
             );
+            if admitted.is_empty() {
+                refused_groups.push(sources);
+                continue;
+            }
+            if admitted.len() > 1 {
+                let anchor = self.primary_member_anchor(before, &sources, &admitted);
+                let _ = writeln!(out,
+                    "OriginalBeamAnchor: sources={sources:?}; admissible={admitted:?}; primary={anchor:?}; authority=none");
+                if let Some(channel) = anchor {
+                    anchored.push((sources, channel));
+                }
+                continue;
+            }
             if let [channel] = admitted.as_slice() {
                 for &source in &sources {
                     if proposed
@@ -204,41 +222,256 @@ impl FrozenSerializationVoiceChannelPlan {
             out,
             "OriginalBeamCountervoiceExchange: witnesses={countervoices:?}; authority=none"
         );
-        if incompatible_proposals || proposed.is_empty() {
-            let reason = if incompatible_proposals {
-                "incompatible_component_destinations"
-            } else {
-                "no_unique_member_destination"
-            };
-            let _ = writeln!(
-                out,
-                "OriginalBeamMemberBatch: result=retained_reference; reason={reason}; authority=none"
-            );
+        // Observe in the unchanged-reference case only. Never return this trial.
+        if proposed.is_empty() && !incompatible_proposals && refused_groups.len() > 1
+            && let Some(written) = canonical.written_projection.as_ref()
+        {
+            let mut rows = BTreeMap::<_, Vec<_>>::new();
+            for row in written.occurrences.iter() {
+                rows.entry(row.source_event_id).or_default().push(row);
+            }
+            let groups = refused_groups.iter().filter_map(|group| {
+                group.iter().map(|&source| {
+                    let [row] = rows.get(&source)?.as_slice() else { return None };
+                    if row.is_grace || !row.has_pitched_chord_anchor { return None; }
+                    Some(paired_end::Member {
+                        source, measure: row.measure, staff: row.staff, onset: row.onset, end: row.end,
+                        pitch: row.pitch_midi, channel: self.channel_for_source(source)?,
+                    })
+                }).collect::<Option<Vec<_>>>()
+            }).collect();
+            let pairs = paired_end::candidates(groups);
+            if !pairs.is_empty() {
+                let allocation = pairs.iter().flat_map(|pair| pair.iter().map(|(&s, &c)| (s, c))).collect();
+                let mut details = String::new();
+                let result = self.checked_original_component_channel_assignment(
+                    canonical, attacks, original, before, allocation, reuse,
+                ).and_then(|(_, mut trial)| {
+                    trial.bind_source_voice_gaps(gaps.to_vec());
+                    if trial.source_voice_gaps.len() != gaps.len() {
+                        return Err(io::Error::other("paired_end_gap_binding_lost"));
+                    }
+                    verify_master_retention(&mut details, canonical, original, before, &trial)
+                });
+                let _ = writeln!(out,
+                    "OriginalBeamPairedEndTrial: pairs={pairs:?} result={result:?} detail={details:?} authority=none");
+            }
+        }
+        let established = (|| {
+            if incompatible_proposals || proposed.is_empty() {
+                let reason = if incompatible_proposals {
+                    "incompatible_component_destinations"
+                } else {
+                    "no_unique_member_destination"
+                };
+                let _ = writeln!(
+                    out,
+                    "OriginalBeamMemberBatch: result=retained_reference; reason={reason}; authority=none"
+                );
+                return None;
+            }
+            let result = self
+                .checked_original_component_allocation(
+                    canonical, attacks, original, before, (proposed, countervoices, false), reuse,
+                )
+                .and_then(|(channels, mut voices)| {
+                    voices.bind_source_voice_gaps(gaps.to_vec());
+                    verify_master_retention(out, canonical, original, before, &voices)?;
+                    Ok((channels, voices))
+                });
+            match result {
+                Ok(pair) => {
+                    let _ = writeln!(
+                        out,
+                        "OriginalBeamMemberBatch: result=admitted_for_master; authority=existing_component_owner"
+                    );
+                    Some(pair)
+                }
+                Err(error) => {
+                    let _ = writeln!(
+                        out,
+                        "OriginalBeamMemberBatch: result=retained_reference; reason={error}; authority=none"
+                    );
+                    None
+                }
+            }
+        })();
+        if anchored.is_empty() {
+            return established;
+        }
+        // Both candidate partitions are verified here, before the first writer.
+        // Never sacrifice the already established master edges for an anchor.
+        let (channels, reference) = established.as_ref()
+            .map_or((self, before), |(channels, voices)| (channels, voices));
+        let attempt = (|| -> io::Result<_> {
+            let mut allocation = BTreeMap::new();
+            for (members, channel) in &anchored {
+                for &source in members {
+                    if channels.channel_for_source(source) != self.channel_for_source(source)
+                        || channels.role_for_source(source) != self.role_for_source(source)
+                        || allocation.insert(source, *channel).is_some()
+                    {
+                        return Err(io::Error::other("anchor_component_overlap"));
+                    }
+                }
+            }
+            let proof = cross_role_channel_sharing::ProjectionReuse::new(canonical, original)
+                .with_source_voice_gaps(reference);
+            let (next, mut voices) = channels.checked_original_component_allocation(
+                canonical, attacks, original, reference,
+                (allocation, BTreeSet::new(), true), &proof,
+            )?;
+            voices.bind_source_voice_gaps(gaps.to_vec());
+            if voices.source_voice_gaps != reference.source_voice_gaps
+                || voices.source_to_role != reference.source_to_role
+                || !voices.has_canonical_role_allocation()
+            {
+                return Err(io::Error::other("anchor_role_or_gap_binding_changed"));
+            }
+            let gained = verify_master_retention(out, canonical, original, reference, &voices)?;
+            // A gain elsewhere on the page must never qualify a component.
+            let edges = primary_edges(canonical, original).map_err(io::Error::other)?;
+            for (members, target) in &anchored {
+                let mut expected = BTreeSet::new();
+                for edge in &edges {
+                    let left = members.contains(&edge.left.source);
+                    let right = members.contains(&edge.right.source);
+                    if left != right {
+                        return Err(io::Error::other("anchor_incomplete_original_component"));
+                    }
+                    if left && reference.label_for_source(edge.left.source)
+                        != reference.label_for_source(edge.right.source)
+                    {
+                        expected.insert((edge.left.fragment, edge.right.fragment));
+                    }
+                }
+                if !qualifies_component(&expected, &gained)
+                    || members.iter().any(|source| next.channel_for_source(*source) != Some(*target))
+                {
+                    return Err(io::Error::other("anchor_missing_own_master_edge"));
+                }
+                let _ = writeln!(out,
+                    "OriginalBeamAnchorReadback: sources={members:?}; target={target}; edges={expected:?}; authority=none");
+            }
+            let _ = writeln!(out,
+                "OriginalBeamAnchorProof: components={}; gained={gained:?}; roles=unchanged; gaps=unchanged; authority=existing_component_owner", anchored.len());
+            Ok((next, voices))
+        })();
+        match attempt {
+            Ok(pair) => Some(pair),
+            Err(error) => {
+                let _ = writeln!(out,
+                    "OriginalBeamAnchorProof: retained_reference; reason={error}; authority=none");
+                established
+            }
+        }
+    }
+
+    fn primary_member_anchor(
+        &self,
+        voices: &FrozenSerializedVoicePlan,
+        sources: &BTreeSet<usize>,
+        admitted: &[usize],
+    ) -> Option<usize> {
+        if !self.authority_bound || !voices.is_bound() || !voices.has_canonical_role_allocation()
+            || self.source_to_channel != voices.source_to_channel
+            || self.source_to_role != voices.source_to_role
+            || self.channel_to_role != voices.channel_to_role
+        {
             return None;
         }
-        let result = self
-            .checked_original_component_allocation(
-                canonical, attacks, original, before, (proposed, countervoices), reuse,
-            )
-            .and_then(|(channels, mut voices)| {
-                voices.bind_source_voice_gaps(gaps.to_vec());
-                verify_master_retention(out, canonical, original, before, &voices)?;
-                Ok((channels, voices))
-            });
-        match result {
-            Ok(pair) => {
-                let _ = writeln!(
-                    out,
-                    "OriginalBeamMemberBatch: result=admitted_for_master; authority=existing_component_owner"
-                );
-                Some(pair)
+        let members = sources.iter().map(|&id| {
+            let channel = self.channel_for_source(id)?;
+            Some((channel, self.role_for_source(id)?, *self.channel_to_role.get(&channel)?))
+        }).collect::<Option<Vec<_>>>()?;
+        primary_anchor(&members, admitted)
+    }
+}
+
+// Same congruent primary anchor as the original beam owner. Multiple primary
+// channels, crossed roles and auxiliary resources provide no unique witness.
+fn primary_anchor(
+    members: &[(usize, SerializedVoicePresentationRole, SerializedVoicePresentationRole)],
+    admitted: &[usize],
+) -> Option<usize> {
+    use SerializedVoicePresentationRole::*;
+    let mut staff = None;
+    let mut primary = BTreeSet::new();
+    let mut secondary = false;
+    for &(channel, source, role) in members {
+        if source != role {
+            return None;
+        }
+        let upper = match role {
+            UpperPrimary | UpperSecondary => true,
+            LowerPrimary | LowerSecondary => false,
+            UpperAuxiliary | LowerAuxiliary => return None,
+        };
+        if staff.replace(upper).is_some_and(|prior| prior != upper) {
+            return None;
+        }
+        if matches!(role, UpperPrimary | LowerPrimary) {
+            primary.insert(channel);
+        } else {
+            secondary = true;
+        }
+    }
+    let anchor = unique(primary.into_iter())?;
+    (secondary && admitted.contains(&anchor)).then_some(anchor)
+}
+
+fn qualifies_component(expected: &BTreeSet<(usize, usize)>, gained: &[(usize, usize)]) -> bool {
+    !expected.is_empty() && expected.iter().all(|edge| gained.contains(edge))
+}
+
+#[cfg(test)]
+mod anchor_tests {
+    use super::{SerializedVoicePresentationRole::*, primary_anchor, qualifies_component, BTreeSet};
+
+    #[test]
+    fn gains_must_cover_every_split_in_this_original_component() {
+        let edges = BTreeSet::from([(8, 11), (11, 12)]);
+        assert!(!qualifies_component(&BTreeSet::new(), &[(5, 6)]));
+        assert!(!qualifies_component(&edges, &[(5, 6), (8, 11)]));
+        assert!(!qualifies_component(&edges, &[(11, 8), (11, 12)]));
+        assert!(qualifies_component(&edges, &[(11, 12), (5, 6), (8, 11)]));
+    }
+
+    #[test]
+    fn primary_is_a_role_and_does_not_depend_on_channel_numbers_or_order() {
+        for (main, side) in [(UpperPrimary, UpperSecondary), (LowerPrimary, LowerSecondary)] {
+            for (a, b) in [(4, 9), (101, 2)] {
+                let mut members = [(a, main, main), (b, side, side), (a, main, main)];
+                for _ in 0..members.len() {
+                    members.rotate_left(1);
+                    assert_eq!(primary_anchor(&members, &[b, a]), Some(a));
+                    assert_eq!(primary_anchor(&members, &[b]), None);
+                }
             }
-            Err(error) => {
-                let _ = writeln!(
-                    out,
-                    "OriginalBeamMemberBatch: result=retained_reference; reason={error}; authority=none"
-                );
-                None
+        }
+    }
+
+    #[test]
+    fn no_preference_from_unrelated_or_ambiguous_roles() {
+        let p = (5, UpperPrimary, UpperPrimary);
+        let s = (7, UpperSecondary, UpperSecondary);
+        for third in [(8, UpperPrimary, UpperPrimary), (8, LowerSecondary, LowerSecondary),
+            (8, UpperAuxiliary, UpperAuxiliary), (8, UpperPrimary, UpperSecondary)] {
+            assert_eq!(primary_anchor(&[p, s, third], &[5, 7, 8]), None);
+        }
+        for members in [vec![], vec![s], vec![s, s], vec![p, p]] {
+            assert_eq!(primary_anchor(&members, &[5, 7]), None);
+        }
+    }
+
+    #[test]
+    fn duplicating_an_independent_component_does_not_change_its_choice() {
+        for count in [1, 2, 5] {
+            for i in 0..count {
+                let a = 2 * i;
+                let b = a + 1;
+                let group = [(a, LowerSecondary, LowerSecondary), (b, LowerPrimary, LowerPrimary)];
+                assert_eq!(primary_anchor(&group, &[a,b]), Some(b));
             }
         }
     }
@@ -424,7 +657,7 @@ pub(super) fn selected_master_edge_states(
         .map_err(io::Error::other)
 }
 
-fn verify_master_retention(
+pub(super) fn verify_master_retention(
     out: &mut String,
     canonical: &CanonicalFinalChordStructuralPlan,
     original: &ActualSourceBeamBindingObservation,

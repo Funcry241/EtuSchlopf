@@ -365,14 +365,12 @@ pub use thirty_surface_productive_authority::{
     replace_or_insert_note_tag_authorized,
     restify_atomic_move_note_authorized,
     restify_rhythm_ledger_note_authorized,
-    set_pitched_note_duration_type_add_staccato_authorized,
     set_rest_note_duration_type_authorized,
     sync_arrangement_note_type_and_dots_authorized,
     sync_atomic_move_note_type_and_dots_authorized,
     write_missing_rest_trial_xml_authorized,
 };
 pub use scanner_truth_closure::{
-    write_external_notation_feedback_audit_candidate_authorized,
     write_behind_bars_rest_tie_audit_candidate_authorized,
 };
 pub use rest_voice_family_authority::{
@@ -383,7 +381,6 @@ pub use rest_voice_family_authority::{
     apply_pianistic_rest_consolidation_authorized,
     apply_rest_only_staff_readability_authorized,
     apply_secondary_reanchored_rest_visibility_authorized,
-    apply_single_rest_consolidation_authorized,
     apply_strict_staff_gap_materialization_authorized,
     write_fragmented_rest_chain_trial_authorized,
     write_hidden_rest_forward_collapse_trial_authorized,
@@ -391,20 +388,16 @@ pub use rest_voice_family_authority::{
     write_pianistic_rest_repair_trial_authorized,
     write_pruned_pdf_render_trial_authorized,
     write_secondary_reanchored_rest_trial_authorized,
-    write_strict_staff_release_trial_authorized,
     write_strict_visible_rest_arithmetic_trial_authorized,
 };
 pub use strict_staff_visible_lane_authority::{
     write_cross_staff_hand_role_trial_authorized,
-    apply_backup_anchor_rewrite_authorized,
     apply_duplicate_same_pitch_suppression_authorized,
     apply_empty_voice_rest_suppression_authorized,
-    apply_hidden_rest_visibility_rewrite_authorized,
     apply_lower_visible_rest_suppression_authorized,
     apply_rest_beat_materialization_authorized,
     apply_upper_duplicate_rest_suppression_authorized,
     apply_upper_initial_rest_coalescing_authorized,
-    insert_missing_staff_edge_rest_authorized,
 };
 pub use staff_voice_atomic_authority::{
     apply_atomic_restification_batch_authorized,
@@ -413,13 +406,10 @@ pub use staff_voice_atomic_authority::{
 pub use render_measure_articulation_authority::{
 
     apply_bound_missing_rest_batch_authorized,
-    apply_bound_staccato_persistence_batch_authorized,
-    StaccatoPersistenceOccurrenceReceipt,
     replace_bound_clef_measure_authorized,
     replace_bound_octave_measure_authorized,
 };
 pub use verified_render_candidate_sink_authority::{
-    write_single_staccato_candidate_authorized,
     write_visual_cleanup_candidate_authorized,
 };
 pub(crate) use verified_render_candidate_sink_authority::{
@@ -507,7 +497,6 @@ pub(crate) use serialization_plan::{
     project_final_chord_encoding_plan_with_provenance,
     project_canonical_final_chord_render_occurrence_continuation_with_receipts,
     advance_canonical_final_chord_render_occurrence_after_final_notation_checkpoint,
-    advance_final_chord_render_occurrence_through_staccato_persistence,
     advance_final_pdf_source_occurrence_after_cursor_commit,
     transport_final_pdf_source_occurrence_continuation_through_final_notation_bundle,
     transport_final_pdf_source_occurrence_continuation_through_horizontal_layout,
@@ -883,8 +872,11 @@ direction_relocation_receipt) {
 }
 
 // Private owner capability values for the accepted r1226 closed fixtures.
+#[cfg(test)]
 pub(crate) struct VisibleLane41RenderExactMint { _private: () }
+#[cfg(test)]
 const VISIBLE_LANE_41_RENDER_EXACT_MINT: VisibleLane41RenderExactMint = VisibleLane41RenderExactMint { _private: () };
+#[cfg(test)]
 use VISIBLE_LANE_41_RENDER_EXACT_MINT as VisibleLane41RenderExactMint;
 pub(crate) struct VisibleLane42RenderExactMint { _private: () }
 const VISIBLE_LANE_42_RENDER_EXACT_MINT: VisibleLane42RenderExactMint = VisibleLane42RenderExactMint { _private: () };
@@ -892,8 +884,11 @@ use VISIBLE_LANE_42_RENDER_EXACT_MINT as VisibleLane42RenderExactMint;
 pub(crate) struct VisibleLane43RenderExactMint { _private: () }
 const VISIBLE_LANE_43_RENDER_EXACT_MINT: VisibleLane43RenderExactMint = VisibleLane43RenderExactMint { _private: () };
 use VISIBLE_LANE_43_RENDER_EXACT_MINT as VisibleLane43RenderExactMint;
+#[cfg(test)]
 pub(crate) struct VisibleLane44RenderExactMint { _private: () }
+#[cfg(test)]
 const VISIBLE_LANE_44_RENDER_EXACT_MINT: VisibleLane44RenderExactMint = VisibleLane44RenderExactMint { _private: () };
+#[cfg(test)]
 use VISIBLE_LANE_44_RENDER_EXACT_MINT as VisibleLane44RenderExactMint;
 pub(crate) struct VisibleLane45RenderExactMint { _private: () }
 const VISIBLE_LANE_45_RENDER_EXACT_MINT: VisibleLane45RenderExactMint = VisibleLane45RenderExactMint { _private: () };
@@ -926,8 +921,10 @@ pub(crate) use rest_voice_family_authority::RenderRow33ExactMint;
 pub(crate) use rest_voice_family_authority::RenderRow34ExactMint;
 pub(crate) use rest_voice_family_authority::RenderRow35ExactMint;
 pub(crate) use rest_voice_family_authority::RenderRow36ExactMint;
+#[cfg(test)]
 pub(crate) use rest_voice_family_authority::RenderRow37ExactMint;
 pub(crate) use rest_voice_family_authority::RenderRow38ExactMint;
+#[cfg(test)]
 pub(crate) use strict_staff_visible_lane_authority::RenderRow51ExactMint;
 pub(crate) use orchestrator_artifact_sink_authority::RenderRow58ExactMint;
 pub(crate) use clef_surface_materialization::RenderRow61BlockMint;
@@ -1609,3 +1606,24 @@ mod ssc_proof_bundle_tests;
 
 pub(crate) use final_notation_phrase_projection_transaction::{ApprovedPhraseOccurrenceCourse, BoundPhraseOccurrenceCourse, approve_phrase_occurrence_course};
 pub(crate) use master_adoption::adopt_final_layout_phrase_projection_with_course;
+
+#[cfg(test)]
+pub use thirty_surface_productive_authority::set_pitched_note_duration_type_add_staccato_authorized;
+
+#[cfg(test)]
+pub use scanner_truth_closure::write_external_notation_feedback_audit_candidate_authorized;
+
+#[cfg(test)]
+pub use rest_voice_family_authority::apply_single_rest_consolidation_authorized;
+
+#[cfg(test)]
+pub use rest_voice_family_authority::write_strict_staff_release_trial_authorized;
+
+#[cfg(test)]
+pub use strict_staff_visible_lane_authority::apply_backup_anchor_rewrite_authorized;
+
+#[cfg(test)]
+pub use strict_staff_visible_lane_authority::apply_hidden_rest_visibility_rewrite_authorized;
+
+#[cfg(test)]
+pub use render_measure_articulation_authority::apply_bound_staccato_persistence_batch_authorized;

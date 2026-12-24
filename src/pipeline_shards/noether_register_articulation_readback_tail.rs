@@ -153,168 +153,24 @@ mod tied_tail_attack_ownership_local_blocker_tests {
 
 // v0.10.722: former WAV-Truth/external-feedback textual include is now main-inline; no behavior change.
 
-fn count_visible_staccato_marks(xml: &str) -> usize {
-    parse_atomic_notes(xml)
-        .into_iter()
-        .filter(|note| note.visible && note.pitch.is_some() && !note.is_chord && note.has_staccato)
-        .count()
-}
 
-fn apply_single_clear_staccato_render_write_with_placement_readback(
-    xml: &str,
-) -> anyhow::Result<(
-    std::borrow::Cow<'_, str>,
-    SingleClearStaccatoRenderWriteAudit,
-    Option<crate::structural_write_authority::StaccatoPersistenceOccurrenceReceipt>,
-)> {
-    // Preserve the frozen sink signature in this retired/no-write boundary.
-    // This function item is never invoked.
-    let _retired_sink_signature = crate::structural_write_authority::write_single_staccato_candidate_authorized;
-
+/// Reports the one clear staccato candidate; it never writes.
+fn observe_single_clear_staccato(xml: &str) -> SingleClearStaccatoRenderWriteAudit {
     let (clear_candidate_count, target) = primary_staccato_candidates(xml);
     let mut audit = SingleClearStaccatoRenderWriteAudit {
         clear_candidate_count,
         ..SingleClearStaccatoRenderWriteAudit::default()
     };
-    let Some(target) = target else {
-        return Ok((std::borrow::Cow::Borrowed(xml), audit, None));
-    };
-    audit.target_scope = target.scope;
-    audit.target_staff = "1".to_string();
-    audit.target_voice = "1".to_string();
-    audit.target_onset = target.onset;
-    audit.target_midi = target.midi;
-    audit.target_note_duration = target.note_duration;
-    audit.target_total_duration = target.note_duration;
-    if clear_candidate_count != 1 {
-        return Ok((std::borrow::Cow::Borrowed(xml), audit, None));
+    if let Some(target) = target {
+        audit.target_scope = target.scope;
+        audit.target_staff = "1".to_string();
+        audit.target_voice = "1".to_string();
+        audit.target_onset = target.onset;
+        audit.target_midi = target.midi;
+        audit.target_note_duration = target.note_duration;
+        audit.target_total_duration = target.note_duration;
     }
-
-    let mut replacements = Vec::<(usize, usize, String)>::new();
-    let mut scan = 0_usize;
-    'outer: while let Some((measure_start, measure_end, scope_number)) = find_next_measure_bounds(xml, scan) {
-        if scope_number != target.scope {
-            scan = measure_end;
-            continue;
-        }
-        let measure = &xml[measure_start..measure_end];
-        let fragments = collect_render_timeline_fragments_in_segment(
-            measure,
-            measure_start,
-            scope_number,
-        );
-        let mut lane = fragments
-            .iter()
-            .filter(|frag| {
-                !frag.is_hidden
-                    && !frag.is_chord
-                    && (frag.is_visible_pitched || frag.is_visible_rest)
-                    && frag.staff.as_str() == audit.target_staff.as_str()
-                    && frag.voice.as_str() == audit.target_voice.as_str()
-            })
-            .cloned()
-            .collect::<Vec<_>>();
-        lane.sort_by_key(|frag| (frag.onset, frag.duration, frag.is_rest));
-        for pair in lane.windows(2) {
-            let note = &pair[0];
-            let rest = &pair[1];
-            let Some(midi) = midi_from_note_fragment(&note.fragment) else { continue; };
-            if midi != target.midi { continue; }
-            if note.onset != target.onset || note.duration != target.note_duration { continue; }
-            if !rest.is_visible_rest || rest.onset != note.onset.saturating_add(note.duration.max(0)) || rest.duration <= 0 { continue; }
-            let total = note.duration.saturating_add(rest.duration);
-            if duration_to_rest_type_and_dots(total).is_none() { continue; }
-            let Some(new_note) = set_pitched_note_duration_type_add_staccato(&note.fragment, total) else { continue; };
-            let Some(anchor_index) = fragments
-                .iter()
-                .position(|frag| frag.start == note.start && frag.end == note.end)
-            else {
-                continue;
-            };
-            let mut chord_member_midis = Vec::<i32>::new();
-            let mut chord_replacements = Vec::<(usize, usize, String)>::new();
-            let mut chord_cohort_supported = true;
-            for member in fragments.iter().skip(anchor_index.saturating_add(1)) {
-                if !member.is_note || !member.is_chord {
-                    break;
-                }
-                let Some(member_midi) = midi_from_note_fragment(&member.fragment) else {
-                    chord_cohort_supported = false;
-                    break;
-                };
-                if member.duration != note.duration
-                    || member.staff.as_str() != note.staff.as_str()
-                    || member.voice.as_str() != note.voice.as_str()
-                {
-                    chord_cohort_supported = false;
-                    break;
-                }
-                let new_member = crate::structural_write_authority::ensure_atomic_move_child_text_value_authorized(
-                    &member.fragment,
-                    "duration",
-                    &total.to_string(),
-                );
-                let new_member =
-                    crate::structural_write_authority::sync_atomic_move_note_type_and_dots_authorized(
-                        &new_member,
-                    );
-                chord_member_midis.push(member_midi);
-                chord_replacements.push((member.start, member.end, new_member));
-            }
-            if !chord_cohort_supported {
-                continue;
-            }
-            chord_member_midis.sort_unstable();
-            replacements.push((note.start, note.end, new_note));
-            replacements.extend(chord_replacements);
-            replacements.push((rest.start, rest.end, String::new()));
-            audit.target_total_duration = total;
-            audit.target_chord_member_midis = chord_member_midis;
-            break 'outer;
-        }
-        scan = measure_end;
-    }
-
-    if replacements.is_empty() {
-        return Ok((std::borrow::Cow::Borrowed(xml), audit, None));
-    }
-
-    let Some((candidate_xml, occurrence_receipt)) =
-        crate::structural_write_authority::apply_bound_staccato_persistence_batch_authorized(
-            xml,
-            replacements,
-        )
-    else {
-        return Ok((std::borrow::Cow::Borrowed(xml), audit, None));
-    };
-
-    // The ordinary no-write path needs no comparative XML scans.
-    let counts = |events: &[RenderXmlNoteEvent], hidden| {
-        let (mut pitched, mut rests) = (0_usize, 0_usize);
-        for event in events.iter().filter(|event| event.is_hidden == hidden) {
-            pitched += usize::from(event.midi.is_some());
-            rests += usize::from(event.is_rest);
-        }
-        (pitched, rests)
-    };
-    let (before, _) = collect_render_xml_note_events(xml);
-    let (after, balanced) = collect_render_xml_note_events(&candidate_xml);
-    let (before_pitched, before_rests) = counts(&before, false);
-    let (after_pitched, after_rests) = counts(&after, false);
-    let new_marks = count_visible_staccato_marks(&candidate_xml).saturating_sub(count_visible_staccato_marks(xml));
-    audit.staccato_equivalence_stable = after_pitched == before_pitched
-        && after_rests.saturating_add(1) == before_rests
-        && counts(&after, true) == counts(&before, true)
-        && new_marks == 1
-        && single_clear_staccato_target_persisted_in_final_xml(&candidate_xml, &audit);
-    if audit.staccato_equivalence_stable && balanced && parse_musicxml(&candidate_xml).is_ok() {
-        // RA3 must never submit a materializable candidate to the physical sink.
-        crate::master_state_identity::count_render_closure_failure(
-            crate::master_state_identity::RenderClosureMetric::CandidateCoverageFailures);
-        anyhow::bail!("RA3 no-write contract: unexpected staccato candidate before physical sink");
-    }
-    let committed_occurrence_receipt = audit.written.then_some(occurrence_receipt);
-    Ok((std::borrow::Cow::Owned(candidate_xml), audit, committed_occurrence_receipt))
+    audit
 }
 
 fn single_clear_staccato_target_persisted_in_final_xml(

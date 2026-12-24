@@ -145,6 +145,7 @@ fn apply_pianistic_rest_consolidation_prepared<'a>(
     (out, actions, seen, receipts)
 }
 
+#[cfg(test)]
 fn apply_single_rest_consolidation_candidate_prepared(
     xml: &str,
     candidate: &RenderXmlRestConsolidationCandidate,
@@ -239,6 +240,7 @@ fn apply_layer_balanced_single_rest_consolidation_candidate_xml(
 }
 
 // Repeated printed scopes and cursor overlays can couple otherwise distinct chains.
+#[cfg(test)]
 fn transactional_rest_sequential_scopes(xml: &str) -> BTreeSet<usize> {
     let mut seen = BTreeSet::new();
     let mut sequential = BTreeSet::new();
@@ -255,6 +257,7 @@ fn transactional_rest_sequential_scopes(xml: &str) -> BTreeSet<usize> {
     sequential
 }
 
+#[cfg(test)]
 fn apply_structural_transactional_rest_coalesce_render_write_prepared(
     xml: &str,
     max_transactions: usize,
@@ -302,8 +305,8 @@ fn apply_structural_transactional_rest_coalesce_render_write_prepared(
             if chord_anchor_dependency {
                 actions.push(BehindBarsRuleCheckRestAndTieAction {
                     action_kind: "external_feedback_transactional_rest_coalesce".to_string(),
-                    old_rest_count: candidate.spans.len(),
-                    new_rest_count: 1,
+                    #[cfg(test)] old_rest_count: candidate.spans.len(),
+                    #[cfg(test)] new_rest_count: 1,
                     verdict: "rejected_chord_anchor_dependency".to_string(),
                 });
             }
@@ -337,8 +340,8 @@ fn apply_structural_transactional_rest_coalesce_render_write_prepared(
             local_receipts.discard_unadopted(crate::master_state_identity::RenderDiscardReason::LosingCandidate);
             actions.push(BehindBarsRuleCheckRestAndTieAction {
                 action_kind: "external_feedback_transactional_rest_coalesce".to_string(),
-                old_rest_count: candidate.spans.len(),
-                new_rest_count: 1,
+                #[cfg(test)] old_rest_count: candidate.spans.len(),
+                #[cfg(test)] new_rest_count: 1,
                 verdict: "rejected_xml_locator_failed".to_string(),
             });
             continue;
@@ -412,8 +415,8 @@ fn apply_structural_transactional_rest_coalesce_render_write_prepared(
         };
         actions.push(BehindBarsRuleCheckRestAndTieAction {
             action_kind: "external_feedback_transactional_rest_coalesce".to_string(),
-            old_rest_count: candidate.spans.len(),
-            new_rest_count: 1,
+            #[cfg(test)] old_rest_count: candidate.spans.len(),
+            #[cfg(test)] new_rest_count: 1,
             verdict: verdict.to_string(),
         });
     }

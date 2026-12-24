@@ -1,9 +1,3 @@
-// r1492: shares the parent-owned exact Windows job dependency transition with manifest admission; all other Cargo capability changes remain closed.
-// r1102 CompletedSchemaSchlopfMusicXml40TransitionRetirementLedgerClosure: retires the completed r020 projection from semantic-diff admission; only the current r021 qualified component remains an opaque steady-state component surface.
-// r1036 r07 AuthorityRetirementKodexClosure: Recovery preserves the existing KodexNegativeCheck owner byte-structurally and layers authority_retirement_v1 after the unchanged semantic policy; detects pure monotone productive writer-authority loss and validates authority_retirement_v1 without allowing threshold or replacement-writer coupling.
-// r592 MusicXml40ProductContractAdmissionBoundary: keeps both exact r020 and r021 SchemaSchlopf projections opaque during the one-shot product-contract transition and admits only the narrowly pre-authorized ValidationOnly format-contract surfaces; TakeChangeControl remains the exact write/admission authority.
-// r574 SchemaSchlopfDependencyAdmissionBoundary: admits only the exact ValidationOnly SchemaSchlopf-r020 dependency and treats its vendored source projection as opaque qualified-component bytes, not EtuSchlopf music logic.
-// r449 CompletedCargoTransitionRetirementSuperCut: retires the completed Cargo build-owner relocation machinery; steady-state Kodex relocations keep only the reusable writer/negative-check contracts.
 use crate::rust_source_scan_primitives::{fnv1a64, mask_non_code};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fs;
@@ -5974,10 +5968,9 @@ fn write_candidate() { crate::structural_write_authority::verified_render_candid
         let _ = fs::remove_dir_all(incoming);
     }
 
-    #[test]
-    fn kodex_negative_check_module_relocation_accepts_private_to_parent_module_move() {
-        let current = root("negative_module_relocation_current");
-        let incoming = root("negative_module_relocation_incoming");
+    fn check_module_move(label: &str, binding: &str, target: &str, marked: bool) -> Result<SemanticDiffSummary, String> {
+        let current = root(&format!("{label}_current"));
+        let incoming = root(&format!("{label}_incoming"));
         write(
             &current,
             "src/take_change_control.rs",
@@ -5986,213 +5979,95 @@ fn write_candidate() { crate::structural_write_authority::verified_render_candid
         write(
             &incoming,
             "src/take_change_control.rs",
-            "#[path = \"build_gate/deny_publish_gate.rs\"]\nmod deny_publish_gate;\nfn main() { let _ = deny_publish_gate::deny_publish(false); }\n",
+            binding,
         );
         write(
             &incoming,
             "src/build_gate/deny_publish_gate.rs",
-            "pub(super) fn deny_publish(ok: bool) -> Result<(), String> { if !ok { return Err(String::new()); } Ok(()) }\n",
+            target,
         );
         let changed = BTreeSet::from([
             "src/take_change_control.rs".to_string(),
             "src/build_gate/deny_publish_gate.rs".to_string(),
         ]);
-        let result = validate_semantic_change_with_kodex_relocation_options(
-            &current,
-            &incoming,
-            "KodexOnly",
-            &changed,
-            false,
-            false,
+        let result = if marked {
+            validate_semantic_change_with_kodex_relocation_options(
+                &current, &incoming, "KodexOnly", &changed, false, false, true,
+            )
+        } else {
+            validate_semantic_change_with_options(
+                &current, &incoming, "KodexOnly", &changed, false, false,
+            )
+        };
+        let _ = fs::remove_dir_all(current);
+        let _ = fs::remove_dir_all(incoming);
+        result
+    }
+
+    #[test]
+    fn kodex_negative_check_module_relocation_accepts_private_to_parent_module_move() {
+        let result = check_module_move(
+            "negative_module_relocation",
+            "#[path = \"build_gate/deny_publish_gate.rs\"]\nmod deny_publish_gate;\nfn main() { let _ = deny_publish_gate::deny_publish(false); }\n",
+            "pub(super) fn deny_publish(ok: bool) -> Result<(), String> { if !ok { return Err(String::new()); } Ok(()) }\n",
             true,
         );
         assert!(result.is_ok(), "{result:?}");
-        let _ = fs::remove_dir_all(current);
-        let _ = fs::remove_dir_all(incoming);
     }
 
     #[test]
     fn kodex_negative_check_module_relocation_is_rejected_without_explicit_marker() {
-        let current = root("negative_module_relocation_unmarked_current");
-        let incoming = root("negative_module_relocation_unmarked_incoming");
-        write(
-            &current,
-            "src/take_change_control.rs",
-            "fn main() { let _ = deny_publish(false); }\nfn deny_publish(ok: bool) -> Result<(), String> { if !ok { return Err(String::new()); } Ok(()) }\n",
-        );
-        write(
-            &incoming,
-            "src/take_change_control.rs",
+        let result = check_module_move(
+            "negative_module_relocation_unmarked",
             "#[path = \"build_gate/deny_publish_gate.rs\"]\nmod deny_publish_gate;\nfn main() { let _ = deny_publish_gate::deny_publish(false); }\n",
-        );
-        write(
-            &incoming,
-            "src/build_gate/deny_publish_gate.rs",
             "pub(super) fn deny_publish(ok: bool) -> Result<(), String> { if !ok { return Err(String::new()); } Ok(()) }\n",
-        );
-        let changed = BTreeSet::from([
-            "src/take_change_control.rs".to_string(),
-            "src/build_gate/deny_publish_gate.rs".to_string(),
-        ]);
-        let result = validate_semantic_change_with_options(
-            &current,
-            &incoming,
-            "KodexOnly",
-            &changed,
-            false,
             false,
         );
         assert!(result.is_err());
-        let _ = fs::remove_dir_all(current);
-        let _ = fs::remove_dir_all(incoming);
     }
 
     #[test]
     fn kodex_negative_check_module_relocation_rejects_pub_crate_target() {
-        let current = root("negative_module_relocation_visibility_current");
-        let incoming = root("negative_module_relocation_visibility_incoming");
-        write(
-            &current,
-            "src/take_change_control.rs",
-            "fn main() { let _ = deny_publish(false); }\nfn deny_publish(ok: bool) -> Result<(), String> { if !ok { return Err(String::new()); } Ok(()) }\n",
-        );
-        write(
-            &incoming,
-            "src/take_change_control.rs",
+        let result = check_module_move(
+            "negative_module_relocation_visibility",
             "#[path = \"build_gate/deny_publish_gate.rs\"]\nmod deny_publish_gate;\nfn main() { let _ = deny_publish_gate::deny_publish(false); }\n",
-        );
-        write(
-            &incoming,
-            "src/build_gate/deny_publish_gate.rs",
             "pub(crate) fn deny_publish(ok: bool) -> Result<(), String> { if !ok { return Err(String::new()); } Ok(()) }\n",
-        );
-        let changed = BTreeSet::from([
-            "src/take_change_control.rs".to_string(),
-            "src/build_gate/deny_publish_gate.rs".to_string(),
-        ]);
-        let result = validate_semantic_change_with_kodex_relocation_options(
-            &current,
-            &incoming,
-            "KodexOnly",
-            &changed,
-            false,
-            false,
             true,
         );
         assert!(result.is_err());
-        let _ = fs::remove_dir_all(current);
-        let _ = fs::remove_dir_all(incoming);
     }
 
     #[test]
     fn kodex_negative_check_module_relocation_rejects_body_change() {
-        let current = root("negative_module_relocation_body_current");
-        let incoming = root("negative_module_relocation_body_incoming");
-        write(
-            &current,
-            "src/take_change_control.rs",
-            "fn main() { let _ = deny_publish(false); }\nfn deny_publish(ok: bool) -> Result<(), String> { if !ok { return Err(String::new()); } Ok(()) }\n",
-        );
-        write(
-            &incoming,
-            "src/take_change_control.rs",
+        let result = check_module_move(
+            "negative_module_relocation_body",
             "#[path = \"build_gate/deny_publish_gate.rs\"]\nmod deny_publish_gate;\nfn main() { let _ = deny_publish_gate::deny_publish(false); }\n",
-        );
-        write(
-            &incoming,
-            "src/build_gate/deny_publish_gate.rs",
             "pub(super) fn deny_publish(ok: bool) -> Result<(), String> { if !ok { return Err(\"changed\".to_string()); } Ok(()) }\n",
-        );
-        let changed = BTreeSet::from([
-            "src/take_change_control.rs".to_string(),
-            "src/build_gate/deny_publish_gate.rs".to_string(),
-        ]);
-        let result = validate_semantic_change_with_kodex_relocation_options(
-            &current,
-            &incoming,
-            "KodexOnly",
-            &changed,
-            false,
-            false,
             true,
         );
         assert!(result.is_err());
-        let _ = fs::remove_dir_all(current);
-        let _ = fs::remove_dir_all(incoming);
     }
 
     #[test]
     fn kodex_negative_check_module_relocation_rejects_missing_parent_binding() {
-        let current = root("negative_module_relocation_binding_current");
-        let incoming = root("negative_module_relocation_binding_incoming");
-        write(
-            &current,
-            "src/take_change_control.rs",
-            "fn main() { let _ = deny_publish(false); }\nfn deny_publish(ok: bool) -> Result<(), String> { if !ok { return Err(String::new()); } Ok(()) }\n",
-        );
-        write(
-            &incoming,
-            "src/take_change_control.rs",
+        let result = check_module_move(
+            "negative_module_relocation_binding",
             "fn main() { let _ = deny_publish(false); }\n",
-        );
-        write(
-            &incoming,
-            "src/build_gate/deny_publish_gate.rs",
             "pub(super) fn deny_publish(ok: bool) -> Result<(), String> { if !ok { return Err(String::new()); } Ok(()) }\n",
-        );
-        let changed = BTreeSet::from([
-            "src/take_change_control.rs".to_string(),
-            "src/build_gate/deny_publish_gate.rs".to_string(),
-        ]);
-        let result = validate_semantic_change_with_kodex_relocation_options(
-            &current,
-            &incoming,
-            "KodexOnly",
-            &changed,
-            false,
-            false,
             true,
         );
         assert!(result.is_err());
-        let _ = fs::remove_dir_all(current);
-        let _ = fs::remove_dir_all(incoming);
     }
 
     #[test]
     fn kodex_negative_check_module_relocation_rejects_commented_path_binding() {
-        let current = root("negative_module_relocation_commented_path_current");
-        let incoming = root("negative_module_relocation_commented_path_incoming");
-        write(
-            &current,
-            "src/take_change_control.rs",
-            "fn main() { let _ = deny_publish(false); }\nfn deny_publish(ok: bool) -> Result<(), String> { if !ok { return Err(String::new()); } Ok(()) }\n",
-        );
-        write(
-            &incoming,
-            "src/take_change_control.rs",
+        let result = check_module_move(
+            "negative_module_relocation_commented_path",
             "// #[path = \"build_gate/deny_publish_gate.rs\"]\nmod deny_publish_gate;\nfn main() { let _ = deny_publish_gate::deny_publish(false); }\n",
-        );
-        write(
-            &incoming,
-            "src/build_gate/deny_publish_gate.rs",
             "pub(super) fn deny_publish(ok: bool) -> Result<(), String> { if !ok { return Err(String::new()); } Ok(()) }\n",
-        );
-        let changed = BTreeSet::from([
-            "src/take_change_control.rs".to_string(),
-            "src/build_gate/deny_publish_gate.rs".to_string(),
-        ]);
-        let result = validate_semantic_change_with_kodex_relocation_options(
-            &current,
-            &incoming,
-            "KodexOnly",
-            &changed,
-            false,
-            false,
             true,
         );
         assert!(result.is_err());
-        let _ = fs::remove_dir_all(current);
-        let _ = fs::remove_dir_all(incoming);
     }
 
     #[test]
@@ -6214,10 +6089,9 @@ fn write_candidate() { crate::structural_write_authority::verified_render_candid
         let _ = fs::remove_dir_all(incoming);
     }
 
-    #[test]
-    fn kodex_negative_check_relocation_rejects_body_change() {
-        let current = root("negative_relocation_body_current");
-        let incoming = root("negative_relocation_body_incoming");
+    fn check_changed_move(label: &str, target: &str) -> Result<SemanticDiffSummary, String> {
+        let current = root(&format!("{label}_current"));
+        let incoming = root(&format!("{label}_incoming"));
         write_kodex_execution_anchor(&current, Some("deny_publish"));
         write_kodex_execution_anchor(&incoming, Some("deny_publish"));
         write(
@@ -6228,7 +6102,7 @@ fn write_candidate() { crate::structural_write_authority::verified_render_candid
         write(
             &incoming,
             "src/build_gate/new_negative.rs",
-            "fn deny_publish(ok: bool) -> Result<(), String> { if !ok || std::env::var_os(\"DENY_ALL\").is_some() { return Err(String::new()); } Ok(()) }\n",
+            target,
         );
         let changed = BTreeSet::from([
             "src/build_gate/old_negative.rs".to_string(),
@@ -6242,75 +6116,36 @@ fn write_candidate() { crate::structural_write_authority::verified_render_candid
             false,
             true,
         );
-        assert!(result.is_err());
         let _ = fs::remove_dir_all(current);
         let _ = fs::remove_dir_all(incoming);
+        result
+    }
+
+    #[test]
+    fn kodex_negative_check_relocation_rejects_body_change() {
+        let result = check_changed_move(
+            "negative_relocation_body",
+            "fn deny_publish(ok: bool) -> Result<(), String> { if !ok || std::env::var_os(\"DENY_ALL\").is_some() { return Err(String::new()); } Ok(()) }\n",
+        );
+        assert!(result.is_err());
     }
 
     #[test]
     fn kodex_negative_check_relocation_rejects_signature_change() {
-        let current = root("negative_relocation_signature_current");
-        let incoming = root("negative_relocation_signature_incoming");
-        write_kodex_execution_anchor(&current, Some("deny_publish"));
-        write_kodex_execution_anchor(&incoming, Some("deny_publish"));
-        write(
-            &current,
-            "src/build_gate/old_negative.rs",
-            "fn deny_publish(ok: bool) -> Result<(), String> { if !ok { return Err(String::new()); } Ok(()) }\n",
-        );
-        write(
-            &incoming,
-            "src/build_gate/new_negative.rs",
+        let result = check_changed_move(
+            "negative_relocation_signature",
             "fn deny_publish(ok: bool, _strict: bool) -> Result<(), String> { if !ok { return Err(String::new()); } Ok(()) }\n",
         );
-        let changed = BTreeSet::from([
-            "src/build_gate/old_negative.rs".to_string(),
-            "src/build_gate/new_negative.rs".to_string(),
-        ]);
-        let result = validate_semantic_change_with_options(
-            &current,
-            &incoming,
-            "KodexOnly",
-            &changed,
-            false,
-            true,
-        );
         assert!(result.is_err());
-        let _ = fs::remove_dir_all(current);
-        let _ = fs::remove_dir_all(incoming);
     }
 
     #[test]
     fn kodex_negative_check_relocation_rejects_symbol_change() {
-        let current = root("negative_relocation_symbol_current");
-        let incoming = root("negative_relocation_symbol_incoming");
-        write_kodex_execution_anchor(&current, Some("deny_publish"));
-        write_kodex_execution_anchor(&incoming, Some("deny_publish"));
-        write(
-            &current,
-            "src/build_gate/old_negative.rs",
-            "fn deny_publish(ok: bool) -> Result<(), String> { if !ok { return Err(String::new()); } Ok(()) }\n",
-        );
-        write(
-            &incoming,
-            "src/build_gate/new_negative.rs",
+        let result = check_changed_move(
+            "negative_relocation_symbol",
             "fn deny_publish_relocated(ok: bool) -> Result<(), String> { if !ok { return Err(String::new()); } Ok(()) }\n",
         );
-        let changed = BTreeSet::from([
-            "src/build_gate/old_negative.rs".to_string(),
-            "src/build_gate/new_negative.rs".to_string(),
-        ]);
-        let result = validate_semantic_change_with_options(
-            &current,
-            &incoming,
-            "KodexOnly",
-            &changed,
-            false,
-            true,
-        );
         assert!(result.is_err());
-        let _ = fs::remove_dir_all(current);
-        let _ = fs::remove_dir_all(incoming);
     }
 
     #[test]

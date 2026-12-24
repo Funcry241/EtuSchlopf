@@ -435,8 +435,8 @@ impl Default for SeedOpeningTonality {
 }
 
 impl SeedOpeningTonality {
-    pub(crate) fn inferred_fifths(&self) -> Option<i32> {
-        self.decision.candidate.map(|profile| profile.fifths)
+    pub(crate) fn inferred_key(&self) -> Option<(i32, bool)> {
+        self.decision.candidate.map(|profile| (profile.fifths, profile.minor))
     }
 
     pub(crate) fn record_diatonic_emission(&mut self, emitted: bool) {
@@ -2355,7 +2355,11 @@ fn functional_respelling_plans_from_notes(
                 });
                 for (index, note) in lane.iter().enumerate() {
                     let pitch = note.pitch.as_ref().expect("pitched lane note");
-                    if pitch.midi.rem_euclid(12) != leading_pitch_class
+                    // A staff/voice lane can be split differently in Master and
+                    // Render. Its neighbourhood cannot re-author a tied attack,
+                    // nor can it establish the evidence for a double alteration.
+                    if note.tie_start || note.tie_stop || leading_alter.abs() > 1
+                        || pitch.midi.rem_euclid(12) != leading_pitch_class
                         || (pitch.step == leading_step && pitch.alter == leading_alter)
                     {
                         continue;
@@ -3233,6 +3237,10 @@ fn scorewide_tonal_key_signature_decision_with_bass(
             .map_or(i64::MIN / 4, |row| row.1)
     };
     let qualifies = |profile: TonalEvidenceProfile| {
+        if !profile.minor {
+            return major_signature_saves(profile.fifths, open_cost,
+                signature_cost(&visible, profile.fifths, true));
+        }
         if profile.fifths == 0 || profile.fifths.abs() > 5 {
             return false;
         }
@@ -3280,7 +3288,12 @@ fn scorewide_tonal_key_signature_decision_with_bass(
     let Some(candidate) = selected else {
         return fail("sectional_modal_or_cost_conflict_fail_closed");
     };
-    let target_cost = scorewide_signature_accidental_cost(&visible, candidate.fifths);
+    let target_cost = signature_cost(&visible, candidate.fifths, !candidate.minor);
+    let best_cost = if candidate.minor {
+        best_cost
+    } else {
+        (-5..=6).map(|k| signature_cost(&visible, k, true)).min().unwrap_or(open_cost)
+    };
     let saving_display = if open_cost == 0 {
         0
     } else {
@@ -3345,7 +3358,15 @@ fn scorewide_terminal_bass_pitch_class(notes: &[&AtomicNote]) -> Option<i32> {
         .map(|midi| midi.rem_euclid(12))
 }
 
+fn major_signature_saves(fifths: i32, open: usize, target: usize) -> bool {
+    fifths != 0 && (-6..=6).contains(&fifths) && target < open
+}
+
 fn scorewide_signature_accidental_cost(notes: &[&AtomicNote], fifths: i32) -> usize {
+    signature_cost(notes, fifths, false)
+}
+
+fn signature_cost(notes: &[&AtomicNote], fifths: i32, diatonic: bool) -> usize {
     let mut ordered = notes.to_vec();
     ordered.sort_by(|left, right| {
         left.measure
@@ -3368,12 +3389,15 @@ fn scorewide_signature_accidental_cost(notes: &[&AtomicNote], fifths: i32) -> us
             state.clear();
             current_measure = Some(measure);
         }
-        let key = (note.staff.clone(), pitch.step.clone(), pitch.octave);
-        let default = scorewide_signature_default_alter(fifths, &pitch.step);
+        let (step, alter, octave) = diatonic.then(||
+            crate::model::key_spelling::diatonic_pitch(fifths, pitch.midi)
+        ).flatten().unwrap_or((pitch.step.as_str(), pitch.alter, pitch.octave));
+        let key = (note.staff.clone(), step.to_owned(), octave);
+        let default = scorewide_signature_default_alter(fifths, step);
         let carried = state.get(&key).copied().unwrap_or(default);
-        if carried != pitch.alter {
+        if carried != alter {
             cost = cost.saturating_add(1);
-            state.insert(key, pitch.alter);
+            state.insert(key, alter);
         }
     }
     cost
@@ -3994,6 +4018,14 @@ fn tonal_evidence_transition_penalty_audit(source_fifths: Option<i32>, candidate
 
 #[cfg(test)]
 mod tonal_segmentation_evidence_tests {
+    #[test]
+    fn major_opening_needs_strict_savings_and_a_supported_signature() {
+        assert!(super::major_signature_saves(6, 100, 99));
+        assert!(super::major_signature_saves(-1, 100, 99));
+        assert!(!super::major_signature_saves(5, 1, 1));
+        assert!(!super::major_signature_saves(7, 100, 1));
+        assert!(!super::major_signature_saves(0, 100, 1));
+    }
     use super::*;
 
     #[test]
@@ -4107,31 +4139,36 @@ fn key_signature_for_measure_edits(
 /// coordinates; `None` where that function leaves the measure unchanged.
 fn measure_key_signature_edit(measure: &str, target_fifths: i32) -> Option<(usize, usize, String)> {
     let new_key = format!("        <key><fifths>{target_fifths}</fifths></key>");
-    if let Some(attr_start) = measure.find("<attributes")
-        && let Some(attr_end_rel) = measure[attr_start..].find("</attributes>")
-    {
-        let attr_end = attr_start + attr_end_rel + "</attributes>".len();
-        let attr = &measure[attr_start..attr_end];
-        if let Some(key_start_rel) = attr.find("<key") {
-            let key_end_rel = attr[key_start_rel..].find("</key>")?;
-            let key_end = key_start_rel + key_end_rel + "</key>".len();
-            return Some((attr_start + key_start_rel, attr_start + key_end, new_key));
+    // A later clef change has its own cursor position. Only a leading
+    // attribute block can carry a key selected for the whole measure.
+    let doc=roxmltree::Document::parse(measure).ok()?;
+    let root=doc.root_element();
+    let mut leading=None;
+    let mut moved=false;
+    let mut print_end=None;
+    for child in root.children().filter(roxmltree::Node::is_element) {
+        match child.tag_name().name() {
+            "note"|"forward"|"backup"=>moved=true,
+            "print" if !moved=>print_end=Some(child.range().end),
+            "attributes"=>{
+                let mut keys=child.children().filter(|n|n.has_tag_name("key"));
+                if let Some(key)=keys.next(){
+                    if moved || keys.next().is_some() || key.attribute("number").is_some(){return None}
+                    return Some((key.range().start,key.range().end,new_key));
+                }
+                if !moved && leading.is_none(){leading=Some(child)}
+            }
+            _=>{}
         }
-        // MusicXML attributes: editorial, divisions, key, then time/staves/clef/etc.
-        // Bind to direct children so comments and nested editorial text cannot
-        // masquerade as an insertion boundary. Preserve every existing byte.
-        let document = roxmltree::Document::parse(attr).ok()?;
-        let insert_rel = document.root_element().children()
-            .filter(roxmltree::Node::is_element)
-            .find(|node| !matches!(node.tag_name().name(), "footnote" | "level" | "divisions"))
-            .map_or_else(|| attr.find("</attributes>"), |node| Some(node.range().start))?;
-        return Some((
-            attr_start + insert_rel,
-            attr_start + insert_rel,
-            format!("\n{new_key}"),
-        ));
     }
-    let insert_at = measure.find('>')? + 1;
+    if let Some(attr)=leading {
+        let insert=attr.children().filter(roxmltree::Node::is_element)
+            .find(|node| !matches!(node.tag_name().name(),"footnote"|"level"|"divisions"))
+            .map(|node|node.range().start)
+            .or_else(||measure[attr.range()].rfind("</attributes>").map(|i|attr.range().start+i))?;
+        return Some((insert,insert,format!("\n{new_key}")));
+    }
+    let insert_at=print_end.unwrap_or(measure.find('>')?+1);
     Some((
         insert_at,
         insert_at,
@@ -4321,6 +4358,9 @@ struct NotationEndpointNote {
     ties: Vec<NotationEndpointTag>,
 }
 
+#[path = "timed_tie_endpoints.rs"]
+mod timed_tie_endpoints;
+
 fn remove_orphan_slur_and_tie_endpoints(
     xml: &mut String,
 ) -> ((usize, usize), master_state_identity::OwnerReceipts) {
@@ -4343,8 +4383,6 @@ fn remove_orphan_slur_and_tie_endpoints(
         }
     }
     let mut remove_slur_ranges: Vec<(usize, usize)> = Vec::new();
-    let mut remove_tie_ranges: Vec<(usize, usize)> = Vec::new();
-
     for (idx, note) in notes.iter().enumerate() {
         for tag in &note.slurs {
             if !note.visible || note.rest {
@@ -4367,33 +4405,9 @@ fn remove_orphan_slur_and_tie_endpoints(
                 _ => remove_slur_ranges.push((tag.abs_start, tag.abs_end)),
             }
         }
-
-        for tag in &note.ties {
-            if !note.visible || note.rest || note.pitch_midi.is_none() {
-                remove_tie_ranges.push((tag.abs_start, tag.abs_end));
-                continue;
-            }
-            let midi = note.pitch_midi.unwrap();
-            match tag.type_attr.as_str() {
-                "start" => {
-                    let has_stop = next_local_tie_target(&notes, idx, midi)
-                        .is_some_and(|other| other.ties.iter().any(|candidate| candidate.type_attr == "stop"));
-                    if !has_stop {
-                        remove_tie_ranges.push((tag.abs_start, tag.abs_end));
-                    }
-                }
-                "stop" => {
-                    let has_start = previous_local_tie_source(&notes, idx, midi)
-                        .is_some_and(|other| other.ties.iter().any(|candidate| candidate.type_attr == "start"));
-                    if !has_start {
-                        remove_tie_ranges.push((tag.abs_start, tag.abs_end));
-                    }
-                }
-                _ => remove_tie_ranges.push((tag.abs_start, tag.abs_end)),
-            }
-        }
     }
 
+    let remove_tie_ranges = timed_tie_endpoints::orphan_ranges(xml, &notes);
     let slur_count = remove_slur_ranges.len();
     let tie_count = remove_tie_ranges.len();
     let mut all = remove_slur_ranges;
@@ -4408,20 +4422,6 @@ fn remove_orphan_slur_and_tie_endpoints(
 // v0.10.627 Part12StaccatoReportTailShardNoBehaviorChange.
 // Mechanical tail relief for the final staccato report helper now owned by the Noether/register/articulation readback tail.
 
-
-// ---- merged from src/pipeline_shards/part_58.rs ----
-// v0.10.627 Part04VoiceFiberTraceTailShardNoBehaviorChange.
-// Mechanical tail relief for voice/fiber trace report helpers previously at the end of part_04.rs.
-
-fn atomic_note_pitch_label(note: &AtomicNote) -> String {
-    note.pitch
-        .as_ref()
-        .map_or_else(|| "Rest".to_string(), |p| format!("{}/MIDI{}", p.label, p.midi))
-}
-
-fn same_atomic_note(a: &AtomicNote, b: &AtomicNote) -> bool {
-    a.note_start == b.note_start && a.note_end == b.note_end
-}
 
 // ---- merged from src/pipeline_shards/part_59.rs ----
 // v0.10.635 WavOnsetOrderTruthAuditNoMutation.
@@ -4549,6 +4549,22 @@ mod functional_respelling_exact_receipt_tests {
             assert_eq!(output.replace(replacement, ""), input, "all original bytes preserved");
             assert!(respelling_receipt(&input, &output,
                 crate::master_state_identity::exact_script_from_descending_application(edits)));
+        }
+    }
+
+    #[test]
+    fn tonal_boundary_precedes_later_clef_and_keeps_print_and_comments() {
+        for cursor in ["<note/>","<forward><duration>3</duration></forward>"] {
+            let tail="<attributes><clef><sign>F</sign><line>4</line></clef></attributes>";
+            let original=format!("<measure><print/><!-- <attributes/> -->{cursor}{tail}</measure>");
+            let (start,end,edit)=measure_key_signature_edit(&original,-2).unwrap();
+            let result=format!("{}{}{}",&original[..start],edit,&original[end..]);
+            assert!(result.find("<print/>")<result.find("<key>"));
+            assert!(result.find("<key>")<result.find(cursor));
+            assert!(result.contains(tail));
+            assert_eq!(result.matches("<key>").count(),1);
+            let late=original.replace("<clef>","<key><fifths>1</fifths></key><clef>");
+            assert!(measure_key_signature_edit(&late,-2).is_none());
         }
     }
 
@@ -4810,6 +4826,17 @@ mod local_major_third_owner_tests {
         assert!(e1e_planned_spellings(&blocked).is_empty());
         let held_target = score(2, &[format!("{root}{third}{fifth}{}", head("D", 1, 5, false, "<tie type=\"start\"/>"))]);
         assert_eq!(e1e_planned_spellings(&held_target), [("D", 1, 4)]);
+    }
+
+    #[test]
+    fn lane_neighbours_cannot_reinterpret_an_already_bound_attack() {
+        let xml = score(3, &[format!("{}{}{}{}",
+            head("F", 1, 4, false, ""), head("F", 0, 4, false, "<tie type=\"start\"/>"),
+            head("F", 0, 4, false, "<tie type=\"stop\"/>"), head("F", 1, 4, false, ""))]);
+        let notes = parse_atomic_notes(&xml);
+        assert!(notes[1].tie_start && notes[2].tie_stop);
+        let plans = functional_respelling_plans_from_notes(&xml, &notes, 3, 6, true, None, None);
+        assert!(!plans.iter().any(|p| p.kind == FunctionalRespellingKind::MinorLeading));
     }
 
     #[test]

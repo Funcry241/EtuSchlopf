@@ -1692,7 +1692,15 @@ pub(super) fn verify_original_component_projection(
         if before.non_pitched != after.non_pitched
             || before.non_pitched_note_positions != after.non_pitched_note_positions
             || before.non_pitched_shadow_roles != after.non_pitched_shadow_roles
-        { return Err(sharing_error("original_component_occurrence_or_rest_resources_changed")); }
+        {
+            // Keep the rejection. Tell the owner which resource changed.
+            return Err(sharing_error(&format!(
+                "original_component_occurrence_or_rest_resources_changed raw={} position={} shadow_role={}",
+                before.non_pitched != after.non_pitched,
+                before.non_pitched_note_positions != after.non_pitched_note_positions,
+                before.non_pitched_shadow_roles != after.non_pitched_shadow_roles,
+            )));
+        }
         RestRestoration::default()
     };
     // Exact source rests are compatibility obligations, not an authority to

@@ -284,3 +284,50 @@ impl OriginalFunctionalRespellingChains {
 #[cfg(test)]
 #[path = "../../tests/unit/final_chord_notation_obligation_epoch.rs"]
 mod final_chord_notation_readback_tests;
+
+impl OriginalFunctionalRespellingChains {
+    /// Replay the same master-only #59/#60 owner receipts before they move.
+    pub(crate) fn source_plan_master(
+        &self,
+        received: &Self,
+        original: &etuschlopf::z1::Snapshot<'_>,
+        before: &str,
+        fifths: Option<&ExactTransformationReceipt>,
+        spelling: Option<&ExactTransformationReceipt>,
+    ) -> anyhow::Result<(String, Vec<etuschlopf::z1::HeadReceipt>)> {
+        ensure!(
+            received.epoch == OriginalChainEpoch::Received,
+            "wrong received epoch"
+        );
+        let prior = received
+            .received
+            .as_ref()
+            .map_err(|e| anyhow::anyhow!("{e}"))?;
+        let keyed = fifths
+            .map(|r| {
+                r.realize_post_document(before)
+                    .ok_or_else(|| anyhow::anyhow!("master fifths replay failed"))
+            })
+            .transpose()?;
+        let keyed = keyed.as_deref().unwrap_or(before);
+        let stage = self.after_original_master_export(before, keyed, fifths);
+        let state = stage
+            .received
+            .as_ref()
+            .map_err(|e| anyhow::anyhow!("{e}"))?;
+        let changed = spelling
+            .map(|r| {
+                ensure!(
+                    r.minted_by::<crate::pipeline::FunctionalRespellingExactMint>(),
+                    "wrong respelling owner"
+                );
+                state.continue_exact(r, None)
+            })
+            .transpose()?;
+        let final_state = changed.as_ref().unwrap_or(state.as_ref());
+        Ok((
+            final_state.document().to_owned(),
+            final_state.source_plan_master_heads(prior, original)?,
+        ))
+    }
+}

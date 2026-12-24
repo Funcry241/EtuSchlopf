@@ -778,31 +778,15 @@ fn run_initial_render_transaction_stage(
                 upper_staff_final_duplicate_rest_rewrite_written = true;
             } else { render_state.decline_transition(root, receipts); }
         }
-    // Keep the historical implementation and its tests without invoking its writer.
-    let _ = (
-        build_strict_staff_local_release_completeness_with_transient_wav_gate_trial_prepared,
-        structural_write_authority::RenderSinkKind::StrictStaffReleaseTrial,
-        crate::structural_write_authority::write_strict_staff_release_trial_authorized,
-    );
     let strict_staff_local_release_completeness_trial = StrictStaffOverfullCoverageNormalizationTrial {
-        source_label: "zurückgezogen".to_string(),
         verdict: "strict_staff_local_release_retired".to_string(),
-        done_fragment: "StrictStaffOverfullCoverageNormalization: zurückgezogen; geschrieben nein".to_string(),
         pipeline_line: format!(
             "StrictStaffOverfullCoverageNormalization v{}: zurückgezogen; geschrieben nein; MusicMutation nein.",
             env!("CARGO_PKG_VERSION"),
         ),
         ..Default::default()
     };
-    let _ = (
-        build_external_notation_feedback_safe_write_audit_prepared,
-        structural_write_authority::RenderSinkKind::ExternalNotationFeedbackAudit,
-        crate::structural_write_authority::write_external_notation_feedback_audit_candidate_authorized,
-    );
     let external_feedback_safe_notation_write_audit = TieMergeAccountingAndTrueTransactionalRestCoalesceAudit {
-        source_label: "zurückgezogen".to_string(),
-        verdict: "external_feedback_safe_write_retired".to_string(),
-        done_fragment: "TieMergeAccountingAndTrueTransactionalRestCoalesce: zurückgezogen; geschrieben nein".to_string(),
         pipeline_line: format!(
             "GenericShadowRestAndTransactionalRest v{}: zurückgezogen; geschrieben nein; MusicMutation nein.",
             env!("CARGO_PKG_VERSION"),

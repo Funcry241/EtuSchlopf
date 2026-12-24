@@ -15,17 +15,17 @@ pub(crate) struct PreparedJointOctaveWrite {
 }
 
 impl PreparedJointOctaveWrite {
-    pub(crate) fn materialize(&self) -> Result<(String, OwnerReceipts)> {
+    pub(crate) fn materialize(self) -> Result<(String, OwnerReceipts)> {
         let mut document = self.source.to_string();
         let mut receipts = OwnerReceipts::default();
-        for (start, end, replacement, journal) in &self.edits {
+        for (start, end, replacement, journal) in self.edits {
             let (before, after) = journal.original_documents();
             ensure!(before == document, "C3 octave journal has a stale source");
             let (post, receipt) = crate::structural_write_authority::replace_bound_octave_measure_authorized(
-                &document, *start, *end, replacement.clone());
+                &document, start, end, replacement);
             document = post.ok_or_else(|| anyhow!("Existing octave owner refused its prepared measure"))?;
             ensure!(after == document, "Existing octave owner diverged from its qualified original journal");
-            receipts.push_octave_block_with_transport(receipt, Ok(journal.clone()));
+            receipts.push_octave_block_with_transport(receipt, Ok(journal));
         }
         ensure!(document == self.post, "C3 octave owner did not realize the complete preparation");
         Ok((document, receipts))
@@ -79,6 +79,8 @@ pub(crate) fn apply_joint_reading_course<C: JointReadingCandidate>(
         .ok_or_else(|| anyhow!("Missing prepared Render clef course"))?.to_owned();
     let lower_selected = best.joint_lower_course_selected(&prepared.proof);
     let root = render.require_state_root("C3 existing register and clef owners");
+    let master_source = Arc::clone(&prepared.master_octaves.source);
+    let render_origin = Arc::clone(&prepared.render_octaves.source);
     let (master_post, render_post) = prepared.origins.commit_with(|| {
         let (mut master_post, mut master_receipts) = prepared.master_octaves.materialize()?;
         let (status, receipt) = prepared.master_clefs.apply_prepared_joint_course(&mut master_post);
@@ -95,9 +97,9 @@ pub(crate) fn apply_joint_reading_course<C: JointReadingCandidate>(
         // Close the affected E053 decisions before either document is committed.
         let mut revise = || {
             let master_plan = crate::pipeline::prepare_clef_beam_revision(
-                prepared.master_octaves.source.as_ref(), &master_post)?;
+                master_source.as_ref(), &master_post)?;
             let render_plan = crate::pipeline::prepare_clef_beam_revision(
-                prepared.render_octaves.source.as_ref(), &render_post)?;
+                render_origin.as_ref(), &render_post)?;
             let master_revision = if master_plan.is_empty() {
                 None
             } else {

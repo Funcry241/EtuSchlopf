@@ -6,6 +6,79 @@
     use roxmltree::{Document, Node};
     use std::collections::BTreeMap;
     
+    // Layout needs byte offsets in the original spelling, including quoted '>'.
+    pub(crate) fn layout_open_end(fragment: &str) -> Option<usize> {
+        let mut quote = None;
+        for (i, byte) in fragment.bytes().enumerate() {
+            match quote {
+                Some(q) if byte == q => quote = None,
+                None if matches!(byte, b'"' | b'\'') => quote = Some(byte),
+                None if byte == b'>' => return Some(i),
+                _ => {}
+            }
+        }
+        None
+    }
+
+    // Consume whole attributes. Text and qualified names are not layout directives.
+    pub(crate) fn layout_attribute<'a>(
+        tag: &'a str,
+        key: &str,
+    ) -> Option<(std::ops::Range<usize>, &'a str)> {
+        let mut rest = tag.strip_prefix("<measure").or_else(|| tag.strip_prefix("<print"))?;
+        while rest.starts_with([' ', '\t', '\r', '\n']) {
+            let start = tag.len() - rest.len();
+            let (name, rhs) = rest.split_once('=')?;
+            let quoted = rhs.trim_ascii_start();
+            let quote = quoted.chars().next().filter(|q| matches!(q, '"' | '\''))?;
+            let (value, tail) = quoted[1..].split_once(quote)?;
+            if name.trim_ascii() == key {
+                return Some((start..tag.len() - tail.len(), value));
+            }
+            rest = tail;
+        }
+        None
+    }
+
+    pub(crate) fn is_print_start(text: &str) -> bool {
+        text.strip_prefix("<print")
+            .is_some_and(|tail| tail.starts_with([' ', '\t', '\r', '\n', '/', '>']))
+    }
+
+    // Layout boundaries must be actual markup, not quoted examples in XML sections.
+    pub(crate) fn layout_marker(body: &str, matches: impl Fn(&str) -> bool) -> anyhow::Result<Option<usize>> {
+        let mut rest = body;
+        while let Some(at) = rest.find('<') {
+            rest = &rest[at..];
+            if matches(rest) {
+                return Ok(Some(body.len() - rest.len()));
+            }
+            let delimiter = if rest.starts_with("<!--") {
+                "-->"
+            } else if rest.starts_with("<![CDATA[") {
+                "]]>"
+            } else if rest.starts_with("<?") {
+                "?>"
+            } else {
+                rest = &rest[1..];
+                continue;
+            };
+            rest = rest.split_once(delimiter)
+                .ok_or_else(|| anyhow::anyhow!("unclosed XML section in layout"))?.1;
+        }
+        Ok(None)
+    }
+
+    // Work on original byte ranges. A literal print example is not an instruction.
+    pub(crate) fn next_print_tag(body: &str) -> anyhow::Result<Option<std::ops::Range<usize>>> {
+        let Some(start) = layout_marker(body, is_print_start)? else {
+            return Ok(None);
+        };
+        let end = layout_open_end(&body[start..])
+            .ok_or_else(|| anyhow::anyhow!("horizontal-layout print opening tag is not closed"))?;
+        Ok(Some(start..start + end + 1))
+    }
+
     pub fn parse_musicxml(xml: &str) -> anyhow::Result<Score> {
         let sanitized_xml = strip_doctype(xml);
         let doc = Document::parse(&sanitized_xml).context("XML ist nicht wohlgeformt")?;
@@ -110,7 +183,44 @@
         (measure.expected.denominator == 1 && nominal.compare_to_actual(extent) < 0).then_some(extent)
     }
 
-    fn parse_measure(
+    /// Only the note itself can suppress its printing. Child attributes,
+    /// comments and notehead shape are independent of this decision.
+    pub(crate) fn explicitly_hidden_note(block: &str) -> bool {
+        block.contains("print-object")
+            && Document::parse(block).is_ok_and(|document| {
+                let note = document.root_element();
+                is_el(note, "note") && note.attribute("print-object") == Some("no")
+            })
+    }
+
+    /// Check the entire proposed cursor path against the *input* measure.
+    /// A new rest must never enlarge its own allowance in an implicit measure.
+    pub(crate) fn measure_fits_input_extent(
+        xml: &str,
+        divisions: i64,
+        beats: i64,
+        beat_type: i64,
+        limit: i64,
+    ) -> bool {
+        let Ok(document) = Document::parse(xml) else { return false; };
+        let node = document.root_element();
+        if limit <= 0 || !is_el(node, "measure") {
+            return false;
+        }
+        let Ok(bar) = parse_measure(node, 1, divisions, beats, beat_type) else {
+            return false;
+        };
+        // Chord members do not advance the MusicXML cursor.
+        bar.cursor_min >= 0
+            && bar.cursor_max <= limit
+            && bar.events.iter().all(|event| {
+                event.start >= 0
+                    && event.duration >= 0
+                    && event.start.checked_add(event.duration).is_some_and(|end| end <= limit)
+            })
+    }
+
+    pub(crate) fn parse_measure(
         measure_node: Node<'_, '_>,
         fallback_number: usize,
         inherited_divisions: i64,

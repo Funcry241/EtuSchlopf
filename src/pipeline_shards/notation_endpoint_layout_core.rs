@@ -142,46 +142,6 @@ fn hide_exact_duplicate_visible_noteheads(
 }
 
 
-fn hide_redundant_visible_staff_rests(
-    xml: &str,
-) -> (usize, master_state_identity::OwnerReceipts) {
-    let notes = parse_atomic_notes(xml);
-    let mut groups: BTreeMap<(String, String, String), Vec<&AtomicNote>> = BTreeMap::new();
-    for note in notes.iter().filter(|n| n.visible && n.pitch.is_none()) {
-        groups.entry((note.measure.clone(), note.staff.clone(), note.voice.clone())).or_default().push(note);
-    }
-
-    let mut ranges: Vec<(usize, usize)> = Vec::new();
-    for ((_measure, _staff, _voice), mut rests) in groups {
-        let has_visible_pitch_in_voice = notes.iter().any(|n|
-            n.visible
-                && n.pitch.is_some()
-                && n.measure == _measure
-                && n.staff == _staff
-                && n.voice == _voice
-        );
-        if has_visible_pitch_in_voice || rests.len() <= 1 {
-            continue;
-        }
-        rests.sort_by(|a, b| b.duration.cmp(&a.duration).then_with(|| a.start.cmp(&b.start)));
-        // Eine sichtbare Pauseninformation bleibt als Orientierung erhalten;
-        // die übrigen reinen Füllpausen dieser schweigenden Stimme werden
-        // druckbildlich ausgeblendet.
-        for rest in rests.into_iter().skip(1) {
-            ranges.push((rest.note_start, rest.note_end));
-        }
-    }
-
-    ranges.sort_by_key(|a| std::cmp::Reverse(a.0));
-    // Candidate discovery above remains unchanged. A rest-only XML label and
-    // retaining one orientation glyph do not prove that the other complete
-    // rhythmic intervals are dispensable. This owner has no such bound proof.
-    // Retire only this elision: preserve existing visible and hidden carriers;
-    // later canonical rest owners retain their own independent authority.
-    (0, master_state_identity::OwnerReceipts::default())
-}
-
-
 fn hide_note_print_object_range(xml: &mut String, start: usize, end: usize) -> (bool, Option<ExactTransformationReceipt>) {
     let (hidden, receipt) = structural_write_authority::hide_note_print_object_authorized(xml, start, end);
     (hidden.expect("source-bound note-visibility authorization"), receipt)

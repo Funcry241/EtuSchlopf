@@ -249,6 +249,7 @@ struct FinalRestRawRow {
     opposite_anchor: String,
     polyphonic_whole_rest_anchor: String,
     transferred_upper_anchor: Option<String>,
+    chronological_change: bool,
     measure_rest: bool,
     whole_like: bool,
     timeline_underfill: i64,
@@ -306,11 +307,66 @@ fn final_rest_element_text_range(
     )
 }
 
+// A trailing forward carries time but has no rest glyph. It proves a full
+// pass only when the rest belongs to a single, unambiguous lane from zero
+// to the barline. It never supplies a voice, pitch or visible rest.
+fn final_rest_closed_pass(
+    measure: roxmltree::Node<'_, '_>,
+    row: &FinalRestRawRow,
+    last_end: i64,
+    expected: i64,
+) -> bool {
+    let mut at = 0_i64;
+    let mut last_note = 0;
+    let mut hit = false;
+    let mut single = true;
+    for node in measure.children().filter(|n| n.is_element()) {
+        let kind = node.tag_name().name();
+        if !matches!(kind, "note" | "forward" | "backup") {
+            continue;
+        }
+        let length = final_beam_child_i64(node, "duration");
+        if length <= 0 {
+            return false;
+        }
+        if kind == "backup" {
+            if at != length || at > expected {
+                return false;
+            }
+            if hit {
+                break;
+            }
+            at = 0;
+            last_note = 0;
+            single = true;
+            continue;
+        }
+        let staff = final_beam_child_text(node, "staff");
+        let voice = final_beam_child_text(node, "voice");
+        if kind == "note" {
+            single &= staff.as_ref() == Some(&row.staff) && voice.as_ref() == Some(&row.voice);
+            hit |= node.range() == row.note_range;
+            if final_beam_has_child(node, "chord") {
+                continue;
+            }
+        } else {
+            single &= staff.is_none_or(|v| v == row.staff) && voice.is_none_or(|v| v == row.voice);
+        }
+        let Some(next) = at.checked_add(length) else { return false };
+        at = next;
+        if kind == "note" {
+            last_note = at;
+        }
+    }
+    hit && single && at == expected && last_note == last_end && last_end < expected
+}
+
 fn final_rest_structural_targets(
     xml: &str,
     voice_plan: Option<&crate::structural_write_authority::FrozenSerializedVoicePlan>,
 ) -> Option<Vec<FinalRestVerticalTarget>> {
     let document = roxmltree::Document::parse(xml).ok()?;
+    let timed_clefs = super::super::notation::timed_rest_clefs(xml);
     let upper_track_rests = voice_plan.map(|plan| plan.source_upper_voice_cross_staff_rest_starts(xml))
         .unwrap_or_default();
     let mut rows = Vec::<FinalRestRawRow>::new();
@@ -445,10 +501,14 @@ fn final_rest_structural_targets(
                         None if measure_rest => "whole".to_string(),
                         None => continue,
                     };
-                    let clef = clefs
-                        .get(&staff)
-                        .cloned()
-                        .unwrap_or_else(|| "unknown".to_string());
+                    // A staff's last serialized sign may still refer to the end of
+                    // the earlier voice. Only a proved change at this onset can
+                    // rebind an overlapping, otherwise canonical rest.
+                    let serialized = clefs.get(&staff).map(String::as_str).unwrap_or("unknown");
+                    let timed = timed_clefs.get(&node.range().start).copied();
+                    let chronological_change = matches!(serialized, "F" | "G")
+                        && timed.is_some_and(|sign| sign != serialized);
+                    let clef = timed.unwrap_or(serialized).to_owned();
                     if !matches!(clef.as_str(), "G" | "F" | "C") {
                         continue;
                     }
@@ -490,6 +550,7 @@ fn final_rest_structural_targets(
                         opposite_anchor,
                         polyphonic_whole_rest_anchor,
                         transferred_upper_anchor,
+                        chronological_change,
                         measure_rest,
                         whole_like,
                         timeline_underfill: 0,
@@ -511,6 +572,13 @@ fn final_rest_structural_targets(
                     .get(&(row.staff.clone(), row.voice.clone()))
                     .copied()
                     .unwrap_or(0);
+                let end = if row.chronological_change && end < expected
+                    && final_rest_closed_pass(measure, row, end, expected)
+                {
+                    expected
+                } else {
+                    end
+                };
                 row.timeline_underfill = (expected - end).max(0);
                 row.timeline_overflow = (end - expected).max(0);
                 let row_end = row.onset.saturating_add(row.duration);
@@ -568,7 +636,7 @@ fn final_rest_structural_targets(
                     && display != row.polyphonic_whole_rest_anchor;
                 let stale_clef_anchor = row.timeline_underfill == 0
                     && row.timeline_overflow == 0
-                    && row.overlapping_voices == 0
+                    && (row.overlapping_voices == 0 || row.chronological_change)
                     && display == row.opposite_anchor
                     && display != row.canonical_anchor;
                 let (expected_anchor, decision) = if let Some(anchor) = row.transferred_upper_anchor
@@ -645,6 +713,31 @@ fn final_rest_replacement_note(
     }
     replacement_note.push_str(xml.get(cursor..target.note_range.end)?);
     Some((replacement_note, replacements.len()))
+}
+
+// Plan with precisely the vertical decisions of the live writer. This copy
+// has no adoption rights. Length changes would invalidate the captured byte
+// coordinates. At publication the complete notation must match the forecast.
+pub(in crate::pipeline) fn projected_rest_display(
+    xml: &str,
+    voices: &crate::structural_write_authority::FrozenSerializedVoicePlan,
+) -> Option<(String, usize)> {
+    let mut targets = final_rest_structural_targets(xml, Some(voices))?;
+    targets.sort_by_key(|r| r.note_range.start);
+    let mut previous = 0;
+    let mut preview = String::with_capacity(xml.len());
+    for r in &targets {
+        let (note, _) = final_rest_replacement_note(xml, r)?;
+        if note.len() != r.note_range.len() { return None; }
+        preview.push_str(xml.get(previous..r.note_range.start)?);
+        preview.push_str(&note);
+        previous = r.note_range.end;
+    }
+    preview.push_str(xml.get(previous..)?);
+    if !targets.is_empty() && !final_rest_structural_targets(&preview, Some(voices))?.is_empty() {
+        return None;
+    }
+    Some((preview, targets.len()))
 }
 
 fn stage_final_rest_vertical_placement_candidate(
@@ -2191,36 +2284,6 @@ pub(super) fn materialize_silent_voice_visible_measure_coverage_for_pdf_source(
             stem_directions_written = true;
         }
 
-        // The mixed proof belongs to the exact incumbent of this E051 owner.
-        super::h3_print_proof::observe_mixed_owner_source(&final_candidate);
-        if let Some((groups, verified)) = super::h3_print_proof::selected_mixed_source(&final_candidate) {
-            let Ok(course) = candidate_occurrence_continuation.as_ref() else {
-                return rejected_pdf_preparation(receipts);
-            };
-            let Ok(chains) = course.authenticated_tie_stem_chains_with_metric(
-                occurrence_continuation.bound_written_metric(),
-            ) else {
-                return rejected_pdf_preparation(receipts);
-            };
-            let Some(available) = super::super::notation::plan_h3_mixed_stems_with_ties(&final_candidate, &chains) else {
-                return rejected_pdf_preparation(receipts);
-            };
-            if !groups.iter().all(|group| available.contains(group)) {
-                return rejected_pdf_preparation(receipts);
-            }
-            let groups = groups.iter().collect::<Vec<_>>();
-            let Ok(Some((stem_post, stem_receipt))) = super::super::notation::project_verified_h3_mixed_stems(
-                &final_candidate, &groups, &verified,
-            ) else {
-                return rejected_pdf_preparation(receipts);
-            };
-            let Ok(transported) = append_stem_receipt(course, &stem_post, stem_receipt) else {
-                return rejected_pdf_preparation(receipts);
-            };
-            final_candidate = stem_post;
-            candidate_occurrence_continuation = Ok(transported);
-            stem_directions_written = true;
-        }
     }
 
     crate::audit_only::destructive_edit_attribution::observe_lineage_checkpoint(
@@ -2239,7 +2302,6 @@ pub(super) fn materialize_silent_voice_visible_measure_coverage_for_pdf_source(
         || source_sustain_written
         || stem_directions_written;
     if candidate_occurrence_continuation.is_err() { return rejected_pdf_preparation(receipts); }
-    super::h3_print_proof::observe_mixed_owner_roles(occurrence_continuation.xml(), &final_candidate, &receipts);
     let prepared_candidate = final_candidate.clone();
     let final_chord_structural_plan = final_chord_structural_plan.clone();
     let render_pruned_final_chord_omissions = render_pruned_final_chord_omissions.clone();
@@ -3027,6 +3089,34 @@ mod silent_voice_visible_measure_coverage_render_write_tests {
         assert_eq!(again, after);
         assert_eq!(second_audit.candidates, 0);
         assert!(!second_audit.candidate_accepted);
+    }
+
+    #[test]
+    fn clef_before_backup_uses_only_complete_single_lane_advances() {
+        let xml = r#"<score-partwise><part id="P"><measure>
+            <attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time>
+            <clef number="2"><sign>F</sign><line>4</line></clef></attributes>
+            <note><pitch><step>D</step><octave>3</octave></pitch><duration>2</duration><voice>2</voice><type>half</type><staff>2</staff></note>
+            <attributes><clef number="2"><sign>G</sign><line>2</line></clef></attributes>
+            <note><pitch><step>A</step><octave>4</octave></pitch><duration>2</duration><voice>2</voice><type>half</type><staff>2</staff></note>
+            <backup><duration>4</duration></backup>
+            <note><rest><display-step>B</display-step><display-octave>4</display-octave></rest><duration>1</duration><voice>4</voice><type>quarter</type><staff>2</staff></note>
+            <note><pitch><step>G</step><octave>2</octave></pitch><duration>1</duration><voice>4</voice><type>quarter</type><staff>2</staff></note>
+            <forward><duration>2</duration></forward>
+            </measure></part></score-partwise>"#;
+        let targets = final_rest_structural_targets(xml, None).expect("score");
+        assert_eq!(targets.len(), 1);
+        assert_eq!((targets[0].expected_step.as_str(), targets[0].expected_octave.as_str()), ("D", "3"));
+        for tail in [
+            "",
+            "<forward><duration>1</duration></forward>",
+            "<forward><duration>3</duration></forward>",
+            "<forward><duration>2</duration><voice>2</voice></forward>",
+            "<forward><duration>2</duration><staff>1</staff></forward>",
+        ] {
+            let other = xml.replace("<forward><duration>2</duration></forward>", tail);
+            assert!(final_rest_structural_targets(&other, None).expect("score").is_empty());
+        }
     }
 
     #[test]

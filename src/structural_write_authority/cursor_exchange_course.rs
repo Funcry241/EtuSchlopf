@@ -380,7 +380,9 @@ impl CanonicalFinalChordStructuralPlan {
                                 && u.duration == m.duration
                         })
                     });
-                    if exact {
+                    // Preserve the adopted ordering if another live owner
+                    // needs it. Keep verifying all connection resources above.
+                    if exact && !crate::pipeline::render_requires_original_attack_order() {
                         proposals.push(slots);
                     }
                 }
@@ -748,6 +750,7 @@ impl CanonicalFinalChordStructuralPlan {
             source: canonical.source_locators.clone(),
             connections,
             authored: Vec::new(),
+            observed: Vec::new(),
             provisional_origins: BTreeSet::new(),
         };
         source.receipt.rest_bridge_extension_course = Some(course.clone());
@@ -862,6 +865,31 @@ mod tests {
             assert_eq!(guard.cursor_exchange_edits(source.xml()).unwrap().0, 1);
         }
     }
+    #[test]
+    fn cursor_exchange_keeps_adopted_head_order_until_checkpoint_ends() {
+        let (canonical, voices, source) =
+            CanonicalFinalChordStructuralPlan::synthetic_cursor_exchange_fixture(
+                &input(47), &[vec![1, 3]],
+            ).unwrap();
+        let bind = || canonical.bind_rest_bridge_cursor_exchange(
+            &source, &voices, &BTreeSet::new(),
+        ).unwrap();
+        let proposals = || bind().cursor_exchange_edits(source.xml()).unwrap().0;
+        assert_eq!(proposals(), 1);
+        {
+            let _order = crate::pipeline::protect_joint_reading_checkpoint(true);
+            let held = bind();
+            assert_eq!(proposals(), 0);
+            let carried = held.carry_rest_bridge_cursor_exchange(
+                &source, source.xml(), None, &voices, &BTreeSet::new(),
+            ).unwrap();
+            assert_eq!(carried.xml(), source.xml());
+            assert_eq!(carried.declassified_occurrence_identity_rows(),
+                       source.declassified_occurrence_identity_rows());
+        }
+        assert_eq!(proposals(), 1);
+    }
+
     #[test]
     fn unchanged_endpoint_tags_cannot_replace_absent_adopted_custody() {
         let (canonical, voices, mut source) =

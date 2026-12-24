@@ -47,3 +47,8 @@ Der erste Take definiert die Klasse und ihre Gegenproben vor der Umsetzung.
 Die Gegenproben verwenden synthetische Einsätze mit vertauschten Systemen,
 umbenannter Stimme, übergreifendem Klang derselben Stimme, einer unabhängigen
 Begleitstimme und bereits teilweise oder vollständig abgedeckter Pausenzeit.
+## Ergänzung r2220
+
+Der eingefrorene Kopfbeleg bleibt Voraussetzung. Für eine unveränderte Pause muss der direkt angrenzende Stimmentausch in derselben Takt- und Systemlage in beiden Richtungen dieselben rationalen Zeitfenster lückenlos und überschneidungsfrei abdecken. Die Gegenstimme muss zurückkehren und die Pause kollisionsfrei bleiben. Keine Auswahl nach Stück, absoluter Position oder Häufigkeit.
+
+Die Diagnose isoliert beschädigte Balken je Stimme, System und Stufe. Ein neuer Anfang eröffnet eine unabhängige Gruppe. Aus einer beschädigten Fortsetzung entsteht keine Kante. Die strenge Prüfung bleibt bindend. Weder eine diagnostische Kante noch ein Zeitbeleg allein erteilt Schreibrecht.

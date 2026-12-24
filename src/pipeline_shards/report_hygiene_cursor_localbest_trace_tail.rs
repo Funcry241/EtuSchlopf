@@ -94,9 +94,6 @@ fn lower_staff_clef_state_after_attributes(fragment: &str, mut state: LowerStaff
     }
     state
 }
-fn measure_sort_key(label: &str) -> i64 {
-    label.trim().parse::<i64>().unwrap_or(i64::MAX)
-}
 #[derive(Debug, Clone, Default)]
 struct CursorLaneEndInvariantRepairAudit {
     done_fragment: String,

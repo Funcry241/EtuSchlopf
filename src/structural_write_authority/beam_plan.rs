@@ -112,6 +112,23 @@ impl BeamPlan {
         Some(Self::new(edits))
     }
 
+    /// Directions belong to a confirmed primary run. Each entry is one
+    /// endpoint, its required primary state, and its own secondary mark.
+    /// No onset, gap or rest can create a connection through this API.
+    pub(crate) fn secondary_edges(depth: &[usize]) -> Vec<(usize, &'static str, &'static str)> {
+        let mut edges = Vec::new();
+        if depth.len() >= 2 {
+            let last = depth.len() - 1;
+            if depth[0] == 2 && depth[1] == 1 {
+                edges.push((0, "begin", "forward hook"));
+            }
+            if depth[last] == 2 && depth[last - 1] == 1 {
+                edges.push((last, "end", "backward hook"));
+            }
+        }
+        edges
+    }
+
     pub fn edits(&self) -> &[BeamEdit] {
         &self.edits
     }
@@ -216,5 +233,21 @@ mod tests {
         )
         .is_none());
 
+    }
+}
+
+#[cfg(test)]
+mod secondary_edge_tests {
+    use super::BeamPlan;
+
+    #[test]
+    fn isolated_secondary_edges_do_not_replace_runs_or_guess_interior_direction() {
+        let edges = BeamPlan::secondary_edges;
+        for depths in [&[2][..], &[1, 2, 1], &[2, 2], &[1, 3], &[2, 2, 1, 2, 2]] {
+            assert!(edges(depths).is_empty());
+        }
+        assert_eq!(edges(&[2, 1, 2]), [(0, "begin", "forward hook"), (2, "end", "backward hook")]);
+        assert_eq!(edges(&[2, 1, 2, 2]), [(0, "begin", "forward hook")]);
+        assert_eq!(edges(&[2, 2, 1, 2]), [(3, "end", "backward hook")]);
     }
 }

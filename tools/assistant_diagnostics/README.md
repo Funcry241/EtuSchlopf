@@ -1,21 +1,18 @@
 # Diagnose-Hilfsmittel
 
-Installierter Zusatz des RefactorOnly-Takes r1464 auf akzeptiertem r1463.
 Die Werkzeuge werden separat gestartet. Sie ändern keine Notationsentscheidung,
 keine Produktivquelle, keine Gates und keinen akzeptierten Laufbeleg. Ein Take-
 Gesamtlauf startet die Python-Hilfsmittel nicht automatisch.
 
 ## Voraussetzungen
 
-Python 3.10 oder neuer. Der Vorabcheck braucht die bestehende Rust-1.98-Toolchain
-und den vorgesehenen MuseScore-4.7.4-Aufruf. Der PDF-Exportvergleich benötigt
-zusätzlich pypdfium2 5.14.0 (PDFium). Bei Bedarf separat installieren:
+Python 3.10 oder neuer. Der PDF-Exportvergleich benötigt zusätzlich pypdfium2 5.14.0 (PDFium). Bei Bedarf separat installieren:
 
 ```powershell
 python -m pip install -r tools\assistant_diagnostics\requirements.txt
 ```
 
-Die PDF-Diagnose verwendet PDFium statt PyMuPDF. Der Bericht nennt die Versionen
+Der ZIP-Vergleich mit compare_exports.py verwendet PDFium. Der separate Korpusvergleich mit korpusdiff.py verwendet PyMuPDF. Der Bericht nennt die Versionen
 von pypdfium2 und PDFium. Pixelgleichheit wird immer mit derselben installierten
 Engine geprüft; frühere PyMuPDF-Raster sind kein Referenzbeleg für PDFium-Raster.
 Die Bibliothek und ihre Binärdateien werden separat installiert. Ihre eigenen
@@ -24,39 +21,11 @@ Lizenzhinweise bleiben maßgeblich; siehe `docs/THIRD_PARTY_NOTICES.md`.
 Der Diagnosezusatz verändert weder Cargo-Abhängigkeiten noch Root-Cargo.lock und
 installiert keine Python-Pakete automatisch.
 
-## Vorabcheck aus der Projektwurzel
+## Standardexport kurz prüfen
 
-```powershell
-$diagOut = Join-Path $env:TEMP ('etuschlopf-preflight-' + [guid]::NewGuid().ToString('N'))
-tools\assistant_diagnostics\vorabcheck.cmd --tree . --out $diagOut --renderer 'C:\Program Files\MuseScore 4\bin\MuseScore4.exe'
-```
+Im Werkzeugordner zeigt `python -B kurz.py EXPORT.zip status` die gemeldete Revision und den Teststand. Das Feld `acceptance_check` meldet „Belegpaar stimmig“, wenn Revision, Dateiname, Länge, Prüfsummenangaben und Versionsangaben der Übergabe zum Annahmebeleg passen. Ohne Annahmenachweis steht dort „nicht belegt“. Widersprüche brechen die Diagnose ab. Nur der Launcher entscheidet über die Annahme. Der Abgleich ersetzt keine Prüfung des eigentlichen Quell-ZIPs.
 
-Für eine Scratch-Diagnose `--tree` auf deren Projektwurzel setzen. Der
-Ausgabeordner muss neu sein und außerhalb dieses Baums liegen. Standardbasis
-ist die eingefrorene r1463-Dateireferenz. Für spätere Takes beziehungsweise
-andere Diff-Basen zusätzlich `--reference-tree` mit einer separat überprüften
-Kopie des tatsächlich angenommenen Elternstands angeben. Das Hilfsmittel kann
-dessen Annahme selbst nicht beweisen. Diagnosebaum und Referenz dürfen nicht
-derselbe Pfad sein. Die verwalteten Pfadrollen entsprechen dem r1463-Vertrag;
-bei einem späteren Vertragswechsel ist auch diese Hilfsprojektion zu prüfen.
-
-Bei einem Wrapper `--renderer` auf dessen Interpreter setzen, feste Argumente
-mit `--renderer-arg` ergänzen und mit `--renderer-binary` die tatsächliche
-MuseScore-Binärdatei benennen. Absolute Wrapperpfade verwenden. Die Wrapper-
-Umgebung muss selbst Display und Bibliotheken korrekt setzen.
-
-Geprüft werden Quellen-/Manifest-Hashes, undeclared Änderungen gegen die
-gewählte Referenz, Versionen und ein tatsächlicher PDF-/SVG-Smoke mit Exit 0
-ohne Force. Root-Cargo.lock ist lokaler Zustand; verwaltete verschachtelte
-Locks sind eingeschlossen. Das Skript korrigiert keine Hashes. Fehlende oder
-falsche Eingaben führen zum Abbruch und einem `preflight.json`, soweit der
-Prozess regulär bis zum Schreiben dieses Berichts gelangt.
-
-`PREFLIGHT_READY` ist nur die Bereitschaft für die nächsten Prüfungen, keine
-kanonische Zulassung. ChangeClass, tatsächlicher parent-relativer Take-Diff,
-Capability-/Pin-/Writer-/Receipt-Regeln und tatsächlicher Geometrie-Readback
-bleiben separat zu prüfen. Kein Build oder Etüdenlauf wird gestartet.
-Der optionale Timeout betrifft ausschließlich kleine Versions-/Smoke-Aufrufe.
+Für `index` das Quell-ZIP verwenden. Ein reduzierter Standardexport enthält oft nur den Verweis darauf. [Weitere Befehle](../../docs/kurzdiagnose_r2236.md)
 
 ## Zwei Assistant-Exporte vergleichen
 
@@ -98,6 +67,25 @@ entstehen. Tests sind synthetisch und unabhängig vom tatsächlichen Etüdenkorp
 Der normale Strict-Cargo-Testvertrag wird nicht verändert. Die ergänzenden
 Python-Tests ersetzen ihn nicht. Die Windows-Starter werden lokal in diesem
 Linux-Arbeitslauf nur auf ihre Aufrufstruktur geprüft, nicht nativ ausgeführt.
+
+## Korpuslauf und kurze Druckprüfung
+
+Siehe [Kurzübergabe](../../docs/assistant_memory/UEBERGABE.md) für den aktuellen Einstieg. Die folgenden Beispiele starten in diesem Werkzeugordner.
+
+```sh
+python -B korpuslauf.py PROGRAMM MIDI NEU --jobs 2
+python -B korpusdiff.py NEU --basis ALT
+python -B korpusdiff.py NEU --basis druck_r2271.json --strikt
+python -B korpusdiff.py NEU --referenz neue_referenz.json
+python -B korpusdiff.py NEU --basis neue_referenz.json --strikt
+```
+
+- Der Lauf kopiert die 16 .mid-Dateien der obersten Ebene und die Projektdokumentation in einen frischen Ordner. Er verwendet den übergebenen Drucker direkt, ohne WAV. Standard ist ein Prozess. Fehler stehen in den .log-Dateien. Nach einem Abbruch immer neu starten und das Ergebnis mit korpusdiff prüfen.
+- ALT und NEU sind flache Laufordner mit MIDI, Master-XML, Render-XML, PDF und .result.txt je Stück. Für Teilproben bei beiden Befehlen ausdrücklich `--anzahl N` setzen. Die Vollprüfung bleibt bei 16. Als Basis funktioniert auch ein gespeicherter JSON-Stand.
+- Der Vergleich prüft Namen, Erfolg, Blocker, Warnungen und den PDF-Fingerabdruck im Bericht. Die vier Dateien werden bytegenau per SHA-256 verglichen. Die Seitenliste zeigt zusätzlich Unterschiede im Graustufenbild bei 144 dpi nach Seitennummer einschließlich neuer und entfallener Seiten. Ein reiner PDF-Byteunterschied bleibt sichtbar. Ein Umbruch kann alle Folgeseiten verschieben.
+- Rückgabe 2 bei unvollständiger oder ungültiger Prüfung, 1 bei geänderten MIDI- oder XML-Dateien, sonst 0. Mit `--strikt` ergibt jede gemeldete Abweichung 1, auch eine andere Anzahl Hinweise. Bei erwarteter Druckänderung die Seitenliste auswerten. Code 0 allein ist keine musikalische Freigabe.
+- Python ab 3.10, für den Vergleich PyMuPDF (Import fitz). Mit identischer Version vergleichen. Bei Versionswechsel beide Laufordner zusammen auswerten. Unterschiedliche Plattformen können Rasterabweichungen erzeugen. Das Werkzeug misst keine musikalischen Eigenschaften wie Hilfslinien oder Balkenzugehörigkeit. Für Detailfragen die [Geometrieprüfung](engraving_check/README.md) und die zuständigen Fachtests ergänzen.
+- `--referenz` schreibt nur eine neue Datei. Erst einen freigegebenen Vergleichsstand auswählen, dann dessen Referenz speichern. Die JSON-Datei enthält Namen, Prüfsummen, Hinweiszahlen und Version, keine Noten. Sie dokumentiert keine Windows-Annahme.
 
 <a name="fermate"></a>
 

@@ -8,7 +8,7 @@ fn read(root: &Path, relative: &str) -> String {
 }
 
 #[test]
-fn score_title_external_metadata_is_opaque_to_internal_report_sanitizers() {
+fn project_label_external_metadata_is_opaque_to_internal_report_sanitizers() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let musicxml = read(root, "src/musicxml.rs");
     let report = read(root, "src/report.rs");
@@ -29,8 +29,11 @@ fn score_title_external_metadata_is_opaque_to_internal_report_sanitizers() {
 
     assert!(musicxml.contains("first_descendant_text(root, \"movement-title\")"));
     assert!(musicxml.contains("first_descendant_text(root, \"work-title\")"));
-    assert!(report.contains("report.score_title.as_ref()"));
-    assert!(report.contains("Partitur: {title}"));
+    // The launcher verifies the project identity. A work title may differ.
+    let call: String = projection.split_whitespace().collect();
+    assert!(call.contains("write_text_report(&source.input_label,&best.final_result,"));
+    assert!(report.contains("Partitur: {project}"));
+    assert!(!report.contains("Partitur: {title}"));
 
     let preamble = projection
         .find("let mut report_preamble = write_text_report")

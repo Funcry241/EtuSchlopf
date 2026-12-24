@@ -935,6 +935,27 @@ fn repeated_accompaniment_hand_preserves_attacks_and_refuses_conflicts() {
 }
 
 #[test]
+fn an_upper_part_returning_in_one_hand_keeps_its_chord_together() {
+    let read = |later_low: i32, later_staff: u8| {
+        let mut notes = Vec::new();
+        for (offset, shift) in [(0, 0), (384, 3)] {
+            for (pitch, pos, staff) in [
+                (50, 96, 2), (54, 96, 2), (60, 96, 1),
+                (later_low, 192, 2), (60, 192, later_staff), (69, 192, 1),
+            ] {
+                notes.push(MidiSeedNote { midi: pitch + shift, len: 96, ..note(notes.len(), pos + offset, staff) });
+            }
+        }
+        restore_repeated_accompaniment_hand(&mut notes, &mut Vec::new());
+        [notes[2].staff, notes[8].staff]
+    };
+    assert_eq!(read(54, 2), [2, 2]);
+    // The later chord brings a new key, or its upper key lies in the other hand.
+    assert_eq!(read(55, 2), [1, 1]);
+    assert_eq!(read(54, 1), [1, 1]);
+}
+
+#[test]
 fn initial_split_keeps_held_keys_in_the_hand_geometry() {
     let metric = MetricTimeline::from_midi(
         crate::midi::source_time::SourceTimeDomain { source_ppq: 96, divisions: 96 },
@@ -1195,4 +1216,103 @@ fn declared_seed_preserves_intervals_grace_and_independent_copies() {
     assert!(bound_duration::verify_written_intervals(
         &changed, &plan.metric, &plan.planned, &plan.bound_written_sections, spelling,
     ).is_err());
+}
+
+#[test]
+fn seed_attack_needs_both_written_tie_layers_before_sealing() {
+    fn flags(tag: &str, bits: u8) -> String {
+        let mut xml = String::new();
+        if bits & 1 != 0 { xml.push_str(&format!(r#"<{tag} type="stop"/>"#)); }
+        if bits & 2 != 0 { xml.push_str(&format!(r#"<{tag} type="start"/>"#)); }
+        xml
+    }
+    for plan in 0..4 {
+        for sound in 0..4 {
+            for drawn in 0..4 {
+                let xml = format!("<note>{}<notations>{}</notations></note>", flags("tie", sound), flags("tied", drawn));
+                let doc = roxmltree::Document::parse(&xml).unwrap();
+                assert_eq!(
+                    emitted_seed_ties_match(doc.root_element(), plan & 2 != 0, plan & 1 != 0),
+                    plan == sound && sound == drawn
+                );
+            }
+        }
+    }
+    for extra in [r#"<tie type="stop"/>"#, r#"<notations><tied type="stop"/></notations>"#, r#"<tie type="other"/>"#, r#"<notations><tie type="stop"/></notations>"#] {
+        let xml=format!(r#"<note><tie type="stop"/><notations><tied type="stop"/></notations>{extra}</note>"#);
+        let doc = roxmltree::Document::parse(&xml).unwrap();
+        assert!(!emitted_seed_ties_match(doc.root_element(), false, true));
+    }
+}
+#[test]
+fn a_lower_attack_on_the_pulse_does_not_change_the_sustain_partition() {
+    // Abstract pulse lengths and offsets. All upper durations run beyond
+    // the same pulse. Neither the lower rhythm nor a transposition changes
+    // where the two independent continuations end.
+    for beat in [48, 96] {
+        for beginning in [0, beat] {
+            for shift in [-5, 0, 7] {
+                for step in [beat / 4, beat / 2, 3 * beat / 4] {
+                    let (beats, beat_type) = if beat == 48 { (6, 8) } else { (3, 4) };
+                    let bar=MetricMeasure {start:0,end:288,beats,beat_type,truncated_by_change:false};
+                    let pair = [(81 + shift, beat + step), (74 + shift, beat + beat / 2)];
+                    if pair[0].1 == pair[1].1 {
+                        continue;
+                    }
+                    for pulse_attack in [false, true] {
+                        let mut attacks = BTreeMap::<i64, Vec<MidiSeedNote>>::new();
+                        for (id, (midi, len)) in pair.into_iter().enumerate() {
+                            attacks.entry(beginning).or_default().push(MidiSeedNote {
+                                midi,
+                                len,
+                                ..note(id, beginning, 1)
+                            });
+                        }
+                        for (i, offset) in [beat / 4, beat / 2, beat].into_iter().enumerate() {
+                            if offset == beat && !pulse_attack {
+                                continue;
+                            }
+                            let at = beginning + offset;
+                            attacks.entry(at).or_default().push(MidiSeedNote {
+                                midi: 58 + shift + i as i32,
+                                len: beat / 4,
+                                ..note(i + 2, at, 1)
+                            });
+                        }
+                        let times = attacks.keys().copied().collect::<Vec<_>>();
+                        let held = select_upper_sustains_with_distinct_releases(
+                            &times, &attacks, &bar,
+                        )
+                        .unwrap();
+                        for (n, segments) in held {
+                            let want = if n.len == beat + beat / 2 {
+                                std::iter::once(beginning..beginning + n.len).collect::<Vec<_>>()
+                            } else {
+                                vec![beginning..beginning + beat, beginning + beat..beginning + n.len]
+                            };
+                            assert_eq!(segments, want);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn writing_a_complete_value_does_not_admit_a_new_inferred_bar_crossing() {
+    for beats in [2, 3] {
+        let size = i64::from(beats) * DIVISIONS;
+        for start in [0, size, size * 4] {
+            let bar = MetricMeasure {start, end: start + size, beats, beat_type: 4, truncated_by_change: false};
+            let next = MetricMeasure {start: bar.end, end: bar.end + size, ..bar.clone()};
+            for tail in [DIVISIONS / 4, DIVISIONS / 2] {
+                for staff in [1, 2] {
+                    let n = MidiSeedNote { len: size + tail, ..note(0, start, staff) };
+                    assert_eq!(metric_value::metric_note_parts(&bar, start..bar.end).unwrap().len(), 1);
+                    assert!(cross_bar_sustain_group(&[n], &[n], &bar, &next).is_empty());
+                }
+            }
+        }
+    }
 }

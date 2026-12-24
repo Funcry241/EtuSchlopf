@@ -353,7 +353,6 @@ struct AtomicNote {
     voice_value_range: Option<(usize, usize)>,
     pitch_block_range: Option<(usize, usize)>,
     is_chord: bool,
-    has_staccato: bool,
     tie_start: bool,
     tie_stop: bool,
 }
@@ -435,13 +434,13 @@ fn run_corpus_driven_hand_rhythm_primary_repair(
         ));
         let inputs = final_variants_to_candidate_inputs(variants, best.layout_xml());
         let evaluated = evaluate_patched_candidates_parallel(
-            "CorpusDrivenHandRhythmPrimaryRepair/Overfull",
+            ("CorpusDrivenHandRhythmPrimaryRepair/Overfull", phase_started),
             inputs,
             best,
             next_iteration,
             options,
             parallel,
-            phase_started,
+            None,
         )?;
 
         let mut round_best: Option<SolverCandidate> = None;
@@ -485,13 +484,13 @@ fn run_corpus_driven_hand_rhythm_primary_repair(
                 inputs.len()
             ));
             let evaluated = evaluate_patched_candidates_parallel(
-                "CorpusDrivenHandRhythmPrimaryRepair/Hand",
+                ("CorpusDrivenHandRhythmPrimaryRepair/Hand", phase_started),
                 inputs,
                 best,
                 next_iteration,
                 options,
                 parallel,
-                phase_started,
+                None,
             )?;
 
             let mut round_best: Option<SolverCandidate> = None;
@@ -715,13 +714,13 @@ fn run_atomic_critical_repair(
 
         let inputs = atomic_patches_to_candidate_inputs(patches, best.layout_xml());
         let evaluated = evaluate_patched_candidates_parallel(
-            "SafeAtomicRepair",
+            ("SafeAtomicRepair", phase_started),
             inputs,
             best,
             next_iteration,
             options,
             parallel,
-            phase_started,
+            None,
         )?;
 
         let mut round_best: Option<SolverCandidate> = None;
@@ -884,29 +883,147 @@ fn hand_plan_candidate_risk(cand: &HiddenChordToneRecoveryCandidate) -> i64 {
 // A written alignment binds attacks to the input. Playability patches may
 // change their presentation, but must retain each visible attack, including
 // unisons and grace notes. Tie continuations do not initiate an attack.
-fn visible_attack_population(
-    xml: &str,
-) -> anyhow::Result<BTreeMap<(usize, i64, i32, bool), usize>> {
-    let mut population = BTreeMap::new();
-    for fragment in material_fragments_from_xml(xml)? {
-        if let Some(pitch) = fragment.pitch
-            && fragment.visible && !fragment.tie_stop
-        {
-            *population.entry((fragment.measure, fragment.onset, pitch, fragment.is_grace))
-                .or_default() += 1;
+#[derive(Debug, Default, PartialEq, Eq)]
+struct HandChordJunction {
+    incoming: BTreeMap<String, usize>,
+    outgoing: BTreeMap<String, usize>,
+    in_chord: bool,
+}
+
+impl HandChordJunction {
+    fn split(&self) -> bool {
+        self.in_chord && !self.incoming.is_empty() && !self.outgoing.is_empty()
+            && self.incoming != self.outgoing
+    }
+}
+
+#[derive(Default)]
+struct VisibleHandProposal {
+    attacks: BTreeMap<(usize, i64, i32, bool), usize>,
+    junctions: BTreeMap<(usize, i64, i32), HandChordJunction>,
+}
+
+impl VisibleHandProposal {
+    fn read(xml: &str) -> anyhow::Result<Self> {
+        Self::from_fragments(&material_fragments_from_xml(xml)?)
+    }
+
+    fn from_fragments(rows: &[CandidateMaterialFragmentState]) -> anyhow::Result<Self> {
+        let mut plan = Self::default();
+        for (index, note) in rows.iter().enumerate() {
+            let Some(pitch) = note.pitch.filter(|_| note.visible) else { continue };
+            if !note.tie_stop {
+                *plan.attacks.entry((note.measure, note.onset, pitch, note.is_grace))
+                    .or_default() += 1;
+            }
+            if note.is_grace || !(note.tie_start || note.tie_stop) { continue; }
+            let in_chord = note.is_chord || rows.get(index + 1).is_some_and(|next| {
+                next.is_chord && next.measure == note.measure && next.onset == note.onset
+            });
+            if note.tie_start {
+                let end = note.onset.checked_add(note.duration)
+                    .ok_or_else(|| anyhow!("Hand proposal exceeds the measure clock"))?;
+                let joint = plan.junctions.entry((note.measure, end, pitch)).or_default();
+                joint.in_chord |= in_chord;
+                *joint.incoming.entry(note.staff.clone()).or_default() += 1;
+            }
+            if note.tie_stop {
+                let joint = plan.junctions.entry((note.measure, note.onset, pitch)).or_default();
+                joint.in_chord |= in_chord;
+                *joint.outgoing.entry(note.staff.clone()).or_default() += 1;
+            }
+        }
+        Ok(plan)
+    }
+
+    // Only reject a newly introduced split inside a physical chord. Whole
+    // transfers and existing cross-staff notation keep their original owners.
+    // These local counts never establish an identity or authorize a transfer.
+    fn introduces_split(&self, proposal: &Self) -> bool {
+        proposal.junctions.iter().any(|(key, next)| {
+            next.split() && self.junctions.get(key).is_none_or(|old| {
+                !old.split() || old != next
+            })
+        })
+    }
+}
+
+#[cfg(test)]
+mod hand_proposal_binding_tests {
+    use super::*;
+
+    fn fragment(staff: u8, onset: i64, starts: bool, member: bool) -> CandidateMaterialFragmentState {
+        CandidateMaterialFragmentState {
+            is_grace: false, measure: 3, raw_note_index: 0, onset,
+            duration: 12, pitch: Some(60), staff: staff.to_string(), voice: "11".into(),
+            visible: true, is_chord: member, tie_start: starts, tie_stop: !starts,
+            source_event_id: None, attack_id: None,
         }
     }
-    Ok(population)
+
+    fn pair(a: u8, b: u8, member: bool) -> VisibleHandProposal {
+        VisibleHandProposal::from_fragments(&[
+            fragment(a, 6, true, member), fragment(b, 18, false, member)
+        ]).unwrap()
+    }
+
+    #[test]
+    fn both_ends_may_change_hands_together_but_a_chord_must_not_split() {
+        for a in [1, 2] {
+            let old = pair(a, a, true);
+            let partial = pair(a, 3 - a, true);
+            assert_eq!(old.attacks, partial.attacks);
+            assert!(old.introduces_split(&partial));
+            assert!(old.introduces_split(&pair(3 - a, a, true)));
+            assert!(!old.introduces_split(&pair(3 - a, 3 - a, true)));
+            assert!(!partial.introduces_split(&partial));
+            assert!(!partial.introduces_split(&old));
+            assert!(!old.introduces_split(&pair(a, 3 - a, false)));
+        }
+    }
+
+    #[test]
+    fn a_tied_principal_with_a_new_chord_member_also_binds_its_continuation() {
+        let principal = fragment(1, 6, true, false);
+        let mut member = fragment(1, 6, false, true);
+        member.tie_stop = false;
+        member.pitch = Some(68);
+        let end = fragment(2, 18, false, false);
+        let change = VisibleHandProposal::from_fragments(&[principal, member, end]).unwrap();
+        assert!(change.junctions[&(3,18,60)].split());
+    }
+
+    #[test]
+    fn simultaneous_unisons_keep_all_tie_endpoints_and_attacks() {
+        let original = [fragment(1, 6, true, true), fragment(2, 6, true, true),
+            fragment(1, 18, false, true), fragment(2, 18, false, true)];
+        let old = VisibleHandProposal::from_fragments(&original).unwrap();
+        assert_eq!(old.attacks[&(3,6,60,false)], 2);
+        let mut changed = original;
+        changed[2].staff = "2".into();
+        assert!(old.introduces_split(&VisibleHandProposal::from_fragments(&changed).unwrap()));
+        changed[3].staff = "1".into();
+        assert!(!old.introduces_split(&VisibleHandProposal::from_fragments(&changed).unwrap()));
+    }
+
+    #[test]
+    fn unmatched_ends_in_another_measure_do_not_identify_a_local_link() {
+        let a = fragment(1, 6, true, true);
+        let mut b = fragment(2, 18, false, true);
+        b.measure += 1;
+        let change = VisibleHandProposal::from_fragments(&[a, b]).unwrap();
+        assert!(change.junctions.values().all(|edge| !edge.split()));
+    }
 }
 
 fn evaluate_patched_candidates_parallel(
-    label: &str,
+    (label, phase_started): (&str, Instant),
     inputs: Vec<PatchedCandidateInput>,
     base: &SolverCandidate,
     next_iteration: &mut usize,
     options: &CheckOptions,
     parallel: &ParallelPlan,
-    phase_started: Instant,
+    mut consume: Option<&mut dyn FnMut(SolverCandidate)>,
 ) -> anyhow::Result<Vec<SolverCandidate>> {
     if inputs.is_empty() {
         return Ok(Vec::new());
@@ -923,14 +1040,16 @@ fn evaluate_patched_candidates_parallel(
     let iteration_start = *next_iteration;
     *next_iteration += original_total;
 
-    let aligned_attacks = base.midi_seed_stats.rhythmic_courses.preserves_attacks()
-        .then(|| visible_attack_population(base.layout_xml())).transpose()?;
+    let aligned_hand = VisibleHandProposal::read(base.layout_xml())?;
     let mut skipped_preexisting_transfer_targets = 0usize;
     let mut eligible_inputs = Vec::<(usize, PatchedCandidateInput)>::with_capacity(original_total);
     for (evaluation_index, input) in inputs.into_iter().enumerate() {
-        if let Some(expected) = &aligned_attacks
-            && visible_attack_population(&input.xml)? != *expected
-        {
+        let proposed = VisibleHandProposal::read(&input.xml)?;
+        if proposed.attacks != aligned_hand.attacks {
+            continue;
+        }
+        if aligned_hand.introduces_split(&proposed) {
+            console_progress(format!("HandProposalRejected: stage={label} index={} cause=split tied chord",input.source_index));
             continue;
         }
         if base.material_lineage.authority_bound && !input.material_transfer_carriers.is_empty() {
@@ -964,12 +1083,51 @@ fn evaluate_patched_candidates_parallel(
         return Ok(Vec::new());
     }
 
+    // A final hand variant has presentation receipts but no authority for
+    // new material. Verify the actual normalized result before ranking it.
+    // Certified transfers and splits follow their original owner path.
+    let presentation_trials = eligible_inputs.iter().filter_map(|(_, input)| {
+        input.material_declared_effects.is_none().then_some(input.source_index)
+    }).collect::<std::collections::BTreeSet<_>>();
+    let eligible = |index: usize, candidate: &SolverCandidate| -> anyhow::Result<bool> {
+        let bound = base.midi_seed_stats.rhythmic_courses.voice_plan_v().is_some();
+        if (!bound && !presentation_trials.contains(&index)) || !base.material_lineage.authority_bound {
+            return Ok(true);
+        }
+        let mut actual = material_fragments_from_xml(candidate.layout_xml())?;
+        if let Err(reason) = check_hand_places(
+            base.material_lineage.fragments.as_ref(), &mut actual, bound,
+        ) {
+            console_progress(format!(
+                "HandProposalRejected: stage={label} index={index} cause={reason}"
+            ));
+            return Ok(false);
+        }
+        Ok(true)
+    };
+
     batch_detail.enter("WorkerEvaluation");
     let total = eligible_inputs.len();
     let worker_count = parallel.workers.min(total).max(1);
 
+    let stream = consume.is_some();
+    let mut out = Vec::new();
+    let mut accept = |index, candidate| {
+        if let Some(sink) = &mut consume {
+            sink(candidate);
+        } else {
+            out.push((index, candidate));
+        }
+    };
+    // Atomics arrive in strictly increasing patch order. Keep the old
+    // evaluation sequence for non-streamed callers, sorting their output
+    // in the collector. Never compare two window winners.
+    if stream {
+        anyhow::ensure!(eligible_inputs.windows(2).all(|pair| {
+            pair[0].1.source_index < pair[1].1.source_index
+        }), "Streaming requires ordered, unique patch identities");
+    }
     if worker_count == 1 {
-        let mut out: Vec<(usize, SolverCandidate)> = Vec::with_capacity(total);
         report_progress(label, 0, total, worker_count, phase_started);
         for (eligible_index, (evaluation_index, input)) in eligible_inputs.into_iter().enumerate() {
             let PatchedCandidateInput {
@@ -993,10 +1151,12 @@ fn evaluate_patched_candidates_parallel(
             if should_report_progress_tick(done, total) {
                 report_progress(label, done, total, worker_count, phase_started);
             }
-            out.push((source_index, candidate));
+            if eligible(source_index, &candidate)? {
+                accept(source_index, candidate);
+            }
         }
         batch_detail.enter("SortAndCollect");
-        out.sort_by_key(|(source_index, _)| *source_index);
+        out.sort_by_key(|(index, _)| *index);
         return Ok(out.into_iter().map(|(_, candidate)| candidate).collect());
     }
 
@@ -1011,74 +1171,77 @@ fn evaluate_patched_candidates_parallel(
         .into_iter()
         .map(|(evaluation_index, input)| (evaluation_index, Mutex::new(Some(input))))
         .collect::<Vec<_>>();
-    let next = AtomicUsize::new(0);
     let completed = AtomicUsize::new(0);
-    let results: Mutex<Vec<(usize, anyhow::Result<SolverCandidate>)>> =
-        Mutex::new(Vec::with_capacity(total));
+    let window = if stream { worker_count } else { total };
+    for eligible_inputs in eligible_inputs.chunks(window) {
+        let next = AtomicUsize::new(0);
+        let results: Mutex<Vec<(usize, anyhow::Result<SolverCandidate>)>> =
+            Mutex::new(Vec::with_capacity(eligible_inputs.len()));
 
-    thread::scope(|scope| {
-        for _ in 0..worker_count {
-            let next = &next;
-            let completed = &completed;
-            let results = &results;
-            let eligible_inputs = &eligible_inputs;
-            let detail_timings = &detail_timings;
-            scope.spawn(move || {
-                loop {
-                    let eligible_index = next.fetch_add(1, Ordering::Relaxed);
-                    if eligible_index >= eligible_inputs.len() {
-                        break;
-                    }
-                    let (evaluation_index, input_slot) = &eligible_inputs[eligible_index];
-                    let PatchedCandidateInput {
-                        source_index,
-                        name,
-                        xml,
-                        material_declared_effects,
-                        material_transfer_carriers,
-                        lineage_receipts,
-                    } = input_slot
-                        .lock()
-                        .expect("ParallelPatchEvaluator Eingabe-Mutex vergiftet")
-                        .take()
-                        .expect("ParallelPatchEvaluator: jede Eingabe wird genau einmal bewertet");
-                    let result = build_atomic_candidate(
-                        iteration_start + *evaluation_index,
-                        &name,
-                        AtomicPatchedDocument {
+        thread::scope(|scope| {
+            for _ in 0..worker_count {
+                let next = &next;
+                let completed = &completed;
+                let results = &results;
+                let detail_timings = &detail_timings;
+                scope.spawn(move || {
+                    loop {
+                        let eligible_index = next.fetch_add(1, Ordering::Relaxed);
+                        if eligible_index >= eligible_inputs.len() {
+                            break;
+                        }
+                        let (evaluation_index, input_slot) = &eligible_inputs[eligible_index];
+                        let PatchedCandidateInput {
+                            source_index,
+                            name,
                             xml,
+                            material_declared_effects,
+                            material_transfer_carriers,
                             lineage_receipts,
-                        },
-                        material_declared_effects,
-                        &material_transfer_carriers,
-                        base,
-                        (options, detail_timings),
-                    );
-                    results
-                        .lock()
-                        .expect("ParallelPatchEvaluator Mutex vergiftet")
-                        .push((source_index, result));
-                    let done = completed.fetch_add(1, Ordering::Relaxed) + 1;
-                    if should_report_progress_tick(done, total) {
-                        report_progress(label, done, total, worker_count, phase_started);
+                        } = input_slot
+                            .lock()
+                            .expect("ParallelPatchEvaluator Eingabe-Mutex vergiftet")
+                            .take()
+                            .expect("ParallelPatchEvaluator: jede Eingabe wird genau einmal bewertet");
+                        let result = build_atomic_candidate(
+                            iteration_start + *evaluation_index,
+                            &name,
+                            AtomicPatchedDocument {
+                                xml,
+                                lineage_receipts,
+                            },
+                            material_declared_effects,
+                            &material_transfer_carriers,
+                            base,
+                            (options, detail_timings),
+                        );
+                        results
+                            .lock()
+                            .expect("ParallelPatchEvaluator Mutex vergiftet")
+                            .push((source_index, result));
+                        let done = completed.fetch_add(1, Ordering::Relaxed) + 1;
+                        if should_report_progress_tick(done, total) {
+                            report_progress(label, done, total, worker_count, phase_started);
+                        }
                     }
-                }
-            });
-        }
-    });
+                });
+            }
+        });
 
-    batch_detail.enter("SortAndCollect");
-    let mut results = results
-        .into_inner()
-        .expect("ParallelPatchEvaluator Mutex vergiftet");
-    results.sort_by_key(|(source_index, _)| *source_index);
-    let mut out = Vec::with_capacity(results.len());
-    for (source_index, result) in results {
-        out.push(
-            result.with_context(|| format!("{} Patch {} fehlgeschlagen", label, source_index + 1))?,
-        );
+        let mut results = results
+            .into_inner()
+            .expect("ParallelPatchEvaluator Mutex vergiftet");
+        results.sort_by_key(|(source_index, _)| *source_index);
+        for (source_index, result) in results {
+            let candidate = result
+                .with_context(|| format!("{} Patch {} fehlgeschlagen", label, source_index + 1))?;
+            if eligible(source_index, &candidate)? {
+                accept(source_index, candidate);
+            }
+        }
     }
-    Ok(out)
+    batch_detail.enter("SortAndCollect");
+    Ok(out.into_iter().map(|(_, candidate)| candidate).collect())
 }
 
 fn atomic_candidate_improves(candidate: &SolverCandidate, current: &SolverCandidate) -> bool {
@@ -1403,41 +1566,36 @@ fn run_warning_elimination_repair(
         console_progress(format!("StrictWarningCleaner: Runde {} prüft {} Einzelpatches", round + 1, patch_count));
 
         let inputs = atomic_patches_to_candidate_inputs(patches, best.layout_xml());
-        let evaluated = evaluate_patched_candidates_parallel(
-            "StrictWarningCleaner",
-            inputs,
-            best,
-            next_iteration,
-            options,
-            parallel,
-            phase_started,
-        )?;
-
         let mut round_best: Option<SolverCandidate> = None;
         let mut round_rejected = Vec::new();
-        for candidate in evaluated {
-            let beats_current = decide_late_playability_best_candidate_adoption(
-                LatePlayabilityBestCandidateSelectionProjection::StrictWarningCleaner,
-                late_playability_best_candidate_decision_facts(&candidate),
-                late_playability_best_candidate_decision_facts(best),
-            );
-            let beats_round_best = round_best
-                .as_ref()
-                .is_none_or(|current| decide_late_playability_best_candidate_adoption(
+        evaluate_patched_candidates_parallel(
+            ("StrictWarningCleaner", phase_started),
+            inputs, best, next_iteration, options, parallel,
+            Some(&mut |candidate| {
+                let beats_current = decide_late_playability_best_candidate_adoption(
                     LatePlayabilityBestCandidateSelectionProjection::StrictWarningCleaner,
                     late_playability_best_candidate_decision_facts(&candidate),
-                    late_playability_best_candidate_decision_facts(current),
-                ));
-            if beats_current && beats_round_best {
-                if let Some(previous_round_best) = round_best.replace(candidate) {
-                    round_rejected.push(previous_round_best);
+                    late_playability_best_candidate_decision_facts(best),
+                );
+                let beats_round_best = round_best
+                    .as_ref()
+                    .is_none_or(|current| decide_late_playability_best_candidate_adoption(
+                        LatePlayabilityBestCandidateSelectionProjection::StrictWarningCleaner,
+                        late_playability_best_candidate_decision_facts(&candidate),
+                        late_playability_best_candidate_decision_facts(current),
+                    ));
+                if beats_current && beats_round_best {
+                    if let Some(previous_round_best) = round_best.replace(candidate) {
+                        round_rejected.push(SolverPoolEntry::from_candidate(previous_round_best, false));
+                    }
+                } else {
+                    round_rejected.push(SolverPoolEntry::from_candidate(candidate, false));
                 }
-            } else {
-                round_rejected.push(candidate);
-            }
-        }
-
-        candidates.extend(round_rejected);
+            }),
+        )?;
+        // Commit projections only after every worker has succeeded. Green
+        // candidates remain full for SubstanceGuard through from_candidate.
+        candidates.entries.extend(round_rejected);
         let Some(accepted_candidate) = round_best else { break; };
         let previous_best = std::mem::replace(best, accepted_candidate);
         crate::audit_only::destructive_edit_attribution::observe_selected_state(best.layout_xml());
@@ -1688,13 +1846,13 @@ fn run_final_critical_takt_repair(
 
         let inputs = final_variants_to_candidate_inputs(variants, best.layout_xml());
         let evaluated = evaluate_patched_candidates_parallel(
-            "FinalCriticalTaktRepair",
+            ("FinalCriticalTaktRepair", phase_started),
             inputs,
             best,
             next_iteration,
             options,
             parallel,
-            phase_started,
+            None,
         )?;
 
         let mut round_best: Option<SolverCandidate> = None;
@@ -1753,13 +1911,13 @@ fn run_final_playability_cleaner(
 
         let inputs = final_variants_to_candidate_inputs(variants, best.layout_xml());
         let evaluated = evaluate_patched_candidates_parallel(
-            "FinalPlayabilityCleaner",
+            ("FinalPlayabilityCleaner", phase_started),
             inputs,
             best,
             next_iteration,
             options,
             parallel,
-            phase_started,
+            None,
         )?;
 
         let mut round_best: Option<SolverCandidate> = None;
@@ -1822,13 +1980,13 @@ fn run_final_playability_polish(
 
         let inputs = final_variants_to_candidate_inputs(variants, best.layout_xml());
         let evaluated = evaluate_patched_candidates_parallel(
-            "FinalPlayabilityPolish",
+            ("FinalPlayabilityPolish", phase_started),
             inputs,
             best,
             next_iteration,
             options,
             parallel,
-            phase_started,
+            None,
         )?;
 
         let mut round_best: Option<SolverCandidate> = None;
@@ -1892,13 +2050,13 @@ fn run_global_hand_trajectory_solver(
 
         let inputs = final_variants_to_candidate_inputs(variants, best.layout_xml());
         let evaluated = evaluate_patched_candidates_parallel(
-            "GlobalHandTrajectorySolver",
+            ("GlobalHandTrajectorySolver", phase_started),
             inputs,
             best,
             next_iteration,
             options,
             parallel,
-            phase_started,
+            None,
         )?;
 
         let mut round_best: Option<SolverCandidate> = None;

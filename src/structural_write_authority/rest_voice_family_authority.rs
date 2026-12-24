@@ -561,6 +561,7 @@ pub fn apply_rest_only_staff_readability_authorized(
     (output, receipt)
 }
 
+#[cfg(test)]
 #[track_caller]
 pub fn apply_single_rest_consolidation_authorized(
     source: &str,
@@ -597,12 +598,16 @@ pub fn apply_secondary_reanchored_rest_visibility_authorized(
     (output, receipt)
 }
 
+#[path = "rest_exchange_trace.rs"]
+pub(super) mod rest_exchange_trace;
+
 #[track_caller]
 pub fn apply_final_visible_rest_role_rewrite_authorized(
     source: &str,
     replacements: Vec<(usize, usize, String)>,
 ) -> (Option<String>, Option<ExactTransformationReceipt>) {
     
+    let observed = rest_exchange_trace::capture(&replacements);
     let geometry = replacements.iter().map(|(start, end, replacement)| crate::master_state_identity::ExactEdit::bound(*start, *end, replacement.clone())).collect();
     let output = (|| {
     let attribution = DestructiveEditBatchAttribution::begin_destructive_edit_batch_attribution(
@@ -612,6 +617,9 @@ pub fn apply_final_visible_rest_role_rewrite_authorized(
 })();
     
     let receipt = output.as_deref().filter(|post| *post != source).map(|post| crate::master_state_identity::ExactTransformationReceipt::mint_exact_receipt(RenderRow31ExactMint { _private: () }, source, post, geometry).expect("frozen owner changed bytes without receipt"));
+    if let (Some(edits), Some(proof), Some(after)) = (observed, receipt.as_ref(), output.as_deref()) {
+        rest_exchange_trace::observe(source, after, edits, proof, rest_exchange_trace::Direction::Retire);
+    }
     (output, receipt)
 }
 
@@ -761,6 +769,7 @@ define_trial_sink!(
     write_secondary_reanchored_rest_trial_authorized,
     "secondary_reanchored_rest_trial"
 );
+#[cfg(test)]
 define_trial_sink!(
     StrictStaffReleaseTrialSink,
     write_strict_staff_release_trial_authorized,
@@ -786,6 +795,7 @@ pub(crate) struct RenderRow35ExactMint { _private: () }
 
 pub(crate) struct RenderRow36ExactMint { _private: () }
 
+#[cfg(test)]
 pub(crate) struct RenderRow37ExactMint { _private: () }
 
 pub(crate) struct RenderRow38ExactMint { _private: () }

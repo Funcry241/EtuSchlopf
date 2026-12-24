@@ -1,3 +1,5 @@
+#[path = "early_voice_binding.rs"]
+mod early_voice_binding;
 #[path = "cross_bar_source_sustain.rs"]
 mod cross_bar_source_sustain;
 #[path = "written_stem_tie_chains.rs"]
@@ -14,6 +16,8 @@ mod primary_beam_tie_trials;
 mod exact_voice_passages;
 #[path = "original_beam_member_channel.rs"]
 mod original_beam_member_channel;
+#[path = "primary_lines.rs"]
+mod primary_lines;
 use primary_beam_tie_trials::PrimaryBeamTieTrials;
 #[path = "written_assignment_graph.rs"]
 mod written_assignment_graph;
@@ -28,6 +32,8 @@ pub(crate) use rest_bridge_extension_course::RestBridgeExtensionOccurrenceEviden
 use rest_bridge_extension_course::{BoundRestBridgeWithdrawal, RestBridgeExtensionCourse};
 #[path = "final_chord_course_capture.rs"]
 mod course_capture;
+#[path = "forward_origin.rs"]
+mod forward_origin;
 #[path = "original_beam_voice_alignment.rs"]
 mod original_beam_voice_alignment;
 
@@ -904,6 +910,7 @@ struct FinalChordTransactionOutputOccurrenceWitness {
 // part of the semantic fingerprint; it cannot prove standalone persisted-artifact readback.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct FinalChordTransactionLocalOutputAlphaReceipt {
+    rest_advances: Option<Result<std::sync::Arc<forward_origin::Book>, String>>,
     rest_bridge_extension_course: Option<RestBridgeExtensionCourse>,
     // Ephemeral occurrence-course identity, issued only by this original
     // projection and cloned by its actual transports. Arc value equality stays
@@ -1041,11 +1048,29 @@ impl FinalPdfSourceOccurrenceContinuation {
         Ok(matching[0].1.clone())
     }
 
+    pub(crate) fn rest_advances(&self)->anyhow::Result<&forward_origin::Book> {
+        self.receipt.rest_advances.as_ref()
+            .ok_or_else(||anyhow::anyhow!("no emitted rest advance"))?
+            .as_ref().map(std::sync::Arc::as_ref).map_err(|why|anyhow::anyhow!("{why}"))
+    }
+
     fn current_occurrences(&self) -> &[FinalChordTransactionOutputOccurrenceWitness] {
         self.sustain_proof.as_ref().map_or(self.receipt.occurrences.as_slice(), |proof| proof.occurrences())
     }
 
     fn phrase_occurrence_positions(&self) -> anyhow::Result<Vec<(PhraseEndpointOccurrence, std::ops::Range<usize>)>> {
+        let snapshot = self.z1_snapshot()?;
+        Ok(snapshot.heads.into_iter().map(|head| (PhraseEndpointOccurrence {
+            origin: self.receipt.phrase_origin.clone(),
+            fragment_id: head.fragment as usize,
+            source_event_id: head.source as usize,
+            attack_id: head.attack as usize,
+            fragment_ordinal: head.part,
+        }, head.bytes)).collect())
+    }
+
+    /// Call separately for each verified continuation. No value-based join.
+    pub(crate) fn z1_snapshot(&self) -> anyhow::Result<etuschlopf::z1::Snapshot<'_>> {
         let document = roxmltree::Document::parse(&self.xml)?;
         let parts = document.root_element().children().filter(|n| n.has_tag_name("part")).collect::<Vec<_>>();
         // The canonical receipt has one piano-part coordinate domain. Do not
@@ -1060,13 +1085,19 @@ impl FinalPdfSourceOccurrenceContinuation {
                     row.measure == measure.measure && row.pitched_ordinal == pitched_ordinal).collect::<Vec<_>>();
                 anyhow::ensure!(rows.len() == 1, "phrase endpoint receipt coverage is not unique");
                 let row = rows[0];
-                result.push((PhraseEndpointOccurrence { origin: self.receipt.phrase_origin.clone(), fragment_id: row.fragment_id,
-                    source_event_id: row.source_event_id, attack_id: row.attack_id,
-                    fragment_ordinal: row.fragment_ordinal }, note.range.clone()));
+                result.push(etuschlopf::z1::HeadReceipt {
+                    source: row.source_event_id as u64,
+                    fragment: row.fragment_id as u64,
+                    attack: row.attack_id as u64,
+                    part: row.fragment_ordinal,
+                    bytes: note.range.clone(),
+                });
                 pitched_ordinal += 1;
             }
         }
-        Ok(result)
+        anyhow::ensure!(result.len() == self.current_occurrences().len(),
+            "unconsumed occurrence in exact output receipt");
+        Ok(etuschlopf::z1::Snapshot { xml: &self.xml, heads: result })
     }
 
     pub(crate) fn xml(&self) -> &str {
@@ -1103,6 +1134,7 @@ pub(crate) struct FinalChordEncodingPlan {
     edits: Vec<FinalChordEncodingEdit>,
     forward_materializations: Vec<FinalChordForwardMaterializationAuditRow>,
     visible_rest_interval_projection_authorized: bool,
+    isolated_edge_groups: Vec<Vec<(usize, usize)>>,
     original_course_bindings: Option<Result<std::sync::Arc<course_capture::OriginalCourseBindings>, String>>,
     original_respelling_input: Option<crate::master_state_identity::OriginalFunctionalRespellingChains>,
     local_voice_transfers: std::collections::BTreeMap<(usize, usize), (usize, usize)>,
@@ -1139,6 +1171,7 @@ impl PartialEq for FinalChordEncodingPlan {
         self.source_fingerprint == other.source_fingerprint && self.source_len == other.source_len
             && self.edits == other.edits && self.forward_materializations == other.forward_materializations
             && self.visible_rest_interval_projection_authorized == other.visible_rest_interval_projection_authorized
+            && self.isolated_edge_groups == other.isolated_edge_groups
             && self.local_voice_rest_proposals == other.local_voice_rest_proposals
     }
 }
@@ -1153,6 +1186,13 @@ impl std::fmt::Debug for FinalChordEncodingPlan {
 }
 
 impl FinalChordEncodingPlan {
+    pub(crate) fn master_advance_book(&self, before:&str, after:&str,
+        receipt:Option<&ExactTransformationReceipt>)->anyhow::Result<forward_origin::Book> {
+        anyhow::ensure!(before.len()==self.source_len && fingerprint(before)==self.source_fingerprint,
+            "foreign master cursor plan");
+        forward_origin::Book::capture(receipt,before,after)
+    }
+
     /// Returns the transaction-local forward provenance that the existing planner
     /// already knows when it removes and rematerializes a source note. These rows
     /// never select edits. The projection-provenance closure uses them only as a
@@ -2142,7 +2182,7 @@ impl FrozenSerializationVoiceChannelPlan {
         reuse: &cross_role_channel_sharing::ProjectionReuse<'_>,
     ) -> io::Result<(Self, FrozenSerializedVoicePlan)> {
         self.checked_original_component_allocation(
-            canonical, attacks, original_beams, before, (allocation, Default::default()), reuse,
+            canonical, attacks, original_beams, before, (allocation, Default::default(), false), reuse,
         )
     }
 
@@ -2152,9 +2192,10 @@ impl FrozenSerializationVoiceChannelPlan {
         attacks: &[FrozenVoiceAttackEvidenceRow],
         original_beams: &ActualSourceBeamBindingObservation,
         before: &FrozenSerializedVoicePlan,
-        (allocation, countervoices): (
+        (allocation, countervoices, preserve_roles): (
             std::collections::BTreeMap<usize, usize>,
             std::collections::BTreeSet<usize>,
+            bool,
         ),
         reuse: &cross_role_channel_sharing::ProjectionReuse<'_>,
     ) -> io::Result<(Self, FrozenSerializedVoicePlan)> {
@@ -2189,14 +2230,17 @@ impl FrozenSerializationVoiceChannelPlan {
         let mut proposed = self.clone();
         for (&source, &channel) in &allocation {
             proposed.source_to_channel.insert(source, channel);
-            proposed.source_to_role.insert(source, proposed.channel_to_role[&channel]);
+            if !preserve_roles {
+                proposed.source_to_role.insert(source, proposed.channel_to_role[&channel]);
+            }
         }
         proposed.channel_to_role.retain(|channel, _|
             proposed.source_to_channel.values().any(|current| current == channel));
         proposed.channel_count = proposed.channel_to_role.len();
         proposed.label_continuation = None;
         proposed.semantic_fingerprint_fnv64 = fingerprint(&format!(
-            "ETUSCHLOPF_ORIGINAL_SPLIT_COMPONENT_V1|{:016x}|{allocation:?}",
+            "{}|{:016x}|{allocation:?}",
+            if preserve_roles { "ETUSCHLOPF_PRIMARY_ANCHOR_V1" } else { "ETUSCHLOPF_ORIGINAL_SPLIT_COMPONENT_V1" },
             self.semantic_fingerprint_fnv64));
         proposed.consumer_allocation = ChannelConsumerAllocation::AdmittedAfterOriginalWrittenReuse;
         let voices = proposed.bind_original_component_labels(canonical, before, &sources)?;
@@ -2413,6 +2457,7 @@ struct CanonicalFrozenRoleAllocation {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct FrozenSerializedVoicePlan {
     source_voice_gaps: std::sync::Arc<[(usize, crate::midi_seed::SourceVoiceGap)]>,
+    isolated_sources: std::collections::BTreeSet<usize>,
     canonical_role_allocation: Option<std::sync::Arc<CanonicalFrozenRoleAllocation>>,
     authority_bound: bool,
     source_to_role: std::collections::BTreeMap<usize, SerializedVoicePresentationRole>,
@@ -2566,14 +2611,21 @@ struct PrimaryBeamVoicePartitionSelectedMember {
     target_label: String,
 }
 
+/// Both output modes must name the same bound source and frozen voice plan.
+/// A renderer response is not an input to the production binding.
 pub(crate) struct PrimaryBeamVoicePartitionBindingContext<'a> {
     pub(crate) source_continuation: &'a FinalPdfSourceOccurrenceContinuation,
     pub(crate) voice_plan: &'a FrozenSerializedVoicePlan,
-    pub(crate) candidates: &'a [PrimaryBeamVoicePartitionRepairCandidate],
-    pub(crate) classification_xml: &'a str,
-    pub(crate) renderer_visible_fragments_by_metric_line_id:
+}
+
+struct BeamPartitionInputs<'a> {
+    source_continuation: &'a FinalPdfSourceOccurrenceContinuation,
+    voice_plan: &'a FrozenSerializedVoicePlan,
+    candidates: &'a [PrimaryBeamVoicePartitionRepairCandidate],
+    classification_xml: &'a str,
+    renderer_visible_fragments_by_metric_line_id:
         &'a std::collections::BTreeMap<String, usize>,
-    pub(crate) materialization_safety_proven_metric_line_ids:
+    materialization_safety_proven_metric_line_ids:
         &'a std::collections::BTreeSet<String>,
 }
 
@@ -2841,6 +2893,7 @@ pub(crate) fn frozen_serialized_voice_plan_for_rest_role_replay_test(
     .collect::<std::collections::BTreeMap<_, _>>();
     FrozenSerializedVoicePlan {
         source_voice_gaps: Default::default(),
+        isolated_sources: Default::default(),
         canonical_role_allocation: None,
         source_to_role: std::collections::BTreeMap::new(),
         authority_bound: true,
@@ -2889,7 +2942,13 @@ impl FrozenSerializedVoicePlan {
     }
 
     pub(crate) fn source_voice_gap_rest_starts(&self, xml: &str) -> std::collections::BTreeSet<usize> {
-        self.selected_source_voice_gap_rest_starts(xml, |_| true)
+        let mut starts = self.selected_source_voice_gap_rest_starts(xml, |_| true);
+        if let Ok(source) = FinalChordBindingSource::parse(xml) {
+            for measure in &source.measures {
+                chord_rest::retain(source.xml, &measure.notes, |v| self.channel_for_label(v), &mut starts);
+            }
+        }
+        starts
     }
 
     pub(crate) fn source_upper_voice_rest_starts(&self, xml: &str) -> std::collections::BTreeSet<usize> {
@@ -4544,6 +4603,7 @@ fn final_chord_finalize_bound_plan(
         edits,
         forward_materializations,
         visible_rest_interval_projection_authorized,
+        isolated_edge_groups: Vec::new(),
         original_course_bindings: None,
         original_respelling_input: None,
         local_voice_transfers: Default::default(),
@@ -4838,6 +4898,52 @@ pub(crate) fn plan_canonical_final_chord_structure_once(
     Ok((plan, bound))
 }
 
+type Z1Original<'a> = (etuschlopf::z1::Snapshot<'a>, std::collections::BTreeSet<(usize, usize)>);
+impl CanonicalFinalChordStructuralPlan {
+    /// Original coordinates only. These are not projected-note ordinals.
+    pub(crate) fn z1_original<'a>(&self, source_xml: &'a str) -> io::Result<Z1Original<'a>> {
+        let invalid = || io::Error::new(
+            io::ErrorKind::InvalidData,
+            "FinalChord written occurrence production provenance/positive interval coverage drift",
+        );
+        if self.written_projection.as_ref().is_some_and(|p| p.original_xml.as_ref() != source_xml) {
+            return Err(invalid());
+        }
+        let canonical = self;
+        let original = final_chord_parse_binding_measures(source_xml)?;
+        let source_notes = original.iter().flat_map(|measure| measure.notes.iter())
+            .filter(|note| !note.rest_like && note.pitch_midi.is_some())
+            .map(|note| ((note.measure, note.raw_note_index), note))
+            .collect::<std::collections::BTreeMap<_, _>>();
+        let mut locator_by_range = std::collections::BTreeMap::new();
+        for locator in canonical.source_locators.iter() {
+            let note = source_notes.get(&(locator.measure, locator.raw_note_index))
+                .copied().ok_or_else(invalid)?;
+            if note.onset != locator.onset || note.duration != locator.duration
+                || note.pitch_identity != locator.pitch_identity || note.staff != locator.staff
+                || locator_by_range.insert((note.range.start, note.range.end), locator).is_some()
+            {
+                return Err(invalid());
+            }
+        }
+        if locator_by_range.len() != source_notes.len() {
+            return Err(invalid());
+        }
+        let heads = locator_by_range.into_iter().map(|((start, end), row)| etuschlopf::z1::HeadReceipt {
+            source: row.source_event_id as u64,
+            fragment: row.fragment_id as u64,
+            attack: row.attack_id as u64,
+            part: 0,
+            bytes: start..end,
+        }).collect();
+        let expected_non_pitched_sources = original.iter().flat_map(|measure| &measure.notes)
+            .filter(|note| note.rest_like || note.pitch_midi.is_none())
+            .map(|note| (note.range.start, note.range.end))
+            .collect::<std::collections::BTreeSet<_>>();
+        Ok((etuschlopf::z1::Snapshot { xml: source_xml, heads }, expected_non_pitched_sources))
+    }
+}
+
 fn final_chord_bind_written_projection(
     source_xml: &str,
     canonical: &CanonicalFinalChordStructuralPlan,
@@ -4847,25 +4953,13 @@ fn final_chord_bind_written_projection(
         io::ErrorKind::InvalidData,
         "FinalChord written occurrence production provenance/positive interval coverage drift",
     );
-    let original = final_chord_parse_binding_measures(source_xml)?;
-    let source_notes = original.iter().flat_map(|measure| measure.notes.iter())
-        .filter(|note| !note.rest_like && note.pitch_midi.is_some())
-        .map(|note| ((note.measure, note.raw_note_index), note))
+    let (snapshot, expected_non_pitched_sources) = canonical.z1_original(source_xml)?;
+    let locators = canonical.source_locators.iter().map(|row| (row.fragment_id, row))
         .collect::<std::collections::BTreeMap<_, _>>();
-    let mut locator_by_range = std::collections::BTreeMap::new();
-    for locator in canonical.source_locators.iter() {
-        let note = source_notes.get(&(locator.measure, locator.raw_note_index))
-            .copied().ok_or_else(invalid)?;
-        if note.onset != locator.onset || note.duration != locator.duration
-            || note.pitch_identity != locator.pitch_identity || note.staff != locator.staff
-            || locator_by_range.insert((note.range.start, note.range.end), locator).is_some()
-        {
-            return Err(invalid());
-        }
-    }
-    if locator_by_range.len() != source_notes.len() {
-        return Err(invalid());
-    }
+    if locators.len() != canonical.source_locators.len() { return Err(invalid()); }
+    let locator_by_range = snapshot.heads.into_iter().map(|h|
+        ((h.bytes.start, h.bytes.end), locators[&(h.fragment as usize)]))
+        .collect::<std::collections::BTreeMap<_, _>>();
     let projected = final_chord_parse_binding_measures(&projection.xml)?;
     let mut projected_by_range = std::collections::BTreeMap::new();
     for measure in &projected {
@@ -4936,10 +5030,6 @@ fn final_chord_bind_written_projection(
     }
     // Non-pitched carriers have exact physical continuation, but no canonical
     // role origin in this plan. Validate coverage without promoting it to one.
-    let expected_non_pitched_sources = original.iter().flat_map(|measure| &measure.notes)
-        .filter(|note| note.rest_like || note.pitch_midi.is_none())
-        .map(|note| (note.range.start, note.range.end))
-        .collect::<std::collections::BTreeSet<_>>();
     let expected_non_pitched_notes = projected.iter().flat_map(|measure| &measure.notes)
         .filter(|note| note.rest_like || note.pitch_midi.is_none())
         .map(|note| (note.range.start, note.range.end))
@@ -5554,7 +5644,8 @@ fn build_frozen_serialization_voice_channels_inner<'owner>(
         {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                "VoiceFreeEvidenceSufficiency: one HARD SAME class requires incompatible presentation staffs",
+                format!("VoiceFreeEvidenceSufficiency: one HARD SAME class requires incompatible presentation staffs; class={class}; previous={previous}; next={}; source={left_source_event_id}; members={:?}",
+                    edge.presentation_staff, members_by_class.get(&class)),
             ));
         }
     }
@@ -5563,6 +5654,29 @@ fn build_frozen_serialization_voice_channels_inner<'owner>(
     for (&class, members) in &members_by_class {
         let contains_auxiliary = members.iter().any(|source| auxiliary_sources.contains(source));
         if contains_auxiliary && members.iter().any(|source| !auxiliary_sources.contains(source)) {
+            // Explain the first incompatible component using the original edges.
+            // These are the same two families admitted by the union above.
+            let conflict = |a: usize, b: usize| {
+                class_by_source.get(&a) == Some(&class)
+                    && auxiliary_sources.contains(&a) != auxiliary_sources.contains(&b)
+            };
+            for edge in canonical.hard_same_edges.iter() {
+                let left = source_by_fragment[&edge.left_fragment_id];
+                let right = source_by_fragment[&edge.right_fragment_id];
+                if conflict(left, right) {
+                    eprintln!("VoiceRoleConflict: binding=chord left={left} right={right} members={members:?}");
+                }
+            }
+            for group in canonical.allocation_original_beam_groups() {
+                let sources = group.allocation_sources();
+                if !sources.is_subset(notation_components) { continue; }
+                let Some(&first) = sources.first() else { continue; };
+                for &other in &sources {
+                    if conflict(first, other) {
+                        eprintln!("VoiceRoleConflict: binding=beam left={first} right={other} members={members:?}");
+                    }
+                }
+            }
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
                 "VoiceFreeEvidenceSufficiency: auxiliary and retained material collapsed into one HARD SAME class",
@@ -6075,6 +6189,7 @@ const CONSUMER_VOICES_PER_STAFF: usize = 4;
 /// role, a staff, a label or a writer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum ChannelConsumerAllocation {
+    BoundEarlyVoices,
     AdmittedAfterOriginalWrittenReuse,
     AdmittedAfterWrittenOnlyMerge,
     AdmittedAfterCrossRoleSharing { channels_before: usize, channels_after: usize, shared_classes: Vec<usize> },
@@ -6102,6 +6217,7 @@ pub(crate) enum ChannelConsumerAllocation {
 impl ChannelConsumerAllocation {
     pub(crate) const fn label(&self) -> &'static str {
         match self {
+            Self::BoundEarlyVoices => "bound_early_voices",
             Self::AdmittedFirstCandidate => "admitted_first_candidate",
             Self::AdmittedAfterOriginalWrittenReuse => "admitted_after_original_written_reuse",
             Self::AdmittedAfterWrittenOnlyMerge => "admitted_after_written_only_merge",
@@ -6661,6 +6777,7 @@ pub(crate) fn bind_musicxml_voice_labels(
         }).collect::<io::Result<std::collections::BTreeMap<_, _>>>()?;
         return Ok(FrozenSerializedVoicePlan {
             source_voice_gaps: before.source_voice_gaps.clone(),
+            isolated_sources: before.isolated_sources.clone(),
             canonical_role_allocation: Some(std::sync::Arc::new(CanonicalFrozenRoleAllocation {
                 source_roles: channels.source_to_role.clone(), channel_roles: channels.channel_to_role.clone(),
             })),
@@ -6671,6 +6788,10 @@ pub(crate) fn bind_musicxml_voice_labels(
             channel_to_role: channels.channel_to_role.clone(),
             semantic_fingerprint_fnv64: channels.semantic_fingerprint_fnv64,
         });
+    }
+    if channels.consumer_allocation == ChannelConsumerAllocation::BoundEarlyVoices {
+        let labels = channels.channel_to_role.keys().map(|&c| (c, c.to_string())).collect();
+        return seal_musicxml_voice_labels(channels, labels);
     }
     let mut legacy_by_source = std::collections::BTreeMap::<usize, &str>::new();
     for row in legacy_preferences {
@@ -6734,6 +6855,13 @@ pub(crate) fn bind_musicxml_voice_labels(
         channel_to_label.insert(channel, label);
     }
 
+    seal_musicxml_voice_labels(channels, channel_to_label)
+}
+
+fn seal_musicxml_voice_labels(
+    channels: &FrozenSerializationVoiceChannelPlan,
+    channel_to_label: std::collections::BTreeMap<usize, String>,
+) -> io::Result<FrozenSerializedVoicePlan> {
     let mut source_to_label = std::collections::BTreeMap::new();
     let mut label_to_role = std::collections::BTreeMap::new();
     for (&source, &channel) in &channels.source_to_channel {
@@ -6745,6 +6873,7 @@ pub(crate) fn bind_musicxml_voice_labels(
     }
     Ok(FrozenSerializedVoicePlan {
         source_voice_gaps: Default::default(),
+        isolated_sources: Default::default(),
         canonical_role_allocation: Some(std::sync::Arc::new(CanonicalFrozenRoleAllocation {
             source_roles: channels.source_to_role.clone(), channel_roles: channels.channel_to_role.clone(),
         })),
@@ -6801,6 +6930,7 @@ fn final_chord_permute_sealed_voice_labels(
     }
     Ok(FrozenSerializedVoicePlan {
         source_voice_gaps: voice_plan.source_voice_gaps.clone(),
+        isolated_sources: voice_plan.isolated_sources.clone(),
         canonical_role_allocation: voice_plan.canonical_role_allocation.clone(),
         source_to_role: voice_plan.source_to_role.clone(),
         authority_bound: true,
@@ -6823,12 +6953,26 @@ fn final_chord_map_all_voice_elements(
             format!("MusicXmlVoiceLabel global alpha parse failed: {error}"),
         )
     })?;
+    // Source channels own heads. A voice that writes rests only, such as the
+    // silent staff of a one-handed piece, has no channel to bind or permute.
+    let sounding = document
+        .descendants()
+        .filter(|node| {
+            node.has_tag_name("note")
+                && !node.children().any(|child| child.has_tag_name("rest"))
+        })
+        .flat_map(|note| note.children().filter(|child| child.has_tag_name("voice")))
+        .map(|voice| voice.text().unwrap_or("").trim())
+        .collect::<std::collections::BTreeSet<_>>();
     let mut edits = Vec::<(usize, usize, String)>::new();
     for node in document
         .descendants()
         .filter(|node| node.is_element() && node.has_tag_name("voice"))
     {
         let label = node.text().unwrap_or("").trim();
+        if !label.is_empty() && !mapping.contains_key(label) && !sounding.contains(label) {
+            continue;
+        }
         let replacement = mapping.get(label).ok_or_else(|| {
             io::Error::new(
                 io::ErrorKind::InvalidData,
@@ -7316,31 +7460,33 @@ fn final_chord_voice_free_pitched_sequence_fingerprint(
     fingerprint(&signature)
 }
 
+type RenderOccurrence = (usize, usize, u64);
+
+/// Reads one immutable document once for all requested exact note ranges.
 pub(crate) fn locate_final_chord_render_occurrence_by_exact_range(
     candidate_xml: &str,
-    note_start: usize,
-    note_end: usize,
-) -> io::Result<(usize, usize, u64)> {
+) -> io::Result<impl Fn(usize, usize) -> io::Result<RenderOccurrence> + use<>> {
     let measures = final_chord_parse_binding_measures(candidate_xml)?;
     let fingerprint = final_chord_voice_free_pitched_sequence_fingerprint(&measures);
+    let mut by_range = std::collections::BTreeMap::new();
     for measure in &measures {
-        let mut pitched_ordinal = 0usize;
-        for note in &measure.notes {
-            if note.rest_like || note.pitch_midi.is_none() {
-                continue;
-            }
-            if note.range.start == note_start && note.range.end == note_end {
-                return Ok((measure.measure, pitched_ordinal, fingerprint));
-            }
-            pitched_ordinal = pitched_ordinal.saturating_add(1);
+        let pitched = measure.notes.iter()
+            .filter(|note| !note.rest_like && note.pitch_midi.is_some());
+        for (ordinal, note) in pitched.enumerate() {
+            by_range.entry((note.range.start, note.range.end)).or_insert((measure.measure, ordinal));
         }
     }
-    Err(io::Error::new(
-        io::ErrorKind::InvalidData,
-        "FinalChord render-occurrence continuation cannot resolve exact generated note range",
-    ))
+    Ok(move |start, end| {
+        by_range.get(&(start, end))
+            .map(|&(measure, ordinal)| (measure, ordinal, fingerprint))
+            .ok_or_else(|| io::Error::new(
+                io::ErrorKind::InvalidData,
+                "FinalChord render-occurrence continuation cannot resolve exact generated note range",
+            ))
+    })
 }
 
+#[cfg(test)]
 fn final_chord_pitched_note_by_measure_ordinal(
     measures: &[FinalChordBindingMeasure],
     measure_number: usize,
@@ -7383,6 +7529,7 @@ fn final_chord_render_representation_duration(
         .and_then(|witness| witness.representation_duration)
 }
 
+#[cfg(test)]
 pub(crate) fn advance_final_chord_render_occurrence_through_staccato_persistence(
     canonical: &CanonicalFinalChordStructuralPlan,
     voice_plan: &FrozenSerializedVoicePlan,
@@ -7466,11 +7613,7 @@ pub(crate) fn advance_final_chord_render_occurrence_through_staccato_persistence
             }
         }
         let (measure, pitched_ordinal, observed_source_fingerprint) =
-            locate_final_chord_render_occurrence_by_exact_range(
-                source_xml,
-                note_start,
-                note_end,
-            )?;
+            locate_final_chord_render_occurrence_by_exact_range(source_xml)?(note_start, note_end)?;
         if observed_source_fingerprint != source_sequence_fingerprint || measure != locator.measure {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
@@ -8445,6 +8588,16 @@ fn bind_final_chord_physical_projection(
     plan.original_course_bindings = Some(course_capture::OriginalCourseBindings::from_original_bind(
         &input_bindings, canonical, &independent_rest_anchor_fragments,
     ).map(std::sync::Arc::new).map_err(|error| error.to_string()));
+    // Only the canonical print projection carries the render omission
+    // set. The Master has its own complete metric ledger in both modes.
+    if final_output && render_omissions.is_some() && !voice_plan.isolated_sources.is_empty() {
+        let reads = canonical.written_interior_roles.as_ref()
+            .map(|r| r.rest_read_set(candidate_xml)).transpose();
+        if let Ok(roles) = reads {
+            plan.isolated_edge_groups = isolated_edge_groups(
+                source, &input_bindings, voice_plan, &roles.unwrap_or_default());
+        }
+    }
     if final_output && let Some(roles) = &canonical.written_interior_roles {
         local_voice_rest::bind_rest_relabels(&mut plan, source, &input_bindings, voice_plan, roles);
     }
@@ -9314,11 +9467,15 @@ fn project_canonical_final_chord_with_binding_measures(
 
     let rest_bridge_extension_course = canonical.rest_bridge_extension_course.as_ref()
         .map(|course| course.projected(candidate_xml, &projection.xml, &occurrences)).transpose()?;
+    let rest_advances = projection.non_pitched_continuations.iter().any(|c| c.carrier==FinalChordNonPitchedCarrier::Forward)
+        .then(||forward_origin::Book::projected(candidate_xml,&projection,bound)
+            .map(std::sync::Arc::new).map_err(|why|why.to_string()));
     Ok((CanonicalProjectedFinalChord {
         xml: projection.xml,
         non_pitched_continuations: projection.non_pitched_continuations,
         generated_alignment_forwards: projection.generated_alignment_forwards,
         receipt: FinalChordTransactionLocalOutputAlphaReceipt {
+            rest_advances,
             rest_bridge_extension_course,
             phrase_origin: std::sync::Arc::new(()),
             canonical_semantic_fingerprint_fnv64: canonical.semantic_fingerprint_fnv64(),
@@ -10178,11 +10335,47 @@ fn primary_beam_voice_partition_note_primary_state(
     None
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum BeamPartitionBasis {
+    #[cfg(test)]
+    PrintedGeometry,
+    OriginalVoices,
+}
+
 pub(crate) fn bind_primary_beam_voice_partition_plan(
-    source_xml: &str,
     context: PrimaryBeamVoicePartitionBindingContext<'_>,
 ) -> io::Result<PrimaryBeamVoicePartitionBoundPlan> {
-    let PrimaryBeamVoicePartitionBindingContext {
+    let PrimaryBeamVoicePartitionBindingContext { source_continuation, voice_plan } = context;
+    let xml = source_continuation.xml();
+    bind_beam_voice_partition(
+        xml,
+        BeamPartitionInputs {
+            source_continuation,
+            voice_plan,
+            candidates: &[],
+            classification_xml: xml,
+            renderer_visible_fragments_by_metric_line_id: &std::collections::BTreeMap::new(),
+            materialization_safety_proven_metric_line_ids: &std::collections::BTreeSet::new(),
+        },
+        BeamPartitionBasis::OriginalVoices,
+    )
+}
+
+// Keep the historical measured policy available for differential tests only.
+#[cfg(test)]
+fn bind_measured_partition_for_test(
+    source_xml: &str,
+    context: BeamPartitionInputs<'_>,
+) -> io::Result<PrimaryBeamVoicePartitionBoundPlan> {
+    bind_beam_voice_partition(source_xml, context, BeamPartitionBasis::PrintedGeometry)
+}
+
+fn bind_beam_voice_partition(
+    source_xml: &str,
+    context: BeamPartitionInputs<'_>,
+    basis: BeamPartitionBasis,
+) -> io::Result<PrimaryBeamVoicePartitionBoundPlan> {
+    let BeamPartitionInputs {
         source_continuation,
         voice_plan,
         candidates,
@@ -10512,6 +10705,7 @@ pub(crate) fn bind_primary_beam_voice_partition_plan(
             source_xml, source: source_continuation, voices: voice_plan, classification_xml,
             current: &source_measures, classification: &classification_measures,
             visible_fragments: renderer_visible_fragments_by_metric_line_id,
+            basis,
         },
         original_beam_voice_alignment::AlignmentOutput {
             bridge_proofs: &mut bridge_alignment_proofs,
@@ -11141,8 +11335,90 @@ fn final_chord_visible_rest_fragment_from_source(
     ))
 }
 
+// Issued once by the exact voice plan. Recheck the surviving source,
+// the complete main line, and every rest before committing the group.
+fn isolated_edge_groups(
+    source: &FinalChordBindingSource<'_>,
+    bindings: &[FinalChordCanonicalInputBindingRow],
+    voices: &FrozenSerializedVoicePlan,
+    roles: &crate::arrangement::InteriorRestReadSet,
+) -> Vec<Vec<(usize, usize)>> {
+    let ids = bindings.iter().filter(|b| voices.isolated_sources.contains(&b.source_event_id))
+        .map(|b| ((b.source_note_start, b.source_note_end), b.source_event_id))
+        .collect::<std::collections::BTreeMap<_, _>>();
+    let mut groups = Vec::new();
+    for measure in &source.measures {
+        for one in &measure.notes {
+            let Some(&id) = ids.get(&(one.range.start, one.range.end)) else { continue };
+            if one.tie_start || one.tie_stop || one.chord_member || one.rest_like
+                || voices.label_for_source(id) != Some(one.voice.as_str())
+                || source.xml[one.range.clone()].contains("<beam")
+            {
+                continue;
+            }
+            let mut spans = std::collections::BTreeSet::new();
+            let mut labels = std::collections::BTreeSet::new();
+            let mut covered = false;
+            let mut edges = Vec::new();
+            let valid = measure.notes.iter().filter(|n| n.staff == one.staff).all(|n| {
+                let raw = &source.xml[n.range.clone()];
+                if n.duration <= 0 || !final_chord_note_fragment_is_visible(raw) { return false }
+                let end = n.onset.saturating_add(n.duration);
+                if n.voice != one.voice {
+                    if n.rest_like { return false; }
+                    spans.insert((n.onset, end));
+                    labels.insert(n.voice.as_str());
+                    covered |= !n.rest_like && n.onset <= one.onset
+                        && one.onset.saturating_add(one.duration) <= end;
+                    return true;
+                }
+                if !n.rest_like { return n.range == one.range }
+                let (a, b) = (n.range.start, n.range.end);
+                if n.chord_member || roles.contains_rest_duty(a, b)
+                    || roles.contains_local_line_duty(a, b) || raw.contains("<notations")
+                    || raw.contains("<beam") || raw.contains("<time-modification")
+                    || raw.contains("measure=") || end > measure.expected_duration
+                    || n.onset < one.onset.saturating_add(one.duration) && one.onset < end
+                {
+                    return false;
+                }
+                edges.push((a, b));
+                true
+            });
+            let mut cursor = 0;
+            if valid && covered && labels.len() == 1 && !edges.is_empty()
+                && spans.into_iter().all(|(a, b)| { let next = a == cursor; cursor = b; next })
+                && cursor == measure.expected_duration
+            {
+                groups.push(edges);
+            }
+        }
+    }
+    groups
+}
+
+fn carried_edge_starts(
+    plan: &FinalChordEncodingPlan,
+    before: &str,
+    after: &str,
+) -> std::collections::BTreeSet<usize> {
+    plan.isolated_edge_groups.iter().filter_map(|group| {
+        group.iter().map(|&(a, b)| {
+            let start = plan.carry_surviving_source_note_start(a, b).ok()?;
+            (before.get(a..b)? == after.get(start..start.checked_add(b.checked_sub(a)?)?)?).then_some(start)
+        }).collect::<Option<Vec<_>>>()
+    }).flatten().collect()
+}
+
 fn final_chord_plan_visible_rest_interval_edits(
     projected_xml: &str,
+) -> io::Result<Vec<FinalChordEncodingEdit>> {
+    plan_rest_intervals_with_edges(projected_xml, &Default::default())
+}
+
+fn plan_rest_intervals_with_edges(
+    projected_xml: &str,
+    edges: &std::collections::BTreeSet<usize>,
 ) -> io::Result<Vec<FinalChordEncodingEdit>> {
     let measures = final_chord_parse_binding_measures(projected_xml)?;
     let mut edits = Vec::<FinalChordEncodingEdit>::new();
@@ -11213,6 +11489,16 @@ fn final_chord_plan_visible_rest_interval_edits(
                     && note.onset < rest_end
             });
             if ambiguous_rest_overlap {
+                continue;
+            }
+
+            if edges.contains(&rest.range.start) {
+                edits.push(FinalChordEncodingEdit {
+                    start: rest.range.start,
+                    end: rest.range.end,
+                    replacement: final_chord_staff_voice_forward_fragment(rest.duration, &rest.staff, &rest.voice)?,
+                    generated_fragments: Vec::new(),
+                });
                 continue;
             }
 
@@ -11449,7 +11735,12 @@ fn execute_final_chord_encoding_plan<'plan>(
         let mut rest_edits = Vec::new();
         if plan.visible_rest_interval_projection_authorized {
             let pitched_before = final_chord_pitched_timeline_signature(&out)?;
-            rest_edits = final_chord_plan_visible_rest_interval_edits(&out)?;
+            let edges = carried_edge_starts(plan, candidate_xml, &out);
+            rest_edits = if edges.is_empty() {
+                final_chord_plan_visible_rest_interval_edits(&out)?
+            } else {
+                plan_rest_intervals_with_edges(&out, &edges)?
+            };
             let mut rest_last_start = usize::MAX;
             for edit in &rest_edits {
                 if edit.start > edit.end || edit.end > out.len() || edit.start > rest_last_start {
@@ -11522,6 +11813,18 @@ fn execute_final_chord_encoding_plan<'plan>(
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn only_a_voice_of_rests_needs_no_sealed_channel() {
+        let xml = |inner: &str| format!(
+            "<measure><note><pitch/><voice>1</voice></note><note>{inner}<voice>2</voice></note></measure>");
+        let mapping = [("1".to_owned(), "7".to_owned())].into();
+        let silent = final_chord_map_all_voice_elements(&xml("<rest/>"), &mapping).unwrap();
+        assert_eq!(silent, xml("<rest/>").replace("<voice>1<", "<voice>7<"));
+        for sounding in ["<pitch/>", "<unpitched/>"] {
+            assert!(final_chord_map_all_voice_elements(&xml(sounding), &mapping).is_err());
+        }
+    }
 
     #[test]
     fn production_shorter_chord_members_keep_exact_head_bound_channel() {
@@ -12081,6 +12384,7 @@ mod tests {
         .collect::<std::collections::BTreeMap<_, _>>();
         FrozenSerializedVoicePlan {
             source_voice_gaps: Default::default(),
+            isolated_sources: Default::default(),
             canonical_role_allocation: None,
             source_to_role: std::collections::BTreeMap::new(),
             authority_bound: true,
@@ -12163,6 +12467,7 @@ mod tests {
             }],
             forward_materializations: Vec::new(),
             visible_rest_interval_projection_authorized: false,
+            isolated_edge_groups: Vec::new(),
             original_course_bindings: None,
             original_respelling_input: None,
             local_voice_transfers: Default::default(),
@@ -12198,6 +12503,7 @@ mod tests {
             ],
             forward_materializations: Vec::new(),
             visible_rest_interval_projection_authorized: false,
+            isolated_edge_groups: Vec::new(),
             original_course_bindings: None,
             original_respelling_input: None,
             local_voice_transfers: Default::default(),
@@ -12758,6 +13064,7 @@ mod tests {
         };
         let voice_plan = FrozenSerializedVoicePlan {
             source_voice_gaps: Default::default(),
+            isolated_sources: Default::default(),
             canonical_role_allocation: None,
             source_to_role: std::collections::BTreeMap::new(),
             authority_bound: true,
@@ -13022,6 +13329,7 @@ mod tests {
         };
         let voice_plan = FrozenSerializedVoicePlan {
             source_voice_gaps: Default::default(),
+            isolated_sources: Default::default(),
             canonical_role_allocation: None,
             source_to_role: std::collections::BTreeMap::new(),
             authority_bound: true,
@@ -13253,6 +13561,7 @@ mod tests {
         };
         let voice_plan = FrozenSerializedVoicePlan {
             source_voice_gaps: Default::default(),
+            isolated_sources: Default::default(),
             canonical_role_allocation: None,
             source_to_role: std::collections::BTreeMap::new(),
             authority_bound: true,
@@ -13347,6 +13656,7 @@ mod tests {
         };
         let voice_plan = FrozenSerializedVoicePlan {
             source_voice_gaps: Default::default(),
+            isolated_sources: Default::default(),
             canonical_role_allocation: None,
             source_to_role: std::collections::BTreeMap::new(),
             authority_bound: true,
@@ -13483,6 +13793,7 @@ mod tests {
         };
         let voice_plan = FrozenSerializedVoicePlan {
             source_voice_gaps: Default::default(),
+            isolated_sources: Default::default(),
             canonical_role_allocation: None,
             source_to_role: std::collections::BTreeMap::new(),
             authority_bound: true,
@@ -13774,6 +14085,7 @@ mod tests {
         };
         let voice_plan = FrozenSerializedVoicePlan {
             source_voice_gaps: Default::default(),
+            isolated_sources: Default::default(),
             canonical_role_allocation: None,
             source_to_role: std::collections::BTreeMap::new(),
             authority_bound: true,
@@ -14359,6 +14671,7 @@ mod tests {
         };
         let voice_plan = FrozenSerializedVoicePlan {
             source_voice_gaps: Default::default(),
+            isolated_sources: Default::default(),
             canonical_role_allocation: None,
             source_to_role: [
                 (1, SerializedVoicePresentationRole::LowerPrimary),
@@ -14429,9 +14742,9 @@ mod tests {
             .into_iter()
             .collect::<std::collections::BTreeMap<_, _>>();
         let render_omissions = std::collections::BTreeSet::new();
-        let plan = bind_primary_beam_voice_partition_plan(
+        let plan = bind_measured_partition_for_test(
             &xml,
-            PrimaryBeamVoicePartitionBindingContext {
+            BeamPartitionInputs {
                 source_continuation: &continuation,
                 voice_plan: &voice_plan,
                 candidates: &candidates,
@@ -14484,9 +14797,9 @@ mod tests {
         let fragments = [("metric-a".to_string(), 2usize)]
             .into_iter()
             .collect::<std::collections::BTreeMap<_, _>>();
-        let baseline = bind_primary_beam_voice_partition_plan(
+        let baseline = bind_measured_partition_for_test(
             &xml,
-            PrimaryBeamVoicePartitionBindingContext {
+            BeamPartitionInputs {
                 source_continuation: &continuation,
                 voice_plan: &voice_plan,
                 candidates: &candidates,
@@ -14506,9 +14819,9 @@ mod tests {
             (101, 101),
             1,
         ));
-        let duplicated_population = bind_primary_beam_voice_partition_plan(
+        let duplicated_population = bind_measured_partition_for_test(
             &xml,
-            PrimaryBeamVoicePartitionBindingContext {
+            BeamPartitionInputs {
                 source_continuation: &continuation,
                 voice_plan: &voice_plan,
                 candidates: &candidates,
@@ -14531,9 +14844,9 @@ mod tests {
         let fragments = [("metric-a".to_string(), 2usize)]
             .into_iter()
             .collect::<std::collections::BTreeMap<_, _>>();
-        let plan = bind_primary_beam_voice_partition_plan(
+        let plan = bind_measured_partition_for_test(
             &xml,
-            PrimaryBeamVoicePartitionBindingContext {
+            BeamPartitionInputs {
                 source_continuation: &continuation,
                 voice_plan: &voice_plan,
                 candidates: &candidates,
@@ -14559,9 +14872,9 @@ mod tests {
         let fragments = [("metric-a".to_string(), 2usize)]
             .into_iter()
             .collect::<std::collections::BTreeMap<_, _>>();
-        let plan = bind_primary_beam_voice_partition_plan(
+        let plan = bind_measured_partition_for_test(
             &xml,
-            PrimaryBeamVoicePartitionBindingContext {
+            BeamPartitionInputs {
                 source_continuation: &continuation,
                 voice_plan: &voice_plan,
                 candidates: &candidates,
@@ -14585,9 +14898,9 @@ mod tests {
         let fragments = [("metric-a".to_string(), 1usize)]
             .into_iter()
             .collect::<std::collections::BTreeMap<_, _>>();
-        let plan = bind_primary_beam_voice_partition_plan(
+        let plan = bind_measured_partition_for_test(
             &xml,
-            PrimaryBeamVoicePartitionBindingContext {
+            BeamPartitionInputs {
                 source_continuation: &continuation,
                 voice_plan: &voice_plan,
                 candidates: &candidates,
@@ -15010,7 +15323,7 @@ mod tests {
         if missing_source_role { voice_plan.source_to_role.remove(&2); }
         let safety = ["metric-a".to_string()].into_iter().collect();
         let fragments = [("metric-a".to_string(), 2usize)].into_iter().collect();
-        bind_primary_beam_voice_partition_plan(&xml, PrimaryBeamVoicePartitionBindingContext {
+        bind_measured_partition_for_test(&xml, BeamPartitionInputs {
             source_continuation: &continuation, voice_plan: &voice_plan,
             candidates: &candidates, classification_xml: &xml,
             renderer_visible_fragments_by_metric_line_id: &fragments,
@@ -15059,3 +15372,37 @@ mod cross_role_channel_sharing;
 #[cfg(test)]
 #[path = "../../tests/unit/final_chord_original_compact_capture.rs"]
 mod original_compact_course_capture_tests;
+
+impl CanonicalFinalChordStructuralPlan {
+    pub(crate) fn source_plan_received(
+        &self,
+    ) -> anyhow::Result<&crate::master_state_identity::OriginalFunctionalRespellingChains> {
+        anyhow::ensure!(
+            self.authority_bound && self.written_projection.is_some(),
+            "unbound canonical plan"
+        );
+        self.original_respelling_input
+            .as_ref()
+            .ok_or_else(|| anyhow::anyhow!("absent original course"))
+    }
+}
+
+impl FinalPdfSourceOccurrenceContinuation {
+    /// The exact end-of-writer receipt already includes the authorized split,
+    /// sustain, and partition choices. Never replay a different transition.
+    pub(crate) fn source_plan_print<'a>(
+        &'a self,
+        candidate: &str,
+        canonical: &CanonicalFinalChordStructuralPlan,
+        voices: &FrozenSerializedVoicePlan,
+        omissions: &std::collections::BTreeSet<RenderPrunedFinalChordOmissionKey>,
+    ) -> anyhow::Result<etuschlopf::z1::Snapshot<'a>> {
+        verify_final_pdf_source_occurrence_continuation(
+            candidate, canonical, voices, Some(omissions), self,
+        )?;
+        self.z1_snapshot()
+    }
+}
+
+#[path = "chord_rest.rs"]
+mod chord_rest;

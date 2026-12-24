@@ -115,58 +115,11 @@ fn run_rest_and_articulation_render_stage(
         }
     };
     let single_clear_staccato_render_write_audit = if final_render_source_available {
-        let single_staccato_source_xml = render_state.require_document("RestArticulation source");
-        let (single_staccato_after_xml, mut audit, occurrence_receipt) =
-            apply_single_clear_staccato_render_write_with_placement_readback(
-                single_staccato_source_xml,
-            )?;
+        let source_xml = render_state.require_document("RestArticulation source");
+        let audit = observe_single_clear_staccato(source_xml);
         repair_loop_invocation_evidence.staccato_primary_candidates = audit.clear_candidate_count;
-        repair_loop_invocation_evidence.staccato_primary_written = audit.written;
-        let final_artifact_xml = single_staccato_after_xml;
-        let staccato_primary_persisted = audit.target_scope > 0
-            && single_clear_staccato_target_persisted_in_final_xml(&final_artifact_xml, &audit);
-        repair_loop_invocation_evidence.staccato_primary_persisted = staccato_primary_persisted;
-        let staccato_primary_write_committed = audit.written && audit.render_xml_write;
-        repair_loop_invocation_evidence.staccato_primary_write_committed =
-            staccato_primary_write_committed;
-        repair_loop_invocation_evidence.staccato_primary_write_persisted =
-            staccato_primary_write_committed && staccato_primary_persisted;
-        if staccato_primary_write_committed && !staccato_primary_persisted {
-            anyhow::bail!(
-                "SingleClearStaccatoPrimaryBoundaryPostcondition: committed primary write is not present in immediate exact-readback artifact: {}",
-                render_xml_trial_path.display()
-            );
-        }
-        match occurrence_receipt.as_ref() {
-            Some(receipt) if staccato_primary_write_committed && staccato_primary_persisted => {
-                let advanced_render_final_chord_structural_plan =
-                    structural_write_authority::advance_final_chord_render_occurrence_through_staccato_persistence(
-                        &*render_final_chord_structural_plan,
-                        frozen_serialized_voice_plan,
-                        render_pruned_final_chord_omissions,
-                        receipt,
-                        &final_artifact_xml,
-                    )
-                    .with_context(|| {
-                        "SingleClearStaccatoPrimaryBoundary konnte die bekannte FinalChord-Identitaet nicht kausal in die retimete Render-Repraesentation fortsetzen"
-                    })?;
-                *render_final_chord_structural_plan =
-                    advanced_render_final_chord_structural_plan;
-            }
-            Some(_) => {
-                anyhow::bail!(
-                    "SingleClearStaccatoPrimaryBoundary erzeugte Occurrence-Provenienz ohne committed persisted writer state"
-                );
-            }
-            None if staccato_primary_write_committed => {
-                anyhow::bail!(
-                    "SingleClearStaccatoPrimaryBoundary committed einen Write ohne Occurrence-Provenienz"
-                );
-            }
-            None => {}
-        }
-        audit.written = audit.staccato_equivalence_stable && staccato_primary_persisted;
-        audit.render_xml_write = audit.written;
+        repair_loop_invocation_evidence.staccato_primary_persisted = audit.target_scope > 0
+            && single_clear_staccato_target_persisted_in_final_xml(source_xml, &audit);
         audit
     } else {
         SingleClearStaccatoRenderWriteAudit::default()

@@ -98,3 +98,17 @@ fn joint_reader_uses_adopted_course_identity_after_voice_owner_without_rewriting
     missing.material_lineage.attacks = std::sync::Arc::from(attacks);
     assert!(JointReadingOwnerInput::from_carried_material(&missing).is_err());
 }
+
+#[test]
+fn full_rest_needs_complete_received_course_even_when_pitches_are_identical() {
+    let mut base = bound_candidate();
+    let mut unproven = base.clone();
+    base.master_state.observe_selected_custody("Synthetic",
+        base.arrangement_stats.owned_rhythm.clone(),
+        base.arrangement_stats.owned_rhythm_unknown.clone());
+    unproven.master_state.observe_selected_custody("Synthetic", None, None);
+    assert_eq!(base.layout_xml(), unproven.layout_xml());
+    assert!(editorial_retains_received_course(&base, &base));
+    assert!(!editorial_retains_received_course(&base, &unproven));
+    assert!(!editorial_retains_received_course(&unproven, &unproven));
+}

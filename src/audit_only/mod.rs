@@ -27,8 +27,6 @@ pub mod renderer_system_break_readback;
 pub(crate) mod tied_stem_ink_roster;
 #[cfg(test)]
 pub(crate) mod tied_stem_pair_decision;
-pub(crate) mod engraving_native_export_proof;
-pub(crate) mod native_staff_brace;
 pub mod phrase_boundary_evidence;
 pub(crate) mod source_event_causal_ledger;
 pub(crate) mod source_selection_full_causal_audit_shadow_plan;
@@ -73,6 +71,7 @@ pub(crate) mod joint_register_reading;
 pub(crate) mod notation_invariants;
 
 pub(crate) mod material_conservation;
+pub(crate) mod attack_path;
 
 pub(crate) mod material_reference_coverage;
 
@@ -87,3 +86,4 @@ pub(crate) mod voice_allocation_timing;
 
 pub(crate) mod cross_bar_source_sustain;
 pub(crate) mod k2_seed_spelling;
+pub mod rust_pdf_report;

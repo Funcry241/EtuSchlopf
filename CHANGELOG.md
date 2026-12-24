@@ -1,5 +1,14 @@
 # Änderungsprotokoll
 
+## r2272 · Eigener Notendruck
+
+- Die Rust-Ausgabe setzt und prüft das PDF direkt. [16 Partituren und die jeweils verwendete MusicXML](docs/examples/README.md#notenbilder)
+- Schlüssel, Oktavlinien, Balken und Stimmen werden gemeinsam auf Lesbarkeit geprüft. Lange Titel passen sich der verfügbaren Breite an.
+- Die Klickzeit erkennt kleine gemeinsame Zeitversätze. Mehrdeutige Einspielungen können weiterhin abgewiesen werden.
+- Ein Ordnerlauf meldet Erfolg nur mit vollständigen Projektberichten. Werktitel und Projektname bleiben getrennt.
+
+[Windows- und Linux-Prüfung und bekannte Grenzen](docs/evidence/r2272/README.md) · [Portable Windows-Vorschau r2128](.github/README.md#dein-erstes-stück)
+
 Die [GitHub-Änderungshistorie](https://github.com/Funcry241/EtuSchlopf/commits/main/) zeigt die Änderungen des Projekts.
 
 <a name="fermate"></a>

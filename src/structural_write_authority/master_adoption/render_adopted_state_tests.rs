@@ -640,18 +640,23 @@ fn closed_history_fixture(label: &str) -> (RenderSovereignState, MasterAdoptedSt
     state_with_history_and_late_epoch(label)
 }
 #[test]
-fn normal_render_closes_after_all_stages_and_exact_artifact() {
+fn render_history_requires_the_pdf_source_stage_for_closure() {
+    use crate::master_state_identity::{record_render_stage_boundary, RenderStageBoundary as S};
     let (state, _master, path) = closed_history_fixture("normal-close");
     complete_render_stages_for_test();
     assert!(state.close_render_sovereignty().closed);
     cleanup_closure_fixture(path);
-}
-#[test]
-fn no_pdf_still_closes_existing_render_history() {
-    let (state, _master, path) = closed_history_fixture("no-pdf-close");
-    complete_render_stages_for_test(); // logical PDF stage, zero PDF writes
-    assert!(state.close_render_sovereignty().closed);
+
+    let (state, _master, path) = closed_history_fixture("missing-source-stage");
+    for stage in [S::InitialRender, S::RestArticulation, S::MetricBeam, S::FinalNotation, S::Release] {
+        record_render_stage_boundary(stage);
+    }
+    let failure = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        state.close_render_sovereignty()
+    })).expect_err("missing PDF source phase must prevent closure");
     cleanup_closure_fixture(path);
+    let message = failure.downcast_ref::<String>().expect("closure diagnostic");
+    assert!(message.ends_with("Render closure gate open: RenderStageRecord incomplete"), "{message}");
 }
 #[test]
 fn no_render_no_history_absent_artifact_closes() {

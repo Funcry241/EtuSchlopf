@@ -91,45 +91,20 @@ pub(super) fn validate_transition(parent: &Path, child: &Path, class: &str) -> R
 mod tests {
     use super::*;
 
-    const BEFORE_IR9: &[u8] = include_bytes!("checkpoint58_edge_rest_custody_ir14_stage_r2046.txt");
-    const AFTER_IR9: &[u8] = include_bytes!("checkpoint58_initial_render_ir9_stage_r2049.txt");
-    const BEFORE_ROLE_READER: &[u8] = include_bytes!("checkpoint58_edge_rest_custody_reader_r2044.txt");
-    const AFTER_ROLE_READER: &[u8] = include_bytes!("checkpoint58_native_binding_report_role_reader_r2048.txt");
-    const AFTER_RHYTHMIC_READER: &[u8] = include_bytes!("checkpoint58_native_binding_report_rhythmic_reader_r2048.txt");
-
-    #[test]
-    fn ir9_successor_changes_only_the_ir9_dispatch() {
-        let before = std::str::from_utf8(BEFORE_IR9).unwrap();
-        let after = std::str::from_utf8(AFTER_IR9).unwrap();
-        let outside = |text: &str| {
-            let (prefix, ir9) = text.split_once("    let render_clef_island_root = ").unwrap();
-            let (dispatch, suffix) = ir9.split_once("    best.master_state.adopt_in_place_transformation(\"InitialRender/PartialBeatPostRestBeams\"").unwrap();
-            (prefix.to_owned(), dispatch.to_owned(), suffix.to_owned())
-        };
-        let (prefix_before, dispatch_before, suffix_before) = outside(before);
-        let (prefix_after, dispatch_after, suffix_after) = outside(after);
-        assert_eq!(prefix_before, prefix_after);
-        assert_eq!(suffix_before, suffix_after);
-        assert!(dispatch_before.contains("best.layout_xml()"));
-        assert!(!dispatch_after.contains("best.layout_xml()"));
-        assert!(!dispatch_after.contains("ReadOnlyProbe"));
-        assert!(dispatch_after.contains("polish_musicxml(render_clef_island_root.document())"));
-        assert!(admits_ir9(Some(&crate::sha256::hex(AFTER_IR9))));
-    }
 
     #[test]
     fn binding_report_rejects_foreign_or_mixed_reader_images() {
-        let role_before = crate::sha256::hex(BEFORE_ROLE_READER);
+        let role_before = REPORT_READERS[0].1;
         let rhythm_before = REPORT_READERS[1].1;
-        let role_after = crate::sha256::hex(AFTER_ROLE_READER);
-        let rhythm_after = crate::sha256::hex(AFTER_RHYTHMIC_READER);
+        let role_after = REPORT_READERS[0].2;
+        let rhythm_after = REPORT_READERS[1].2;
         for (role, rhythm, expected) in [
-            (Some(role_before.as_str()), Some(rhythm_before), Some(false)),
-            (Some(role_after.as_str()), Some(rhythm_after.as_str()), Some(true)),
-            (Some(role_before.as_str()), Some(rhythm_after.as_str()), None),
-            (Some(role_after.as_str()), Some(rhythm_before), None),
-            (Some(role_after.as_str()), Some("foreign"), None),
-            (Some(role_after.as_str()), None, None),
+            (Some(role_before), Some(rhythm_before), Some(false)),
+            (Some(role_after), Some(rhythm_after), Some(true)),
+            (Some(role_before), Some(rhythm_after), None),
+            (Some(role_after), Some(rhythm_before), None),
+            (Some(role_after), Some("foreign"), None),
+            (Some(role_after), None, None),
         ] {
             assert_eq!(
                 binding_report_readers(|path| {

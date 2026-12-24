@@ -366,6 +366,7 @@ fn reset_joint_render_custody() {
     JOINT_RENDER_CUSTODY.with(|slot| *slot.borrow_mut() = None);
 }
 fn begin_joint_reading_render_custody(candidate: &SolverCandidate) -> JointReadingRenderCustody {
+    crate::master_state_identity::print_cursor::begin();
     let material = original_joint_render_material(candidate).map(std::sync::Arc::new);
     let opening_tonality = candidate.midi_seed_stats.rhythmic_courses.opening_tonality().clone();
     // The Master remains at this fork input until its initial beam polish.
@@ -414,6 +415,19 @@ pub(crate) fn carried_beam_safety_pitch_geometry(source: &str)
             .ok_or_else(|| anyhow!("Seed source has no original written clef position"))?;
         Ok((start, position))
     }).collect()
+}
+
+/// Moving a pitched unit across a cursor placeholder is a permutation.
+/// E057 owns that permutation in FinalChord, but its preserving receipt
+/// cannot transport a second, already adopted Render attack map.
+pub(crate) fn render_requires_original_attack_order() -> bool {
+    joint_reading_course_active() || JOINT_RENDER_CUSTODY.with(|slot| {
+        let slot = slot.borrow();
+        slot.as_ref().is_some_and(|custody| {
+            let state = custody.0.lock().unwrap_or_else(|error| error.into_inner());
+            state.major_third.is_some()
+        })
+    })
 }
 
 pub(crate) fn joint_render_custody_context() -> Option<JointRenderCustodyContext> {

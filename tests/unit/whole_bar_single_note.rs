@@ -944,18 +944,111 @@ fn source_bound_trailing_half_requires_a_complete_group_for_each_chord_member() 
 }
 
 #[test]
-fn source_bound_half_preservation_keeps_weak_starts_and_compound_boundaries_visible() {
+fn source_bound_half_respects_equal_beats_and_compound_boundaries_at_both_stages() {
     use crate::midi_seed::interior_rest_role::tests::emitted_in_meter;
-    for (meter, attacks, expected) in [
-        ("3", [(74, 0, 96), (76, 96, 192)], [(96, 96, false, true), (192, 96, true, false)]),
-        ("6/8", [(74, 0, 96), (76, 96, 192)], [(96, 48, false, true), (144, 144, true, false)]),
+    // In triple meter the second beat may cross the equally strong third
+    // beat. In compound meter the same interval crosses a stronger pulse.
+    for (meter, expected) in [
+        ("3", vec![(96, 192, false, false)]),
+        ("6/8", vec![(96, 48, false, true), (144, 144, true, false)]),
     ] {
-        let (input, stats) = emitted_in_meter(&attacks, meter);
-        let result = arrange_piano_musicxml_with_profile(&input, ArrangementProfile {
-            rhythmic_courses: Some(&stats.rhythmic_courses), preserve_reference: true, ..Default::default()
-        });
-        result.stats.rhythmic_courses.as_ref().unwrap().validate_binding(&result.xml).unwrap();
-        assert_eq!(written_pitch_parts(&result.xml, 76), expected);
-        assert_preserved(&input, &result.xml);
+        for key in [47_u8, 76, 83] {
+            let attacks = [(key - 2, 0, 96), (key, 96, 192)];
+            let (input, stats) = emitted_in_meter(&attacks, meter);
+            assert_eq!(written_pitch_parts(&input, i32::from(key)), expected);
+            let result = arrange_piano_musicxml_with_profile(&input, ArrangementProfile {
+                rhythmic_courses: Some(&stats.rhythmic_courses), preserve_reference: true, ..Default::default()
+            });
+            result.stats.rhythmic_courses.as_ref().unwrap().validate_binding(&result.xml).unwrap();
+            assert_eq!(written_pitch_parts(&result.xml, i32::from(key)), expected);
+            assert_preserved(&input, &result.xml);
+        }
     }
+}
+
+#[test]
+fn gap_rests_fill_only_time_still_available_in_the_bar() {
+    for len in [24, 48, 72, 96] {
+        for voice in ["1", "2", "7"] {
+            for staff in [1, 2] {
+                let note = pitched("D", 4, len, voice, staff, "");
+                for forward in [true, false] {
+                    let tail = if forward {
+                        format!("<forward><duration>{}</duration></forward>", 384 - len)
+                    } else {
+                        String::new()
+                    };
+                    let xml = measure(&format!("{note}{tail}"));
+                    let ctx = RhythmContext::default();
+                    let (out, stats) = apply_visible_rhythm_ledger(&xml, ctx, None, true, true);
+                    let raw = collect_raw_notes(&out);
+                    let metas = collect_note_metas(&out, &raw);
+                    assert_eq!(metas.iter().filter(|n| n.midi.is_some()).count(), 1);
+                    assert_eq!(
+                        (metas[0].start, metas[0].duration, metas[0].midi),
+                        (0, len, Some(62))
+                    );
+                    assert_eq!(stats.post_raw_note_count, raw.len());
+                    assert_eq!(stats.fragment_lineage_rows.len(), 1);
+                    let row = &stats.fragment_lineage_rows[0];
+                    assert_eq!(
+                        (row.pre_raw_idx, row.post_raw_idx, row.fragment_ordinal),
+                        (0, 0, 0)
+                    );
+                    assert_eq!(stats.rests_inserted, raw.len() - 1);
+                    assert_eq!(stats.measures_completed, usize::from(!forward));
+                    assert!(crate::musicxml::measure_fits_input_extent(
+                        &out, 96, 4, 4, 384
+                    ));
+                    if forward {
+                        assert_eq!(raw.len(), 1);
+                        assert!(out.contains(&tail));
+                        assert!(out.contains("<type>"));
+                    } else {
+                        assert!(stats.rests_inserted > 0);
+                        assert_eq!(metas.iter().map(|n| n.duration).sum::<i64>(), 384);
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn rest_proposal_checks_cursor_extrema_chord_ends_and_original_pickup() {
+    let fits =
+        |body: &str| crate::musicxml::measure_fits_input_extent(&measure(body), 96, 4, 4, 384);
+    let forward = |n| format!("<forward><duration>{n}</duration></forward>");
+    let backup = |n| format!("<backup><duration>{n}</duration></backup>");
+    assert!(fits(&format!(
+        "{}{}{}",
+        forward(384),
+        backup(384),
+        forward(96)
+    )));
+    assert!(!fits(&format!("{}{}", forward(385), backup(1))));
+    assert!(!fits(&format!("{}{}", backup(1), forward(385))));
+    let head = pitched("D", 4, 48, "1", 1, "");
+    for length in [48, 49] {
+        let member = pitched("F", 4, length, "1", 1, "").replace("<pitch>", "<chord/><pitch>");
+        assert_eq!(
+            fits(&format!("{}{head}{member}", forward(336))),
+            length == 48
+        );
+    }
+    let bar = format!(r#"<measure implicit="yes">{head}{}</measure>"#, forward(48));
+    let ctx = RhythmContext::default().update_from_measure(&bar);
+    assert_eq!(ctx.expected_duration(), 96);
+    let proposed = bar.replace("</measure>", &format!("{}</measure>", rest(48)));
+    assert!(!crate::musicxml::measure_fits_input_extent(
+        &proposed,
+        96,
+        4,
+        4,
+        ctx.expected_duration()
+    ));
+    let (out, stats) = apply_visible_rhythm_ledger(&bar, ctx, None, true, true);
+    assert_eq!(stats.rests_inserted, 0);
+    assert_eq!(collect_raw_notes(&out).len(), 1);
+    assert_eq!(ctx.update_from_measure(&out).expected_duration(), 96);
 }

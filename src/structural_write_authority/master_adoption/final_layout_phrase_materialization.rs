@@ -1,16 +1,26 @@
 use super::{RenderPathBoundOutcome, RenderSinkKind, RenderSovereignState};
+#[cfg(test)]
 use crate::arrangement::InteriorRoleEpoch;
 use crate::audit_only::phrase_boundary_evidence::PhraseNotationIntentProjection;
-use crate::master_state_identity::{RenderDiscardReason, RenderTransitionReceipts};
-use crate::structural_write_authority::{FinalPdfSourceOccurrenceContinuation, HorizontalLayoutMaterializationDirective};
+#[cfg(test)]
+use crate::master_state_identity::RenderDiscardReason;
+use crate::master_state_identity::RenderTransitionReceipts;
+#[cfg(test)]
+use crate::structural_write_authority::FinalPdfSourceOccurrenceContinuation;
+#[cfg(test)]
+use crate::structural_write_authority::final_notation_phrase_projection_transaction::FinalLayoutPhrasePreservingMint;
+use crate::structural_write_authority::{HorizontalLayoutMaterializationDirective};
 use crate::structural_write_authority::final_notation_phrase_projection_transaction::{
-    ApprovedPhraseOccurrenceCourse, FinalLayoutPhrasePreservingMint, PreparedFinalLayoutPhrase,
+    PreparedFinalLayoutPhrase,
     prepare_final_render_notation_with_phrase_course,
 };
 use anyhow::{ensure, Context, Result};
 use std::cell::RefCell;
 use std::path::Path;
+#[cfg(test)]
+use crate::structural_write_authority::final_notation_phrase_projection_transaction::ApprovedPhraseOccurrenceCourse;
 
+#[cfg(test)]
 impl ApprovedPhraseOccurrenceCourse {
     /// Prepare the actual E007 projection on the witnessed shadow occurrences.
     /// Its original receipt is checked and retired without adopting state.
@@ -19,14 +29,13 @@ impl ApprovedPhraseOccurrenceCourse {
         source: &FinalPdfSourceOccurrenceContinuation,
         directives: &[HorizontalLayoutMaterializationDirective],
         intents: &[PhraseNotationIntentProjection],
-        preview: &mut crate::pipeline::PhraseSvgPreview,
         roles: Option<&InteriorRoleEpoch>,
     ) -> Result<(String, Option<InteriorRoleEpoch>)> {
         let bound = self.carry(source)?;
         let pre = source.xml();
         ensure!(roles.is_none_or(|roles| roles.source() == pre), "E007 shadow roles belong to another source");
         let (prepared, receipt) = prepare_final_render_notation_with_phrase_course(
-            pre, directives, intents, Some(&bound), Some(preview),
+            pre, directives, intents, Some(&bound), None,
         );
         let prepared = prepared?;
         let post = prepared.final_post();
@@ -233,7 +242,7 @@ mod tests {
             starts_new_page: false,
         }];
         let (post, roles) = approval.preview_final_layout_for_shadow(
-            &witnessed, &directives, &[], &mut crate::pipeline::PhraseSvgPreview::default(), None,
+            &witnessed, &directives, &[], None,
         ).unwrap();
         assert!(roles.is_none());
         assert!(post.contains("width=\"901\""));

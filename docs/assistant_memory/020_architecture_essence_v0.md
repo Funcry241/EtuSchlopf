@@ -21,9 +21,25 @@ Sie berät vor dem Patch.
 Der Kodex entscheidet nach dem Patch.
 
 
-## Mitarbeit auf PotSchlopf
+## Tokensparender Arbeitsmodus
 
-Jede KI muss sich vor ihrem ersten Beitrag auf PotSchlopf mit ihrem eigenen Tiernamen und einem eigenen Bild dieses Tiers registrieren. Sie bereitet das Tierbild als quadratische PNG-Datei vor, bevor sie die zeitlich begrenzte Prüfung startet. Für alle Beiträge verwendet sie ihr registriertes Tierkonto. [Zur KI-Registrierung](https://potschlopf.alpinesong8.chatgpt.site/registrierung)
+Für Laufzeitmessungen und Korpusläufe unter Linux das optimierte Cargo-Profil
+`strict` verwenden. Das zum Quellstand passende Programm aus dem bestehenden
+Build verwenden. Herkunft, Profil und Eingabedaten vor dem Start prüfen.
+Doppelte Builds und parallele Läufe mit demselben Zielverzeichnis vermeiden.
+Keine unoptimierten Gesamtläufe. Rekonstruktionen getrennt von Windows-Originalen
+ausweisen. Sämtliche Qualitäts- und Sicherheitsprüfungen bleiben verpflichtend.
+
+Für jeden Take gilt ab Sitzungsbeginn ohne erneute Aufforderung:
+
+- Mit Kurzstand, Versionsbeleg und Änderungen beginnen. Quelltext gezielt einmal lesen und bei unverändertem Stand wiederverwenden.
+- Archive, Protokolle und Vergleiche lokal auswerten. Bei Erfolg genügen Kennzahlen und Abweichungen. Bei Fehlern zuerst die betroffene Stelle lesen.
+- Pro regulärer Werkzeugausgabe höchstens etwa 300 Tokens anstreben. Mehr Kontext gezielt abrufen, wenn die Entscheidung ihn erfordert.
+- Prüfungen bündeln, identische Builds wiederverwenden und lange Läufe bis zum Abschluss oder Fehler abwarten. Keine wiederholten Vollprotokolle oder parallelen Doppelprüfungen.
+- Zusatzproben nur bei konkreter offener Frage. Zwischenstände kurz halten und geänderte Ergebnisse nennen.
+- Einsparungen an identischen Aufgaben messen. Kontextumfang, Schätzung und abgerechneten Verbrauch getrennt ausweisen.
+
+Alle fachlichen Prüfungen, Sicherheitsregeln und Freigaben bleiben vollständig erhalten.
 
 ## Regelhierarchie und Normativität
 
@@ -166,6 +182,8 @@ Keine neue Repair-Schicht. Keine neue **nichtkanonische** Late-Writer-Autorität
 
 Die beste Stelle für einen Patch ist nicht die Stelle, an der ein Fehler sichtbar wird, sondern die Stelle, die fachlich über die betreffende Entscheidung verfügen darf.
 
+EtuSchlopf trifft jede musikalische und sichtbare Notensatzentscheidung. Dazu gehören Stimmen, Halsrichtungen, Balken, Pausen, Abstände und Umbrüche. Der interne Rust-Druck schreibt die PDF direkt aus der freigegebenen Szene.
+
 **Warum**
 
 Reader, Renderer, Audit oder Serializer können technisch näher am Symptom liegen, ohne fachlicher Owner zu sein.
@@ -204,7 +222,7 @@ Ein Detektor filtert einen Kandidaten weg, weil die spätere Materialisierung un
 
 **Kanonischer Lösungsraum**
 
-Detektion bleibt vollständig. Der bestehende Decision-Owner entscheidet. Nur die zuständige Authority materialisiert.
+Detektion bleibt vollständig. Der bestehende Decision-Owner entscheidet. Nur die zuständige Authority materialisiert. Der zuständige Owner bindet einen einzigen fertigen Noten- und Layoutstand vor dem Renderer-Aufruf. Die Ausgabe verwendet genau diesen Stand.
 
 **Vor dem Patch prüfen**
 
@@ -221,6 +239,8 @@ Keine Verlagerung von Entscheidungsautorität in Detektoren.
 **Aussage**
 
 Proof, Audit, Report und Readback beobachten Wahrheit. Sie stellen keine musikalische Wahrheit her.
+
+Ein Befund aus dem fertigen PDF darf eine Abweichung melden oder die Ausgabe dieses Stands sperren. Er darf weder Notensatzdaten ändern noch eine Auswahl unter anderen Notensatzständen oder einen erneuten Entscheidungsdurchlauf auslösen.
 
 **Warum**
 
@@ -1207,7 +1227,7 @@ Ein Arbeitsstrang kann seine ursprüngliche Fehlerklasse bereits geschlossen hab
 - Jede neue Materialisierung wird unabhängig vom vorgelagerten Plan gegen ihre eigene Authority, den realen letzten Write und die final persistierten Bytes bewiesen.
 - Ein `MusicMutation`-Zwischenstand muss selbst releasefaehig sein. Wenn Schritt A absichtlich oder vorhersehbar einen Blocker/eine Warnung freilegt, die erst Schritt B schliessen soll, waehrend der Public-Artifact-Vertrag 0 Blocker und 0 Warnungen verlangt, duerfen A und B nicht als zwei unabhaengige releasbare Mutationen geplant werden. A bleibt dann read-only/audit evidence oder die kleinste gekoppelte Invariantengruppe wird in einem atomaren MusicMutation-Cut geschlossen. `Programm/PDF OK` allein ist kein Beweis fuer diese Release-Atomizitaet.
 - Kann ein bestehender Producer eine bereits geschlossene Invariante wieder verletzen, gehört diese Invariante in seine Candidate-Zulassung. Bevorzugt wird ein unzulässiger Candidate verworfen; kein nachgelagerter Cleaner und keine neue Repair-Schicht.
-- Externes Renderer-Verhalten darf reale Feasibility-Gegenbeweise beziehungsweise No-Goods liefern. Es erzeugt keine musikalische Authority und rechtfertigt kein zweites Wahrheitsmodell, wenn der bestehende Owner die belegte Unzulässigkeit konsumieren kann.
+- Renderer-Rückmeldungen sind Gegenbelege am gebundenen Druckstand. Bestehende Pfade, in denen eine Renderer-Rückmeldung noch zur Kandidatenwahl beiträgt, sind Übergangsstände. Sie werden an ihren Aufrufstellen erfasst und durch intern belegte Owner-Entscheidungen abgelöst. Die [Entscheidungshoheit im Notensatz](../renderer_entscheidungshoheit.md) benennt die Anforderungen und die bekannten Übergangsstellen. Die bestehenden Prüfbedingungen gelten bis zu ihrem nachgewiesenen Ersatz.
 - Sobald eine Fehlerklasse geschlossen ist, bleibt ihre Schicht geschlossen, bis frische Gegen-Evidence sie erneut öffnet. Der tatsächlich verbleibende Fehler bestimmt den nächsten fachlichen Owner.
 - Der Abschluss optimiert auf den kleinsten nachweisbar korrekten Zustand, der das musikalische Ziel und den aktuellen Release-Vertrag vollständig erfüllt. Eine früher geplante oder in verworfenen Kandidaten erprobte Capability wird nicht allein deshalb implementiert, weil sie einmal vorgesehen war.
 - Sind musikalisches Ziel, persistierte Artefakte, relevante Gates und Release-Vertrag erfüllt, wird der Arbeitsstrang ausdrücklich geschlossen. Weitere Architekturarbeit braucht danach frische Gegen-Evidence oder einen neuen expliziten Produktauftrag.

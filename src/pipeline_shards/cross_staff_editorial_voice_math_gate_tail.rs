@@ -1,5 +1,5 @@
 fn is_hidden_note(note: &str) -> bool {
-    note.contains("print-object=\"no\"") || note.contains("print-object='no'")
+    crate::musicxml::explicitly_hidden_note(note)
 }
 
 fn note_staff_number(note: &str) -> String {
@@ -709,9 +709,9 @@ fn editorial_voice_decision_reject_reasons(
 
     let current_visible = visible_pitched_note_count(current.layout_xml());
     let candidate_visible = visible_pitched_note_count(candidate.layout_xml());
-    if candidate_visible + 3 < current_visible {
+    if candidate_visible < current_visible {
         reasons.push(format!(
-            "SichtbarkeitsGuard: sichtbare Noten {current_visible}→{candidate_visible}; Verlust > 3"
+            "SichtbarkeitsGuard: sichtbare Noten {current_visible}→{candidate_visible}; Verlust von Noten"
         ));
     }
 
@@ -871,6 +871,22 @@ fn editorial_voice_preserves_bound_source_support(
     editorial_voice_bound_source_support(&trial.material_lineage).is_some_and(|after| after == before)
 }
 
+// Only the rests are replaceable. Read the selected course on the trial
+// copy after the writer consumed its receipts. In particular this rejects
+// a full-bar rest whose parents cover only a strict prefix of that bar.
+fn editorial_received_pitches(candidate: &SolverCandidate) -> Option<Vec<(usize, &str)>> {
+    let xml = candidate.layout_xml();
+    candidate.master_state.original_respelling_input(xml)
+        .joint_source_occurrences(xml).ok()?.into_iter()
+        .map(|(bytes, id)| Some((id, xml.get(bytes)?)))
+        .collect()
+}
+
+fn editorial_retains_received_course(current: &SolverCandidate, trial: &SolverCandidate) -> bool {
+    let Some(before) = editorial_received_pitches(current) else { return false; };
+    editorial_received_pitches(trial).is_some_and(|after| before == after)
+}
+
 fn run_editorial_voice_decision_pass(best: &mut SolverCandidate, options: &CheckOptions) -> anyhow::Result<EditorialVoiceDecisionStats> {
     let _detail = crate::audit_only::performance_timings::ScopedCallTiming::current("EditorialVoiceDecision", "");
     let mut stats = EditorialVoiceDecisionStats {
@@ -879,7 +895,7 @@ fn run_editorial_voice_decision_pass(best: &mut SolverCandidate, options: &Check
 
     // A declared source voice can be sparse by design. This owner may
     // propose reductions only for voices inferred by the arranger.
-    if best.midi_seed_stats.rhythmic_courses.has_bound_source_voices() {
+    if best.midi_seed_stats.rhythmic_courses.has_fixed_voices() {
         return Ok(stats);
     }
 
@@ -974,11 +990,12 @@ fn run_editorial_voice_decision_pass(best: &mut SolverCandidate, options: &Check
                     && scope_trace.out_of_scope_blockers == 0
                     && scope_trace.scope_mismatch == 0;
                 let source_support_preserved = !is_full_rewrite
-                    || editorial_voice_preserves_bound_source_support(best, &candidate);
+                    || (editorial_retains_received_course(best, &candidate)
+                        && editorial_voice_preserves_bound_source_support(best, &candidate));
                 let role_better = source_support_preserved
                     && after_score_for_gate < before_score_for_gate
                     && after_audit_for_gate.hidden_should_sound <= before_audit.hidden_should_sound
-                    && candidate_visible + 3 >= current_visible;
+                    && candidate_visible >= current_visible;
                 if is_full_rewrite {
                     stats.full_rewrite_acceptance_gate_checked += 1;
                     if delta_clean_full_rewrite {
@@ -1022,7 +1039,7 @@ fn run_editorial_voice_decision_pass(best: &mut SolverCandidate, options: &Check
                 }
                 let mut reject_reasons = editorial_voice_decision_reject_reasons(&candidate, best, &before_audit);
                 if !source_support_preserved {
-                    reject_reasons.push("SubstanzGuard: gebundene Quellereignisse oder deren klingende Fragmente sind im Editorial-Restvorschlag nicht vollstaendig erhalten".to_string());
+                    reject_reasons.push("SubstanzGuard: Pausenherkunft oder vollstaendiger Erhalt der gebundenen Quellfragmente im Editorial-Restvorschlag nicht belegt".to_string());
                 }
                 if is_full_rewrite
                     && let Some(normalization) = final_clean_normalization.as_ref()

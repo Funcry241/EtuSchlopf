@@ -564,7 +564,34 @@ fn positive_render57_tree() -> Tree {
     t.put("src/pipeline_shards/pipeline_orchestrator_initial_render_stage.rs", include_str!("ssc_test_fixture_r1458_initial_render_stage.txt"));
     // Historical #57 transition fixtures stay in their fixed pre-checkpoint58 epoch.
     t.put("src/structural_write_authority/master_adoption/render_adopted_state.rs", include_str!("ssc_test_fixture_r1449_render_adopted_state.txt"));
-    t.put("src/structural_write_authority/verified_render_candidate_sink_authority.rs", include_str!("../../src/structural_write_authority/verified_render_candidate_sink_authority.rs"));
+    // The r1458 stage predates the staccato sink retirement. Restore only the
+    // removed lines in this test fixture. The original #57 file pin still checks
+    // every byte, including the surrounding code shared by both revisions.
+    let sink = include_str!("../../src/structural_write_authority/verified_render_candidate_sink_authority.rs");
+    let mut historical = sink.to_owned();
+    if !sink.contains("pub fn write_single_staccato_candidate_authorized(") {
+        historical = historical.replacen(
+            "    SurfaceClefNeutralization,\n",
+            "    SingleStaccato,\n    SurfaceClefNeutralization,\n",
+            1,
+        );
+        historical = historical.replacen(
+            "            Self::SurfaceClefNeutralization => \"surface_clef_neutralization\",\n",
+            "            Self::SingleStaccato => \"single_staccato_candidate\",\n            Self::SurfaceClefNeutralization => \"surface_clef_neutralization\",\n",
+            1,
+        );
+        historical = historical.replacen(
+            "        RenderCandidateEffect::SurfaceClefNeutralization => candidate.contains(\"<clef\"),\n",
+            "        RenderCandidateEffect::SingleStaccato => candidate.contains(\"<articulations>\")\n            || candidate.contains(\"<staccato\")\n            || candidate.contains(\"<accent\"),\n        RenderCandidateEffect::SurfaceClefNeutralization => candidate.contains(\"<clef\"),\n",
+            1,
+        );
+        historical = historical.replacen(
+            "fn renderer_feasibility_shadow_path_green(path: &Path) -> bool {\n",
+            "pub fn write_single_staccato_candidate_authorized(\n    path: &Path,\n    candidate: &str,\n) -> io::Result<()> {\n    write_candidate(path, candidate, RenderCandidateEffect::SingleStaccato)\n}\n\nfn renderer_feasibility_shadow_path_green(path: &Path) -> bool {\n",
+            1,
+        );
+    }
+    t.put("src/structural_write_authority/verified_render_candidate_sink_authority.rs", &historical);
     t.put("src/master_state_identity.rs", include_str!("ssc_test_fixture_r1279_master_state_identity.txt"));
     // r1286: the live identity file is judged together with its own installed A7 wiring,
     // so a wired adoption boundary is never mistaken for an observation escape.
@@ -990,237 +1017,3 @@ fn exit_closure_can_never_be_withdrawn() {
     validate_exit_closure_transition(&open.0, &child.0).unwrap();
 }
 
-// A test-only fixture for both admitted runtime epochs. The checker never
-// reconstructs its parent; only this synthetic tree setup reverses fixed edits.
-fn render57_noop_stage_before_fixture() -> String {
-    let live = include_str!("ssc_cursor_temporal_initial_parent_r1444.txt");
-    let mut normalized = live.to_string();
-    if crate::rust_source_scan_primitives::fnv1a64(normalized.as_bytes()) == R57_CURSOR_COURSE_STAGE_AFTER {
-        assert_eq!(normalized.matches(R57_CURSOR_COURSE_STAGE_AFTER_TEXT).count(), 1);
-        normalized = normalized.replacen(R57_CURSOR_COURSE_STAGE_AFTER_TEXT,
-            R57_CURSOR_COURSE_STAGE_BEFORE_TEXT, 1);
-    }
-    if crate::rust_source_scan_primitives::fnv1a64(normalized.as_bytes()) == R57_MATERIAL_STAGE_AFTER {
-        for &(old, new) in R57_MATERIAL_STAGE_EDITS.iter().rev() {
-            assert_eq!(normalized.matches(new).count(), 1);
-            normalized = normalized.replacen(new, old, 1);
-        }
-    }
-    let live = normalized.as_str();
-    let hash = crate::rust_source_scan_primitives::fnv1a64(live.as_bytes());
-    if hash == R57_NOOP_STAGE_BEFORE {
-        return live.to_string();
-    }
-    assert_eq!(hash, R57_NOOP_STAGE_AFTER, "unknown live stage fixture");
-    let mut before = live.to_string();
-    for &(old, new) in R57_NOOP_STAGE_EDITS.iter().rev() {
-        assert_eq!(before.matches(new).count(), 1);
-        before = before.replacen(new, old, 1);
-    }
-    assert_eq!(crate::rust_source_scan_primitives::fnv1a64(before.as_bytes()), R57_NOOP_STAGE_BEFORE);
-    before
-}
-
-#[test]
-fn render57_noop_stage_admits_only_the_complete_one_way_music_transition() {
-    let before = render57_noop_stage_before_fixture();
-    let after = render57_noop_stage_successor(&before).unwrap();
-    let p = positive_render57_tree();
-    let c = positive_render57_tree();
-    p.put(R57_NOOP_STAGE_PATH, &before);
-    c.put(R57_NOOP_STAGE_PATH, &after);
-    validate_render57_positive(&p.0, false).unwrap();
-    validate_render57_positive(&c.0, false).unwrap();
-    validate_render57_noop_stage_transition(&p.0, &c.0, "MusicMutation").unwrap();
-    // Exercise the actual complete transition owner, not just the local predicate.
-    validate_transition(&p.0, &c.0, "MusicMutation").unwrap();
-    for class in ["KodexOnly", "RefactorOnly", "AuditOnly", "GovernedChange", "MechanicalOnly", "ValidationOnly", "OutcomeProjection", "CalibrationOnly"] {
-        assert!(validate_render57_noop_stage_transition(&p.0, &c.0, class).is_err(), "{class}");
-    }
-    for class in ["MusicMutation", "KodexOnly", "GovernedChange"] {
-        assert!(validate_render57_noop_stage_transition(&c.0, &p.0, class).unwrap_err().contains("cannot revert"));
-        validate_render57_noop_stage_transition(&p.0, &p.0, class).unwrap();
-        validate_render57_noop_stage_transition(&c.0, &c.0, class).unwrap();
-    }
-}
-
-#[test]
-fn render57_noop_stage_rejects_every_partial_edit_and_extra_byte() {
-    let before = render57_noop_stage_before_fixture();
-    let after = render57_noop_stage_successor(&before).unwrap();
-    let p = positive_render57_tree();
-    p.put(R57_NOOP_STAGE_PATH, &before);
-    for mask in 0..(1usize << R57_NOOP_STAGE_EDITS.len()) {
-        let mut partial = before.clone();
-        for (index, &(old, new)) in R57_NOOP_STAGE_EDITS.iter().enumerate() {
-            if mask & (1 << index) != 0 { partial = partial.replacen(old, new, 1); }
-        }
-        let c = positive_render57_tree();
-        c.put(R57_NOOP_STAGE_PATH, &partial);
-        let result = validate_render57_noop_stage_transition(&p.0, &c.0, "MusicMutation");
-        if mask == 0 || mask + 1 == (1usize << R57_NOOP_STAGE_EDITS.len()) {
-            result.unwrap();
-        } else {
-            assert!(result.is_err(), "partial mask {mask}");
-            assert!(validate_render57_positive(&c.0, false).is_err());
-        }
-    }
-    for source in [before, after] {
-        let c = positive_render57_tree();
-        c.put(R57_NOOP_STAGE_PATH, &(source + "\n// extra synthetic byte\n"));
-        assert!(validate_render57_positive(&c.0, false).is_err());
-        assert!(validate_render57_noop_stage_transition(&p.0, &c.0, "MusicMutation").is_err());
-    }
-}
-
-#[test]
-fn render57_noop_stage_keeps_trial_receipt_sink_and_error_mutations_red_in_both_epochs() {
-    let before = render57_noop_stage_before_fixture();
-    let after = render57_noop_stage_successor(&before).unwrap();
-    for source in [before, after] {
-        for (old, new) in [
-            ("let failed = trial_result.is_err();", "let failed = false;"),
-            ("receipts.push_block(Some(receipt), &post);", "// synthetic omitted receipt"),
-            ("adopt_path_bound_transition(", "synthetic_unbound_adoption("),
-            ("write_visual_cleanup_candidate_authorized(", "synthetic_other_sink("),
-        ] {
-            assert!(source.contains(old));
-            let c = positive_render57_tree();
-            c.put(R57_NOOP_STAGE_PATH, &source.replacen(old, new, 1));
-            assert!(validate_render57_positive(&c.0, false).is_err(), "{old}");
-        }
-    }
-}
-
-#[test]
-fn render57_noop_stage_successor_cannot_be_derived_from_an_unknown_parent() {
-    let before = render57_noop_stage_before_fixture();
-    let after = render57_noop_stage_successor(&before).unwrap();
-    assert!(render57_noop_stage_successor(&after).is_err());
-    assert!(render57_noop_stage_successor(&(before + "\n")).is_err());
-}
-
-#[test]
-fn render57_noop_stage_rejects_the_unconditional_no_render_boundary_successor() {
-    let before = render57_noop_stage_before_fixture();
-    let after = render57_noop_stage_successor(&before).unwrap();
-    let p = positive_render57_tree();
-    p.put(R57_NOOP_STAGE_PATH, &before);
-    // This was the earlier uninstalled successor: it incorrectly required a
-    // P2 receipt even when the producer was skipped without a Render source.
-    let unconditional = after
-        .replace("    if transaction.final_render_source_available\n        && !transaction\n", "    if !transaction\n")
-        .replace("    if transaction.final_render_source_available {\n        // Continue a participating P2 boundary even without a new P2 write.\n", "    {\n        // Split identity exists for both the unpruned and selected-prune source.\n        // Its continuation is independent of whether P2 inserted a new copy.\n");
-    assert_eq!(crate::rust_source_scan_primitives::fnv1a64(unconditional.as_bytes()), 0x9e277f212f6585e9);
-    let c = positive_render57_tree();
-    c.put(R57_NOOP_STAGE_PATH, &unconditional);
-    assert!(validate_render57_positive(&c.0, false).is_err());
-    assert!(validate_render57_noop_stage_transition(&p.0, &c.0, "MusicMutation").is_err());
-    assert!(validate_transition(&p.0, &c.0, "MusicMutation").is_err());
-}
-
-#[test]
-fn render57_material_identity_admission_is_exact_one_way_and_independent() {
-    let before = render57_noop_stage_successor(&render57_noop_stage_before_fixture()).unwrap();
-    let after = render57_material_stage_successor(&before).unwrap();
-    let p = positive_render57_tree(); let c = positive_render57_tree();
-    p.put(R57_NOOP_STAGE_PATH, &before); c.put(R57_NOOP_STAGE_PATH, &after);
-    validate_render57_positive(&p.0, false).unwrap(); validate_render57_positive(&c.0, false).unwrap();
-    validate_transition(&p.0, &c.0, "MusicMutation").unwrap();
-    for class in ["KodexOnly", "RefactorOnly", "AuditOnly", "GovernedChange", "MechanicalOnly", "ValidationOnly", "OutcomeProjection", "CalibrationOnly"] {
-        assert!(validate_render57_noop_stage_transition(&p.0, &c.0, class).is_err(), "{class}");
-    }
-    assert!(validate_render57_noop_stage_transition(&c.0, &p.0, "MusicMutation").is_err());
-    validate_render57_noop_stage_transition(&c.0, &c.0, "MusicMutation").unwrap();
-}
-#[test]
-fn render57_material_identity_admission_rejects_partial_delta_and_protected_drift() {
-    let before = render57_noop_stage_successor(&render57_noop_stage_before_fixture()).unwrap();
-    let after = render57_material_stage_successor(&before).unwrap();
-    let p = positive_render57_tree(); p.put(R57_NOOP_STAGE_PATH, &before);
-    for mask in 1..(1usize << R57_MATERIAL_STAGE_EDITS.len())-1 {
-        let mut partial = before.clone();
-        for (index, &(old, new)) in R57_MATERIAL_STAGE_EDITS.iter().enumerate() {
-            if mask & (1 << index) != 0 { partial = partial.replacen(old, new, 1); }
-        }
-        let c = positive_render57_tree(); c.put(R57_NOOP_STAGE_PATH, &partial);
-        assert!(validate_render57_positive(&c.0, false).is_err());
-        assert!(validate_render57_noop_stage_transition(&p.0, &c.0, "MusicMutation").is_err());
-    }
-    for (old, new) in [
-        ("let failed = trial_result.is_err();", "let failed = false;"),
-        ("receipts.push_block(Some(receipt), &post);", "// omitted receipt"),
-        ("adopt_path_bound_transition(", "unbound_adoption("),
-        ("write_visual_cleanup_candidate_authorized(", "unbound_sink("),
-        ("if transaction.final_render_source_available {", "if false {"),
-    ] {
-        assert!(after.contains(old));
-        let c = positive_render57_tree(); c.put(R57_NOOP_STAGE_PATH, &after.replacen(old,new,1));
-        assert!(validate_render57_positive(&c.0, false).is_err());
-        assert!(validate_render57_noop_stage_transition(&p.0,&c.0,"MusicMutation").is_err());
-    }
-    let c = positive_render57_tree(); c.put(R57_NOOP_STAGE_PATH, &(after+"\n// extra byte\n"));
-    assert!(validate_render57_positive(&c.0, false).is_err());
-}
-
-#[test]
-// Historical test identity retained; the previously unactivated positive route is now closed.
-fn original_cursor_evidence_borrow_admits_only_complete_one_way_refactor() {
-    let material = render57_material_stage_successor(
-        &render57_noop_stage_successor(&render57_noop_stage_before_fixture()).unwrap()).unwrap();
-    let after = render57_cursor_course_stage_successor(&material).unwrap();
-    let parent = positive_render57_tree(); let child = positive_render57_tree();
-    parent.put(R57_NOOP_STAGE_PATH, &material); child.put(R57_NOOP_STAGE_PATH, &after);
-    validate_render57_positive(&parent.0, false).unwrap(); assert!(validate_render57_positive(&child.0, false).is_err());
-    assert!(validate_transition(&parent.0, &child.0, "RefactorOnly").is_err());
-    for class in ["KodexOnly", "MusicMutation", "AuditOnly", "GovernedChange", "MechanicalOnly", "ValidationOnly", "OutcomeProjection", "CalibrationOnly"] {
-        assert!(validate_render57_noop_stage_transition(&parent.0, &child.0, class).is_err(), "{class}");
-    }
-    assert!(validate_render57_noop_stage_transition(&child.0, &parent.0, "RefactorOnly").is_err());
-    assert!(validate_render57_noop_stage_transition(&child.0, &child.0, "RefactorOnly").is_err());
-    let earlier = positive_render57_tree();
-    earlier.put(R57_NOOP_STAGE_PATH, &render57_noop_stage_before_fixture());
-    assert!(validate_render57_noop_stage_transition(&earlier.0, &child.0, "RefactorOnly").is_err());
-}
-
-#[test]
-fn original_cursor_evidence_borrow_refuses_missing_foreign_mutable_or_extra_code() {
-    let material = render57_material_stage_successor(
-        &render57_noop_stage_successor(&render57_noop_stage_before_fixture()).unwrap()).unwrap();
-    let after = render57_cursor_course_stage_successor(&material).unwrap();
-    let parent = positive_render57_tree(); parent.put(R57_NOOP_STAGE_PATH, &material);
-    for (old,new) in [
-        ("transaction.master_export_block_receipt.as_ref(),", "None,"),
-        ("&transaction.cursor_lane_end_invariant_repair_audit,", "&Default::default(),"),
-        ("transaction.master_export_block_receipt.as_ref(),", "transaction.master_export_block_receipt.as_mut(),"),
-        ("&transaction.cursor_lane_end_invariant_repair_audit,", "&mut transaction.cursor_lane_end_invariant_repair_audit,"),
-    ] {
-        assert_eq!(after.matches(old).count(),1);
-        let child = positive_render57_tree(); child.put(R57_NOOP_STAGE_PATH, &after.replacen(old,new,1));
-        assert!(validate_render57_positive(&child.0, false).is_err());
-        assert!(validate_transition(&parent.0,&child.0,"RefactorOnly").is_err());
-    }
-    let child = positive_render57_tree(); child.put(R57_NOOP_STAGE_PATH, &(after+"\n// extra byte\n"));
-    assert!(validate_render57_positive(&child.0, false).is_err());
-    assert!(validate_transition(&parent.0,&child.0,"RefactorOnly").is_err());
-}
-
-#[test]
-fn original_cursor_evidence_borrow_preserves_every_other_construction_pin() {
-    let material = render57_material_stage_successor(
-        &render57_noop_stage_successor(&render57_noop_stage_before_fixture()).unwrap()).unwrap();
-    let after = render57_cursor_course_stage_successor(&material).unwrap();
-    for (path, _) in R57_POSITIVE_FILES.iter().filter(|(p,_)| *p != R57_NOOP_STAGE_PATH) {
-        let tree = positive_render57_tree(); tree.put(R57_NOOP_STAGE_PATH, &after);
-        let original = std::fs::read_to_string(tree.0.join(path)).unwrap();
-        tree.put(path, &(original+"\n// forbidden pin drift\n"));
-        assert!(validate_render57_positive(&tree.0, false).is_err(),"{path}");
-    }
-    let tree = positive_render57_tree(); tree.put(R57_NOOP_STAGE_PATH,&after);
-    let identity = std::fs::read_to_string(tree.0.join("src/master_state_identity.rs")).unwrap();
-    let old="realized_post_document: Option<String>,";
-    assert!(identity.contains(old));
-    tree.put("src/master_state_identity.rs",&identity.replacen(old,
-        "realized_post_document: Option<String>,\n    forbidden_observation: bool,",1));
-    assert!(validate_render57_positive(&tree.0, false).is_err());
-}

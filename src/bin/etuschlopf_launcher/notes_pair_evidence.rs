@@ -190,9 +190,10 @@ fn validate_release_report(
         || !etuschlopf::formal_green_contract::report_header_is_formally_green(report)
         || field(report, PDF_FINGERPRINT) != Some(fingerprint.as_str())
         || !pdf.starts_with(b"%PDF-")
-        || !pdf[pdf.len().saturating_sub(2048)..]
-            .windows(5)
-            .any(|window| window == b"%%EOF")
+        || pdf[pdf.len().saturating_sub(2048)..]
+            .trim_ascii_end()
+            .strip_suffix(b"%%EOF")
+            .is_none_or(|prefix| !matches!(prefix.last(), Some(b'\r' | b'\n')))
     {
         return Err(format!(
             "{project}: grüner Ergebnisbericht und vollständiges PDF sind nicht gebunden"
@@ -421,6 +422,25 @@ mod tests {
             pdf.len(),
             fnv64(pdf),
         )
+    }
+
+    #[test]
+    fn release_requires_a_terminal_pdf_marker_on_its_own_line() {
+        let accepts = |end: &str| {
+            let text = format!("%PDF-1.6\n{end}");
+            let bytes = text.as_bytes();
+            let report = format!(
+                "ETUSCHLOPF-ERGEBNIS\nWerkzeug: etuschlopf 1\nPartitur: Probe\nErgebnis: OK\nBlocker: 0 | Warnungen: 0 | Hinweise: 0\n{PDF_FINGERPRINT}{}; PdfBytes {}; Scope file-bytes-metadata-sensitive.\n",
+                sha256::hex(bytes),
+                bytes.len()
+            );
+            validate_release_report(&report, bytes, "Probe", "1").is_ok()
+        };
+        assert!(accepts("%%EOF"));
+        assert!(accepts("%%EOF\r\n\t"));
+        assert!(!accepts("%%EOFX"));
+        assert!(!accepts("% prior %%EOF"));
+        assert!(!accepts("%%EOF\n3 0 obj\nstream"));
     }
 
     #[test]

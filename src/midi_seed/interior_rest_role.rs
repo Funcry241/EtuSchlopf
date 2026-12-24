@@ -579,7 +579,7 @@ fn staff_role_proof(
 }
 
 fn role_plan(input: &MidiSeedRhythmicCourses, report: &mut String) -> Vec<PlannedRole> {
-    if input.source_voices || input.bound_written_sections.is_empty() {
+    if input.has_fixed_voices() || input.bound_written_sections.is_empty() {
         return Vec::new();
     }
     let staves: BTreeMap<_, _> = input
@@ -722,7 +722,6 @@ pub(super) fn admitted_presentation(
     spelling: super::tonal_spelling::SeedPitchPlan<'_>,
     report: &mut String,
 ) -> anyhow::Result<(Vec<PlannedRole>, BTreeMap<usize, usize>)> {
-    let slur_paint = crate::pipeline::PhraseSvgPreview::default().wants_slur_paint();
     let _ = writeln!(
         report,
         "WrittenRoleAdmissionPolicy: baseline=r2034; new_group_geometry=unavailable"
@@ -732,8 +731,7 @@ pub(super) fn admitted_presentation(
     let neighbors = std::cell::OnceCell::new();
     let mut open_measures = BTreeSet::new();
     let selected = admitted_presentation_with(input, spelling, report, |group, report| {
-        if !slur_paint
-            && group.baseline_orientation
+        if group.baseline_orientation
             && super::interior_rest_band::unique_for_group(input, group, spelling)
         {
             Ok(())
@@ -1007,3 +1005,13 @@ pub(super) fn bind_emitted(
 #[cfg(test)]
 #[path = "../../tests/unit/written_interior_rest_role.rs"]
 pub(crate) mod tests;
+
+impl PlannedRole {
+    pub(super) fn relocate(&mut self, positions: &[usize]) {
+        for slot in self.slots.iter_mut().chain(self.pauses.iter_mut().flatten()) {
+            *slot = positions[*slot];
+        }
+        self.cursor_voices = self.cursor_voices.iter()
+            .map(|(&slot,&voice)| (positions[slot],voice)).collect();
+    }
+}

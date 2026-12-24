@@ -10,6 +10,7 @@ const PRODUCT_REVISION: &str = "r2056";
 const PRODUCT_NAME: &str = "LokaleNebenstimmenPausen";
 
 // Only the reviewed warning closure may succeed the retained role reader.
+pub(super) const CLEAN_STAGE: &str = "8d50e856bebddb9964ccc28fab09eb6218906c0763d9e66d3b5deaba6306a8eb";
 const WARNING_PATH: &str = "src/owned_interior_role.rs";
 const WARNING_SUCCESSOR: &str = "2e9deded85dadba86934a68740aae5a9554bd8cdaa31ec062306f366dd816eb1";
 
@@ -56,6 +57,7 @@ fn stable_image(path: &str) -> Option<&'static str> {
 }
 
 pub(super) fn expected_stable_image(path: &str, digest: Option<&str>) -> Option<&'static str> {
+    if path == REST_WRITER_STAGE.0 && digest == Some(CLEAN_STAGE) { return Some(CLEAN_STAGE); }
     if path == WARNING_PATH && digest == Some(WARNING_SUCCESSOR) {
         Some(WARNING_SUCCESSOR)
     } else {
@@ -64,7 +66,7 @@ pub(super) fn expected_stable_image(path: &str, digest: Option<&str>) -> Option<
 }
 
 pub(super) fn admits_successor_stage(digest: Option<&str>) -> bool {
-    digest.is_some_and(|digest| stable_image(REST_WRITER_STAGE.0) == Some(digest))
+    digest == Some(CLEAN_STAGE) || digest.is_some_and(|digest| stable_image(REST_WRITER_STAGE.0) == Some(digest))
 }
 
 fn complete_images(
@@ -96,7 +98,8 @@ pub(super) fn complete_runtime(
     }
     complete_images(STABLE_IMAGES, |path| {
         let actual = observed(path)?;
-        if path == WARNING_PATH && actual.as_deref() == Some(WARNING_SUCCESSOR) {
+        if (path == REST_WRITER_STAGE.0 && actual.as_deref() == Some(CLEAN_STAGE))
+            || (path == WARNING_PATH && actual.as_deref() == Some(WARNING_SUCCESSOR)) {
             Ok(stable_image(path).map(str::to_owned))
         } else {
             Ok(actual)

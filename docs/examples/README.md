@@ -11,11 +11,40 @@ Die Galerie zeigt Notenbilder und nennt die Quellen und Rechte der Musikreferenz
 | Schubert | Deutscher Tanz As-Dur D. 783 Nr. 15 | [Einspielung p18, Import und Druck](#schubert--deutscher-tanz-as-dur-d-783-nr-15-aufführung-p18) |
 | Beethoven | Werk und Ausschnitt offen | Auswahl der Einspielung und Druckvorlage offen. [Beethoven-Aufnahmen mit synchroner MIDI und WAV](https://www.audiolabs-erlangen.de/resources/MIR/SMD/midi) |
 
-Der Windows-Vollkorpus enthält auch Mozarts KV 331. Chopins Ballade op. 38 ist ein [separater Stresstest](chopin-op38-p01.md).
+Weitere Beispiele sind Mozart KV 331 und Mendelssohn op. 19 Nr. 1. Chopins Ballade op. 38 ist ein [separater Stresstest](chopin-op38-p01.md).
 
 ## Notenbilder
 
-Die Galerie zeigt 15 Partituren mit 57 Seiten aus der Windows-Abnahme.
+### r2272 · Eigener Rust-Druck
+
+Die 16 Partituren mit 86 Seiten stammen aus einem Linux-Lauf mit MIDI allein. Die Spalte Druckquelle verlinkt genau die MusicXML, die der Druck für das jeweilige Stück verwendet hat. Der Druck kann musikalische Fehler enthalten.
+
+[Prüfergebnis](../evidence/r2272/README.md) · [Prüfsummen](../evidence/r2272/score-sha256.txt) · [Quellen und Rechte](#quellen-und-rechte)
+
+| Werk | Seiten | Partitur | Druckquelle | Vorschau |
+| --- | ---: | --- | --- | --- |
+| Bach · Fuge c-Moll BWV 847 | 4 | [PDF](bwv847-fuge-r2272.pdf) | [MusicXML · Render](bwv847-fuge-r2272.render.musicxml?raw=1) | [Erste Seite](../images/bwv847-fuge-r2272-seite1.png) |
+| Chopin · Etüde E-Dur op. 10 Nr. 3, p01 | 2 | [PDF](chopin-op10-no3-p01-r2272.pdf) | [MusicXML · Render](chopin-op10-no3-p01-r2272.render.musicxml?raw=1) | [Erste Seite](../images/chopin-op10-no3-p01-r2272-seite1.png) |
+| Chopin · Etüde E-Dur op. 10 Nr. 3, p02 | 2 | [PDF](chopin-op10-no3-p02-r2272.pdf) | [MusicXML · Render](chopin-op10-no3-p02-r2272.render.musicxml?raw=1) | [Erste Seite](../images/chopin-op10-no3-p02-r2272-seite1.png) |
+| Mozart · Klaviersonate A-Dur KV 331, Andante grazioso | 2 | [PDF](mozart-k331-p01-r2272.pdf) | [MusicXML · Master](mozart-k331-p01-r2272.musicxml?raw=1) | [Erste Seite](../images/mozart-k331-p01-r2272-seite1.png) |
+| Schubert · Deutscher Tanz As-Dur D. 783 Nr. 15 | 1 | [PDF](schubert-d783-no15-p18-r2272.pdf) | [MusicXML · Render](schubert-d783-no15-p18-r2272.render.musicxml?raw=1) | [Erste Seite](../images/schubert-d783-no15-p18-r2272-seite1.png) |
+| Etüde Nr. 1 | 3 | [PDF](etude-1-r2272.pdf) | [MusicXML · Render](etude-1-r2272.render.musicxml?raw=1) | [Erste Seite](../images/etude-1-r2272-seite1.png) |
+| Etüde Nr. 2 | 5 | [PDF](etude-2-r2272.pdf) | [MusicXML · Render](etude-2-r2272.render.musicxml?raw=1) | [Erste Seite](../images/etude-2-r2272-seite1.png) |
+| Etüde Nr. 3 | 4 | [PDF](etude-3-r2272.pdf) | [MusicXML · Render](etude-3-r2272.render.musicxml?raw=1) | [Erste Seite](../images/etude-3-r2272-seite1.png) |
+| Etüde Nr. 4 | 6 | [PDF](etude-4-r2272.pdf) | [MusicXML · Render](etude-4-r2272.render.musicxml?raw=1) | [Erste Seite](../images/etude-4-r2272-seite1.png) |
+| Etüde Nr. 5 | 8 | [PDF](etude-5-r2272.pdf) | [MusicXML · Render](etude-5-r2272.render.musicxml?raw=1) | [Erste Seite](../images/etude-5-r2272-seite1.png) |
+| Etüde Nr. 6 | 8 | [PDF](etude-6-r2272.pdf) | [MusicXML · Render](etude-6-r2272.render.musicxml?raw=1) | [Erste Seite](../images/etude-6-r2272-seite1.png) |
+| Etüde Nr. 7 | 13 | [PDF](etude-7-r2272.pdf) | [MusicXML · Render](etude-7-r2272.render.musicxml?raw=1) | [Erste Seite](../images/etude-7-r2272-seite1.png) |
+| Etüde Nr. 8 | 8 | [PDF](etude-8-r2272.pdf) | [MusicXML · Render](etude-8-r2272.render.musicxml?raw=1) | [Erste Seite](../images/etude-8-r2272-seite1.png) |
+| Etüde Nr. 9 | 7 | [PDF](etude-9-r2272.pdf) | [MusicXML · Render](etude-9-r2272.render.musicxml?raw=1) | [Erste Seite](../images/etude-9-r2272-seite1.png) |
+| Etüde Nr. 10 | 7 | [PDF](etude-10-r2272.pdf) | [MusicXML · Render](etude-10-r2272.render.musicxml?raw=1) | [Erste Seite](../images/etude-10-r2272-seite1.png) |
+| Mendelssohn · Lied ohne Worte op. 19 Nr. 1 | 6 | [PDF](mendelssohn-op19-no1-r2272.pdf) | [MusicXML · Render](mendelssohn-op19-no1-r2272.render.musicxml?raw=1) | [Erste Seite](../images/mendelssohn-op19-no1-r2272-seite1.png) |
+
+Die neuen PDFs und MusicXML-Dateien wurden mit EtuSchlopf r2272 aus den unten genannten Eingaben gesetzt. Die Quellenangaben zu den Einspielungen und die jeweiligen Lizenzbedingungen gelten auch für die Bearbeitungen. Die Vorschaubilder zeigen die erste Seite der jeweiligen PDF.
+
+### Frühere Windows-Galerie
+
+Der frühere Windows-Lauf umfasst 15 Partituren mit 57 Seiten.
 [Windows-Abnahme](../evidence/r2128/README.md) ·
 [Druckquellen](../evidence/r2128/score-source.tsv) ·
 [SHA-256-Prüfsummen](../evidence/r2128/score-sha256.txt)
@@ -54,14 +83,14 @@ Druckquellen und Aufnahmen der Etüden Nr. 1 bis 10 sind vorbehalten.
 - **Aufnahme.** Kimiko Ishizaka, *Open Well-Tempered Clavier* (2015), Fuge Nr. 2, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Für das Referenzpaket wurde die FLAC-Aufnahme in Stereo-WAV mit 44,1 kHz und 24 Bit umgewandelt. [Veröffentlichung des Projekts](https://welltemperedclavier.org/kimiko-ishizaka-releases-open-well-tempered-clavier.html) · [Originalaufnahme](https://commons.wikimedia.org/wiki/File:Kimiko_Ishizaka_-_Bach-_Well-Tempered_Clavier,_Book_1_-_04_Fugue_No._2_in_C_minor,_BWV_847.flac).
 - **MIDI.** Aus Kyle Rothers unter [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) veröffentlichter LilyPond-Transkription erzeugt. Die drei MIDI-Spuren bilden die geschriebenen Stimmen ab. Die MIDI verwendet Notenzeit. [IMSLP, LilyPond-Quellen Nr. 497226](https://imslp.org/wiki/Prelude_and_Fugue_in_C_minor,_BWV_847_(Bach,_Johann_Sebastian)).
 - **Druckvorlage.** Bach-Gesellschaft-Ausgabe, Band 14, herausgegeben von Franz Kroll, Leipzig 1866, S. 8–9. Gemeinfrei. Das Referenzpaket enthält einen Seitenauszug. [IMSLP, Scan Nr. 173661](https://imslp.org/wiki/Das_wohltemperierte_Klavier_I,_BWV_846-869_(Bach,_Johann_Sebastian)).
-- **Aktueller Notensatz.** [EtuSchlopf-PDF](bwv847-fuge-r2127.pdf).
+- **Frühere Windows-Fassung.** [EtuSchlopf-PDF](bwv847-fuge-r2127.pdf).
 
 ### Chopin · Etüde E-Dur op. 10 Nr. 3, Aufführung p01
 
 - **Aufnahme und MIDI.** Werner Goebl, *The Vienna 4×22 Piano Corpus*, Version 1.0 (2017), mdw – Universität für Musik und darstellende Kunst Wien. Die Originaldateien `Chopin_op10_no3_p01.wav` und `Chopin_op10_no3_p01.mid` sind als Referenzpaar unverändert. [Datensatz, DOI 10.21939/4X22](https://doi.org/10.21939/4X22) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - **Notationszuordnung.** EtuSchlopf hat die Tabelle aus `match/Chopin_op10_no3_p01.match` berechnet. Die Ausgangsdatei stammt aus der vom Institute of Computational Perception der Johannes Kepler Universität Linz aktualisierten Zuordnung. Für die Tabelle wurde ein vorhandener E3-Anschlag einem als ausgelassen markierten Notenereignis zugeordnet. Vier Vorschläge wurden mit ihrer jeweiligen Hauptnote verknüpft. [Quelle der Zuordnung](https://github.com/CPJKU/vienna4x22/blob/master/match/Chopin_op10_no3_p01.match) · [CC BY 4.0 für die Korpusdaten, Aktualisierungen und die abgeleitete Tabelle](https://creativecommons.org/licenses/by/4.0/).
 - **Druckvorlage.** Das verwendete Referenz-PDF ist bytegleich mit der PDF-Datei im CPJKU-Repository (Git-Blob `f339e12c4871d6369ab94b97e36d8e60c6b91c31`). Das Änderungsprotokoll dokumentiert gemeinfreie IMSLP-Scans als Quelle. Die konkrete Druckausgabe bleibt offen. [Referenz-PDF im Korpus](https://github.com/CPJKU/vienna4x22/blob/master/pdf/Chopin_op10_no3.pdf) · [Herkunft der Scans](https://github.com/CPJKU/vienna4x22/blob/master/CHANGES.md#04112019).
-- **Aktueller Notensatz.** [EtuSchlopf-PDF](chopin-op10-no3-p01-r2127.pdf).
+- **Frühere Windows-Fassung.** [EtuSchlopf-PDF](chopin-op10-no3-p01-r2127.pdf).
 
 ### Chopin · Etüde E-Dur op. 10 Nr. 3, Aufführung p02
 
@@ -80,7 +109,7 @@ EtuSchlopf erzeugte den Notensatz aus unverändertem Performance-MIDI und WAV vo
 - **Aufnahme, MIDI und Zuordnung.** Werner Goebl, *The Vienna 4×22 Piano Corpus*, Version 1.0 (2017), mdw – Universität für Musik und darstellende Kunst Wien. Die Zuordnungsdatei nennt C. Zeilinger als Interpret. Die Audio-Onset-Liste nennt Siying Wang als Annotatorin. [Datensatz, DOI 10.21939/4X22](https://doi.org/10.21939/4X22) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - **Bearbeitungen für den Import.** Die Import-MIDI ergänzt Taktart, Tonart und Tempoverlauf und bindet Auftakt und Notationszeiten. Sie kennzeichnet Vorschläge und reine Wiedergabeereignisse. Die WAV-Arbeitsfassung wurde zeitlich ausgerichtet. Dazu wurde der Vorlauf gekürzt und Stille für die leeren Auftaktviertel vorangestellt.
 - **Druckvorlage.** Franz Schubert, *Deutsche Tänze und Ecossaisen*, herausgegeben von Julius Epstein, Breitkopf & Härtel, Leipzig 1889, Platte F.S. 126. Nr. 15 steht unten auf PDF-Seite 5 und oben auf Seite 6. Gemeinfrei. [IMSLP, Scan Nr. 03143](https://imslp.org/wiki/18_German_Dances_and_Esoccaises,_D.783_(Schubert,_Franz)).
-- **Aktueller Notensatz.** [EtuSchlopf-PDF](schubert-d783-no15-p18-r2127.pdf).
+- **Frühere Windows-Fassung.** [EtuSchlopf-PDF](schubert-d783-no15-p18-r2127.pdf).
 
 ### Chopin · Ballade Nr. 2 F-Dur op. 38, Andantino, Aufführung p01
 
@@ -92,6 +121,12 @@ Der zurückgestellte Stresstest umfasst das Andantino bis zum Schlussakkord. Die
 Der Bär zeichnet vier Notenköpfe auf die fünf Linien. Dann dreht er das Blatt um 180 Grad. Die mittlere Linie bleibt, wo sie war. Sein höchster Ton wohnt jetzt im Keller.
 
 </details>
+
+### Mendelssohn · Lied ohne Worte op. 19 Nr. 1
+
+Die Eingabe zu Mendelssohns Lied ohne Worte op. 19 Nr. 1 ist eine eigene Abschrift für dieses Projekt und steht unter [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/deed.de). Die Vorlage ist der Druck bei Simrock [1834]: Badische Landesbibliothek Karlsruhe, DonMusDr 2012,1, urn:nbn:de:bsz:31-296415, Public Domain Mark 1.0. Die Eingabe ist exakt gerastert und kein echtes Spiel.
+
+[Digitalisat der Badischen Landesbibliothek](https://nbn-resolving.org/urn:nbn:de:bsz:31-296415)
 
 ## Weitergabe
 

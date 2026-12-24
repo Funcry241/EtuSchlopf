@@ -43,7 +43,7 @@ impl CorpusExecutionPlan {
         // Most project stages run on one thread; only the arrangement solver
         // fans out. A third project process is opened once each process still
         // would receive six solver workers under the CPU-only ceiling.
-        // Automatic mode also checks the available memory before scheduling.
+        // Both explicit and automatic requests are bounded by available memory.
         // Candidate budgets are independent of worker counts.
         let concurrent_projects = match parallel.workers {
             0..=3 => 1,
@@ -142,9 +142,93 @@ fn prioritize_batch_tasks_by_midi_size(
     true
 }
 
+const CORPUS_TIMING_HISTORY: &str = "corpus-scheduling-v1.tsv";
+
+// These fingerprints are solely scheduling hints. Hash the bound files
+// incrementally so that large WAV inputs do not increase the working set.
+fn corpus_timing_key(task: &BatchProjectTask) -> std::io::Result<String> {
+    use std::io::Read;
+    let mut key = crate::sha256::hex(task.project.as_bytes());
+    let mut buffer = [0_u8; 64 * 1024];
+    for path in task.source.bound_input_paths() {
+        let mut input = std::fs::File::open(path)?;
+        let mut hash = 0xcbf29ce484222325_u64;
+        let mut bytes = 0_u64;
+        loop {
+            let count = input.read(&mut buffer)?;
+            if count == 0 {
+                break;
+            }
+            bytes += count as u64;
+            for &byte in &buffer[..count] {
+                hash = (hash ^ u64::from(byte)).wrapping_mul(0x100000001b3);
+            }
+        }
+        use std::fmt::Write as _;
+        let _ = write!(key, ":{bytes}:{hash:016x}");
+    }
+    Ok(key)
+}
+
+fn corpus_timing_history(path: &Path) -> Option<std::collections::BTreeMap<String, u128>> {
+    let text = std::fs::read_to_string(path).ok()?;
+    let mut lines = text.lines();
+    if lines.next()? != "etuschlopf-corpus-scheduling-v1" {
+        return None;
+    }
+    let mut history = std::collections::BTreeMap::new();
+    for line in lines {
+        let (key, millis) = line.split_once('\t')?;
+        let millis = millis.parse().ok()?;
+        if millis == 0 || history.insert(key.to_owned(), millis).is_some() {
+            return None;
+        }
+    }
+    Some(history)
+}
+
+fn prioritize_batch_tasks_by_history(
+    tasks: &mut std::collections::VecDeque<BatchProjectTask>,
+    history: &std::collections::BTreeMap<String, u128>,
+    keys: &std::collections::BTreeMap<usize, String>,
+) -> bool {
+    let time = |task: &BatchProjectTask| keys.get(&task.project_index).and_then(|key| history.get(key));
+    if tasks.len() <= 1 || !tasks.iter().any(|task| time(task).is_some()) {
+        return false;
+    }
+    tasks.make_contiguous().sort_by_key(|task| {
+        (std::cmp::Reverse(time(task).copied()), task.project_index)
+    });
+    true
+}
+
+fn write_corpus_timing_history(path: &Path, rows: &[(String, u128)]) -> std::io::Result<()> {
+    use std::io::Write;
+    let parent = path.parent().ok_or_else(|| std::io::Error::other("Korpus-Zeitordner fehlt"))?;
+    std::fs::create_dir_all(parent)?;
+    let tmp = path.with_extension(format!("{}.tmp", std::process::id()));
+    let result = (|| {
+        let mut file = std::fs::File::create(&tmp)?;
+        writeln!(file, "etuschlopf-corpus-scheduling-v1")?;
+        for (key, millis) in rows {
+            writeln!(file, "{key}\t{}", (*millis).max(1))?;
+        }
+        file.sync_all()?;
+        drop(file);
+        std::fs::rename(&tmp, path)
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(tmp);
+    }
+    result
+}
+
 #[cfg(test)]
 mod corpus_start_order_tests {
-    use super::{BatchProject, BatchProjectTask, prioritize_batch_tasks_by_midi_size};
+    use super::{
+        BatchProject, BatchProjectTask, corpus_timing_key, prioritize_batch_tasks_by_history,
+        prioritize_batch_tasks_by_midi_size,
+    };
     use std::{collections::{BTreeMap, VecDeque}, path::PathBuf};
 
     struct Fixture {
@@ -163,10 +247,11 @@ mod corpus_start_order_tests {
             let tasks = sizes.iter().enumerate().map(|(index, size)| {
                 // Names deliberately run against the assigned original indices.
                 let project = format!("Synthetic Ü project {}", sizes.len() - index);
-                let source = crate::source::resolve_source_plan(
+                let mut source = crate::source::resolve_source_plan(
                     Some(&root.join(&project)), None, None, None,
                 ).unwrap();
                 std::fs::write(&source.expected_midi, vec![0; *size]).unwrap();
+                source.bind_wav_input(None, None).unwrap();
                 BatchProjectTask::from_project(index + 1, sizes.len(), BatchProject {
                     project, source,
                 })
@@ -183,6 +268,28 @@ mod corpus_start_order_tests {
 
     fn identities(tasks: &VecDeque<BatchProjectTask>) -> BTreeMap<usize, String> {
         tasks.iter().map(|task| (task.project_index, format!("{task:?}"))).collect()
+    }
+
+    #[test]
+    fn measured_order_requires_matching_input_and_keeps_unknown_projects_last() {
+        let mut fixture = Fixture::new(&[12, 4, 8, 24]);
+        let original = fixture.tasks.iter().map(|task| corpus_timing_key(task).unwrap())
+            .collect::<Vec<_>>();
+        let history = BTreeMap::from([
+            (original[0].clone(), 150),
+            (original[1].clone(), 300),
+            (original[2].clone(), 600),
+        ]);
+        // Same MIDI size, different bytes. The old 600 ms must not apply.
+        std::fs::write(&fixture.tasks[2].source.expected_midi, [1; 8]).unwrap();
+        let keys = fixture.tasks.iter().map(|task| {
+            (task.project_index, corpus_timing_key(task).unwrap())
+        }).collect();
+        assert!(prioritize_batch_tasks_by_history(&mut fixture.tasks, &history, &keys));
+        assert_eq!(
+            fixture.tasks.iter().map(|task| task.project_index).collect::<Vec<_>>(),
+            [2, 1, 3, 4],
+        );
     }
 
     #[test]
@@ -238,6 +345,7 @@ struct RunningBatchProject {
 }
 
 fn run_all_batch_orchestrator(corpus_out: &Path, jobs: &str, writer_trace: Option<&str>) -> anyhow::Result<i32> {
+    let batch_started = Instant::now();
     let mut runtime_observation = observation::SourceStateOwner::corpus(0);
     let runtime_observation_transport =
         observation_transport::SnapshotDatagramPublisher::local(&runtime_observation);
@@ -265,7 +373,6 @@ fn run_all_batch_orchestrator(corpus_out: &Path, jobs: &str, writer_trace: Optio
         return Ok(1);
     }
 
-    let batch_started = Instant::now();
     let corpus_jobs_override = if jobs.eq_ignore_ascii_case("auto") {
         observed_corpus_try!(std::env::var("ETUSCHLOPF_CORPUS_JOBS")
             .map(Some)
@@ -284,8 +391,8 @@ fn run_all_batch_orchestrator(corpus_out: &Path, jobs: &str, writer_trace: Optio
         corpus_out.to_path_buf(),
         crate::source::output_file(CORPUS_RUN_MANIFEST_FILE),
     ]));
-    let memory = parallel.requested.eq_ignore_ascii_case("auto").then(detect_corpus_memory);
-    let execution_plan = CorpusExecutionPlan::bounded(project_count, &parallel, memory.as_ref());
+    let memory = detect_corpus_memory();
+    let execution_plan = CorpusExecutionPlan::bounded(project_count, &parallel, Some(&memory));
     runtime_observation.enter_corpus_stage(
         observation::CorpusStage::PreparingProjects,
         observation::SourceProgress {
@@ -318,12 +425,7 @@ fn run_all_batch_orchestrator(corpus_out: &Path, jobs: &str, writer_trace: Optio
 
     println!("ETUSCHLOPF-BATCH v{}", env!("CARGO_PKG_VERSION"));
     println!("Modus: --all | Projekte: {} | pro Projekt eigene .musicxml/.render.musicxml/.pdf/.result.txt | Korpus-Emergenz am Ende", projects.len());
-    if let Some(memory) = memory {
-        println!("{}", memory.report());
-    } else {
-        let source = if corpus_jobs_override.is_some() { "ETUSCHLOPF_CORPUS_JOBS" } else { "--jobs" };
-        println!("KorpusMemory: explicit {source} {}", parallel.requested);
-    }
+    println!("{}", memory.report());
     println!("{}", execution_plan.report_line());
 
     let phases = [
@@ -341,6 +443,7 @@ fn run_all_batch_orchestrator(corpus_out: &Path, jobs: &str, writer_trace: Optio
     let mut missing_outputs = 0usize;
     let mut project_runtime_sum = Duration::from_secs(0);
     let mut longest_project_runtime = Duration::from_secs(0);
+    let mut project_timings = crate::audit_only::batch_project_log::CorpusProjectTimings::default();
     let mut project_errors: Vec<String> = Vec::new();
     let mut observations = Vec::new();
     let current_exe = observed_corpus_try!(
@@ -351,19 +454,30 @@ fn run_all_batch_orchestrator(corpus_out: &Path, jobs: &str, writer_trace: Optio
         .enumerate()
         .map(|(index, project)| BatchProjectTask::from_project(index + 1, project_count, project))
         .collect::<std::collections::VecDeque<_>>();
-    let prioritized = prioritize_batch_tasks_by_midi_size(
-        &mut pending,
-        execution_plan.concurrent_projects,
-    );
+    let history_path = crate::source::technical_work_dir(Path::new(".")).join(CORPUS_TIMING_HISTORY);
+    let history_keys = pending.iter().filter_map(|task| {
+        Some((task.project_index, corpus_timing_key(task).ok()?))
+    }).collect::<std::collections::BTreeMap<_, _>>();
+    let mut timing_rows = Vec::new();
+    let from_history = corpus_timing_history(&history_path)
+        .is_some_and(|history| prioritize_batch_tasks_by_history(&mut pending, &history, &history_keys));
+    let order_basis = if from_history {
+        "previous_successful_runtime_descending"
+    } else if prioritize_batch_tasks_by_midi_size(&mut pending, execution_plan.concurrent_projects) {
+        "midi_bytes_descending"
+    } else {
+        "natural"
+    };
     println!(
-        "KorpusStartOrder: Basis {} | Projects {}",
-        if prioritized { "midi_bytes_descending" } else { "natural" },
+        "KorpusStartOrder: Basis {order_basis} | Projects {}",
         pending.iter().map(|task| task.project.as_str()).collect::<Vec<_>>().join(" -> "),
     );
+    let census = source_census::collect(&current_exe, &pending, &execution_plan, &corpus_run_id);
     let mut running: Vec<RunningBatchProject> = Vec::new();
 
     println!("ETUSCHLOPF-BATCH: {} Projekt(e) erkannt. DATEI steht oben, GESAMT bleibt immer als bewegter unterer Balken sichtbar.", pending.len());
 
+    let projects_started = Instant::now();
     while !pending.is_empty() || !running.is_empty() {
         while running.len() < execution_plan.concurrent_projects {
             let Some(task) = pending.pop_front() else {
@@ -385,7 +499,13 @@ fn run_all_batch_orchestrator(corpus_out: &Path, jobs: &str, writer_trace: Optio
             // no longer interleave lines. Without a log file the previous inheritance stays.
             let project_log = crate::audit_only::batch_project_log::BatchProjectLog::open(&task.project);
             let child_stderr = project_log.child_stderr();
-            let child = std::process::Command::new(&current_exe)
+            let project_started = Instant::now();
+            let mut command = std::process::Command::new(&current_exe);
+            command.env_remove(source_census::EXPECTED);
+            if let Some(key) = census.checks.get(&task.project_index) {
+                command.env(source_census::EXPECTED, key);
+            }
+            let child = command
                 .args(batch_project_arguments(
                     &task.project,
                     execution_plan.solver_workers_per_project,
@@ -393,6 +513,7 @@ fn run_all_batch_orchestrator(corpus_out: &Path, jobs: &str, writer_trace: Optio
                     task.source.bound_wav(),
                 ))
                 .args(crate::audit_only::writer_trace::batch_child_trace_arguments())
+                .env("ETUSCHLOPF_PERFORMANCE_TRACE", "1")
                 .env(
                     observation::SESSION_ENV,
                     child_observation.session_id().as_str(),
@@ -425,7 +546,7 @@ fn run_all_batch_orchestrator(corpus_out: &Path, jobs: &str, writer_trace: Optio
                 task,
                 child,
                 page_count_preference_shadow_capture,
-                started: Instant::now(),
+                started: project_started,
                 frame: BATCH_PROGRESS_FRAME_COUNTER.fetch_add(1, Ordering::Relaxed),
                 observation_context: child_observation.clone(),
                 project_log,
@@ -469,13 +590,14 @@ fn run_all_batch_orchestrator(corpus_out: &Path, jobs: &str, writer_trace: Optio
             );
             runtime_observation_transport.publish_current(&runtime_observation);
             let project_elapsed = completed.started.elapsed();
-            completed.project_log.append_to_console(&completed.task.project);
+            completed.project_log.append_to_console(&completed.task.project, &mut project_timings);
             eprintln!(
                 "KorpusProjectTiming: Project {} | Milliseconds {} | PipelineExit {:?}",
                 completed.task.project,
                 project_elapsed.as_millis(),
                 status.code(),
             );
+            timing_rows.push((completed.task.clone(), project_elapsed.as_millis()));
             project_runtime_sum = project_runtime_sum.saturating_add(project_elapsed);
             longest_project_runtime = longest_project_runtime.max(project_elapsed);
             let project_progress = completed.task.progress(total_units);
@@ -507,15 +629,7 @@ fn run_all_batch_orchestrator(corpus_out: &Path, jobs: &str, writer_trace: Optio
 
             batch_progress(project_progress.snapshot(done_units, 4, completed_projects, phases[4]));
             if !source.report_out.exists() {
-                let native_output_error = if missing_for_project.contains(&source.pdf_out) {
-                    render::native_mscx::check_native_output_ownership(source, None).err()
-                } else {
-                    None
-                };
-                let failure = native_output_error.as_ref().map_or_else(
-                    || ProjectFailure::MissingChildReport(status.code()),
-                    ProjectFailure::NativeOutputOwnership,
-                );
+                let failure=ProjectFailure::MissingChildReport(status.code());
                 observed_corpus_try!(write_batch_failure_result(
                     &completed.task.project,
                     source,
@@ -591,6 +705,7 @@ fn run_all_batch_orchestrator(corpus_out: &Path, jobs: &str, writer_trace: Optio
         }
     }
 
+    let report_started = Instant::now();
     runtime_observation.enter_corpus_stage(
         observation::CorpusStage::FinalizingCorpusReport,
         observation::SourceProgress {
@@ -611,6 +726,7 @@ fn run_all_batch_orchestrator(corpus_out: &Path, jobs: &str, writer_trace: Optio
     let mut corpus_exit = observed_corpus_try!(write_corpus_emergence_report_for_run(
         corpus_out,
         Some(&corpus_run_id),
+        &census.report,
     ));
     if corpus_exit == 0 {
         let report_evidence = observed_corpus_try!(corpus_run_file_evidence(corpus_out)
@@ -630,6 +746,21 @@ fn run_all_batch_orchestrator(corpus_out: &Path, jobs: &str, writer_trace: Optio
             corpus_exit = 1;
         }
     }
+    let final_exit = if failed_projects > 0 || missing_outputs > 0 || corpus_exit != 0 {
+        1
+    } else {
+        0
+    };
+    if final_exit == 0 {
+        let measured = timing_rows.into_iter().filter_map(|(task, millis)| {
+            let before = history_keys.get(&task.project_index)?;
+            let after = corpus_timing_key(&task).ok()?;
+            (&after == before).then_some((after, millis))
+        }).collect::<Vec<_>>();
+        if let Err(error) = write_corpus_timing_history(&history_path, &measured) {
+            eprintln!("KorpusStartOrder: Zeitverlauf konnte nicht gespeichert werden: {error}");
+        }
+    }
     done_units += 1;
 
     batch_finish_live_progress();
@@ -641,19 +772,26 @@ fn run_all_batch_orchestrator(corpus_out: &Path, jobs: &str, writer_trace: Optio
         }
     }
     println!("Projekte: {} | Beobachtungen: {} | Fehler: {} | fehlende Ausgabedateien: {} | Korpusbericht: {} | Korpus-Exit: {}", completed_projects, observations.len(), failed_projects, missing_outputs, corpus_out.display(), corpus_exit);
+    let finished = Instant::now();
+    for (phase, start, end) in [
+        ("Preparation", batch_started, projects_started),
+        ("ProjectPool", projects_started, report_started),
+        ("CorpusReport", report_started, finished),
+    ] {
+        eprintln!("KorpusPhaseTiming: Phase={phase}; WallMs={}", end.duration_since(start).as_millis());
+    }
+    let _ = project_timings.write_summary(std::io::stderr().lock());
+    let batch_elapsed = finished.duration_since(batch_started);
+    let projects_per_minute = completed_projects as f64 * 60.0 / batch_elapsed.as_secs_f64().max(0.001);
     println!(
-        "KorpusExecutionTiming: Wall {} | ProjectRuntimeSum {} | LongestProject {} | ConcurrentProjects {}",
-        format_duration_short(batch_started.elapsed()),
+        "KorpusExecutionTiming: Wall {} | ProjectRuntimeSum {} | LongestProject {} | ConcurrentProjects {} | CompletedProjectsPerMinute {:.2}",
+        format_duration_short(batch_elapsed),
         format_duration_short(project_runtime_sum),
         format_duration_short(longest_project_runtime),
         execution_plan.concurrent_projects,
+        projects_per_minute,
     );
     println!("{}", batch_bar_line("GESAMT", done_units, total_units, 28));
-    let final_exit = if failed_projects > 0 || missing_outputs > 0 || corpus_exit != 0 {
-        1
-    } else {
-        0
-    };
     if final_exit == 0 {
         runtime_observation.mark_completed();
     } else {
@@ -723,7 +861,8 @@ fn batch_project_arguments(
     output_dir: Option<&Path>,
     wav: Option<&Path>,
 ) -> Vec<std::ffi::OsString> {
-    let mut args = vec![project.into(), "--jobs".into(), solver_workers.to_string().into()];
+    let input = if project.starts_with('-') { Path::new(".").join(project).into_os_string() } else { project.into() };
+    let mut args = vec![input, "--jobs".into(), solver_workers.to_string().into()];
     if let Some(output_dir) = output_dir {
         args.extend(["--output-dir".into(), output_dir.as_os_str().to_owned()]);
     }
@@ -793,14 +932,27 @@ fn validate_batch_projects(
 
 fn scan_batch_projects(dir: &Path) -> anyhow::Result<BatchProjectScan> {
     let mut stems = std::collections::BTreeMap::new();
+    let mut recordings = std::collections::BTreeMap::new();
     for entry in std::fs::read_dir(dir).with_context(|| format!("Konnte Ordner nicht lesen: {}", dir.display()))? {
         let path = entry?.path();
         if !path.extension().and_then(|ext| ext.to_str())
             .is_some_and(|ext| matches!(ext.to_ascii_lowercase().as_str(), "mid" | "midi" | "wav"))
         { continue; }
-        if let Some(stem) = path.file_stem().and_then(|value| value.to_str()) {
+        {
+            let stem = path.file_stem().and_then(|value| value.to_str()).context("Bitte MIDI/WAV-Dateinamen als UTF-8 speichern")?;
             let key = if cfg!(windows) { stem.to_ascii_lowercase() } else { stem.to_string() };
+            if path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("wav")) {
+                recordings.insert(key, path);
+                continue;
+            }
+            anyhow::ensure!(crate::source::batch_stem_is_literal(stem),
+                "Bitte '{}' umbenennen. Nur eine Eingabeendung verwenden und Leerzeichen am Rand des Projektnamens entfernen. Vorhandene Ergebnisse bleiben erhalten.", path.display());
             stems.entry(key).or_insert_with(|| stem.to_string());
+        }
+    }
+    for (key, path) in recordings {
+        if !stems.contains_key(&key) {
+            eprintln!("Hinweis: WAV ohne gleichnamiges MIDI bleibt unberuehrt: {}", path.display());
         }
     }
     let mut scan = BatchProjectScan::default();
@@ -852,104 +1004,15 @@ fn natural_part(raw: &str, digits: bool) -> NaturalSortPart {
     }
 }
 
-#[cfg(test)]
-mod batch_native_output_tests {
-    use super::purge_previous_report_outputs;
-    use crate::{pipeline::render::native_mscx, source::{SourcePlan, resolve_source_plan}};
-    use std::{fs, path::PathBuf, sync::atomic::{AtomicUsize, Ordering}};
 
-    struct Fixture {
-        root: PathBuf,
-        source: SourcePlan,
-    }
-
-    impl Fixture {
-        fn new() -> Self {
-            static NEXT: AtomicUsize = AtomicUsize::new(0);
-            let root = std::env::temp_dir().join(format!(
-                "etuschlopf-batch-native-output-{}-{}",
-                std::process::id(),
-                NEXT.fetch_add(1, Ordering::Relaxed),
-            ));
-            fs::create_dir(&root).unwrap();
-            let project = root.join("Native Pärchen");
-            let source = resolve_source_plan(Some(&project), None, None, None).unwrap();
-            fs::write(&source.expected_midi, b"synthetic midi input").unwrap();
-            fs::write(&source.expected_wav, b"synthetic wav input").unwrap();
-            Self { root, source }
-        }
-
-        fn native(&self) -> PathBuf {
-            self.source.pdf_out.with_extension("mscx")
-        }
-
-        fn write_bound_pair(&self, native: &[u8], pdf: &[u8]) {
-            fs::write(self.native(), native).unwrap();
-            fs::write(&self.source.pdf_out, pdf).unwrap();
-            let native_hash = crate::sha256::hex(native);
-            let pdf_hash = crate::sha256::hex(pdf);
-            fs::write(&self.source.report_out, format!(
-                "PDF-Datei-Fingerprint: PdfFileSha256 {pdf_hash}; PdfBytes {}.\nNativeMscxFileSha256 {native_hash}\n",
-                pdf.len(),
-            )).unwrap();
-        }
-    }
-
-    impl Drop for Fixture {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.root);
-        }
-    }
-
-    #[test]
-    fn fresh_and_repeated_batch_runs_can_publish_their_own_bound_pair() {
-        let fixture = Fixture::new();
-        for generation in 1..=2 {
-            purge_previous_report_outputs(&fixture.source).unwrap();
-            assert!(!fixture.native().exists());
-            assert!(fixture.source.output_paths().iter().all(|path| !path.exists()));
-            native_mscx::check_native_output_ownership(&fixture.source, None).unwrap();
-            fixture.write_bound_pair(
-                format!("native generation {generation}").as_bytes(),
-                format!("pdf generation {generation}").as_bytes(),
-            );
-            assert!(native_mscx::owned_previous_native(&fixture.source).is_some());
-        }
-    }
-
-    #[test]
-    fn invalidating_either_previous_hash_preserves_the_native_file_and_blocks_pdf() {
-        for case in ["changed native", "changed PDF", "foreign without report"] {
-            let fixture = Fixture::new();
-            let native = fixture.native();
-            let source = &fixture.source;
-            if case == "foreign without report" {
-                fs::write(&native, b"foreign native").unwrap();
-            } else {
-                fixture.write_bound_pair(b"original native", b"original PDF");
-                let changed = if case == "changed native" { &native } else { &source.pdf_out };
-                fs::write(changed, b"user edit").unwrap();
-            }
-            let before = fs::read(&native).unwrap();
-            assert!(native_mscx::owned_previous_native(source).is_none(), "{case}");
-            purge_previous_report_outputs(source).unwrap();
-            let error = native_mscx::check_native_output_ownership(source, None).unwrap_err();
-            assert!(error.to_string().contains("nicht an eine frühere eigene Ausgabe gebunden"), "{case}");
-            assert_eq!(fs::read(&native).unwrap(), before, "{case}");
-            assert!(!source.pdf_out.exists(), "{case}");
-        }
-    }
-}
-
-enum ProjectFailure<'a> {
+enum ProjectFailure {
     MissingChildReport(Option<i32>),
-    NativeOutputOwnership(&'a anyhow::Error),
 }
 
 fn write_batch_failure_result(
     project: &str,
     source: &source::SourcePlan,
-    failure: ProjectFailure<'_>,
+    failure: ProjectFailure,
     missing_outputs: &[PathBuf],
     page_count_preference_shadow_line: Option<&str>,
 ) -> anyhow::Result<()> {
@@ -961,11 +1024,6 @@ fn write_batch_failure_result(
     out.push_static_named_report_line_v766("Ergebnis", " FEHLER");
     out.push_static_named_report_line_v766("Blocker", " 1 | Warnungen: 0 | Hinweise: 0\n");
     let report_summary = match failure {
-        ProjectFailure::NativeOutputOwnership(error) => {
-            out.push_static_section_header_v795("NATIVE SATZQUELLE", "-----------------");
-            out.push_format_args(format_args!("PDF-Ausgabe blockiert: {error:#}\n"));
-            " native_output_ownership_blocks_pdf"
-        }
         ProjectFailure::MissingChildReport(exit_code) => {
             out.push_static_section_header_v795("BATCH-PROJEKT-FEHLER", "--------------------");
             out.push_str("Der --all-Orchestrator hat die Einzelpipeline gestartet, aber keine eigene Projekt-Result-Datei erhalten.\n");
@@ -1291,12 +1349,13 @@ fn append_corpus_output_evidence_data(
 
 
 fn write_corpus_emergence_report(out_path: &Path) -> anyhow::Result<i32> {
-    write_corpus_emergence_report_for_run(out_path, None)
+    write_corpus_emergence_report_for_run(out_path, None, "")
 }
 
 fn write_corpus_emergence_report_for_run(
     out_path: &Path,
     run_id_override: Option<&str>,
+    source_report: &str,
 ) -> anyhow::Result<i32> {
     let generated_unix_seconds = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -1305,6 +1364,7 @@ fn write_corpus_emergence_report_for_run(
     let corpus_run_id = run_id_override
         .map_or_else(|| format!("corpus-{}-{generated_unix_seconds}", env!("CARGO_PKG_VERSION")), str::to_string);
 
+    let mut probes = crate::audit_only::rust_pdf_report::Probes::default();
     let mut observations = Vec::new();
     let output_dir = crate::source::output_dir_or(Path::new("."));
     for entry in std::fs::read_dir(&output_dir).context("Konnte Ausgabeordner nicht lesen")? {
@@ -1326,7 +1386,9 @@ fn write_corpus_emergence_report_for_run(
                 continue;
             }
         };
-        observations.push(observe_project_result(path, &text));
+        let observation = observe_project_result(path, &text);
+        probes.observe(&observation.project, &text);
+        observations.push(observation);
     }
     observations.sort_by(|left, right| {
         natural_project_key(&left.project).cmp(&natural_project_key(&right.project))
@@ -1376,6 +1438,7 @@ fn write_corpus_emergence_report_for_run(
         " keine Etuede, kein Takt, kein Writer und keine Passreihenfolge werden aus historischen Auditdaten abgeleitet.\n",
     );
 
+    out.push_str(source_report);
     if observations.is_empty() {
         out.push_str("KOMPAKT\n-------\n");
         out.push_str("Keine projektbezogenen .result.txt-Dateien gefunden. Starte zuerst run.cmd --all im Ordner mit den MIDI-Projekten.\n");
@@ -1528,6 +1591,7 @@ fn write_corpus_emergence_report_for_run(
     out.push_str("FreshEvidenceSources: aktuelles PDF, aktuelle MusicXML-Artefakte, konkreter Nutzerbefund oder frisch reproduzierte Validatorverletzung\n");
     out.push_str("Entscheidung: Der Korpusnachweis bestaetigt den aktuellen formalen Zustand, erzeugt aber keinen Reparaturauftrag.\n");
 
+    if let Some(evidence) = &bound_evidence { probes.append(&mut out, &evidence.expected_projects); }
     out.push_static_section_header_v795("\nCORPUS-EMERGENCE-DATA", "---------------------");
     let report_files = observations
         .iter()
@@ -1579,6 +1643,13 @@ fn write_corpus_emergence_report_for_run(
         eprintln!("CorpusEmergence: Feedback-Evidenztransport unvollstaendig; Korpuslauf bleibt fail-closed.");
         return Ok(1);
     }
+    // A run over named projects succeeds only with a current report for each one.
+    if run_id_override.is_some() && !full_corpus {
+        eprintln!(
+            "CorpusEmergence: {project_count} von {expected_project_count} beauftragten Projekten ausgewertet; es fehlen: {missing_project_list}. Korpuslauf bleibt fail-closed."
+        );
+        return Ok(1);
+    }
     Ok(0)
 }
 
@@ -1625,7 +1696,18 @@ mod batch_input_admission_tests {
     }
 
     #[test]
-    fn discovery_reports_incomplete_or_non_file_inputs_without_changing_results() {
+    fn batch_names_cannot_redirect_workers() {
+        for name in ["Sonate.mid.mid", "Sonate.midi.mid", "Sonate.WAV.mid", "Sonate.xml.mid", "Sonate .mid", " Sonate.mid"] {
+            let fixture = Fixture::new();
+            for f in ["Sonate.mid", name] { std::fs::write(fixture.0.join(f), b"midi").unwrap(); }
+            assert!(scan_batch_projects(&fixture.0).is_err(), "{name}");
+        }
+        let args = batch_project_arguments("--all", 1, None, None);
+        assert_eq!(args[0], Path::new(".").join("--all").as_os_str());
+    }
+
+    #[test]
+    fn unrelated_wav_is_skipped_but_non_file_midi_is_rejected() {
         for directory_input in [false, true] {
             let fixture = Fixture::new();
             std::fs::write(fixture.0.join("Complete.mid"), b"midi").unwrap();
@@ -1636,7 +1718,14 @@ mod batch_input_admission_tests {
             }
             let output = fixture.0.join("Complete.pdf");
             std::fs::write(&output, b"previous good result").unwrap();
-            assert!(scan_batch_projects(&fixture.0).is_err());
+            let scan = scan_batch_projects(&fixture.0);
+            if directory_input {
+                assert!(scan.is_err());
+            } else {
+                let projects = scan.unwrap().projects;
+                assert_eq!(projects.len(), 1);
+                assert_eq!(projects[0].project, "Complete");
+            }
             assert_eq!(std::fs::read(output).unwrap(), b"previous good result");
         }
     }
@@ -1679,5 +1768,66 @@ mod batch_input_admission_tests {
         assert_eq!(projects[1].project, "Other");
         assert_eq!(projects[2].project, "Solo");
         assert_eq!(projects[2].source.bound_input_paths(), [fixture.0.join("Solo.MIDI")]);
+    }
+}
+#[cfg(test)]
+mod batch_native_output_tests {
+    use super::purge_previous_report_outputs;
+    use crate::source::{SourcePlan, resolve_source_plan};
+    use std::{fs, path::PathBuf, sync::atomic::{AtomicUsize, Ordering}};
+
+    struct Fixture {
+        root: PathBuf,
+        source: SourcePlan,
+    }
+
+    impl Fixture {
+        fn new() -> Self {
+            static NEXT: AtomicUsize = AtomicUsize::new(0);
+            let root = std::env::temp_dir().join(format!(
+                "etuschlopf-batch-native-output-{}-{}",
+                std::process::id(),
+                NEXT.fetch_add(1, Ordering::Relaxed),
+            ));
+            fs::create_dir(&root).unwrap();
+            let project = root.join("Native Pärchen");
+            let source = resolve_source_plan(Some(&project), None, None, None).unwrap();
+            fs::write(&source.expected_midi, b"synthetic midi input").unwrap();
+            fs::write(&source.expected_wav, b"synthetic wav input").unwrap();
+            Self { root, source }
+        }
+
+        fn native(&self) -> PathBuf {
+            self.source.pdf_out.with_extension("mscx")
+        }
+
+        fn write_bound_pair(&self, native: &[u8], pdf: &[u8]) {
+            fs::write(self.native(), native).unwrap();
+            fs::write(&self.source.pdf_out, pdf).unwrap();
+            let native_hash = crate::sha256::hex(native);
+            let pdf_hash = crate::sha256::hex(pdf);
+            fs::write(&self.source.report_out, format!(
+                "PDF-Datei-Fingerprint: PdfFileSha256 {pdf_hash}; PdfBytes {}.\nNativeMscxFileSha256 {native_hash}\n",
+                pdf.len(),
+            )).unwrap();
+        }
+    }
+
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.root);
+        }
+    }
+
+    #[test]
+    fn purge_preserves_unmanaged_and_previously_bound_scores() {
+        let f = Fixture::new();
+        for bound in [false, true] {
+            if bound { f.write_bound_pair(b"old", b"pdf"); }
+            else { fs::write(f.native(), b"old").unwrap(); }
+            purge_previous_report_outputs(&f.source).unwrap();
+            assert_eq!(fs::read(f.native()).unwrap(), b"old");
+            assert!(!f.source.pdf_out.exists());
+        }
     }
 }

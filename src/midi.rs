@@ -70,6 +70,7 @@ impl MidiVoiceRole {
 
 #[derive(Debug, Default)]
 struct MidiNotationMetadata {
+    sequence_title: Option<String>,
     key_events: Vec<(u64, Option<MidiKeySignature>)>,
     timing_markers: Vec<(u64, String)>,
 }
@@ -89,6 +90,7 @@ struct ParsedMidi {
 
 #[derive(Debug, Clone)]
 pub(crate) struct DecodedMidiSource {
+    pub(crate) sequence_title: Option<String>,
     pub(crate) timing_markers: Vec<(u64, String)>,
     pub(crate) opening_key_signature: Option<MidiKeySignature>,
     pub(crate) has_key_signature_events: bool,
@@ -146,6 +148,7 @@ pub(super) fn decode_standard_midi_bytes(data: &[u8]) -> anyhow::Result<DecodedM
     attack_velocities.sort_unstable_by_key(|&(order, _)| order);
     let attack_velocities = attack_velocities.into_iter().map(|(_, velocity)| velocity).collect();
     Ok(DecodedMidiSource {
+        sequence_title: parsed.notation.sequence_title,
         timing_markers: parsed.notation.timing_markers,
         opening_key_signature,
         has_key_signature_events: !parsed.notation.key_events.is_empty(),
@@ -345,6 +348,15 @@ fn parse_track(
                 let payload = take_slice(track, &mut pos, size, track_index)?;
                 match meta_type {
                     0x03 => {
+                        // Only the opening name of track zero denotes the sequence.
+                        if track_index == 0 {
+                            notation.sequence_title = if tick == 0 && track_name.is_none() {
+                                std::str::from_utf8(payload).ok().map(str::trim)
+                                    .filter(|s| !s.is_empty()).map(str::to_owned)
+                            } else {
+                                None
+                            };
+                        }
                         let role = if track_name.is_none() && tick == 0 {
                             MidiVoiceRole::from_track_name(payload)
                         } else {

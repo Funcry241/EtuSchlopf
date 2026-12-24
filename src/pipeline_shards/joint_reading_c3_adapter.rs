@@ -212,6 +212,7 @@ struct ObservedNote {
     pitched: bool,
     grace: bool,
     after: Q,
+    sounding_end: Q,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -399,6 +400,7 @@ fn observe(source: &str) -> Result<Observed, String> {
                         voice: child_text(n, "voice").unwrap_or("1").to_string(),
                         pitched: n.children().any(|c| c.has_tag_name("pitch")),
                         grace,
+                        sounding_end: base.add(at_local).and_then(|at|at.add(q)).ok_or("note end overflow")?,
                         after: base.add(if chord { cursor } else { cursor.add(q).ok_or("overflow")? }).ok_or("overflow")?,
                     });
                     any_note = true;
@@ -669,24 +671,35 @@ pub fn propose(
     for staff in staves {
         let verdict = if coupled.contains(&staff) {
             StaffVerdict::Unknown { reason: "cross-staff group dependency is not closed".into() }
-        } else if fixed_grace_staves.contains(&staff) {
-            StaffVerdict::Unknown { reason: "Register fixed on staff with a bound grace group".into() }
         } else if let Some(r) = observed.unsupported.get(&staff) {
             StaffVerdict::Unknown { reason: format!("unsupported register markup: {r}") }
         } else {
             let source_holds = capabilities.source_holds.get(&staff).map_or(&[][..], Vec::as_slice);
             match staff_domain(&observed, heads, &head_at, groups, &staff, capabilities.staves.get(&staff), source_holds) {
-                Ok((domain, anchors)) => match k::solve(&domain, expansion_limit) {
-                    Ok(outcome) if outcome.complete => StaffVerdict::Solved(Box::new(SolvedStaff { domain, anchors, outcome })),
-                    Ok(_) => StaffVerdict::Unknown { reason: "search resource bound reached".into() },
-                    Err(e) => StaffVerdict::Unknown { reason: format!("kernel: {e:?}") },
-                },
+                Ok(StaffDomain { mut domain, anchors, late }) => {
+                    // A bound grace group fixes the course. Still evaluate every
+                    // head and incoming edge and require a complete path.
+                    if fixed_grace_staves.contains(&staff) {
+                        for l in &mut domain.layers { l.allowed.retain(|s| *s == l.incumbent); }
+                    }
+                    match k::solve_ordered(&domain, expansion_limit, &late) {
+                        Ok(outcome) if outcome.complete => StaffVerdict::Solved(Box::new(SolvedStaff { domain, anchors, outcome })),
+                        Ok(_) => StaffVerdict::Unknown { reason: "search resource bound reached".into() },
+                        Err(e) => StaffVerdict::Unknown { reason: format!("kernel: {e:?}") },
+                    }
+                }
                 Err(reason) => StaffVerdict::Unknown { reason },
             }
         };
         result.insert(staff, verdict);
     }
     Ok(C3Proposal { staves: result })
+}
+
+struct StaffDomain {
+    domain: k::Domain,
+    anchors: Vec<LayerAnchor>,
+    late: BTreeMap<usize, Vec<usize>>,
 }
 
 fn staff_domain(
@@ -697,7 +710,8 @@ fn staff_domain(
     staff: &str,
     cap: Option<&StaffCapability>,
     source_holds: &[std::ops::Range<Q>],
-) -> Result<(k::Domain, Vec<LayerAnchor>), String> {
+) -> Result<StaffDomain, String> {
+    let mut late = BTreeMap::new();
     let mine: Vec<usize> = (0..heads.len()).filter(|&i| heads[i].staff == staff).collect();
     let start = mine.iter().map(|&i| head_at[i]).min().ok_or("no head")?;
     let mut events: Vec<&RegisterEvent> = obs.events.iter().filter(|e| e.staff == staff).collect();
@@ -710,11 +724,15 @@ fn staff_domain(
     if events.iter().any(|e| e.at == obs.end && e.kind != EventKind::Octave(0)) {
         return Err("terminal register event needs an explicitly bound exit model".into());
     }
-    // Same-time order the time rule cannot decide: a non-initial register element
-    // effective at t but written after a head of this staff at the same t.
+    // A prior state must exist and be unique. Two distinct boundaries
+    // at a late position require a separate intermediate state model.
+    let mut after_head = BTreeMap::new();
     for e in events.iter().filter(|e| !e.initial) {
         if mine.iter().any(|&i| head_at[i] == e.at && heads[i].span.start < e.pos) {
-            return Err("register element follows a same-time head in document order".into());
+            if e.at == start || events.iter().filter(|x| x.at == e.at).count() != 1 {
+                return Err("unbound register document order at a simultaneous head".into());
+            }
+            after_head.insert(e.at, e.pos);
         }
     }
     let initial_clef = events.iter().find_map(|e| match e.kind {
@@ -785,6 +803,10 @@ fn staff_domain(
         let (n, d) = duration.parts();
         let duration = k::Time::new(u128::try_from(n).map_err(|_| "time")?, u128::try_from(d).map_err(|_| "time")?).map_err(|e| format!("{e:?}"))?;
         let at_heads: Vec<usize> = mine.iter().copied().filter(|&i| head_at[i] == t).collect();
+        if let Some(pos) = after_head.get(&t) {
+            late.insert(li, at_heads.iter().enumerate()
+                .filter_map(|(j,&i)| (heads[i].span.start < *pos).then_some(j)).collect());
+        }
         let kernel_heads = at_heads.iter().map(|&i| k::Head { diatonic: heads[i].diatonic, visible: heads[i].visible }).collect();
         let inc = incumbent[li];
         let mut allowed = cap.writable.clone();
@@ -799,7 +821,23 @@ fn staff_domain(
         let boundary = cap.boundaries.get(&t).copied().unwrap_or_default();
         let in_beam = inside(t, &beams);
         let in_tie = inside(t, &ties);
-        let in_source_hold = source_holds.iter().any(|span| span.start < t && t < span.end);
+        // Final beaming can bridge a rest absent from the source beam.
+        // Keep new clef blocks out of subdivided quarter pulses.
+        let pulse = obs.measures.iter().rev().find(|m| m.start <= t)
+            .and_then(|m| t.sub(m.start)).is_some_and(|offset| offset.d == 1);
+        // The printer binds octave boundaries to whole note containers.
+        // A held note in a different voice can cross a new boundary even
+        // without an explicit tie or a separately carried source hold.
+        let in_source_hold = source_holds.iter().any(|span| span.start < t && t < span.end)
+            || obs.notes.values().any(|n| n.staff==staff && n.pitched && n.at<t && t<n.sounding_end);
+        // A removed separator can create a hook between contiguous
+        // short notes of the same lane. A rest is not a pitched endpoint.
+        let adjoining = !pulse && obs.notes.values().any(|left|
+            left.staff == staff && left.pitched && left.at < t && left.sounding_end == t
+            && t.sub(left.at).is_some_and(|d| d.n < d.d)
+            && obs.notes.values().any(|right| right.staff == staff && right.pitched
+                && right.voice == left.voice && right.at == t
+                && right.sounding_end.sub(t).is_some_and(|d| d.n > 0 && d.n < d.d)));
         let silent = at_heads.is_empty();
         let hidden_only = !silent && at_heads.iter().all(|&i| !heads[i].visible);
         let mut incoming = [[false; 10]; 10];
@@ -809,17 +847,26 @@ fn staff_domain(
                 for &b in &allowed {
                     let clef_change = clef_of(a) != clef_of(b);
                     let octave_change = a.index() % 5 != b.index() % 5;
+                    // Removing an existing block can likewise join two
+                    // groups and create a previously absent secondary hook.
+                    let keep_block = adjoining && !cap.clef_change_inside_primary_beam
+                        && clef_of(prev) != clef_of(inc);
+                    if keep_block && (clef_of(a) != clef_of(prev) || clef_of(b) != clef_of(inc)) {
+                        continue;
+                    }
                     let existing = a == b || (a == prev && b == inc);
                     let writer_ok = (!clef_change || boundary.clef)
                         && (!octave_change || ((a.index() % 5 == 0 || boundary.octave_stop)
                             && (b.index() % 5 == 0 || boundary.octave_start)));
                     let new_ok = writer_ok && (!silent || cap.boundary_in_silence)
                         && (!hidden_only || cap.boundary_at_hidden_head_only)
-                        && !(clef_change && in_beam && !cap.clef_change_inside_primary_beam)
+                        && !(clef_change && !keep_block && (in_beam || !pulse) && !cap.clef_change_inside_primary_beam)
                         && !(clef_change && in_tie && !cap.clef_change_inside_tie)
                         && !(octave_change && in_beam && !cap.octave_change_inside_primary_beam)
                         && !(octave_change && in_tie && !cap.octave_change_inside_tie)
-                        && !(octave_change && in_source_hold);
+                        && !(octave_change && in_source_hold)
+                        // A new hook and a new label need distinct columns.
+                        && !(octave_change && a.index() % 5 != 0 && b.index() % 5 != 0);
                     incoming[usize::from(a.index())][usize::from(b.index())] = existing || new_ok;
                 }
             }
@@ -838,7 +885,10 @@ fn staff_domain(
             || cap.exit_octave_stop
             || incumbent.last() == Some(s);
     }
-    Ok((k::Domain { entry: k::Entry::Initial, exit: k::Exit::End, layers, exit_allowed, exit_group_crossing: false }, anchors))
+    Ok(StaffDomain {
+        domain: k::Domain { entry: k::Entry::Initial, exit: k::Exit::End, layers, exit_allowed, exit_group_crossing: false },
+        anchors, late,
+    })
 }
 
 #[cfg(test)]
@@ -884,7 +934,10 @@ pub fn compare_actual_output(source:&str,baseline:&str,staff:&str)->Result<(k::C
     // label may change within an original physical group; it is not a group ID.
     // Competing open beams or same-pitch ties are unsupported, never guessed.
     let mut beam: Option<(Q,Q)> = None;
-    let mut ties=BTreeMap::<i32,(Q,Q)>::new();
+    // XML serializes one voice at a time. A later chain may be written
+    // before an earlier voice reaches its stop. Keep the beam grammar in
+    // document order, but read tie endpoints in exact musical time.
+    let mut endpoints=Vec::new();
     for node in document.descendants().filter(|node|node.has_tag_name("note")){
         let note=observed.notes.get(&node.range().start).ok_or_else(||fail("Unbound final note observation"))?;
         if note.staff!=staff {continue;}
@@ -919,13 +972,27 @@ pub fn compare_actual_output(source:&str,baseline:&str,staff:&str)->Result<(k::C
         let midi=octave.checked_add(1).and_then(|value|value.checked_mul(12)).and_then(|value|value.checked_add(semitone)).and_then(|value|value.checked_add(alter)).ok_or_else(||fail("Sounding pitch overflow"))?;
         let start=node.children().any(|child|child.has_tag_name("tie")&&child.attribute("type")==Some("start"));
         let stop=node.children().any(|child|child.has_tag_name("tie")&&child.attribute("type")==Some("stop"));
-        let key=midi;
-        if stop {
-            let span=ties.get_mut(&key).ok_or_else(||fail("Actual tie has no unambiguous beginning"))?;
-            if note.at<=span.1{return Err(fail("Actual tied chain does not advance in time"));}
-            span.1=note.at;
-            if !start {groups.push(ties.remove(&key).expect("just observed actual tie"));}
-        } else if start && ties.insert(key,(note.at,note.at)).is_some(){return Err(fail("Ambiguous actual tie observation"));}
+        if start || stop {
+            endpoints.push((note.at, !stop, midi, note.sounding_end, start));
+        }
+    }
+    endpoints.sort_unstable();
+    let mut ties = BTreeMap::<i32, (Q,Q)>::new();
+    for (at, opening, midi, end, start) in endpoints {
+        if at >= end {return Err(fail("Nonpositive actual tied duration"));}
+        let first = if opening {
+            at
+        } else {
+            let (first,expected) = ties.remove(&midi)
+                .ok_or_else(||fail("Actual tie has no unambiguous beginning"))?;
+            if at != expected {return Err(fail("Actual tie does not meet its sounding end"));}
+            first
+        };
+        if start {
+            if ties.insert(midi,(first,end)).is_some(){return Err(fail("Ambiguous actual tie observation"));}
+        } else {
+            groups.push((first,at));
+        }
     }
     if beam.is_some()||!ties.is_empty(){return Err(fail("Incomplete final group observations"));}
     let start=heads.iter().map(|(at,_)|*at).min().ok_or_else(||fail("No actual heads"))?;
@@ -950,4 +1017,53 @@ pub fn compare_actual_output(source:&str,baseline:&str,staff:&str)->Result<(k::C
     let actual=k::evaluate_course(&domain,&path).map_err(|error|fail(&format!("Actual final head/course protection: {error:?}")))?;
     let metrics=k::ledger_metrics(&domain,&path).map_err(|error|fail(&format!("{error:?}")))?;
     Ok((baseline,actual,metrics))
+}
+
+/// Sufficient C5 certificate for an unchanged, fixed entry clef. A switch
+/// costs at least four. At equality the zero-switch path wins on ch.
+/// Test every spelling within one accidental, including octave boundaries.
+pub(super) fn constant_loco(xml: &str, staff: &str, origins: Option<&[(std::ops::Range<usize>,usize)]>) -> Option<usize> {
+    let obs = observe(xml).ok()?;
+    if obs.unsupported.contains_key(staff) {return None;}
+    let mut clefs = obs.events.iter().filter(|e|e.staff==staff);
+    let initial = clefs.next()?;
+    let EventKind::Clef(clef) = initial.kind else { return None };
+    if !initial.initial || initial.at!=Q::ZERO || clefs.any(|e|e.kind!=initial.kind) {return None;}
+    let lo = if clef==1 {18} else {30};
+    let mut first=obs.end;
+    let mut threes=0;
+    let mut count=0;
+    let doc=roxmltree::Document::parse(xml).ok()?;
+    if let Some(origins)=origins {
+        let spans=origins.iter().map(|(r,_)|(r.start,r.end)).collect::<BTreeSet<_>>();
+        let actual=obs.notes.values().filter(|n|n.pitched).map(|n|(n.span.start,n.span.end)).collect::<BTreeSet<_>>();
+        if spans.len()!=origins.len() || actual!=spans {return None;}
+    }
+    for node in doc.descendants().filter(|n|n.has_tag_name("note")){
+        let n=obs.notes.get(&node.range().start)?;
+        if n.staff!=staff || !n.pitched {continue;}
+        first=first.min(n.at);
+        if !n.visible {continue;}
+        let pitch=node.children().find(|c|c.has_tag_name("pitch"))?;
+        let pc=crate::model::key_spelling::natural_pitch_class(child_text(pitch,"step")?)?;
+        let alter=child_text(pitch,"alter").unwrap_or("0").parse::<i32>().ok()?;
+        let octave=child_text(pitch,"octave")?.parse::<i32>().ok()?;
+        if !(-1..=1).contains(&alter) || !(0..=9).contains(&octave) {return None;}
+        let sounding=12*octave+pc+alter;
+        let mut worst=0;
+        for o in octave-1..=octave+1 {
+            for (j,p) in [0,2,4,5,7,9,11].into_iter().enumerate(){
+                if (12*o+p-sounding).abs()<=1 {
+                    let step=7*o+j as i32;
+                    worst=worst.max((lo-step).max(step-lo-8)/2);
+                }
+            }
+        }
+        if worst>=4 {return None;}
+        threes+=usize::from(worst==3);
+        if threes>4 {return None;}
+        count+=1;
+    }
+    let duration=obs.coordinate(obs.end)?.sub(obs.coordinate(first)?)?;
+    (count>0 && duration>=Q::new(1,1)?).then_some(count)
 }

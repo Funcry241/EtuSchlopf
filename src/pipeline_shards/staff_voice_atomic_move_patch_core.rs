@@ -864,17 +864,17 @@ fn find_safe_transfer_anchor<'a>(notes: &'a [AtomicNote], note: &AtomicNote, tar
         .filter(|candidate| {
             candidate.measure == note.measure
                 && candidate.start == note.start
+                // A chord transfer adopts the host's written length. It may
+                // only move a complete event without changing its release.
+                && note.duration > 0
+                && candidate.duration == note.duration
                 && candidate.staff == target_staff
                 && candidate.pitch.is_some()
                 && !candidate.is_chord
         })
-        .min_by_key(|candidate| {
-            let duration_gap = (candidate.duration - note.duration).abs();
-            let pitch_gap = match (candidate.pitch.as_ref(), note.pitch.as_ref()) {
-                (Some(a), Some(b)) => (a.midi - b.midi).abs() as i64,
-                _ => 99,
-            };
-            (duration_gap, pitch_gap)
+        .min_by_key(|candidate| match (candidate.pitch.as_ref(), note.pitch.as_ref()) {
+            (Some(a), Some(b)) => (a.midi - b.midi).abs(),
+            _ => 99,
         })
 }
 
@@ -1072,16 +1072,11 @@ fn parse_atomic_measure_notes(xml: &str, start: usize, end: usize, measure_numbe
                     .max(0);
                 let is_chord = block.contains("<chord");
                 let is_rest = block.contains("<rest");
-                let has_staccato = block.contains("<staccato") || block.contains("<staccatissimo");
                 let tie_start =
                     block.contains("<tie type=\"start\"") || block.contains("<tie type='start'");
                 let tie_stop =
                     block.contains("<tie type=\"stop\"") || block.contains("<tie type='stop'");
-                let open_tag_end = block.find('>').map_or(block.len(), |idx| idx + 1);
-                let note_is_hidden = block
-                    .get(..open_tag_end)
-                    .is_some_and(|open_tag| open_tag.contains("print-object=\"no\"") || open_tag.contains("print-object='no'"));
-                let visible = !note_is_hidden;
+                let visible = !is_hidden_note(block);
                 let staff = child_text_from_block(block, "staff")
                     .map(|s| s.trim().to_string())
                     .filter(|s| !s.is_empty())
@@ -1111,7 +1106,6 @@ fn parse_atomic_measure_notes(xml: &str, start: usize, end: usize, measure_numbe
                     voice_value_range,
                     pitch_block_range,
                     is_chord,
-                    has_staccato,
                     tie_start,
                     tie_stop,
                 });
@@ -1354,3 +1348,35 @@ mod tie_safe_restify_tests {
     }
 }
 
+
+#[cfg(test)]
+mod equal_duration_transfer_tests {
+    use super::{find_safe_transfer_anchor, parse_atomic_notes};
+
+    fn accepts(length: i64, target: i64, voice: &str) -> Option<i64> {
+        let xml=format!(
+            r#"<measure number="example"><note><pitch><step>E</step><octave>4</octave></pitch><duration>{length}</duration><voice>1</voice><staff>1</staff></note><backup><duration>{length}</duration></backup><note><pitch><step>C</step><octave>3</octave></pitch><duration>{target}</duration><voice>{voice}</voice><staff>2</staff></note></measure>"#
+        );
+        let notes=parse_atomic_notes(&xml);
+        assert_eq!(notes.len(),2);
+        find_safe_transfer_anchor(&notes,&notes[0],"2").map(|n| n.duration)
+    }
+
+    #[test]
+    fn no_whole_transfer_to_a_shorter_or_longer_host() {
+        for unit in [3,20,48] {
+            assert_eq!(accepts(unit,unit*3,"2"),None);
+            assert_eq!(accepts(unit*3,unit,"6"),None);
+            assert_eq!(accepts(unit,unit,"4"),Some(unit));
+        }
+    }
+
+    #[test]
+    fn valid_host_is_found_beyond_a_closer_short_note() {
+        let notes=parse_atomic_notes(r#"<measure number="different"><note><pitch><step>C</step><octave>5</octave></pitch><duration>30</duration><voice>1</voice><staff>1</staff></note><backup><duration>30</duration></backup><note><pitch><step>B</step><octave>4</octave></pitch><duration>10</duration><voice>2</voice><staff>2</staff></note><backup><duration>10</duration></backup><note><pitch><step>D</step><octave>4</octave></pitch><duration>30</duration><voice>4</voice><staff>2</staff></note></measure>"#);
+        assert_eq!(notes.len(),3);
+        let target=find_safe_transfer_anchor(&notes,&notes[0],"2").expect("independent host");
+        assert_eq!(target.voice,"4");
+        assert!(find_safe_transfer_anchor(&notes[..2],&notes[0],"2").is_none());
+    }
+}

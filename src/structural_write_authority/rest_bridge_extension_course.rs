@@ -76,6 +76,8 @@ pub(super) struct RestBridgeExtensionCourse {
     connections: Vec<Connection>,
     // Independent metric continuation writes have no original extension seed.
     authored: Vec<AuthoredConnection>,
+    // Comparison only. Never used for allocation, eligibility or withdrawal.
+    observed: Vec<etuschlopf::z1::projection::course::Extension>,
     // Origins of every provisional connection bound at capture; never narrowed.
     provisional_origins: BTreeSet<(usize, usize)>,
 }
@@ -703,6 +705,7 @@ impl CanonicalFinalChordStructuralPlan {
         let after = notes(output)?;
         let bindings = guard.occurrence_bindings();
         let mut connections = Vec::new();
+        let mut observed = Vec::new();
         let mut claimed = BTreeSet::new();
         for (offer_index, heads) in selected.iter().enumerate() {
             let skipped = |reason: &str| {
@@ -738,6 +741,12 @@ impl CanonicalFinalChordStructuralPlan {
                 })
                 .collect::<Vec<_>>();
             let [(component_index, origin_index, original)] = originals.as_slice() else {
+                if originals.is_empty() && !self.bridge_is_post_projection()
+                    && !offered.get(offer_index).copied().unwrap_or(false)
+                    && self.bridge_voice_admission(input,heads)==Some(true)
+                    && let Some(row)=observe_written_extension(offer_index,heads,bindings,(input,&before),(output,&after)) {
+                    observed.push(row);
+                }
                 skipped("no_unique_closed_positive_origin");
                 continue;
             };
@@ -925,6 +934,7 @@ impl CanonicalFinalChordStructuralPlan {
                 source: self.source_locators.clone(),
                 connections,
                 authored,
+                observed,
                 provisional_origins,
             },
         }), bound_offers))
@@ -976,6 +986,7 @@ impl CanonicalFinalChordStructuralPlan {
             if evidence.course.protected_occurrences().iter().any(|key| protected.contains(key)) {
                 return Err(invalid("Projected bridge overlaps an adopted prior connection"));
             }
+            evidence.course.observed.extend(previous.observed);
             evidence.course.connections.extend(previous.connections);
             evidence.course.authored.extend(previous.authored);
             evidence.course.provisional_origins.extend(previous.provisional_origins);
@@ -1187,10 +1198,64 @@ impl CanonicalFinalChordStructuralPlan {
     }
 }
 
+// This evidence does not grant withdrawal or allocation rights. It belongs
+// solely to the independent comparison of additions to an already written
+// group. The consumer must find the same unique complete prior group in
+// BOTH earlier snapshots, with all original edges and hooks preserved.
+fn observe_written_extension(
+    slot:usize, heads:&[(usize,usize)],
+    bindings:&BTreeMap<(usize,usize), OccurrenceKey>,
+    pre:(&str,&BTreeMap<Position,FinalChordEncodingNote>),
+    post:(&str,&BTreeMap<Position,FinalChordEncodingNote>),
+) -> Option<etuschlopf::z1::projection::course::Extension> {
+    use etuschlopf::z1::projection::course::{Change,Extension,Witness};
+    let heads=heads.iter().map(|range|{
+        let (&pos,x)=pre.1.iter().find(|(_,n)|(n.range.start,n.range.end)==*range)?;
+        let y=post.1.get(&pos)?;
+        let &(s,a,f)=bindings.get(range)?;
+        if x.chord_member || y.chord_member || x.pitch_midi.is_none()
+            || x.pitch_midi!=y.pitch_midi || x.onset!=y.onset || x.duration!=y.duration
+            || x.staff!=y.staff || x.voice!=y.voice || x.tie_start!=y.tie_start || x.tie_stop!=y.tie_stop {
+            return None;
+        }
+        Some(Change{source:s as u64,attack:a as u64,fragment:f as u64,
+            before:beams(pre.0,x).ok()?,written:beams(post.0,y).ok()?})
+    }).collect::<Option<Vec<_>>>()?;
+    (heads.iter().any(|m|m.before!=m.written) && heads.iter().any(|m|m.before.is_empty())
+        && heads.iter().any(|m|!m.before.is_empty())).then_some(Extension{origin:Witness::Written(slot),heads})
+}
+
 impl FinalPdfSourceOccurrenceContinuation {
+    /// Positive operations from the actual adopted main branch. A final XML
+    /// image alone never supplies an operation, even for an obvious extension.
+    pub(crate) fn beam_operations(&self) -> io::Result<Vec<etuschlopf::z1::projection::course::Extension>> {
+        use etuschlopf::z1::projection::course::{Change,Extension,Witness};
+        if !self.has_authentic_beam_surface()? {return Err(invalid("stale beam continuation"));}
+        let Some(course)=&self.receipt.rest_bridge_extension_course else {return Ok(Vec::new())};
+        if course.branch!="main" || course.xml!=self.xml() || !course.authored.is_empty(){
+            return Err(invalid("missing live main extension course"));
+        }
+        let mut result=Vec::new();
+        for c in &course.connections {
+            if c.provisional || c.members.iter().any(|m|m.voice!=m.sealed_voice) {
+                return Err(invalid("pending extension voice"));
+            }
+            result.push(Extension{
+                origin:Witness::Inherited(c.origin),
+                heads:c.members.iter().filter(|x|x.head).map(|h|Change{
+                    source:h.identity.0 as u64,attack:h.identity.1 as u64,fragment:h.identity.2 as u64,
+                    before:h.before.clone(),written:h.written.clone()
+                }).collect()
+            });
+        }
+        result.extend(course.observed.iter().cloned());
+        Ok(result)
+    }
+
     pub(crate) fn has_provisional_rest_bridges(&self) -> bool {
         self.receipt.rest_bridge_extension_course.as_ref().is_some_and(RestBridgeExtensionCourse::has_provisional)
     }
+    #[cfg(test)]
     pub(crate) fn with_rest_bridge_shadow_diagnostics(&self) -> Self {
         let mut copy = self.clone();
         if let Some(course) = &mut copy.receipt.rest_bridge_extension_course {
@@ -1479,7 +1544,7 @@ impl CanonicalFinalChordStructuralPlan {
         }));
         let projected = project_canonical_final_chord_render_occurrence_continuation(post,self,&voices,&BTreeSet::new()).unwrap();
         let source = FinalPdfSourceOccurrenceContinuation::from_original_transport(projected.xml().to_owned(),projected.projected.receipt.clone()).unwrap();
-        let plan = bind_primary_beam_voice_partition_plan(source.xml(),PrimaryBeamVoicePartitionBindingContext {
+        let plan = bind_measured_partition_for_test(source.xml(),BeamPartitionInputs {
             source_continuation: &source, voice_plan: &voices, candidates: &[], classification_xml: source.xml(),
             renderer_visible_fragments_by_metric_line_id: &BTreeMap::new(),
             materialization_safety_proven_metric_line_ids: &BTreeSet::new(),
@@ -1510,6 +1575,7 @@ impl CanonicalFinalChordStructuralPlan {
             })
             .collect();
         let receipt = FinalChordTransactionLocalOutputAlphaReceipt {
+                rest_advances: None,
             rest_bridge_extension_course: Some(course.clone()),
             phrase_origin: std::sync::Arc::new(()),
             canonical_semantic_fingerprint_fnv64: 0,
@@ -1675,6 +1741,7 @@ impl CanonicalFinalChordStructuralPlan {
             })
             .collect();
         let receipt = FinalChordTransactionLocalOutputAlphaReceipt {
+                rest_advances: None,
             rest_bridge_extension_course: Some(course.clone()),
             phrase_origin: std::sync::Arc::new(()),
             canonical_semantic_fingerprint_fnv64: 0,
@@ -1764,6 +1831,7 @@ mod tests {
                 provisional: false,
             }],
             authored: Vec::new(),
+            observed: Vec::new(),
             provisional_origins: BTreeSet::new(),
         }
     }
@@ -1922,6 +1990,7 @@ mod tests {
                 provisional: false,
             }],
             authored: Vec::new(),
+            observed: Vec::new(),
             provisional_origins: BTreeSet::new(),
         });
         let projected = project_canonical_final_chord_render_occurrence_continuation(
@@ -2031,6 +2100,7 @@ mod tests {
             source: std::sync::Arc::from(Vec::<FinalChordCanonicalSourceLocator>::new()),
             connections,
             authored: Vec::new(),
+            observed: Vec::new(),
             provisional_origins: BTreeSet::new(),
         };
         let n = &current[&(104, 0)];

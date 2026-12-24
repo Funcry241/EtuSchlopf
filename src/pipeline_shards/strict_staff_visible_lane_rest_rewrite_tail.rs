@@ -303,11 +303,55 @@ fn build_visible_lane_completeness_readback_gate_no_mutation(
     audit
 }
 
+// Keep denominator-based grids everywhere else. A pickup, changing
+// attributes inside the measure or repeated scope cannot prove a full pulse.
+fn plain_compound_rest(fragment:&str)->bool{
+    let Ok(doc)=roxmltree::Document::parse(fragment) else{return false};
+    let root=doc.root_element();
+    let mut tags=BTreeSet::new();
+    root.has_tag_name("note") && root.attributes().len()==0
+        && root.children().all(|n|{
+            if n.is_text(){return n.text().is_none_or(|s|s.trim().is_empty())}
+            if !n.is_element() || n.attributes().len()!=0 || n.children().any(|c|!c.is_text()){return false}
+            let tag=n.tag_name().name();
+            tags.insert(tag) && match tag{
+                "rest"|"dot"=>n.children().next().is_none(),
+                "duration"|"type"|"voice"|"staff"=>n.text().is_some_and(|v|!v.trim().is_empty()),
+                _=>false,
+            }
+        }) && ["rest","duration","type","voice","staff"].iter().all(|t|tags.contains(t))
+}
+
+fn compound_rest_scopes(xml:&str)->BTreeSet<usize>{
+    let mut metric=BeatScopedMetric::default();
+    let mut scopes=BTreeSet::new();
+    let mut seen=BTreeSet::new();
+    for (start,end,scope,(extent,unit)) in render_measure_metric_entries(xml) {
+        let measure=&xml[start..end];
+        if !seen.insert(scope) || measure.matches("<time>").count()>1
+            || measure.matches("<divisions>").count()>1 {return BTreeSet::new()}
+        if let Some((_,tail))=measure.split_once("<note")
+            && (tail.contains("<time>") || tail.contains("<divisions>")){return BTreeSet::new()}
+        metric.update(measure);
+        if metric.divisions==96 && metric.beat_type==8 && metric.beats>=6
+            && metric.beats%3==0 && metric.pulse()==144 && unit==48
+            && metric.beats.checked_mul(48)==Some(i64::from(extent))
+            && !measure.contains("implicit=") {
+            scopes.insert(scope);
+        }
+    }
+    scopes
+}
+
 fn apply_structural_rest_beat_materialization(
     xml: &str,
     max_actions: usize,
 ) -> anyhow::Result<PreparedRestTieActions> {
-    let metric_by_scope = render_scope_metric_expected_and_beat_map(xml);
+    let mut metric_by_scope = render_scope_metric_expected_and_beat_map(xml);
+    let compound=compound_rest_scopes(xml);
+    for scope in &compound {
+        if let Some((_,pulse))=metric_by_scope.get_mut(scope){*pulse=144;}
+    }
     let spans = collect_visible_rest_spans_for_repair(xml);
     let mut by_beat_lane: BTreeMap<(usize, String, String, i32), Vec<RenderXmlRestFragmentSpan>> = BTreeMap::new();
     for span in spans.into_iter().filter(|span| {
@@ -382,22 +426,21 @@ fn apply_structural_rest_beat_materialization(
                     note_is_followed_by_chord_note(xml, span.end, measure_end)
                 })
         });
-        if crate::model::metric_rest_notation::decide_rest_span_consolidation(
-            crate::model::metric_rest_notation::RestSpanConsolidationFacts {
-                start: i64::from(first.onset),
-                duration: i64::from(total_duration),
-                expected_measure_duration: i64::from(expected),
-                beat_duration: i64::from(beat),
-                source_fragment_count: chain.len(),
-                has_chord_anchor_dependency: chord_anchor_dependency,
-                all_source_fragments_short: false,
-            },
-            crate::model::metric_rest_notation::RestSpanConsolidationProjection::SinglePartBeatLocal,
-        )
-        .is_none()
-        {
-            continue;
-        }
+        let facts=crate::model::metric_rest_notation::RestSpanConsolidationFacts {
+            start:i64::from(first.onset),duration:i64::from(total_duration),
+            expected_measure_duration:i64::from(expected),beat_duration:i64::from(beat),
+            source_fragment_count:chain.len(),has_chord_anchor_dependency:chord_anchor_dependency,
+            all_source_fragments_short:false,
+        };
+        if compound.contains(&first.scope) {
+            if !crate::model::metric_rest_notation::complete_compound_pulse(facts)
+                || first.voice.trim().is_empty() || first.voice=="?"
+                || chain.windows(2).any(|p|xml.get(p[0].end..p[1].start).is_none_or(|s|!s.trim().is_empty()))
+                || chain.iter().any(|s|!plain_compound_rest(&s.fragment))
+            {continue}
+        }else if crate::model::metric_rest_notation::decide_rest_span_consolidation(
+            facts,crate::model::metric_rest_notation::RestSpanConsolidationProjection::SinglePartBeatLocal
+        ).is_none(){continue}
         let (owner_post, owner_receipt) =
             set_rest_note_duration_type_with_receipt(&first.fragment, total_duration);
         let Some(owner_post) = owner_post else { continue; };
@@ -420,8 +463,8 @@ fn apply_structural_rest_beat_materialization(
         for span in &chain { occupied.push((span.start, span.end)); }
         actions.push(BehindBarsRuleCheckRestAndTieAction {
             action_kind: "external_feedback_rest_beat_materialization".to_string(),
-            old_rest_count: chain.len(),
-            new_rest_count: 1,
+            #[cfg(test)] old_rest_count: chain.len(),
+            #[cfg(test)] new_rest_count: 1,
             verdict: "adopted_if_rest_delta_adoption_gate_holds".to_string(),
         });
     }
@@ -457,386 +500,6 @@ fn apply_structural_rest_beat_materialization(
     };
     receipts.push_exact(consumer_receipt);
     Ok(((out, actions, candidates_seen), receipts))
-}
-
-fn choose_free_aux_rest_voice_for_staff(fragments: &[RenderXmlTimelineFragmentSpan], staff: &str) -> Option<String> {
-    for candidate in ["2", "3", "4", "5"] {
-        let used = fragments.iter().any(|frag| {
-            frag.staff.trim() == staff
-                && frag.voice.trim() == candidate
-                && (frag.is_visible_pitched || frag.is_visible_rest || (frag.is_rest && frag.is_hidden))
-        });
-        if !used {
-            return Some(candidate.to_string());
-        }
-    }
-    None
-}
-
-fn unhide_hidden_rest_note_fragment(fragment: &str) -> String {
-    fragment
-        .replace(" print-object=\"no\"", "")
-        .replace(" print-spacing=\"no\"", "")
-        .replace("print-object=\"no\" ", "")
-        .replace("print-spacing=\"no\" ", "")
-}
-
-fn apply_beat_local_backup_anchor_rewrite(
-    xml: &str,
-    max_actions: usize,
-) -> (
-    (String, Vec<BehindBarsRuleCheckRestAndTieAction>, usize),
-    crate::master_state_identity::RenderTransitionReceipts,
-) {
-    let mut replacements = Vec::<(usize, usize, String)>::new();
-    let mut actions = Vec::<BehindBarsRuleCheckRestAndTieAction>::new();
-    let mut candidates_seen = 0_usize;
-
-    for observation in collect_beat_local_voice_rest_measure_observations(xml) {
-        if actions.len() >= max_actions {
-            break;
-        }
-        if !observation.has_cross_staff_visible_voice {
-            continue;
-        }
-        for backup in observation.backups {
-            let residual_shift = backup.cursor_before.saturating_sub(backup.duration);
-            let metric_plausible = backup.cursor_before > backup.duration
-                && backup.duration >= observation.expected
-                && backup.cursor_before <= observation.expected.saturating_mul(4)
-                && backup.cursor_before % 24 == 0
-                && residual_shift % 24 == 0;
-            if metric_plausible && backup.rest_lane_after {
-                candidates_seen += 1;
-                if actions.len() < max_actions {
-                    let replacement = replace_xml_tag_text(
-                        &backup.fragment,
-                        "duration",
-                        &backup.cursor_before.to_string(),
-                    );
-                    replacements.push((backup.start, backup.end, replacement));
-                    actions.push(BehindBarsRuleCheckRestAndTieAction {
-                        action_kind: "beat_local_voice_rest_rewrite_backup_anchor".to_string(),
-                        old_rest_count: 1,
-                        new_rest_count: 1,
-                        verdict: "adopted_if_rest_delta_adoption_gate_holds".to_string(),
-                    });
-                }
-            }
-        }
-    }
-
-    replacements.sort_by_key(|a| std::cmp::Reverse(a.0));
-    let (out, receipt) = crate::structural_write_authority::apply_backup_anchor_rewrite_authorized(
-        xml,
-        replacements,
-    );
-    let out = out.unwrap_or_else(|| xml.to_string());
-    let mut receipts = crate::master_state_identity::RenderTransitionReceipts::new();
-    receipts.push_exact(receipt);
-    ((out, actions, candidates_seen), receipts)
-}
-
-fn apply_beat_local_missing_staff_edge_rest_rewrite(
-    xml: &str,
-    max_actions: usize,
-) -> (
-    (String, Vec<BehindBarsRuleCheckRestAndTieAction>, usize),
-    crate::master_state_identity::RenderTransitionReceipts,
-) {
-    let mut insertions = Vec::<(usize, String)>::new();
-    let mut actions = Vec::<BehindBarsRuleCheckRestAndTieAction>::new();
-    let mut candidates_seen = 0_usize;
-
-    for observation in collect_beat_local_voice_rest_measure_observations(xml) {
-        if actions.len() >= max_actions {
-            break;
-        }
-        if observation.beat <= 0 || !observation.has_cross_staff_visible_voice {
-            continue;
-        }
-        let fragments = &observation.fragments;
-        let mut voices = BTreeSet::<String>::new();
-        for frag in fragments
-            .iter()
-            .filter(|frag| frag.is_visible_pitched && !frag.is_chord && !frag.is_hidden)
-        {
-            voices.insert(frag.voice.clone());
-        }
-        let mut measure_action_written = false;
-        for source_voice in voices {
-            if measure_action_written || actions.len() >= max_actions {
-                break;
-            }
-            let staffs_in_voice = fragments
-                .iter()
-                .filter(|frag| {
-                    frag.voice == source_voice
-                        && frag.is_visible_pitched
-                        && !frag.is_chord
-                        && !frag.is_hidden
-                })
-                .map(|frag| frag.staff.trim().to_string())
-                .collect::<BTreeSet<_>>();
-            if !(staffs_in_voice.contains("1") && staffs_in_voice.contains("2")) {
-                continue;
-            }
-            for target_staff in ["1", "2"] {
-                if measure_action_written || actions.len() >= max_actions {
-                    break;
-                }
-                let other_staff = if target_staff == "1" { "2" } else { "1" };
-                let mut target_notes = fragments
-                    .iter()
-                    .filter(|frag| {
-                        frag.voice == source_voice
-                            && frag.staff.trim() == target_staff
-                            && frag.is_visible_pitched
-                            && !frag.is_chord
-                            && !frag.is_hidden
-                            && frag.onset >= 0
-                            && frag.onset < observation.expected
-                    })
-                    .collect::<Vec<_>>();
-                if target_notes.is_empty() {
-                    continue;
-                }
-                target_notes.sort_by_key(|frag| (frag.onset, frag.start));
-                for beat_index in 0..4_i32 {
-                    let beat_start = beat_index.saturating_mul(observation.beat);
-                    let beat_end = beat_start
-                        .saturating_add(observation.beat)
-                        .min(observation.expected);
-                    let Some(first_target) = target_notes
-                        .iter()
-                        .find(|frag| frag.onset > beat_start && frag.onset < beat_end)
-                    else {
-                        continue;
-                    };
-                    let gap_duration = first_target.onset.saturating_sub(beat_start);
-                    if gap_duration <= 0 || gap_duration > 48 {
-                        continue;
-                    }
-                    let metric_plan =
-                        crate::model::metric_rest_notation::plan_partial_visible_rest_durations(
-                            i64::from(beat_start),
-                            i64::from(gap_duration),
-                            i64::from(observation.expected),
-                            i64::from(observation.beat),
-                        );
-                    if metric_plan.len() != 1
-                        || metric_plan.first().copied() != Some(i64::from(gap_duration))
-                        || duration_to_rest_type_and_dots(gap_duration).is_none()
-                    {
-                        continue;
-                    }
-                    let other_staff_anchor = fragments.iter().any(|frag| {
-                        frag.voice == source_voice
-                            && frag.staff.trim() == other_staff
-                            && frag.is_visible_pitched
-                            && !frag.is_chord
-                            && !frag.is_hidden
-                            && frag.onset <= beat_start
-                            && frag.onset.saturating_add(frag.duration.max(0)) > beat_start
-                    });
-                    if !other_staff_anchor {
-                        continue;
-                    }
-                    let already_visible_rest = fragments.iter().any(|frag| {
-                        frag.staff.trim() == target_staff
-                            && frag.is_visible_rest
-                            && !frag.is_hidden
-                            && frag.onset <= beat_start
-                            && frag.onset.saturating_add(frag.duration.max(0))
-                                >= beat_start.saturating_add(gap_duration)
-                    });
-                    if already_visible_rest {
-                        continue;
-                    }
-                    let Some(rest_voice) =
-                        choose_free_aux_rest_voice_for_staff(fragments, target_staff)
-                    else {
-                        continue;
-                    };
-                    if observation.final_cursor <= 0 {
-                        continue;
-                    }
-                    let Some(rest_note) =
-                        missing_rest_visible_template(target_staff, &rest_voice, gap_duration)
-                    else {
-                        continue;
-                    };
-                    let mut insertion = String::new();
-                    insertion.push_str(&format!(
-                        "\n      <backup><duration>{}</duration></backup>",
-                        observation.final_cursor
-                    ));
-                    if beat_start > 0 {
-                        insertion.push_str(&render_forward_fragment(beat_start));
-                    }
-                    insertion.push('\n');
-                    insertion.push_str(&rest_note);
-                    let tail = observation
-                        .expected
-                        .saturating_sub(beat_start)
-                        .saturating_sub(gap_duration);
-                    if tail > 0 {
-                        insertion.push_str(&render_forward_fragment(tail));
-                    }
-                    let insert_pos = observation
-                        .measure_end
-                        .saturating_sub("</measure>".len());
-                    candidates_seen += 1;
-                    insertions.push((insert_pos, insertion));
-                    actions.push(BehindBarsRuleCheckRestAndTieAction {
-                        action_kind:
-                            "beat_local_voice_rest_rewrite_missing_staff_edge_rest".to_string(),
-                        old_rest_count: 0,
-                        new_rest_count: 1,
-                        verdict: "adopted_if_rest_delta_adoption_gate_holds".to_string(),
-                    });
-                    measure_action_written = true;
-                    break;
-                }
-            }
-        }
-    }
-
-    insertions.sort_by_key(|a| std::cmp::Reverse(a.0));
-    let (out, receipt) = crate::structural_write_authority::insert_missing_staff_edge_rest_authorized(
-        xml,
-        insertions,
-    );
-    let out = out.unwrap_or_else(|| xml.to_string());
-    let mut receipts = crate::master_state_identity::RenderTransitionReceipts::new();
-    receipts.push_exact(receipt);
-    ((out, actions, candidates_seen), receipts)
-}
-
-fn apply_beat_local_hidden_rest_visibility_rewrite(
-    xml: &str,
-    max_actions: usize,
-) -> (
-    (String, Vec<BehindBarsRuleCheckRestAndTieAction>, usize),
-    crate::master_state_identity::RenderTransitionReceipts,
-) {
-    let mut replacements = Vec::<(usize, usize, String)>::new();
-    let mut actions = Vec::<BehindBarsRuleCheckRestAndTieAction>::new();
-    let mut candidates_seen = 0_usize;
-
-    for observation in collect_beat_local_voice_rest_measure_observations(xml) {
-        if actions.len() >= max_actions {
-            break;
-        }
-        if observation.beat <= 0 || !observation.has_cross_staff_visible_voice {
-            continue;
-        }
-        let fragments = &observation.fragments;
-        let visible_staffs = fragments
-            .iter()
-            .filter(|frag| frag.is_visible_pitched && !frag.is_chord && !frag.is_hidden)
-            .map(|frag| frag.staff.trim().to_string())
-            .collect::<BTreeSet<_>>();
-        for frag in fragments
-            .iter()
-            .filter(|frag| frag.is_rest && frag.is_hidden && !frag.is_chord && frag.duration > 0)
-        {
-            if actions.len() >= max_actions {
-                break;
-            }
-            let staff = frag.staff.trim();
-            if !(staff == "1" || staff == "2") || !visible_staffs.contains(staff) {
-                continue;
-            }
-            if frag.has_visible_dependency
-                || duration_to_rest_type_and_dots(frag.duration).is_none()
-            {
-                continue;
-            }
-            let beat_index = frag.onset.div_euclid(observation.beat);
-            let beat_end = beat_index
-                .saturating_add(1)
-                .saturating_mul(observation.beat)
-                .min(observation.expected);
-            let end_onset = frag.onset.saturating_add(frag.duration.max(0));
-            let closes_beat_or_measure =
-                end_onset == beat_end || end_onset == observation.expected;
-            if !closes_beat_or_measure || frag.duration < 48 {
-                continue;
-            }
-            let duplicate_visible_rest = fragments.iter().any(|other| {
-                other.is_visible_rest
-                    && !other.is_hidden
-                    && other.staff.trim() == staff
-                    && other.onset == frag.onset
-                    && other.duration == frag.duration
-            });
-            if duplicate_visible_rest {
-                continue;
-            }
-            candidates_seen += 1;
-            replacements.push((
-                frag.start,
-                frag.end,
-                unhide_hidden_rest_note_fragment(&frag.fragment),
-            ));
-            actions.push(BehindBarsRuleCheckRestAndTieAction {
-                action_kind: "beat_local_voice_rest_rewrite_hidden_rest_visibility".to_string(),
-                old_rest_count: 0,
-                new_rest_count: 1,
-                verdict: "adopted_if_rest_delta_adoption_gate_holds".to_string(),
-            });
-        }
-    }
-
-    replacements.sort_by_key(|a| std::cmp::Reverse(a.0));
-    let (out, receipt) = crate::structural_write_authority::apply_hidden_rest_visibility_rewrite_authorized(
-        xml,
-        replacements,
-    );
-    let out = out.unwrap_or_else(|| xml.to_string());
-    let mut receipts = crate::master_state_identity::RenderTransitionReceipts::new();
-    receipts.push_exact(receipt);
-    ((out, actions, candidates_seen), receipts)
-}
-
-fn apply_beat_local_voice_rest_rewrite(
-    xml: &str,
-    max_actions: usize,
-) -> (
-    (String, Vec<BehindBarsRuleCheckRestAndTieAction>, usize),
-    crate::master_state_identity::RenderTransitionReceipts,
-) {
-    let mut out = xml.to_string();
-    let mut actions = Vec::<BehindBarsRuleCheckRestAndTieAction>::new();
-    let mut seen_total = 0_usize;
-    let mut receipts = crate::master_state_identity::RenderTransitionReceipts::new();
-
-    let remaining = max_actions.saturating_sub(actions.len());
-    let ((next_xml, mut backup_actions, backup_seen), backup_receipts) =
-        apply_beat_local_backup_anchor_rewrite(&out, remaining);
-    seen_total = seen_total.saturating_add(backup_seen);
-    out = next_xml;
-    actions.append(&mut backup_actions);
-    receipts.append(backup_receipts);
-
-    let remaining = max_actions.saturating_sub(actions.len());
-    let ((next_xml, mut edge_actions, edge_seen), edge_receipts) =
-        apply_beat_local_missing_staff_edge_rest_rewrite(&out, remaining);
-    seen_total = seen_total.saturating_add(edge_seen);
-    out = next_xml;
-    actions.append(&mut edge_actions);
-    receipts.append(edge_receipts);
-
-    let remaining = max_actions.saturating_sub(actions.len());
-    let ((next_xml, mut hidden_actions, hidden_seen), hidden_receipts) =
-        apply_beat_local_hidden_rest_visibility_rewrite(&out, remaining);
-    seen_total = seen_total.saturating_add(hidden_seen);
-    out = next_xml;
-    actions.append(&mut hidden_actions);
-    receipts.append(hidden_receipts);
-
-    ((out, actions, seen_total), receipts)
 }
 
 fn apply_duplicate_stem_same_pitch_render_suppression(
@@ -914,15 +577,6 @@ fn build_behind_bars_rule_check_duplicate_stem_rows(
 
 
 
-
-
-
-fn set_pitched_note_duration_type_add_staccato(fragment: &str, duration: i32) -> Option<String> {
-    let _retired_writer_keepalive =
-        crate::structural_write_authority::set_pitched_note_duration_type_add_staccato_authorized;
-    let _ = (fragment, duration);
-    None
-}
 
 
 
@@ -1057,8 +711,8 @@ fn empty_voice_rest_suppression_plan(xml: &str, max_actions: usize) -> (
                 }
                 actions.push(BehindBarsRuleCheckRestAndTieAction {
                     action_kind: action_kind.to_string(),
-                    old_rest_count: selected_rests.len(),
-                    new_rest_count: 0,
+                    #[cfg(test)] old_rest_count: selected_rests.len(),
+                    #[cfg(test)] new_rest_count: 0,
                     verdict: "adopted_if_rest_delta_adoption_gate_holds".to_string(),
                 });
             }
@@ -1106,8 +760,8 @@ fn empty_voice_rest_suppression_plan(xml: &str, max_actions: usize) -> (
             }
             actions.push(BehindBarsRuleCheckRestAndTieAction {
                 action_kind: "upper_staff_rest_lane_visible_proof_to_forward".to_string(),
-                old_rest_count: rests.len(),
-                new_rest_count: 0,
+                #[cfg(test)] old_rest_count: rests.len(),
+                #[cfg(test)] new_rest_count: 0,
                 verdict: "adopted_if_rest_delta_adoption_gate_holds".to_string(),
             });
         }

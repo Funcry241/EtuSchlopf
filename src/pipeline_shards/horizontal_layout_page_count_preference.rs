@@ -151,7 +151,8 @@ impl PageCountPreferenceCandidate {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct GlobalHorizontalPageCountPreferenceAudit {
+struct GlobalHorizontalPageCountPreferenceAudit<'a> {
+    measures: &'a LayoutMeasures<'a>,
     compact_geometry_planned: bool,
     slots_compared: usize,
     preferred_pages: usize,
@@ -179,7 +180,7 @@ struct GlobalHorizontalPageCountPreferenceAudit {
 }
 
 fn page_count_preference_candidate_with_order(
-    demands: &[usize],
+    basis: (&[usize], Option<&ProvenLayout<'_>>),
     pages: usize,
     accepted_system_capacity: usize,
     max_system_measures: usize,
@@ -187,6 +188,7 @@ fn page_count_preference_candidate_with_order(
     reference_systems: usize,
     thin_first: bool,
 ) -> anyhow::Result<Option<PageCountPreferenceCandidate>> {
+    let (demands, proof) = basis;
     if demands.is_empty()
         || pages == 0
         || max_system_measures == 0
@@ -202,7 +204,7 @@ fn page_count_preference_candidate_with_order(
 
     for page_index in 0..pages {
         for start in 0..=slots {
-            let Some(prefix) = dp[page_index][start].clone() else {
+            let Some(prefix) = dp[page_index][start].take() else {
                 continue;
             };
             let remaining_pages_after = pages - page_index - 1;
@@ -213,11 +215,29 @@ fn page_count_preference_candidate_with_order(
             }
 
             for end in min_end..=max_end {
-                let segment = joint_page_system_segment_partition(
-                    &demands[start..end],
+                let slice = &demands[start..end];
+                let Some(mut segment) = best_segment_partition(
+                    slice,
                     accepted_system_capacity,
                     max_system_measures,
-                )?;
+                    |at, len| proof.is_none_or(|p| p.allows(start + at, start + at + len)),
+                ) else {
+                    continue;
+                };
+                if let Some(p) = proof
+                    && !p.page_fits(start, &segment.system_lengths)
+                {
+                    let Some(alternative) = height_partition(
+                        p,
+                        start,
+                        slice,
+                        accepted_system_capacity,
+                        max_system_measures,
+                    ) else {
+                        continue;
+                    };
+                    segment = alternative;
+                }
                 if segment.systems > vertical_max_systems_per_page {
                     continue;
                 }
@@ -261,11 +281,11 @@ fn page_count_preference_candidate_with_order(
         }
     }
 
-    Ok(dp[pages][slots].clone())
+    Ok(dp[pages][slots].take())
 }
 
 fn page_count_preference_candidate(
-    demands: &[usize],
+    basis: (&[usize], Option<&ProvenLayout<'_>>),
     pages: usize,
     accepted_system_capacity: usize,
     max_system_measures: usize,
@@ -273,7 +293,7 @@ fn page_count_preference_candidate(
     reference_systems: usize,
 ) -> anyhow::Result<Option<PageCountPreferenceCandidate>> {
     page_count_preference_candidate_with_order(
-        demands,
+        basis,
         pages,
         accepted_system_capacity,
         max_system_measures,
@@ -284,7 +304,7 @@ fn page_count_preference_candidate(
 }
 
 fn page_count_preference_thin_first_candidate(
-    demands: &[usize],
+    basis: (&[usize], Option<&ProvenLayout<'_>>),
     pages: usize,
     accepted_system_capacity: usize,
     max_system_measures: usize,
@@ -292,7 +312,7 @@ fn page_count_preference_thin_first_candidate(
     reference_systems: usize,
 ) -> anyhow::Result<Option<PageCountPreferenceCandidate>> {
     page_count_preference_candidate_with_order(
-        demands,
+        basis,
         pages,
         accepted_system_capacity,
         max_system_measures,
@@ -337,12 +357,17 @@ fn compact_page_capacity(xml: &str, demands: &[usize]) -> Option<(usize, usize)>
     (horizontal > 0 && systems > 0).then_some((horizontal, systems))
 }
 
-fn evaluate_global_horizontal_page_count_preference(
-    final_notation_xml: &str,
+fn evaluate_global_horizontal_page_count_preference<'a>(
+    xml: &str,
     baseline_plan: &HorizontalLayoutPlan,
-    global_reflow_audit: &GlobalHorizontalSystemReflowAudit,
-) -> anyhow::Result<GlobalHorizontalPageCountPreferenceAudit> {
-    let facts = HorizontalLayoutFactSnapshot::capture_final_notation(final_notation_xml)?;
+    global_reflow_audit: &'a GlobalHorizontalSystemReflowAudit<'a>,
+) -> anyhow::Result<GlobalHorizontalPageCountPreferenceAudit<'a>> {
+    let measures = global_reflow_audit
+        .measures
+        .as_ref()
+        .filter(|m| m.xml == xml)
+        .context("Page preference: missing or stale measure table")?;
+    let facts = &measures.facts;
     if facts.slots.len() != baseline_plan.slots.len()
         || global_reflow_audit.slots_compared != baseline_plan.slots.len()
     {
@@ -351,11 +376,7 @@ fn evaluate_global_horizontal_page_count_preference(
         );
     }
 
-    let demands = facts
-        .slots
-        .iter()
-        .map(global_reflow_measure_demand)
-        .collect::<Vec<_>>();
+    let demands = measures.points.as_slice();
     let authoritative_shape = authoritative_page_shape(baseline_plan)?;
     let preferred_pages = authoritative_shape.page_starts.len();
     let baseline_capacity = global_reflow_audit
@@ -364,7 +385,7 @@ fn evaluate_global_horizontal_page_count_preference(
     let compact = if baseline_plan.manual_page_target {
         None
     } else {
-        compact_page_capacity(final_notation_xml, &demands)
+        compact_page_capacity(measures.xml, demands)
     };
     let (accepted_system_capacity, vertical_max_systems_per_page) = compact
         .unwrap_or((baseline_capacity, authoritative_shape.max_systems_per_page));
@@ -374,11 +395,17 @@ fn evaluate_global_horizontal_page_count_preference(
         global_reflow_audit.max_reflow_system_measures.max(1)
     };
     let reference_systems = global_reflow_audit.reflow_systems.max(1);
-    let horizontal_minimum_systems = joint_page_system_segment_partition(
-        &demands,
+    let horizontal_minimum_systems = best_segment_partition(
+        demands,
         accepted_system_capacity,
         max_system_measures,
-    )?
+        |start, len| {
+            measures
+                .physical
+                .is_none_or(|p| p.allows(start, start + len))
+        },
+    )
+    .ok_or_else(|| anyhow::anyhow!("No admissible horizontal partition"))?
     .systems
     .max(1);
     let first_tested_pages = horizontal_minimum_systems
@@ -389,7 +416,7 @@ fn evaluate_global_horizontal_page_count_preference(
     let mut feasible_candidates = Vec::new();
     for pages in first_tested_pages..=preferred_pages {
         if let Some(candidate) = page_count_preference_candidate(
-            &demands,
+            (demands, measures.physical),
             pages,
             accepted_system_capacity,
             max_system_measures,
@@ -404,7 +431,7 @@ fn evaluate_global_horizontal_page_count_preference(
     let mut thin_first_candidates = Vec::new();
     for pages in first_tested_pages..=preferred_pages {
         if let Some(candidate) = page_count_preference_thin_first_candidate(
-            &demands,
+            (demands, measures.physical),
             pages,
             accepted_system_capacity,
             max_system_measures,
@@ -465,6 +492,7 @@ fn evaluate_global_horizontal_page_count_preference(
         .find(|candidate| candidate.pages < preferred_pages);
 
     Ok(GlobalHorizontalPageCountPreferenceAudit {
+        measures,
         compact_geometry_planned: compact.is_some(),
         slots_compared: baseline_plan.slots.len(),
         preferred_pages,
@@ -511,17 +539,17 @@ mod horizontal_layout_page_count_preference_tests {
     #[test]
     fn vertical_system_ceiling_can_make_lower_page_count_infeasible() {
         let demands = vec![150usize; 18];
-        let three_pages = page_count_preference_candidate(&demands, 3, 504, 3, 2, 6)
+        let three_pages = page_count_preference_candidate((&demands, None), 3, 504, 3, 2, 6)
             .expect("page-count preference");
         assert!(three_pages.is_some());
-        let two_pages = page_count_preference_candidate(&demands, 2, 504, 3, 2, 6)
+        let two_pages = page_count_preference_candidate((&demands, None), 2, 504, 3, 2, 6)
             .expect("page-count preference");
         assert!(two_pages.is_none());
     }
 
     #[test]
     fn thin_page_metric_is_evidence_only_and_excludes_terminal_page() {
-        let candidate = page_count_preference_candidate(&[150usize; 6], 2, 504, 3, 4, 2)
+        let candidate = page_count_preference_candidate((&[150usize; 6], None), 2, 504, 3, 4, 2)
             .expect("page-count preference")
             .expect("two-page candidate");
         assert_eq!(candidate.nonterminal_thin_pages(), 1);
@@ -536,18 +564,28 @@ mod horizontal_layout_page_count_preference_tests {
         assert_eq!(candidate.combinatorial_thin_lower_bound(), 2);
     }
 
+    // Ranking tests vary slot counts independently of the system lengths.
+    fn ranking_candidate(
+        page_slot_lengths: Vec<usize>,
+        page_system_lengths: Vec<Vec<usize>>,
+    ) -> PageCountPreferenceCandidate {
+        let mut candidate = PageCountPreferenceCandidate::empty(page_slot_lengths.len());
+        candidate.systems = page_system_lengths.iter().map(Vec::len).sum();
+        candidate.page_slot_lengths = page_slot_lengths;
+        candidate.page_system_lengths = page_system_lengths;
+        candidate
+    }
+
     #[test]
     fn thin_first_order_can_trade_balance_for_fewer_thin_pages() {
-        let mut balance_first = PageCountPreferenceCandidate::empty(3);
-        balance_first.page_slot_lengths = vec![3, 3, 3];
-        balance_first.page_system_lengths = vec![vec![2, 1], vec![2, 1, 1], vec![2, 1, 1]];
-        balance_first.systems = 8;
-        balance_first.system_count_balance_penalty = 0;
-
-        let mut thin_first = PageCountPreferenceCandidate::empty(3);
-        thin_first.page_slot_lengths = vec![3, 3, 3];
-        thin_first.page_system_lengths = vec![vec![1, 1, 1], vec![1, 1, 1], vec![2, 1]];
-        thin_first.systems = 8;
+        let balance_first = ranking_candidate(
+            vec![3; 3],
+            vec![vec![2, 1], vec![2, 1, 1], vec![2, 1, 1]],
+        );
+        let mut thin_first = ranking_candidate(
+            vec![3; 3],
+            vec![vec![1, 1, 1], vec![1, 1, 1], vec![2, 1]],
+        );
         thin_first.system_count_balance_penalty = 100;
 
         assert!(balance_first.is_better_than(&thin_first));
@@ -556,30 +594,25 @@ mod horizontal_layout_page_count_preference_tests {
 
     #[test]
     fn preference_reduces_thin_pages_before_page_count_distance() {
-        let mut preferred = PageCountPreferenceCandidate::empty(6);
-        preferred.page_slot_lengths = vec![5; 6];
-        preferred.page_system_lengths = vec![vec![2, 1]; 6];
-        preferred.systems = 12;
-
-        let mut lower = PageCountPreferenceCandidate::empty(4);
-        lower.page_slot_lengths = vec![7, 7, 7, 9];
-        lower.page_system_lengths = vec![vec![2, 1, 1]; 4];
-        lower.systems = 12;
+        let preferred = ranking_candidate(vec![5; 6], vec![vec![2, 1]; 6]);
+        let lower = ranking_candidate(vec![7, 7, 7, 9], vec![vec![2, 1, 1]; 4]);
 
         assert!(lower.is_preference_better_than(&preferred, 6));
     }
 
     #[test]
     fn preference_keeps_preferred_pages_when_vertical_quality_is_equal() {
-        let mut preferred = PageCountPreferenceCandidate::empty(6);
-        preferred.page_slot_lengths = vec![5; 6];
-        preferred.page_system_lengths = vec![vec![2, 1, 1]; 6];
-        preferred.systems = 18;
-
-        let mut lower = PageCountPreferenceCandidate::empty(5);
-        lower.page_slot_lengths = vec![6; 5];
-        lower.page_system_lengths = vec![vec![2, 1, 1], vec![2, 1, 1, 1], vec![2, 1, 1, 1], vec![2, 1, 1], vec![2, 1, 1, 1]];
-        lower.systems = 18;
+        let preferred = ranking_candidate(vec![5; 6], vec![vec![2, 1, 1]; 6]);
+        let lower = ranking_candidate(
+            vec![6; 5],
+            vec![
+                vec![2, 1, 1],
+                vec![2, 1, 1, 1],
+                vec![2, 1, 1, 1],
+                vec![2, 1, 1],
+                vec![2, 1, 1, 1],
+            ],
+        );
 
         assert!(preferred.is_preference_better_than(&lower, 6));
     }

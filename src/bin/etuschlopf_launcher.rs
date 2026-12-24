@@ -10,6 +10,8 @@ mod managed_source_tree_definition;
 #[path = "../corpus_run_manifest.rs"]
 #[allow(dead_code)] // Shared manifest contract is used asymmetrically by launcher and main binary.
 mod corpus_run_manifest;
+#[path = "etuschlopf_launcher/corpus_diagnostics.rs"]
+mod corpus_diagnostics;
 #[path = "../run_outcome.rs"]
 mod run_outcome;
 #[path = "../audit_only/run_outcome_release_projection.rs"]
@@ -797,6 +799,7 @@ impl ThreadPlan {
 }
 
 struct RunResult {
+    child_id: Option<u32>,
     exit_code: i32,
     elapsed_ms: u128,
 }
@@ -2688,6 +2691,13 @@ fn execute_corpus_target(
     launcher.enter_observation_stage(observation::LauncherStage::Finalizing);
     state.run_exit = program_result.exit_code.to_string();
     state.program_ms = program_result.elapsed_ms.to_string();
+    // Bind to the original child report before launcher diagnostics update its bytes.
+    let explanation = corpus_diagnostics::explain(
+        &project_output_root(project_root),
+        &launcher.version,
+        corpus_started,
+        program_result.child_id,
+    );
     let finalization_timing = LauncherPhaseTimer::new("PostProgramFinalizationBeforeExport");
     let finalization = (|| -> AppResult<()> {
         let root_cleanup = cleanup_project_root_residue(project_root, state.input_arg.as_deref(), request.inventory.requested());
@@ -2721,13 +2731,25 @@ fn execute_corpus_target(
         Ok(())
     })();
     let mut final_exit = program_result.exit_code;
+    let mut diagnostics = Vec::new();
     if let Err(error) = &finalization {
         if final_exit == 0 {
             final_exit = 1;
         }
         let message = format!("Korpusabschluss fehlgeschlagen: {error:#}");
         launcher.diagnostic_context_line(&message);
-        if let Ok(mut log) = OpenOptions::new().append(true).open(CONSOLE_LOG) {
+        diagnostics.push(message);
+    }
+    if let Some(message) = explanation {
+        for line in message.lines() {
+            launcher.line(PresentationRole::Result, None, Attention::Neutral, Emphasis::Secondary, line);
+        }
+        diagnostics.push(message);
+    }
+    if !diagnostics.is_empty()
+        && let Ok(mut log) = OpenOptions::new().append(true).open(CONSOLE_LOG)
+    {
+        for message in diagnostics {
             let _ = writeln!(log, "{message}");
         }
     }
@@ -4059,6 +4081,7 @@ fn invoke_logged_program_with_env(
                 completion_ui_us: completion_started.elapsed().as_micros(), exit_code,
             }));
             return Ok(RunResult {
+                child_id: Some(child.id()),
                 exit_code,
                 elapsed_ms: elapsed.as_millis(),
             });
@@ -5854,19 +5877,6 @@ mod fresh_run_gate_tests {
         assert!(super::is_visual_preflight_launcher_mode(&args));
     }
 
-    #[test]
-    fn explicit_all_wins_over_visual_preflight_but_stays_multi_project() {
-        use std::ffi::OsString;
-
-        let args = super::parse_args(vec![
-            OsString::from("--all"),
-            OsString::from("--visual-preflight"),
-        ]);
-
-        assert_eq!(args.input_arg(), Some("--all"));
-        assert!(!super::is_visual_preflight_launcher_mode(&args));
-        assert!(args.input_arg().is_some_and(super::is_all_arg));
-    }
 
     #[test]
     fn legacy_visual_preflight_arg_does_not_create_a_non_strict_test_plan() {

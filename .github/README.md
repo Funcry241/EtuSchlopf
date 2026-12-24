@@ -6,6 +6,8 @@
 
 [Mathematik-Seite](../docs/MATHEMATIK.md)
 
+**Neu im Quellcode r2272** · Der eigene Rust-Druck erzeugt PDF und MusicXML ohne MuseScore. [Aus dem Quellcode starten](../README.md#aus-dem-quellcode-starten) · [16 Beispiele aus den Prüfläufen unter Windows und Linux](../docs/examples/README.md#notenbilder)
+
 ## Dein erstes Stück
 
 Für die Windows-Vorschau r2128 genügt eine MIDI-Datei. Eine gleichnamige WAV derselben Einspielung kannst du dazulegen.
@@ -21,11 +23,11 @@ Der Lauf arbeitet mit Kopien. Fehler meldet die Konsole, ein vorhandener Laufber
 
 ## Notenbilder
 
-Die Galerie umfasst 15 Partituren mit 57 Seiten. [Alle Notenbilder](../docs/examples/README.md#notenbilder) · [Musikquellen](../docs/examples/README.md#quellen-und-rechte)
+Die Galerie zeigt 16 Partituren mit 86 Seiten aus dem MIDI-Lauf unter Linux. [Alle Notenbilder](../docs/examples/README.md#notenbilder) · [Musikquellen](../docs/examples/README.md#quellen-und-rechte)
 
 | Bach · Fuge c-Moll BWV 847 | Chopin · Etüde E-Dur op. 10 Nr. 3 | Schubert · Deutscher Tanz As-Dur D. 783 Nr. 15 |
 | --- | --- | --- |
-| [![Bach, Fuge c-Moll](../docs/images/bwv847-fuge-r2127-seite1.png)](../docs/examples/bwv847-fuge-r2127.pdf) | [![Chopin, Etüde E-Dur, p02](../docs/images/chopin-op10-no3-p02-r2127-seite1.png)](../docs/examples/chopin-op10-no3-p02-r2127.pdf) | [![Schubert, Deutscher Tanz](../docs/images/schubert-d783-no15-p18-r2127-seite1.png)](../docs/examples/schubert-d783-no15-p18-r2127.pdf) |
+| [![Bach, Fuge c-Moll](../docs/images/bwv847-fuge-r2272-seite1.png)](../docs/examples/bwv847-fuge-r2272.pdf) | [![Chopin, Etüde E-Dur, p02](../docs/images/chopin-op10-no3-p02-r2272-seite1.png)](../docs/examples/chopin-op10-no3-p02-r2272.pdf) | [![Schubert, Deutscher Tanz](../docs/images/schubert-d783-no15-p18-r2272-seite1.png)](../docs/examples/schubert-d783-no15-p18-r2272.pdf) |
 
 <details>
 <summary>Was klopft da im Klavier?</summary>
@@ -34,9 +36,13 @@ Der Otter drückt das rechte Pedal, ruft ins offene Klavier und lauscht. Die Sai
 
 </details>
 
-## Stand auf main
+## Zwei Stellen zum Vergleich
 
-Bei mehrdeutigen Einsätzen oder Taktgrenzen kann der Lauf abbrechen. [Aus dem Quellcode starten](../README.md#aus-dem-quellcode-starten) · [Windows-Prüfnachweis zur Notengalerie](../docs/evidence/r2128/README.md) · [Prüfnachweis zur Windows-EXE r2128](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2128-windows-preview/Windows-Pruefnachweis-r2128.json)
+**Mozart, KV 331.** Spiele die ersten vier Takte. Wie liest sich die linke Hand mit Hilfslinien im Vergleich zu den früheren Oktavlinien? [r2272](../docs/examples/mozart-k331-p01-r2272.pdf) · [frühere Fassung](../docs/examples/mozart-k331-p01-r2127.pdf)
+
+**Chopin, Etüde op. 10 Nr. 3, p02.** Folge der Melodie über der Begleitfigur. Wo erleichtert die neue Balkenführung das Lesen? [r2272](../docs/examples/chopin-op10-no3-p02-r2272.pdf) · [frühere Fassung](../docs/examples/chopin-op10-no3-p02-r2127.pdf)
+
+Die Läufe unterscheiden sich in Programmstand und Eingaben. [Prüfung r2272](../docs/evidence/r2272/README.md) · [Windows-Abnahme r2128](../docs/evidence/r2128/README.md)
 
 ## Dokumentation und Beiträge
 

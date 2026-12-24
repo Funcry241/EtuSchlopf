@@ -1,7 +1,8 @@
 #[path = "notation_final_stems.rs"]
 mod final_stem_direction;
 pub(crate) use final_stem_direction::{
-    Direction as H3PrintDirection, H3BeamBand, H3HookSide, H3MixedGroup, H3PrintGroup,
+    timed_rest_clefs,
+    Direction as H3PrintDirection, H3PrintGroup,
 };
 
 // v0.10.1521 pipeline-owned notation support module.
@@ -285,41 +286,9 @@ pub(crate) use final_stem_direction::{
     pub(super) fn project_final_stem_directions_with_h3(
         xml: &str,
         chains: &[Vec<std::ops::Range<usize>>],
-        verify_print: impl FnOnce(&str, &str, &[H3PrintGroup]) -> bool,
+        bind_score: impl FnOnce(&str, &str, &[H3PrintGroup]) -> bool,
     ) -> anyhow::Result<Option<(String, PreservingTransformationReceipt)>> {
-        project_stem_directions_with_h3(xml, chains, &final_stem_edits(xml, chains)?, verify_print)
-    }
-
-    pub(super) fn plan_h3_mixed_stems(xml: &str) -> Option<Vec<H3MixedGroup>> {
-        plan_h3_mixed_stems_with_ties(xml, &[])
-    }
-
-    pub(super) fn plan_h3_mixed_stems_with_ties(
-        xml: &str,
-        chains: &[Vec<std::ops::Range<usize>>],
-    ) -> Option<Vec<H3MixedGroup>> {
-        final_stem_direction::plan_h3_mixed_stem_directions(xml, chains)
-    }
-
-    fn prepare_h3_mixed_stem_projection(
-        xml: &str, groups: &[&H3MixedGroup],
-    ) -> anyhow::Result<Option<PreparedStemProjection>> {
-        let mut edits = groups.iter().flat_map(|group| group.edits.iter().copied()).collect::<Vec<_>>();
-        edits.sort_unstable_by_key(|edit| edit.0);
-        prepare_stem_projection(xml, &edits)
-    }
-
-    pub(super) fn draft_h3_mixed_stems(xml: &str, groups: &[&H3MixedGroup]) -> Option<String> {
-        prepare_h3_mixed_stem_projection(xml, groups).ok().flatten().map(|plan| plan.output)
-    }
-
-    pub(super) fn project_verified_h3_mixed_stems(
-        xml: &str, groups: &[&H3MixedGroup], verified: &str,
-    ) -> anyhow::Result<Option<(String, PreservingTransformationReceipt)>> {
-        let plan = prepare_h3_mixed_stem_projection(xml, groups)?;
-        anyhow::ensure!(plan.as_ref().is_some_and(|plan| plan.output == verified),
-            "H3: Druckfassung stimmt nicht mit der gebundenen Halsprojektion überein");
-        finish_stem_projection(xml, plan)
+        project_stem_directions_with_h3(xml, chains, &final_stem_edits(xml, chains)?, bind_score)
     }
 
     fn final_stem_edits(
@@ -360,13 +329,13 @@ pub(crate) use final_stem_direction::{
     pub(crate) fn project_master_stem_directions_with_h3(
         xml: &str,
         direct_master: bool,
-        verify_print: impl FnOnce(&str, &str, &[H3PrintGroup]) -> bool,
+        bind_score: impl FnOnce(&str, &str, &[H3PrintGroup]) -> bool,
     ) -> anyhow::Result<Option<(String, PreservingTransformationReceipt)>> {
         if !direct_master {
             return project_master_stem_directions(xml, direct_master);
         }
         let established = final_stem_direction::plan_master_stem_directions(xml, direct_master);
-        project_stem_directions_with_h3(xml, &[], &established, verify_print)
+        project_stem_directions_with_h3(xml, &[], &established, bind_score)
     }
 
     pub(crate) fn tied_stem_plan_counts(
@@ -375,19 +344,6 @@ pub(crate) use final_stem_direction::{
     ) -> (usize, usize) {
         let groups = final_stem_direction::plan_tied_stem_chains(xml, chains);
         (groups.len(), groups.iter().map(Vec::len).sum())
-    }
-
-    #[cfg(test)]
-    pub(super) fn project_tied_stem_chain_probe(
-        xml: &str,
-        chains: &[Vec<std::ops::Range<usize>>],
-    ) -> anyhow::Result<Option<String>> {
-        let groups = final_stem_direction::plan_tied_stem_chains(xml, chains);
-        let mut edits: Vec<_> = groups.into_iter().flatten().collect();
-        edits.sort_unstable_by_key(|edit| edit.0);
-        anyhow::ensure!(edits.windows(2).all(|pair| pair[0].1 <= pair[1].0),
-            "Overlapping stem edits in the independent render probe");
-        project_stem_directions(xml, &edits).map(|projected| projected.map(|(xml, _)| xml))
     }
 
     fn project_stem_directions(
@@ -400,7 +356,7 @@ pub(crate) use final_stem_direction::{
         xml: &str,
         chains: &[Vec<std::ops::Range<usize>>],
         established: &[final_stem_direction::StemEdit],
-        verify_print: impl FnOnce(&str, &str, &[H3PrintGroup]) -> bool,
+        bind_score: impl FnOnce(&str, &str, &[H3PrintGroup]) -> bool,
     ) -> anyhow::Result<Option<(String, PreservingTransformationReceipt)>> {
         let incumbent = prepare_stem_projection(xml, established)?;
         let Some(proposal) = final_stem_direction::plan_h3_stem_directions(xml, chains, established)
@@ -408,7 +364,7 @@ pub(crate) use final_stem_direction::{
         let Ok(Some(prepared)) = prepare_stem_projection(xml, &proposal.edits)
         else { return finish_stem_projection(xml, incumbent) };
         let incumbent_xml = incumbent.as_ref().map_or(xml, |projection| projection.output.as_str());
-        let selected = if verify_print(incumbent_xml, &prepared.output, &proposal.groups) {
+        let selected = if bind_score(incumbent_xml, &prepared.output, &proposal.groups) {
             Some(prepared)
         } else {
             incumbent
@@ -545,6 +501,103 @@ pub(crate) use final_stem_direction::{
     const SUSTAINED_CLEF_MIN_QUARTER_NOTES: i64 = 2;
     const SUSTAINED_CLEF_MIN_PRESSURE_GAIN: i64 = 3;
 
+    // Backups start a new XML stream, not a new musical timeline. Reserve
+    // existing positions before proposing any additional lower-staff clef.
+    #[derive(Default)]
+    struct LowerClefTimes {
+        notes: BTreeMap<usize, i64>,
+        occupied: BTreeSet<i64>,
+        default_bass: Option<std::ops::Range<usize>>,
+    }
+
+    impl LowerClefTimes {
+        fn read(measure: &str, divisions: i64) -> Option<Self> {
+            let doc = roxmltree::Document::parse(measure).ok()?;
+            let mut times = Self::default();
+            let mut cursor = 0i64;
+            for node in doc.root_element().children().filter(|n| n.is_element()) {
+                let child = |name: &str| node.children().find(|n| n.has_tag_name(name));
+                if node.has_tag_name("attributes") {
+                    if let Some(unit) = child("divisions")
+                        && unit.text()?.trim().parse::<i64>().ok()? != divisions
+                    {
+                        return None;
+                    }
+                    for clef in node.children().filter(|c| c.has_tag_name("clef") && c.attribute("number") == Some("2")) {
+                        let first = times.occupied.insert(cursor);
+                        if cursor == 0 {
+                            // Only the unadorned F4 default of an initial piano
+                            // declaration is replaceable. Preserve any explicit
+                            // display, octave, courtesy or simultaneous change.
+                            times.default_bass = (first && times.notes.is_empty()
+                                && child("staves").and_then(|s| s.text()) == Some("2")
+                                && child("divisions").is_some()
+                                && measure.get(clef.range()) == Some(r#"<clef number="2"><sign>F</sign><line>4</line></clef>"#))
+                                .then(|| clef.range());
+                        }
+                    }
+                    continue;
+                }
+                if node.has_tag_name("note") {
+                    if child("chord").is_some() { continue; }
+                    times.notes.insert(node.range().start, cursor);
+                    if child("grace").is_some() { continue; }
+                } else if !node.has_tag_name("backup") && !node.has_tag_name("forward") {
+                    continue;
+                }
+                let duration = child("duration")?.text()?.trim().parse::<i64>().ok()?;
+                if duration < 0 { return None; }
+                cursor = if node.has_tag_name("backup") {
+                    cursor.checked_sub(duration)?
+                } else { cursor.checked_add(duration)? };
+                if cursor < 0 { return None; }
+            }
+            Some(times)
+        }
+
+        fn reserve(&mut self, head: usize, preferred: usize) -> Option<usize> {
+            let &at = self.notes.get(&head)?;
+            if !self.occupied.insert(at) { return None; }
+            Some(if self.notes.get(&preferred) == Some(&at) { preferred } else { head })
+        }
+    }
+
+    #[cfg(test)]
+    #[test]
+    fn lower_clef_time_uses_all_streams_and_the_actual_attack() {
+        let measure = r#"<measure><note><duration>48</duration></note><note><chord/><duration>48</duration></note><note><duration>48</duration></note><backup><duration>96</duration></backup><forward><duration>48</duration></forward><attributes><clef number="2"><sign>F</sign><line>4</line></clef></attributes><note><duration>48</duration></note></measure>"#;
+        let mut times = LowerClefTimes::read(measure, 96).unwrap();
+        let first = measure.find("<note>").unwrap();
+        let later = measure.find("</note><note><duration>48").unwrap() + "</note>".len();
+        assert_eq!(times.reserve(later, first), None);
+        let last = measure.rfind("<note>").unwrap();
+        assert_eq!(times.reserve(last, first), None);
+        assert_eq!(times.reserve(first, first), Some(first));
+        assert_eq!(times.reserve(first, first), None);
+        let free = measure.replace("number=\"2\"", "number=\"1\"");
+        let mut separate = LowerClefTimes::read(&free, 96).unwrap();
+        assert_eq!(separate.reserve(later, first), Some(later));
+        assert_eq!(separate.reserve(last, first), None);
+        assert!(LowerClefTimes::read("<measure><backup><duration>1</duration></backup></measure>", 96).is_none());
+    }
+
+    #[cfg(test)]
+    #[test]
+    fn lower_clef_opening_preserves_display_and_rejects_ambiguous_declarations() {
+        let bass = r#"<clef number="2"><sign>F</sign><line>4</line></clef>"#;
+        let declaration = |clef: &str| format!("<measure><attributes><divisions>96</divisions><staves>2</staves>{clef}</attributes><note><duration>24</duration></note></measure>");
+        let original = declaration(bass);
+        let initial = LowerClefTimes::read(&original, 96).unwrap();
+        assert_eq!(&original[initial.default_bass.unwrap()], bass);
+        for clefs in [bass.repeat(2), bass.replace("<clef ", "<clef print-object=\"no\" "),
+                      bass.replace("</clef>", "<clef-octave-change>-1</clef-octave-change></clef>")] {
+            let mut times = LowerClefTimes::read(&declaration(&clefs),96).unwrap();
+            assert!(times.default_bass.is_none());
+            let first = *times.notes.keys().next().unwrap();
+            assert!(times.reserve(first,first).is_none());
+        }
+    }
+
     fn ledger_bounded_lower_staff_clef_measure(
         measure: &str,
         active_clef: &mut String,
@@ -557,6 +610,7 @@ pub(crate) use final_stem_direction::{
         *divisions = extract_first_i64(measure, "divisions")
             .unwrap_or(*divisions)
             .max(1);
+        let mut times = LowerClefTimes::read(measure, *divisions);
         let mut sustained_preference = if matches!(scope, LowerStaffClefReadbackScope::FinalPdfSource) {
             sustained_lower_staff_measure_clef_preference(
                 measure,
@@ -673,11 +727,32 @@ pub(crate) use final_stem_direction::{
                             } else {
                                 measure_opening_note_boundary.unwrap_or(pos)
                             };
-                            out.push_str(&measure[last..insertion]);
                             let block = ledger_bounded_lower_staff_clef_block(wanted);
-                            representation_edits.push((insertion..insertion, block.to_owned()));
-                            out.push_str(block);
-                            last = insertion;
+                            let opening = times.as_mut().and_then(|times| {
+                                if !lower_pitched_group_seen && wanted == "G"
+                                    && matches!(scope, LowerStaffClefReadbackScope::BeamSafety)
+                                    && times.notes.get(&pos) == Some(&0)
+                                {
+                                    times.default_bass.take().filter(|span| span.start >= last && span.end <= pos)
+                                } else { None }
+                            });
+                            let (span, replacement) = if let Some(span) = opening {
+                                // Write once at the existing declaration. Inserting
+                                // after a backup would put two clefs at one time.
+                                let start = block.find("<clef ").expect("ledger clef");
+                                let end = block.find("</clef>").expect("closed ledger clef") + "</clef>".len();
+                                (span, &block[start..end])
+                            } else if let Some(at) = times.as_mut().and_then(|t| t.reserve(pos, insertion)) {
+                                (at..at, block)
+                            } else {
+                                lower_pitched_group_seen = true;
+                                scan = group_end;
+                                continue;
+                            };
+                            out.push_str(&measure[last..span.start]);
+                            last = span.end;
+                            representation_edits.push((span, replacement.to_owned()));
+                            out.push_str(replacement);
                             *active_clef = wanted.to_string();
                         }
                         lower_pitched_group_seen = true;
@@ -1473,6 +1548,16 @@ pub(crate) use final_stem_direction::{
                     for (note_index, level, state) in planned_states {
                         beam_state_by_note.entry(note_index).or_default().push((level, state));
                     }
+                    let depth = ordered_note_indices.iter()
+                        .map(|idx| note_infos.iter().find(|info| info.index == *idx).map_or(0, beam_level))
+                        .collect::<Vec<_>>();
+                    for (ordinal, primary, mark) in crate::structural_write_authority::BeamPlan::secondary_edges(&depth) {
+                        if let Some(rows) = beam_state_by_note.get_mut(&ordered_note_indices[ordinal])
+                            && rows.as_slice() == [(1, primary)]
+                        {
+                            rows.push((2, mark));
+                        }
+                    }
                 }
             }
 
@@ -1726,363 +1811,7 @@ pub(crate) use final_stem_direction::{
         }
         boundaries.iter().filter(|boundary| **boundary <= info.start).count()
     }
-    
-    
-    #[cfg(test)]
-    fn historical_e052_clef_island(xml: &str) -> (anyhow::Result<String>, Option<PreservingTransformationReceipt>) {
-        let (out, _) = complete_unique_register_pressure_clef_island(xml);
-        let receipt =
-            crate::master_state_identity::PreservingTransformationReceipt::mint_preserving_receipt(
-                NotationClefIslandPreservingMint { _sealed: () },
-                xml,
-                &out,
-            );
-        (Ok(out), receipt)
-    }
-    
-    #[cfg(test)]
-    const REGISTER_PRESSURE_TREBLE_CLEF_BLOCK: &str = r#"
-      <attributes>
-        <!-- etuschlopf-register-pressure-gould-write -->
-        <clef number="2"><sign>G</sign><line>2</line></clef>
-      </attributes>"#;
 
-    #[derive(Debug, Clone)]
-    #[cfg(test)]
-    struct RegisterPressureMeasureSummary {
-        start: usize,
-        end: usize,
-        opening_tag_end: usize,
-        lower_staff_midis: Vec<i64>,
-        has_lower_staff_clef: bool,
-    }
-
-    #[derive(Debug, Clone)]
-    #[cfg(test)]
-    struct RegisterPressureClefEvent {
-        start: usize,
-        end: usize,
-        sign: String,
-        line: String,
-    }
-
-    #[derive(Debug, Clone)]
-    #[cfg(test)]
-    struct RegisterPressureCompletionCandidate {
-        insertion_byte: usize,
-    }
-
-    #[cfg(test)]
-    fn complete_unique_register_pressure_clef_island(xml: &str) -> (String, usize) {
-        let candidates = detect_register_pressure_clef_island_completion_candidates(xml);
-        if candidates.len() != 1 {
-            return (xml.to_string(), 0);
-        }
-        let candidate = &candidates[0];
-        let before_notes = collect_raw_notes(xml)
-            .into_iter()
-            .map(|note| note.text)
-            .collect::<Vec<_>>();
-        let before_clefs = collect_register_pressure_lower_staff_clef_events(xml).len();
-        let mut out =
-            String::with_capacity(xml.len() + REGISTER_PRESSURE_TREBLE_CLEF_BLOCK.len());
-        out.push_str(&xml[..candidate.insertion_byte]);
-        out.push_str(REGISTER_PRESSURE_TREBLE_CLEF_BLOCK);
-        out.push_str(&xml[candidate.insertion_byte..]);
-        let after_notes = collect_raw_notes(&out)
-            .into_iter()
-            .map(|note| note.text)
-            .collect::<Vec<_>>();
-        let after_clefs = collect_register_pressure_lower_staff_clef_events(&out).len();
-        let exact_single_clef_delta = after_clefs == before_clefs.saturating_add(1)
-            && out
-                .matches("etuschlopf-register-pressure-gould-write")
-                .count()
-                == xml
-                    .matches("etuschlopf-register-pressure-gould-write")
-                    .count()
-                    .saturating_add(1);
-        if before_notes != after_notes
-            || !exact_single_clef_delta
-            || !detect_register_pressure_clef_island_completion_candidates(&out).is_empty()
-        {
-            return (xml.to_string(), 0);
-        }
-        (out, 1)
-    }
-
-    #[cfg(test)]
-    fn detect_register_pressure_clef_island_completion_candidates(
-        xml: &str,
-    ) -> Vec<RegisterPressureCompletionCandidate> {
-        let measures = collect_register_pressure_measure_summaries(xml);
-        let clefs = collect_register_pressure_lower_staff_clef_events(xml);
-        let mut candidates = Vec::new();
-        for (index, return_clef) in clefs.iter().enumerate() {
-            if return_clef.sign != "F" || return_clef.line != "4" {
-                continue;
-            }
-            let Some(previous_clef) = clefs[..index].last() else {
-                continue;
-            };
-            if previous_clef.sign != "F" || previous_clef.line != "4" {
-                continue;
-            }
-            let Some(return_measure_index) = measures.iter().position(|measure| {
-                return_clef.start >= measure.start && return_clef.start < measure.end
-            }) else {
-                continue;
-            };
-            let Some(high_measure_index) = measures[..return_measure_index]
-                .iter()
-                .rposition(|measure| !measure.lower_staff_midis.is_empty())
-            else {
-                continue;
-            };
-            if measures[high_measure_index + 1..return_measure_index]
-                .iter()
-                .any(|measure| !measure.lower_staff_midis.is_empty())
-            {
-                continue;
-            }
-            let high_measure = &measures[high_measure_index];
-            let high_f_pressure = register_pressure_sum(&high_measure.lower_staff_midis, "F");
-            let high_g_pressure = register_pressure_sum(&high_measure.lower_staff_midis, "G");
-            if high_f_pressure == 0 || high_g_pressure >= high_f_pressure {
-                continue;
-            }
-            let mut entry_measure_index = high_measure_index;
-            while entry_measure_index > 0 {
-                let prior = &measures[entry_measure_index - 1];
-                if prior.lower_staff_midis.is_empty() || prior.has_lower_staff_clef {
-                    break;
-                }
-                let prior_f_pressure = register_pressure_sum(&prior.lower_staff_midis, "F");
-                let prior_g_pressure = register_pressure_sum(&prior.lower_staff_midis, "G");
-                if prior_f_pressure == 0 || prior_g_pressure >= prior_f_pressure {
-                    break;
-                }
-                entry_measure_index -= 1;
-            }
-            let entry_measure = &measures[entry_measure_index];
-            if entry_measure.has_lower_staff_clef
-                || previous_clef.end >= entry_measure.start
-                || previous_clef.end >= return_clef.start
-            {
-                continue;
-            }
-            let run_midis = measures[entry_measure_index..=high_measure_index]
-                .iter()
-                .flat_map(|measure| measure.lower_staff_midis.iter().copied())
-                .collect::<Vec<_>>();
-            let inherited_pressure = register_pressure_sum(&run_midis, "F");
-            let inserted_pressure = register_pressure_sum(&run_midis, "G");
-            if inherited_pressure == 0 || inserted_pressure >= inherited_pressure {
-                continue;
-            }
-            candidates.push(RegisterPressureCompletionCandidate {
-                insertion_byte: entry_measure.opening_tag_end,
-            });
-        }
-        candidates.sort_by_key(|candidate| candidate.insertion_byte);
-        candidates.dedup_by_key(|candidate| candidate.insertion_byte);
-        candidates
-    }
-
-    #[cfg(test)]
-    fn collect_register_pressure_measure_summaries(
-        xml: &str,
-    ) -> Vec<RegisterPressureMeasureSummary> {
-        let mut measures = Vec::new();
-        for span in find_measure_spans(xml) {
-            let measure = &xml[span.start..span.end];
-            let opening_tag_end = span.start + measure.find('>').unwrap_or(0) + 1;
-            let lower_staff_midis = collect_raw_notes(measure)
-                .into_iter()
-                .filter(|note| {
-                    !note.text.contains("print-object=\"no\"")
-                        && !note.text.contains("print-object='no'")
-                        && !note.text.contains("<rest")
-                        && extract_first_text(note.text, "staff").as_deref() == Some("2")
-                })
-                .filter_map(|note| note_text_midi(note.text))
-                .collect::<Vec<_>>();
-            measures.push(RegisterPressureMeasureSummary {
-                start: span.start,
-                end: span.end,
-                opening_tag_end,
-                lower_staff_midis,
-                has_lower_staff_clef: !collect_register_pressure_lower_staff_clef_events(measure)
-                    .is_empty(),
-            });
-        }
-        measures
-    }
-
-    #[cfg(test)]
-    fn collect_register_pressure_lower_staff_clef_events(
-        xml: &str,
-    ) -> Vec<RegisterPressureClefEvent> {
-        let mut events = Vec::new();
-        let mut scan = 0_usize;
-        while let Some(relative_start) = xml[scan..].find("<clef") {
-            let start = scan + relative_start;
-            let Some(relative_end) = xml[start..].find("</clef>") else {
-                break;
-            };
-            let end = start + relative_end + "</clef>".len();
-            let clef = &xml[start..end];
-            let is_lower = clef.contains("number=\"2\"") || clef.contains("number='2'");
-            if is_lower
-                && let (Some(sign), Some(line)) = (
-                    extract_first_text(clef, "sign"),
-                    extract_first_text(clef, "line"),
-                ) {
-                    events.push(RegisterPressureClefEvent {
-                        start,
-                        end,
-                        sign,
-                        line,
-                    });
-                }
-            scan = end;
-        }
-        events
-    }
-
-    #[cfg(test)]
-    fn register_pressure_sum(midis: &[i64], clef: &str) -> i64 {
-        midis
-            .iter()
-            .copied()
-            .map(|midi| super::lower_staff_ledger_pressure(midi, clef))
-            .sum()
-    }
-
-    #[cfg(test)]
-    mod register_pressure_clef_island_completion_tests {
-        use super::{
-            complete_unique_register_pressure_clef_island,
-            historical_e052_clef_island, NotationClefIslandPreservingMint,
-        };
-
-        fn note(step: &str, octave: i64) -> String {
-            format!(
-                "<note><pitch><step>{step}</step><octave>{octave}</octave></pitch><duration>24</duration><voice>1</voice><type>16th</type><staff>2</staff></note>"
-            )
-        }
-
-        #[test]
-        fn completes_unique_missing_treble_entry_before_bass_return() {
-            let xml = format!(
-                "<score-partwise><part id=\"P1\"><measure number=\"\
-1\"><attributes><divisions>96</divisions><staves>2</staves><clef number=\"1\"><sign>G</sign><line>2</line></clef><clef number=\"2\"><sign>F</sign><line>4</line></clef></attributes></measure><measure number=\"\
-4\">{}</measure><measure number=\"\
-5\">{}{}{}{}</measure><measure number=\"\
-6\"><note><rest/><duration>96</duration><voice>2</voice><staff>2</staff></note></measure><measure number=\"\
-7\"><attributes><clef number=\"2\"><sign>F</sign><line>4</line></clef></attributes></measure></part></score-partwise>",
-                note("C", 4),
-                note("F", 4),
-                note("D", 5),
-                note("E", 5),
-                note("D", 5),
-            );
-            let (result, receipt) = historical_e052_clef_island(&xml);
-            let result = result.unwrap();
-            let receipt = receipt.expect("E052 changed post requires its own preserving receipt");
-            assert!(receipt
-                .validate_preserving_transition::<NotationClefIslandPreservingMint>(&xml, &result)
-                .is_ok());
-            assert_eq!(
-                result.matches("etuschlopf-register-pressure-gould-write").count(),
-                1
-            );
-            let (second, written) = complete_unique_register_pressure_clef_island(&result);
-            assert_eq!(written, 0);
-            assert_eq!(second, result);
-        }
-
-        #[test]
-        fn bass_readable_passage_does_not_create_island() {
-            let xml = format!(
-                "<score-partwise><part id=\"P1\"><measure number=\"\
-1\"><attributes><clef number=\"2\"><sign>F</sign><line>4</line></clef></attributes></measure><measure number=\"\
-2\">{}</measure><measure number=\"\
-3\"><attributes><clef number=\"2\"><sign>F</sign><line>4</line></clef></attributes></measure></part></score-partwise>",
-                note("C", 4),
-            );
-            let (out, written) = complete_unique_register_pressure_clef_island(&xml);
-            assert_eq!(written, 0);
-            assert_eq!(out, xml);
-        }
-    }
-
-    #[cfg(test)]
-    mod clef_island_staff_projection_retirement_tests {
-        use super::historical_e052_clef_island;
-
-        #[test]
-        fn same_measure_lower_staff_island_preserves_staff_and_beam_membership() {
-            let xml = "<score-partwise><part id=\"P1\"><measure number=\"\
-1\">\n<attributes><divisions>96</divisions><clef number=\"2\"><sign>F</sign><line>4</line></clef></attributes>\n<attributes><clef number=\"2\"><sign>G</sign><line>2</line></clef></attributes>\n<note><pitch><step>A</step><octave>4</octave></pitch><duration>24</duration><voice>2</voice><type>16th</type><stem>down</stem><staff>2</staff><beam number=\"1\">continue</beam><beam number=\"2\">continue</beam></note>\n<attributes><clef number=\"2\"><sign>F</sign><line>4</line></clef></attributes>\n</measure></part></score-partwise>";
-
-            let (result, receipt) = historical_e052_clef_island(xml);
-            let result = result.unwrap();
-            assert!(receipt.is_none());
-
-            assert_eq!(result.matches("<staff>2</staff>").count(), 1);
-            assert_eq!(result.matches("<staff>1</staff>").count(), 0);
-            assert_eq!(
-                result
-                    .matches("<beam number=\"1\">continue</beam>")
-                    .count(),
-                1
-            );
-            assert_eq!(
-                result
-                    .matches("<beam number=\"2\">continue</beam>")
-                    .count(),
-                1
-            );
-            assert_eq!(result.matches("<sign>G</sign>").count(), 1);
-            assert_eq!(result.matches("<sign>F</sign>").count(), 2);
-        }
-
-        #[test]
-        fn cross_measure_lower_staff_clef_surfaces_are_not_locally_removed() {
-            let xml = "<score-partwise><part id=\"P1\"><measure number=\"\
-1\">\n<attributes><divisions>96</divisions><clef number=\"2\"><sign>F</sign><line>4</line></clef></attributes>\n<attributes><clef number=\"2\"><sign>G</sign><line>2</line></clef></attributes>\n<note><pitch><step>A</step><octave>4</octave></pitch><duration>24</duration><voice>2</voice><type>16th</type><staff>2</staff></note>\n</measure><measure number=\"\
-2\">\n<attributes><clef number=\"2\"><sign>F</sign><line>4</line></clef></attributes>\n</measure></part></score-partwise>";
-
-            let (result, receipt) = historical_e052_clef_island(xml);
-            let result = result.unwrap();
-            assert!(receipt.is_none());
-
-            assert_eq!(result.matches("<sign>G</sign>").count(), 1);
-            assert_eq!(result.matches("<sign>F</sign>").count(), 2);
-            assert_eq!(result.matches("<staff>2</staff>").count(), 1);
-            assert_eq!(result.matches("<staff>1</staff>").count(), 0);
-        }
-    }
-
-    #[cfg(test)]
-    fn note_text_midi(note_text: &str) -> Option<i64> {
-        let step = extract_first_text(note_text, "step")?;
-        let octave = extract_first_i64(note_text, "octave")?;
-        let alter = extract_first_i64(note_text, "alter").unwrap_or(0);
-        let base = match step.trim() {
-            "C" => 0,
-            "D" => 2,
-            "E" => 4,
-            "F" => 5,
-            "G" => 7,
-            "A" => 9,
-            "B" => 11,
-            _ => return None,
-        };
-        Some((octave + 1) * 12 + base + alter)
-    }
-    
     fn is_safe_beam_group(note_infos: &[NoteInfo], indices: &[usize], divisions: i64) -> bool {
         let mut group: Vec<&NoteInfo> = indices
             .iter()
@@ -2316,6 +2045,20 @@ pub(crate) use final_stem_direction::{
                                 if open.len() >= 2 {
                                     for member in &open {
                                         valid.insert((member.index, level));
+                                    }
+                                    // A witnessed primary span also authenticates the
+                                    // direction of an existing isolated edge. No new
+                                    // mark is created by the external-state reader.
+                                    if level == 1 {
+                                        let depth = open.iter().map(|n| beam_level(n)).collect::<Vec<_>>();
+                                        for (i, _, mark) in crate::structural_write_authority::BeamPlan::secondary_edges(&depth) {
+                                            let at = open[i].index;
+                                            let state = raw_notes.iter().find(|raw| raw.start == at)
+                                                .and_then(|raw| observed_beam_state(raw.text, 2));
+                                            if state.as_deref() == Some(mark) {
+                                                valid.insert((at, 2));
+                                            }
+                                        }
                                     }
                                 }
                             }

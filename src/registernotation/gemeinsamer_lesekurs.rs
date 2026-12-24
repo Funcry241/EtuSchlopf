@@ -13,6 +13,33 @@ pub(crate) struct JointLowerCourseCost {
 }
 
 
+impl JointLowerCourseCost {
+    // Removing an octave span may save changes while making an isolated
+    // extreme attack harder to read. Compare the projected clefs, never MIDI.
+    fn improves(&self, current: &Self) -> bool {
+        self.objects == current.objects && self.total < current.total
+            && self.maximum_ledgers <= current.maximum_ledgers.max(3)
+            && self.transitions + self.octave_changes < current.transitions + current.octave_changes
+    }
+
+    fn rank(&self, removed:usize) -> (i64,i64,usize,i64,usize) {
+        (self.total,self.maximum_ledgers,self.transitions+self.octave_changes,self.pressure,removed)
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn lower_course_cannot_buy_fewer_switches_with_a_new_severe_ledger_peak() {
+    let a=JointLowerCourseCost{total:80,pressure:40,transitions:2,octave_changes:2,
+        octave_reminders:0,objects:40,maximum_ledgers:4};
+    let b=JointLowerCourseCost{total:60,transitions:1,maximum_ledgers:5,..a.clone()};
+    assert!(!b.improves(&a));
+    let b=JointLowerCourseCost{maximum_ledgers:3,..b};
+    assert!(b.improves(&a));
+    let b=JointLowerCourseCost{objects:b.objects-1,..b};
+    assert!(!b.improves(&a));
+}
+
 /// A comparison bound is not a measured cost or a proof that a course is unavailable.
 #[derive(Clone, Debug)]
 pub(crate) enum JointLowerCourseMeasurement {
@@ -25,12 +52,13 @@ pub(crate) fn vergleiche_gebundene_lesekurse(
     xml: &str,
     evaluate: impl Fn(&RegisternotationsSichtmaterialisierungsauftrag) -> Option<BTreeMap<String, JointLowerCourseCost>>,
 ) -> Result<(), String> {
-    vergleiche_gebundene_lesekurse_mit_schreibsicht(xml, xml, |proposal, _| evaluate(proposal))
+    vergleiche_gebundene_lesekurse_mit_schreibsicht(xml, xml, false, |proposal, _| evaluate(proposal))
 }
 
 pub(crate) fn vergleiche_gebundene_lesekurse_mit_schreibsicht(
     xml: &str,
     written_geometry: &str,
+    lower_loco: bool,
     evaluate: impl Fn(&RegisternotationsSichtmaterialisierungsauftrag, Option<(&str, i64)>) -> Option<BTreeMap<String, JointLowerCourseCost>>,
 ) -> Result<(), String> {
     let original = sitzung().lock().unwrap_or_else(|e| e.into_inner()).clone();
@@ -65,6 +93,14 @@ pub(crate) fn vergleiche_gebundene_lesekurse_mit_schreibsicht(
         proof.plan_fingerabdruck = plan_fingerabdruck(&proof.plaene);
         rows.push(format!("JointReadingOwner: CrossStaffOmittedCompleteSpans {}.", count - proof.plaene.len()));
     }
+    if lower_loco {
+        let count = proof.plaene.len();
+        proof.plaene.retain(|p| p.system.trim() != "2");
+        if proof.plaene.len() != count {
+            proof.plan_fingerabdruck = plan_fingerabdruck(&proof.plaene);
+            rows.push(format!("JointReadingOwner: C5 lower constant loco; omitted {} complete spans.", count-proof.plaene.len()));
+        }
+    }
     let parts = proof.plaene.iter().filter(|p| p.system.trim() == "2")
         .map(|p| p.teil.clone()).collect::<BTreeSet<_>>();
     for part in parts {
@@ -89,10 +125,9 @@ pub(crate) fn vergleiche_gebundene_lesekurse_mit_schreibsicht(
                         .filter(|(i, _)| !remove.contains(i)).map(|(_, p)| p).collect();
                     candidate.plan_fingerabdruck = plan_fingerabdruck(&candidate.plaene);
                     let Some(cost) = evaluate(&sichtauftrag_fuer_beweis(&candidate, materialisierungsauftrag_fuer_beweis(&candidate)?)?, Some((&part, current.total))).and_then(|costs| costs.get(&part).cloned()) else { continue; };
-                    if cost.objects != current.objects || cost.total >= current.total
-                        || cost.transitions + cost.octave_changes >= current.transitions + current.octave_changes { continue; }
+                    if !cost.improves(&current) { continue; }
                     if best.as_ref().is_none_or(|(_, previous, count)|
-                        (cost.total, remove.len()) < (previous.total, *count))
+                        cost.rank(remove.len()) < previous.rank(*count))
                     {
                         best = Some((candidate, cost, remove.len()));
                     }

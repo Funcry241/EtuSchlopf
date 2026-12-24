@@ -269,8 +269,13 @@ pub(crate) fn observe_actual_source_beam_binding(
                 .is_some_and(|evidence| evidence.original_xml.as_ref() == source_xml),
             "Canonical source document is not the original producer seam"
         );
+        let Some(capture) = capture else {
+            // An owner that changes nothing records no event. The bound document
+            // itself then proves the empty group population: it writes no beam.
+            anyhow::ensure!(writes_no_beam(source_xml)?, "Missing actual beam owner capture");
+            return Ok(Vec::new());
+        };
         let capture = capture
-            .ok_or_else(|| anyhow::anyhow!("Missing actual beam owner capture"))?
             .as_ref()
             .map_err(|e| anyhow::anyhow!("Actual beam owner capture: {e}"))?;
         let occurrences = capture.occurrences(source_xml)?;
@@ -330,7 +335,9 @@ pub(crate) fn observe_actual_source_beam_binding(
             })
             .collect()
     })();
-    let attachments = if result.is_ok() {
+    let attachments = if result.is_ok() && capture.is_none() {
+        Ok(Vec::new())
+    } else if result.is_ok() {
         bind_original_chord_beam_attachments(canonical, source_xml, capture)
             .map_err(|e| e.to_string())
     } else {
@@ -343,6 +350,10 @@ pub(crate) fn observe_actual_source_beam_binding(
         locators: canonical.source_locators.clone(),
         note_shapes: original_binding_note_shapes(canonical, source_xml),
     }
+}
+
+fn writes_no_beam(source_xml: &str) -> anyhow::Result<bool> {
+    Ok(!roxmltree::Document::parse(source_xml)?.descendants().any(|node| node.has_tag_name("beam")))
 }
 
 fn original_binding_note_shapes(
@@ -468,6 +479,26 @@ mod tests {
                 .bound
                 .is_err()
         );
+    }
+
+    #[test]
+    fn a_missing_capture_binds_only_a_document_that_writes_no_beam() {
+        let (beamed, _) = captured();
+        let mut plain = beamed.clone();
+        while let Some(start) = plain.find("<beam") {
+            let end = start + plain[start..].find("</beam>").unwrap() + "</beam>".len();
+            plain.replace_range(start..end, "");
+        }
+        for (xml, bound) in [(&beamed, false), (&plain, true)] {
+            let evidence = final_chord_declassified_evidence_from_xml(xml).unwrap();
+            let (canonical, _) = plan_canonical_final_chord_structure_once(xml, &evidence).unwrap();
+            let observation = observe_actual_source_beam_binding(&canonical, xml, None);
+            assert_eq!(observation.sharing_origin_matches(&canonical), bound);
+            assert_eq!(observation.bound.is_ok_and(|rows| rows.is_empty()), bound);
+            assert_eq!(observation.chord_attachments.is_ok_and(|rows| rows.is_empty()), bound);
+            let broken = Err("broken".to_owned());
+            assert!(observe_actual_source_beam_binding(&canonical, xml, Some(&broken)).bound.is_err());
+        }
     }
 
     #[test]

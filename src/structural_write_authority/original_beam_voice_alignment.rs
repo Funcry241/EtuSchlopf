@@ -107,6 +107,18 @@ impl CanonicalFinalChordStructuralPlan {
         common.is_some() && represented == *sources
     }
 
+    // The line comes only from the sealed pre-allocation capture.
+    pub(super) fn sealed_notation_line(&self, source: usize, attack: usize) -> Option<&str> {
+        let group = self.allocation_original_beam_groups().next()?;
+        if !std::sync::Arc::ptr_eq(&group.source_resources, &self.source_locators)
+            || self.original_beam_voice_groups.iter().any(|other|
+                !std::sync::Arc::ptr_eq(&group.notation_voices, &other.notation_voices)) {
+            return None;
+        }
+        group.notation_voices.get(&(source,attack)).map(String::as_str)
+            .filter(|voice| !voice.trim().is_empty())
+    }
+
     // MusicXML channel names are reusable across independent written frames.
     // A whole technical channel is not a musical line. Establish origin in
     // the sealed component's written footprint; every physical conservation
@@ -313,6 +325,44 @@ impl CanonicalFinalChordStructuralPlan {
 impl OriginalBeamVoiceGroup {
     pub(super) fn is_measure_local(&self) -> bool {
         self.positive_origins.iter().all(|origin| origin.measure == self.measure)
+    }
+
+    /// One held source can join several original beams. Require every
+    /// fragment on both sides, but look for a split *inside* an original
+    /// beam. A label change only between measures is not a split.
+    fn linked_voice_split(
+        &self,
+        source: &FinalPdfSourceOccurrenceContinuation,
+        current: &[FinalChordBindingMeasure],
+    ) -> Option<bool> {
+        if self.positive_origins.len() != self.primary_group_count {
+            return None;
+        }
+        let rows = exact_members(source, self)?;
+        let mut labels = BTreeMap::new();
+        let mut positions = BTreeSet::new();
+        for row in rows {
+            let note = pitched_note(current, row.measure, row.pitched_ordinal)?;
+            let label = note.voice.trim();
+            if label.is_empty() || note.staff.trim().parse::<u8>().ok() != Some(self.staff)
+                || !positions.insert((row.measure, row.pitched_ordinal))
+                || labels.insert(occurrence_key(row), label).is_some()
+            {
+                return None;
+            }
+        }
+        let mut split = false;
+        for origin in &self.positive_origins {
+            if origin.members.len() < 2 || origin.members.len() != origin.states.len() {
+                return None;
+            }
+            let mut first = None;
+            for member in &origin.members {
+                let label = labels.remove(member)?;
+                split |= *first.get_or_insert(label) != label;
+            }
+        }
+        labels.is_empty().then_some(split)
     }
 
     fn observed_fragments(
@@ -633,6 +683,7 @@ pub(super) struct AlignmentInput<'a> {
     pub(super) current: &'a [FinalChordBindingMeasure],
     pub(super) classification: &'a [FinalChordBindingMeasure],
     pub(super) visible_fragments: &'a BTreeMap<String, usize>,
+    pub(super) basis: BeamPartitionBasis,
 }
 
 pub(super) struct AlignmentOutput<'a> {
@@ -655,6 +706,7 @@ pub(super) fn append_proven_alignment(
         current,
         classification,
         visible_fragments,
+        basis,
     } = input;
     let AlignmentOutput {
         bridge_proofs,
@@ -727,9 +779,32 @@ pub(super) fn append_proven_alignment(
                 eprintln!("OriginalBeamAlignmentDecision: group={}; measure={}; staff={}; primary_groups={}; visible_fragments={:?}; reason={reason}; phase=prepared_not_committed; authority=none", group.id, group.measure, group.staff, group.primary_group_count, observed_fragments);
             }
         };
+        // A single authenticated primary beam in one original notation
+        // voice can span several serialized labels. The score resolves
+        // that split for this exact component only. No invented PDF counts
+        // and no propagation to another beam that merely shares a label.
+        let original_split = if basis == BeamPartitionBasis::OriginalVoices {
+            let evidence = if measure_local {
+                group_labels.get(&group.id).map(|labels| labels.len() > 1)
+            } else {
+                group.linked_voice_split(source, current)
+            };
+            let Some(split) = evidence else {
+                observe("source_closure");
+                continue;
+            };
+            if !split && !bridge_split {
+                observe("original_components_preserved");
+                continue;
+            }
+            split
+        } else {
+            false
+        };
         let import_component = measure_local && group_labels.get(&group.id)
             .is_some_and(|labels| labels.len() > 1 && !labels.is_disjoint(&component_labels));
-        if observed_fragments.is_none() && !import_component && !bridge_split { observe("geometry_unknown"); continue; }
+        if observed_fragments.is_none() && !import_component && !bridge_split && !original_split { observe("geometry_unknown"); continue; }
+        if original_split { observe("original_notation_voice_split"); }
         if observed_fragments.is_some_and(|count| count <= group.primary_group_count) && !import_component && !bridge_split { observe("original_components_preserved"); continue; }
         if import_component { observe("original_import_resource_component"); }
         if group.members.iter().any(|member| claimed.contains(member)) { observe("existing_partition_claim"); continue; }
@@ -933,11 +1008,24 @@ pub(super) fn append_proven_alignment(
                 break;
             }
             if trial_import_admissible {
-                let improves = admitted_target.as_ref().is_none_or(|(_,_,_,prior): &(usize,usize,String,Vec<PrimaryBeamVoicePartitionBoundEdit>)|group_edits.len()<prior.len());
+                // Keep a tie entering from a previous measure on its
+                // established lane when an admissible target permits it.
+                // Relabelling the earlier anchor can orphan its local rest.
+                let cost = |changes: &[PrimaryBeamVoicePartitionBoundEdit]| {
+                    let crossings = changes.iter().filter(|edit| {
+                        edit.measure < group.measure && resources.iter().any(|(note, row)|
+                            note.tie_start && row.measure == edit.measure
+                                && row.pitched_ordinal == edit.pitched_ordinal)
+                    }).count();
+                    (crossings, changes.len())
+                };
+                let improves = admitted_target.as_ref().is_none_or(
+                    |(_,_,_,prior): &(usize,usize,String,Vec<PrimaryBeamVoicePartitionBoundEdit>)|
+                        cost(&group_edits) < cost(prior));
                 if improves { admitted_target = Some((target_index,target_channel,target_label.to_owned(),group_edits)); }
                 // All options retain exactly the original musical membership.
                 // With an authentic allocator choose the admissible technical
-                // relation that changes the fewest complete resource scalars.
+                // relation preserving incoming ties, then the fewest edits.
                 // Ties keep the existing primary preference; no musical score
                 // or opaque ID determines a grouping decision.
                 if !voices.has_canonical_role_allocation() {break;}
@@ -2200,9 +2288,9 @@ mod tests {
             .iter()
             .map(|group| (group.id.clone(), fragments))
             .collect();
-        bind_primary_beam_voice_partition_plan(
+        bind_measured_partition_for_test(
             source.xml(),
-            PrimaryBeamVoicePartitionBindingContext {
+            BeamPartitionInputs {
                 source_continuation: source,
                 voice_plan: voices,
                 candidates: &[],
@@ -2222,7 +2310,10 @@ mod tests {
         voices
             .source_to_role
             .insert(first, SerializedVoicePresentationRole::UpperSecondary);
-        let prepared = plan(&voices, &source, 4);
+        let measured = plan(&voices, &source, 4);
+        let prepared = score_plan(&voices, &source);
+        assert_eq!(measured.edits(), prepared.edits());
+        assert_eq!(measured.selected_members, prepared.selected_members);
         assert_eq!(prepared.scope_candidates(), 1);
         let target = group
             .members
@@ -2434,6 +2525,52 @@ mod tests {
         );
     }
 
+    fn score_plan(
+        voices: &FrozenSerializedVoicePlan,
+        source: &FinalPdfSourceOccurrenceContinuation,
+    ) -> PrimaryBeamVoicePartitionBoundPlan {
+        bind_primary_beam_voice_partition_plan(PrimaryBeamVoicePartitionBindingContext {
+            source_continuation: source,
+            voice_plan: voices,
+        }).unwrap()
+    }
+
+    #[test]
+    fn local_partition_requires_exact_original_beam_members_and_preserves_roles() {
+        let (_, voices, mut source) = fixture();
+        let prepared = score_plan(&voices, &source);
+        assert_eq!(prepared.scope_candidates(), 1);
+        assert_eq!(prepared.edits().len(), 2);
+        assert_eq!(prepared.repaired_voice_plan().source_to_role, voices.source_to_role);
+        assert_eq!(plan(&voices, &source, 1).scope_candidates(), 0);
+        source.receipt.original_beam_voice_groups.clear();
+        let absent = score_plan(&voices, &source);
+        assert_eq!(absent.scope_candidates(), 0);
+        assert!(absent.edits().is_empty());
+    }
+
+    #[test]
+    fn score_partition_matches_the_split_beam_and_rejects_ambiguous_occurrences() {
+        let (_, voices, mut source) = fixture();
+        let measured = plan(&voices, &source, 4);
+        let prepared = score_plan(&voices, &source);
+        assert!(!prepared.edits().is_empty());
+        assert_eq!(prepared.edits(), measured.edits());
+        assert_eq!(prepared.repaired_voice_plan().source_to_channel,
+                   measured.repaired_voice_plan().source_to_channel);
+        assert_eq!(prepared.repaired_voice_plan().source_to_label,
+                   measured.repaired_voice_plan().source_to_label);
+        source.receipt.occurrences.push(source.receipt.occurrences[0]);
+        let duplicate = score_plan(&voices, &source);
+        assert!(duplicate.edits().is_empty());
+        assert_eq!(duplicate.scope_candidates(), 0);
+        source.receipt.occurrences.pop();
+        source.receipt.original_beam_voice_groups[0].fragments[0] += 1;
+        let foreign = score_plan(&voices, &source);
+        assert!(foreign.edits().is_empty());
+        assert_eq!(foreign.scope_candidates(), 0);
+    }
+
     #[test]
     fn absent_origin_or_preserved_renderer_geometry_never_creates_scope() {
         let (_, voices, mut source) = fixture();
@@ -2496,11 +2633,16 @@ mod tests {
         let (_, voices, mut source) = fixture();
         let prepared = plan(&voices, &source, 4);
         assert!(!prepared.original_group_alignment.is_empty());
+        let internal = score_plan(&voices, &source);
+        assert_eq!(prepared.edits(), internal.edits());
         source.xml = source.xml.replacen(
             "<beam number=\"1\">begin</beam>",
             "<beam number=\"1\">end</beam>",
             1,
         );
+        assert!(rebind_primary_beam_voice_partition_plan_to_current_xml(
+            source.xml(), &source, &internal,
+        ).is_err());
         assert!(
             rebind_primary_beam_voice_partition_plan_to_current_xml(
                 source.xml(),
@@ -2588,7 +2730,9 @@ mod tests {
         assert_eq!(group.primary_group_count, 2);
         assert_eq!(group.members.len(), 8);
         assert_eq!(group.members.iter().collect::<BTreeSet<_>>().len(), 7);
-        let prepared = plan(&voices, &source, 8);
+        let measured = plan(&voices, &source, 8);
+        let prepared = score_plan(&voices, &source);
+        assert_eq!(prepared.edits(), measured.edits());
         assert_eq!(prepared.scope_candidates(), 1);
         assert_eq!(prepared.edits().len(), 4);
         let rebound = rebind_primary_beam_voice_partition_plan_to_current_xml(
@@ -2670,8 +2814,8 @@ mod tests {
                     (cohort.metric_line_id().to_owned(), channels.len())
                 }).collect();
                 assert!(geometry.values().filter(|&&fragments| fragments > 1).count() >= copies);
-                let bind = |geometry: &BTreeMap<String, usize>| bind_primary_beam_voice_partition_plan(
-                    source.xml(), PrimaryBeamVoicePartitionBindingContext {
+                let bind = |geometry: &BTreeMap<String, usize>| bind_measured_partition_for_test(
+                    source.xml(), BeamPartitionInputs {
                         source_continuation: &source,
                         voice_plan: &voices,
                         candidates: &[],
@@ -2685,8 +2829,31 @@ mod tests {
                     incomplete.remove(id);
                     assert_eq!(bind(&incomplete).scope_candidates(), copies - 1);
                 }
-                let prepared = bind(&geometry);
+                let measured = bind(&geometry);
+                assert_eq!(measured.scope_candidates(), copies);
+                let prepared = score_plan(&voices, &source);
                 assert_eq!(prepared.scope_candidates(), copies);
+                assert_eq!(prepared.edits(), measured.edits());
+                assert_eq!(prepared.selected_members, measured.selected_members);
+                let group = &source.receipt.original_beam_voice_groups[0];
+                assert_eq!(group.linked_voice_split(&source, &measures), Some(true));
+                let mut uniform = final_chord_parse_binding_measures(source.xml()).unwrap();
+                for measure in &mut uniform {
+                    for note in &mut measure.notes {
+                        note.voice = measure.measure.to_string();
+                    }
+                }
+                assert_eq!(group.linked_voice_split(&source, &uniform), Some(false));
+                for origin in &group.positive_origins {
+                    let mut incomplete = source.clone();
+                    let lost = *origin.members.first().unwrap();
+                    incomplete.receipt.occurrences.retain(|row| occurrence_key(row) != lost);
+                    let rest = score_plan(&voices, &incomplete);
+                    assert_eq!(rest.scope_candidates(), copies - 1);
+                    assert!(rest.edits().iter().all(|edit| {
+                        group.positive_origins.iter().all(|part| part.measure != edit.measure)
+                    }));
+                }
                 let footprint = prepared.edits.iter().filter(|edit| edit.measure <= left_label + 1)
                     .map(|edit| (edit.measure - left_label, edit.pitched_ordinal)).collect::<Vec<_>>();
                 if let Some(original) = &original_footprint {
@@ -3030,6 +3197,7 @@ mod tests {
     fn independent_original_component_duplication_preserves_existing_local_decision() {
         let (_, voices, source) = fixture();
         let baseline = plan(&voices, &source, 4);
+        let internal_baseline = score_plan(&voices, &source);
         let measure = source.receipt.original_beam_voice_groups[0].measure;
         let mut input = crate::pipeline::actual_beam_owner_capture_tests::input()
             .replace("probe", &37usize.to_string());
@@ -3042,6 +3210,7 @@ mod tests {
         input.insert_str(end, &duplicate);
         let (_, voices, source) = fixture_from_input(&input);
         let duplicated = plan(&voices, &source, 4);
+        let internal_duplicated = score_plan(&voices, &source);
         let first = |plan: &PrimaryBeamVoicePartitionBoundPlan| {
             plan.edits()
                 .iter()
@@ -3057,13 +3226,14 @@ mod tests {
         };
         assert_eq!(first(&baseline), first(&duplicated));
         assert_eq!(duplicated.scope_candidates(), 2);
+        assert_eq!(internal_baseline.scope_candidates(), 1);
+        assert_eq!(internal_duplicated.scope_candidates(), 2);
+        assert_eq!(first(&internal_baseline), first(&internal_duplicated));
+        assert_eq!(duplicated.edits(), internal_duplicated.edits());
     }
 
     #[test]
-    #[ignore = "manual renderer test; set ETUSCHLOPF_BEAM_RENDER_WRAPPER (verified with MuseScore 4.7.5)"]
-    fn actual_musescore_roundtrip_confirms_the_later_primary_target_becomes_visible() {
-        let wrapper =
-            std::env::var("ETUSCHLOPF_BEAM_RENDER_WRAPPER").expect("explicit renderer wrapper");
+    fn later_primary_alignment_preserves_the_second_staff_and_replays_its_receipt() {
         let first_measure = 1usize;
         let input = crate::pipeline::actual_beam_owner_capture_tests::input()
             .replace("probe", &first_measure.to_string())
@@ -3076,29 +3246,9 @@ mod tests {
             source.receipt.original_beam_voice_groups[0].members[0].0,
             SerializedVoicePresentationRole::UpperSecondary,
         );
-        let directory =
-            std::env::temp_dir().join(format!("etuschlopf-original-beam-{}", std::process::id()));
-        std::fs::create_dir_all(&directory).unwrap();
-        let before_xml = directory.join("before.render.musicxml");
-        let before_pdf = directory.join("before.pdf");
-        std::fs::write(&before_xml, source.xml()).unwrap();
-        assert!(
-            std::process::Command::new("python3")
-                .arg(&wrapper)
-                .arg("-o")
-                .arg(&before_pdf)
-                .arg(&before_xml)
-                .status()
-                .unwrap()
-                .success()
-        );
-        let cohort = renderer_cohorts(&source).pop().unwrap();
-        let geometry = crate::audit_only::renderer_system_break_readback::primary_beam_geometry_readback_xml_pdf(source.xml(), &before_pdf).unwrap();
-        let before = geometry
-            .cohort_geometry(cohort.measure(), cohort.staff(), cohort.pitched_ordinals())
-            .expect("exact renderer geometry");
-        assert!(before.visible_fragments > 1);
-        let prepared = plan(&voices, &source, before.visible_fragments);
+        let prepared = score_plan(&voices, &source);
+        assert_eq!(prepared.scope_candidates(), 1);
+        assert!(!prepared.edits().is_empty());
         let edits = prepared
             .edits()
             .iter()
@@ -3110,26 +3260,17 @@ mod tests {
                 edits,
             );
         let after = after.unwrap();
-        assert!(receipt.is_some());
-        let after_xml = directory.join("after.render.musicxml");
-        let after_pdf = directory.join("after.pdf");
-        std::fs::write(&after_xml, &after).unwrap();
-        assert!(
-            std::process::Command::new("python3")
-                .arg(&wrapper)
-                .arg("-o")
-                .arg(&after_pdf)
-                .arg(&after_xml)
-                .status()
-                .unwrap()
-                .success()
+        assert_ne!(source.xml(), after);
+        let lower = |xml: &str| xml.split_once("<backup>").map(|(_, tail)| tail.to_owned());
+        let original = lower(source.xml()).expect("fixture needs a second staff");
+        assert!(original.contains("<staff>2</staff>"));
+        assert_eq!(lower(&after).as_deref(), Some(original.as_str()));
+        assert_eq!(
+            receipt.unwrap().realize_post_document(source.xml()).as_deref(),
+            Some(after.as_str())
         );
-        let geometry = crate::audit_only::renderer_system_break_readback::primary_beam_geometry_readback_xml_pdf(&after, &after_pdf).unwrap();
-        let after = geometry
-            .cohort_geometry(cohort.measure(), cohort.staff(), cohort.pitched_ordinals())
-            .expect("exact corrected renderer geometry");
-        assert_eq!(after.visible_fragments, 1);
     }
+
     #[test]
     fn attached_chord_resources_follow_the_real_original_owner_through_writer_and_transport() {
         let mut before = crate::pipeline::actual_beam_owner_capture_tests::input().replace("probe", "29");
@@ -3174,7 +3315,7 @@ mod tests {
         let classification=source.xml().replacen("<step>C</step>","<step>G</step>",1);
         assert_ne!(classification,source.xml());
         let geometry=source.receipt.original_beam_voice_groups.iter().map(|group|(group.id.clone(),4usize)).collect();
-        let bound=bind_primary_beam_voice_partition_plan(source.xml(),PrimaryBeamVoicePartitionBindingContext {
+        let bound=bind_measured_partition_for_test(source.xml(),BeamPartitionInputs {
             source_continuation:&source,voice_plan:&voices,candidates:&[],classification_xml:&classification,
             renderer_visible_fragments_by_metric_line_id:&geometry,materialization_safety_proven_metric_line_ids:&BTreeSet::new(),
         }).unwrap();
@@ -3192,7 +3333,7 @@ mod tests {
             let (canonical,voices,source)=fixture_from_input(&input);
             let geometry=source.receipt.original_beam_voice_groups.iter().map(|group|
                 (group.id.clone(),if group.measure==first_number {4} else {1})).collect();
-            let prepared=bind_primary_beam_voice_partition_plan(source.xml(),PrimaryBeamVoicePartitionBindingContext {
+            let prepared=bind_measured_partition_for_test(source.xml(),BeamPartitionInputs {
                 source_continuation:&source,voice_plan:&voices,candidates:&[],classification_xml:source.xml(),
                 renderer_visible_fragments_by_metric_line_id:&geometry,materialization_safety_proven_metric_line_ids:&BTreeSet::new(),
             }).unwrap();
@@ -3232,7 +3373,7 @@ impl CanonicalFinalChordStructuralPlan {
         prepared: &PrimaryBeamVoicePartitionBoundPlan, carried: &FinalPdfSourceOccurrenceContinuation,
     ) {
         let bind = |candidate: &FinalPdfSourceOccurrenceContinuation, labels: &FrozenSerializedVoicePlan| {
-            bind_primary_beam_voice_partition_plan(candidate.xml(), PrimaryBeamVoicePartitionBindingContext {
+            bind_measured_partition_for_test(candidate.xml(), BeamPartitionInputs {
                 source_continuation: candidate, voice_plan: labels, candidates: &[], classification_xml: candidate.xml(),
                 renderer_visible_fragments_by_metric_line_id: &BTreeMap::new(),
                 materialization_safety_proven_metric_line_ids: &BTreeSet::new(),

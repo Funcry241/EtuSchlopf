@@ -692,9 +692,9 @@ fn run_arrangement_solver_stage(
     // staff and voice. Arrangement search may only infer those assignments
     // for sources that leave them open.
     let selected_seed = &search_state.best.midi_seed_stats;
-    if selected_seed.rhythmic_courses.has_bound_source_voices() {
+    if selected_seed.rhythmic_courses.has_fixed_voices() {
         console_progress(
-            "ArrangementSolver: Deklarierte MIDI-Stimmen werden aus der Quellfassung übernommen.",
+            "ArrangementSolver: Gebundene Stimmen werden aus der ersten Notenplanung übernommen.",
         );
         return finish_arrangement_solver_stage(search_state, &inputs.source.input_label);
     }

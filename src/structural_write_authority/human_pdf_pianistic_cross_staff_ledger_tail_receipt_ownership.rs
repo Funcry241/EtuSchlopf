@@ -2,6 +2,9 @@
 // Included in the pipeline lexical namespace to retain private selection facts.
 // The complete preparation and mutation implementations live here; no forwarding facade.
 
+#[path="rest_slot.rs"]
+mod rest_slot;
+
 type PreparedMissingRestInsertion = (
     String,
     Vec<RenderXmlPianisticMissingRestInsertAction>,
@@ -115,7 +118,10 @@ fn apply_pianistic_missing_rest_insert_in_view(
         anyhow::ensure!(projection.actual == xml, "Foreign forward selection projection");
     }
     let selection_xml = projection.map_or(xml, |view| view.selection_xml.as_str());
-    let (candidates, missing_seen) = build_missing_rest_insert_candidates(selection_xml, blocked_examples);
+    let (mut candidates, missing_seen) = build_missing_rest_insert_candidates(selection_xml, blocked_examples);
+    rest_slot::bind(selection_xml, &mut candidates, |start,end| {
+        projection.is_some_and(|view| view.virtual_forwards.iter().any(|(r,_)| *r==(start..end)))
+    });
     let actual_range = |candidate: &RenderXmlMissingRestInsertCandidate| {
         let range = candidate.forward_start..candidate.forward_end;
         match projection {

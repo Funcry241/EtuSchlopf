@@ -861,16 +861,20 @@ bind_mint_owner!(ExactMintOwner, crate::structural_write_authority::RenderRow33E
 bind_mint_owner!(ExactMintOwner, crate::structural_write_authority::RenderRow34ExactMint, TransformationDescriptor, RENDER_ROW_34_EXACT);
 bind_mint_owner!(ExactMintOwner, crate::structural_write_authority::RenderRow35ExactMint, TransformationDescriptor, RENDER_ROW_35_EXACT);
 bind_mint_owner!(ExactMintOwner, crate::structural_write_authority::RenderRow36ExactMint, TransformationDescriptor, RENDER_ROW_36_EXACT);
+#[cfg(test)]
 bind_mint_owner!(ExactMintOwner, crate::structural_write_authority::RenderRow37ExactMint, TransformationDescriptor, RENDER_ROW_37_EXACT);
 bind_mint_owner!(ExactMintOwner, crate::structural_write_authority::RenderRow38ExactMint, TransformationDescriptor, RENDER_ROW_38_EXACT);
+#[cfg(test)]
 bind_mint_owner!(ExactMintOwner, crate::structural_write_authority::VisibleLane41RenderExactMint, TransformationDescriptor, RENDER_ROW_41_EXACT);
 bind_mint_owner!(ExactMintOwner, crate::structural_write_authority::VisibleLane42RenderExactMint, TransformationDescriptor, RENDER_ROW_42_EXACT);
 bind_mint_owner!(ExactMintOwner, crate::structural_write_authority::VisibleLane43RenderExactMint, TransformationDescriptor, RENDER_ROW_43_EXACT);
+#[cfg(test)]
 bind_mint_owner!(ExactMintOwner, crate::structural_write_authority::VisibleLane44RenderExactMint, TransformationDescriptor, RENDER_ROW_44_EXACT);
 bind_mint_owner!(ExactMintOwner, crate::structural_write_authority::VisibleLane45RenderExactMint, TransformationDescriptor, RENDER_ROW_45_EXACT);
 bind_mint_owner!(ExactMintOwner, crate::structural_write_authority::VisibleLane46RenderExactMint, TransformationDescriptor, RENDER_ROW_46_EXACT);
 bind_mint_owner!(ExactMintOwner, crate::structural_write_authority::VisibleLane47RenderExactMint, TransformationDescriptor, RENDER_ROW_47_EXACT);
 bind_mint_owner!(ExactMintOwner, crate::structural_write_authority::VisibleLane48RenderExactMint, TransformationDescriptor, RENDER_ROW_48_EXACT);
+#[cfg(test)]
 bind_mint_owner!(ExactMintOwner, crate::structural_write_authority::RenderRow51ExactMint, TransformationDescriptor, RENDER_ROW_51_EXACT);
 bind_mint_owner!(BlockMintOwner, crate::pipeline::RenderRow54BlockMint, TransformationDescriptor, RENDER_ROW_54_BLOCK);
 bind_mint_owner!(BlockMintOwner, crate::pipeline::RenderRow55BlockMint, TransformationDescriptor, RENDER_ROW_55_BLOCK);
@@ -1199,10 +1203,11 @@ pub(crate) struct FinalChordCourseCapture {
 /// Move-only.
 #[derive(Debug)]
 pub(crate) struct ExactTransformationReceipt {
+    exchange_input: Option<Box<str>>,
     ssc_origin: Box<crate::ssc_evidence_proof::SscOriginState>,
     identity: MintedIdentity,
     descriptor: &'static TransformationDescriptor,
-    edits: Vec<ExactEdit>,
+    edits: Box<[ExactEdit]>,
     pre_fingerprint: u64,
     post_fingerprint: u64,
     physical_births: Option<crate::arrangement::physical_births::PhysicalRhythmicBirths>,
@@ -1263,12 +1268,14 @@ impl ExactTransformationReceipt {
             ssc_origin: Box::new(crate::ssc_evidence_proof::SscOriginState::capture(&SSC_ORIGIN_ACCESS, pre_xml, post_xml, ssc_exact_scope(O::DESCRIPTOR))),
             identity: MintedIdentity::mint_fresh(),
             descriptor: O::DESCRIPTOR,
-            edits,
+            edits: edits.into_boxed_slice(),
             pre_fingerprint: fingerprint(pre_xml),
             post_fingerprint: fingerprint(post_xml),
             physical_births: None,
             staff_transition: None,
             final_chord_capture: None,
+            exchange_input: (O::DESCRIPTOR == &RENDER_ROW_31_EXACT || O::DESCRIPTOR == &MISSING_REST_RENDER_EXACT)
+                .then(|| pre_xml.into()),
         })
     }
 
@@ -2125,6 +2132,42 @@ enum TransformationReceipt {
     Additive(AdditiveTransformationReceipt),
 }
 
+// Record only data from the consumed receipt. The Render reader drains this
+// short-lived queue at the actual owner checkpoints. The receipt core has
+// no dependency on the print planner or any of its decisions.
+struct CommittedPrintExchange {
+    id: u64,
+    pre: Box<str>,
+    post: String,
+    edits: Box<[ExactEdit]>,
+    retire: bool,
+}
+type PrintExchanges = Vec<anyhow::Result<CommittedPrintExchange>>;
+thread_local! {
+    static PRINT_EXCHANGES: std::cell::RefCell<Option<PrintExchanges>> =
+        const { std::cell::RefCell::new(None) };
+}
+impl ExactTransformationReceipt {
+    fn observe_rest_exchange(&self) {
+        let Some(pre)=&self.exchange_input else {return};
+        PRINT_EXCHANGES.with(|slot| {
+            let mut queue=slot.borrow_mut();
+            let Some(queue)=queue.as_mut() else { return };
+            let observed=(|| -> anyhow::Result<_> {
+                let retire=self.minted_by::<crate::structural_write_authority::RenderRow31ExactMint>();
+                anyhow::ensure!(retire || self.minted_by::<crate::structural_write_authority::MissingRestRenderExactMint>(),
+                    "wrong rest writer");
+                let replay=self.operation_readback(pre)?;
+                Ok(CommittedPrintExchange {
+                    id:self.identity.opaque_value(),pre:pre.clone(),post:replay.post_document,
+                    edits:self.edits.clone(),retire,
+                })
+            })();
+            queue.push(observed);
+        });
+    }
+}
+
 impl TransformationReceipt {
     fn pre_fingerprint(&self) -> u64 {
         match self {
@@ -2190,6 +2233,11 @@ impl TransformationReceipt {
             pre_fingerprint,
             post_fingerprint,
         };
+        if domain == crate::ssc_evidence_proof::SscAdoptionDomain::Render
+            && let Self::Exact(receipt) = &self
+        {
+            receipt.observe_rest_exchange();
+        }
         // This is the original receipt-consuming commit after the unchanged
         // SSC verdict. Carry its sealed E007 observation as data, not a domain
         // callback or a reconstructed origin, and never alter the adoption.
@@ -3041,6 +3089,7 @@ pub(crate) fn ssc_block_bound_span(receipt: &BlockTransformationReceipt) -> Opti
 pub(crate) fn ssc_exact_edit_spans(receipt: &ExactTransformationReceipt) -> Vec<(usize, usize, &str)> { receipt.edits.iter().map(|edit| (edit.start, edit.end, edit.replacement.as_str())).collect() }
 
 mod render_lineage;
+pub(crate) mod print_cursor;
 
 mod original_respelling_chains;
 pub(crate) use original_respelling_chains::OriginalFunctionalRespellingChains;

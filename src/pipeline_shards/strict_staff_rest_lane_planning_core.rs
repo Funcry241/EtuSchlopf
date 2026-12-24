@@ -30,6 +30,7 @@ fn collect_strict_staff_rest_lane_measure_observations(
     observations
 }
 
+#[cfg(test)]
 fn format_interval_parts(parts: &[(i32, i32)]) -> String {
     if parts.is_empty() {
         return "-".to_string();
@@ -41,6 +42,7 @@ fn format_interval_parts(parts: &[(i32, i32)]) -> String {
         .join(";")
 }
 
+#[cfg(test)]
 fn push_render_xml_timeline_piece(out: &mut String, piece: &str) {
     if !out.is_empty() {
         out.push('\n');

@@ -365,14 +365,15 @@ fn apply_retention_first_p2_assertive_return_write_explicit_gate(
         });
     }
 
+    let locate = if retained_spans.is_empty() && generated_spans.is_empty() {
+        None
+    } else {
+        crate::structural_write_authority::locate_final_chord_render_occurrence_by_exact_range(&patched).ok()
+    };
     let mut retained_occurrences = Vec::<RetentionFirstP2RetainedOccurrenceAuditRow>::new();
     for span in &retained_spans {
-        if let Ok((measure, pitched_ordinal, sequence_fingerprint_fnv64)) =
-            crate::structural_write_authority::locate_final_chord_render_occurrence_by_exact_range(
-                &patched,
-                span.persisted_note_start,
-                span.persisted_note_end,
-            )
+        if let Some((measure, pitched_ordinal, sequence_fingerprint_fnv64)) =
+            locate.as_ref().and_then(|locate| locate(span.persisted_note_start, span.persisted_note_end).ok())
         {
             retained_occurrences.push(RetentionFirstP2RetainedOccurrenceAuditRow {
                 input_scope: span.input_scope,
@@ -388,12 +389,8 @@ fn apply_retention_first_p2_assertive_return_write_explicit_gate(
     }
     let mut generated_occurrences = Vec::<RetentionFirstP2GeneratedOccurrenceAuditRow>::new();
     for span in &generated_spans {
-        if let Ok((measure, pitched_ordinal, sequence_fingerprint_fnv64)) =
-            crate::structural_write_authority::locate_final_chord_render_occurrence_by_exact_range(
-                &patched,
-                span.generated_note_start,
-                span.generated_note_end,
-            )
+        if let Some((measure, pitched_ordinal, sequence_fingerprint_fnv64)) =
+            locate.as_ref().and_then(|locate| locate(span.generated_note_start, span.generated_note_end).ok())
         {
             generated_occurrences.push(RetentionFirstP2GeneratedOccurrenceAuditRow {
                 source_note_start: span.source_note_start,

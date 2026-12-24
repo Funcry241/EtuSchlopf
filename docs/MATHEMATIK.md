@@ -5,11 +5,10 @@ Dauer aus Einsätzen, Artikulation und gleichzeitig laufenden Stimmen ab.
 Daraus entstehen Stimmen, Tonschreibung, Schlüssel und Pausen, und am Ende
 berechnet ein eigener Notensatz den Platz jedes Zeichens auf der Seite.
 
-**◆ Umgesetzt, Quellcode noch nicht in diesem Repository.** So gekennzeichnete
-Abschnitte beschreiben das aktuelle Programm. Die Quellcode-Verweise der
-übrigen Abschnitte führen zum hier veröffentlichten Quellstand. Auch die Galerie
-und die Windows-Vorschau gehören zu diesem veröffentlichten Stand und verwenden
-für den Druck MuseScore.
+<a name="klickzeit"></a>
+**Wie bleibt ein langer Ton beim Spielen zum Klick erhalten?** Verschiebt man eine ganze Einspielung um denselben kleinen Betrag, ändern sich die Haltedauern nicht. Nach einer eindeutigen Zuordnung der Einsätze prüft EtuSchlopf deshalb alle Dauern gemeinsam. Treffen sie das Sechzehntelraster bis auf einen MIDI-Tick und besteht die Zufallsprüfung, kann auch ein Ton von viereinhalb Vierteln als solcher stehen bleiben. Der nächste Anschlag derselben Taste begrenzt ihn weiterhin.
+
+Aus 4,05 gespielten Vierteln allein lässt sich dagegen nicht schließen, ob jemand 4½ Viertel um 10 Prozent oder fünf Viertel um 19 Prozent verkürzt hat. Fehlt der gemeinsame Nachweis, bleibt die bisherige Dauerschätzung erhalten. [Rechenweg](MATHEMATIK-TECHNIK.md#klickraster) · [Prüffälle](MATHEMATIK-VOLLKORPUS.md#klickprobe)
 
 <details>
 <summary>Inhaltsverzeichnis mit allen Kapiteln</summary>
@@ -26,7 +25,7 @@ für den Druck MuseScore.
     - [3.2a Ende am Folgeeinsatz derselben Linie](#kapitel-3-2a)
   - [3.3 Ein Quellton über mehrere geschriebene Fragmente](#kapitel-3-3)
   - [3.4 Eröffnungstempo aus der MIDI-Spielzeit](#kapitel-3-4)
-  - [3.5 Einzelnote oder Haltebogen ◆](#kapitel-3-5)
+  - [3.5 Einzelnote oder Haltebogen](#kapitel-3-5)
 - [4 Vom Quellereignis zum Notenbild](#kapitel-4)
 - [5 Lokale Entscheidungen zu Pausen und Stimmen](#kapitel-5)
 - [6 Zentrale Formeln und ihre Beweisgrenzen](#kapitel-6)
@@ -54,11 +53,11 @@ für den Druck MuseScore.
   - [6.19 Dauer, Halsgruppe, Linie, Rolle und Spur](#kapitel-6-19)
   - [6.20 Erhalt sichtbarer Pausen einer gebundenen Nebenlinie](#kapitel-6-20)
   - [6.21 Pausenlage auf der eigenen Notenzeile](#kapitel-6-21)
-  - [6.22 Waagerechte Abstände ◆](#kapitel-6-22)
-  - [6.23 Gleichzeitige Akkorde nebeneinander ◆](#kapitel-6-23)
-  - [6.24 Halslänge und Balkenachse ◆](#kapitel-6-24)
-  - [6.25 Sichere Hüllen für gezeichnete Kurven ◆](#kapitel-6-25)
-  - [6.26 Vom Rechenwert zur PDF-Datei ◆](#kapitel-6-26)
+  - [6.22 Waagerechte Abstände](#kapitel-6-22)
+  - [6.23 Gleichzeitige Akkorde nebeneinander](#kapitel-6-23)
+  - [6.24 Halslänge und Balkenachse](#kapitel-6-24)
+  - [6.25 Sichere Hüllen für gezeichnete Kurven](#kapitel-6-25)
+  - [6.26 Vom Rechenwert zur PDF-Datei](#kapitel-6-26)
 - [7 Quellzeit, Pausen und Balken](#kapitel-7)
 - [8 Stimmfortsetzungen prüfen](#kapitel-8)
 - [9 Korpusprüfung und Grenzen](#kapitel-9)
@@ -176,7 +175,7 @@ x^\star\in\underset{x\in\mathcal F}{\mathrm{argmin}_{\mathrm{lex}}}
 
 $\mathcal F$ enthält nur Pläne, die alle geforderten Abstände einhalten. Lesbarkeit ist damit Voraussetzung und wird nicht gegen Papier aufgerechnet. $D$ misst, wie stark Systeme gedehnt oder gestaucht werden, $U$ die Unausgewogenheit der Seitenfüllung. Knuth und Plass bewerten Umbruchpläne für ganze Textabsätze. Renz untersucht im Notensatz, wie die Wahl der Systemumbrüche zugleich die Seitenfüllung beeinflusst.<a name="beleg-2-2-umbruch"></a><sup><a href="#quelle-knuth">[23]</a> <a href="#quelle-renz">[25]</a></sup>
 
-**◆ Stand der Umsetzung.** Der eigene Notensatz berechnet die ersten beiden Stufen exakt über alle zulässigen System- und Seitenumbrüche seines Modells. [Rechenweg und Kosten](#kapitel-6-13) Die dritte Stufe $U$ ist ein Entwurf. [Offene Frage zur Seitenfüllung](#kapitel-10-3)
+**Stand der Umsetzung.** Der eigene Notensatz berechnet die ersten beiden Stufen exakt über alle zulässigen System- und Seitenumbrüche seines Modells. [Rechenweg und Kosten](#kapitel-6-13) Die dritte Stufe $U$ ist ein Entwurf. [Offene Frage zur Seitenfüllung](#kapitel-10-3)
 
 [Fehlerklasse zur unnötig beibehaltenen Seite](selector_derivation_contract_redundant_page_retention.md) · [Seiten- und Systemplan im veröffentlichten Quellstand](../src/pipeline_shards/horizontal_layout_global_page_system.rs) · [Schuberts Seite in der Galerie](MATHEMATIK-VOLLKORPUS.md#notenbeispiele)
 
@@ -341,7 +340,7 @@ er auf. Der Audit liest die ausgegebene Partitur.
 
 <a name="kapitel-3-5"></a>
 
-### 3.5 Einzelnote oder Haltebogen ◆
+### 3.5 Einzelnote oder Haltebogen
 
 Eine Dauer lässt sich oft mit einer einzigen Note oder mit zwei gebundenen Noten schreiben. EtuSchlopf entscheidet das aus dem Takt. Jede Position $x$ im Takt erhält eine Stufe $\ell(x)$.
 
@@ -377,18 +376,18 @@ Tonhöhe und Nachbarstimme gehen in diese Entscheidung nicht ein. Gleiche Lage u
 | Aufgabe | Was EtuSchlopf berechnet | Details |
 | --- | --- | --- |
 | Einspielung prüfen | MIDI liefert die Tonereignisse. Getrennte WAV-Prüfungen messen Puls<a name="beleg-4-verfahren-22"></a><sup><a href="#quelle-dixon">[28]</a></sup> und Frequenzenergie<a name="beleg-4-verfahren-24"></a><sup><a href="#quelle-goertzel">[30]</a></sup>. Basic Pitch dient als Vergleichssensor.<a name="beleg-4-verfahren-25"></a><sup><a href="#quelle-basic">[32]</a></sup> | [Audioanalyse](#kapitel-6-12) |
-| Notenwerte schreiben | Rationale Zeitwerte bilden ein gemeinsames Raster.<a name="beleg-4-verfahren-1"></a><sup><a href="#quelle-euklid">[1]</a></sup> Quellereignisse und Metrik begründen die geschriebenen Dauern und Haltefortsetzungen.<a name="beleg-4-verfahren-35"></a><sup><a href="#quelle-zeit">[44]</a></sup> Taktstufen entscheiden zwischen Einzelnote und Haltebogen. | [Notendauern](#kapitel-3) · [Schreibweise ◆](#kapitel-3-5) · [Haltebögen](#kapitel-6-5) |
+| Notenwerte schreiben | Rationale Zeitwerte bilden ein gemeinsames Raster.<a name="beleg-4-verfahren-1"></a><sup><a href="#quelle-euklid">[1]</a></sup> Quellereignisse und Metrik begründen die geschriebenen Dauern und Haltefortsetzungen.<a name="beleg-4-verfahren-35"></a><sup><a href="#quelle-zeit">[44]</a></sup> Taktstufen entscheiden zwischen Einzelnote und Haltebogen. | [Notendauern](#kapitel-3) · [Schreibweise](#kapitel-3-5) · [Haltebögen](#kapitel-6-5) |
 | Eröffnungstempo setzen | Die MIDI-Tempokarte liefert die Spielzeit zwischen zwei gebundenen Anschlägen. Notierte Viertel und Eröffnungstaktart bestimmen die sichtbare Tempomarke. | [Eröffnungstempo](#kapitel-3-4) |
-| Hände zuordnen | Dynamische Programmierung vergleicht für jeden Einsatz alle Aufteilungen der klingenden Tasten auf zwei Hände. | [Handzuordnung ◆](#kapitel-6-5) |
+| Hände zuordnen | Dynamische Programmierung vergleicht für jeden Einsatz alle Aufteilungen der klingenden Tasten auf zwei Hände. | [Handzuordnung](#kapitel-6-5) |
 | Stimmen zuordnen und prüfen | Ein Intervallgraph bestimmt die Mindestzahl der Stimmen im gewählten Modell. Die Höhenlage ordnet sie.<a name="beleg-4-verfahren-6"></a><sup><a href="#quelle-golumbic">[7]</a></sup> Eine lokale Suche prüft, welche Fortsetzungen in allen zulässigen Belegungen vorkommen.<a name="beleg-4-verfahren-39"></a><sup><a href="#quelle-backtrack">[8]</a></sup> | [Stimmenbedarf](#kapitel-6-2) · [Stimmfortsetzung](#kapitel-6-4) |
 | Pausen und Notenhälse setzen | Belegte Zeitintervalle und metrische Gruppen bestimmen die Pausenzerlegung. Für Notenhälse und Balken zählen die sichtbaren Stimmen am Einsatz und bereits belegte Gruppen. | [Lokale Regeln](#kapitel-5) · [Balken](#kapitel-6-3) |
 | Tonart, Schreibweise und Harmonik bewerten | Gewichtete Tonklassen und Vorzeichenkosten bewerten Tonart und Schreibweisen. Bei Harmonik-Kandidaten berücksichtigt der Pareto-Vergleich mehrere Kriterien zugleich.<a name="beleg-4-verfahren-16"></a><sup><a href="#quelle-pareto">[10]</a></sup> | [Tonart und Schreibweise](#kapitel-6-9) · [Kandidatenwahl](#kapitel-6-6) |
 | Schlüssel und Oktavlagen wählen | Dynamische Programmierung bewertet die Lesbarkeit eines Schlüsselverlaufs.<a name="beleg-4-verfahren-12"></a><sup><a href="#quelle-bellman">[12]</a></sup> Der gemeinsame Registerplan berücksichtigt zusätzlich die zulässigen Oktavierungen. | [Registerplan](#kapitel-6-10) |
 | Spielanforderungen prüfen | Ein Graph modelliert, welche Fingerplätze gleichzeitig verschieden sein müssen.<a name="beleg-4-verfahren-20"></a><sup><a href="#quelle-matula">[9]</a></sup> Der Färbungszeuge gilt für die modellierte Belegung. | [Spielformel](#kapitel-6-11) |
-| Zeichen auf der Zeile verteilen | Abstandsbedingungen zwischen Zeitspalten liefern die kleinste zulässige und die gewünschte Breite. Gleichzeitige Akkorde weichen einander auf kürzestem Weg aus. | [Abstände ◆](#kapitel-6-22) · [Gleichzeitige Akkorde ◆](#kapitel-6-23) |
-| Hälse, Balken, Bögen und Pausen setzen | Hüllen um die gezeichneten Konturen belegen freie Lagen. Gewählt wird die erste freie Lage in fester Reihenfolge. | [Balkenachse ◆](#kapitel-6-24) · [Bögen ◆](#kapitel-6-17) · [Pausenlage ◆](#kapitel-6-21) |
-| Systeme und Seiten umbrechen | Dynamische Programmierung vergleicht alle zulässigen Umbrüche nach Seitenzahl und Dehnung.<a name="beleg-4-verfahren-26"></a><sup><a href="#quelle-hegazy">[24]</a></sup> Systeme und Seiten werden gemeinsam geplant.<a name="beleg-4-verfahren-37"></a><sup><a href="#quelle-renz">[25]</a></sup> | [Umbruch ◆](#kapitel-6-13) |
-| PDF schreiben | Alle Koordinaten stehen auf einem festen Dezimalraster. Eine getrennte Prüfung liest die Zeichenbefehle der fertigen Datei zurück. | [Ausgabe ◆](#kapitel-6-26) |
+| Zeichen auf der Zeile verteilen | Abstandsbedingungen zwischen Zeitspalten liefern die kleinste zulässige und die gewünschte Breite. Gleichzeitige Akkorde weichen einander auf kürzestem Weg aus. | [Abstände](#kapitel-6-22) · [Gleichzeitige Akkorde](#kapitel-6-23) |
+| Hälse, Balken, Bögen und Pausen setzen | Hüllen um die gezeichneten Konturen belegen freie Lagen. Gewählt wird die erste freie Lage in fester Reihenfolge. | [Balkenachse](#kapitel-6-24) · [Bögen](#kapitel-6-17) · [Pausenlage](#kapitel-6-21) |
+| Systeme und Seiten umbrechen | Dynamische Programmierung vergleicht alle zulässigen Umbrüche nach Seitenzahl und Dehnung.<a name="beleg-4-verfahren-26"></a><sup><a href="#quelle-hegazy">[24]</a></sup> Systeme und Seiten werden gemeinsam geplant.<a name="beleg-4-verfahren-37"></a><sup><a href="#quelle-renz">[25]</a></sup> | [Umbruch](#kapitel-6-13) |
+| PDF schreiben | Alle Koordinaten stehen auf einem festen Dezimalraster. Eine getrennte Prüfung liest die Zeichenbefehle der fertigen Datei zurück. | [Ausgabe](#kapitel-6-26) |
 
 Die Materialbilanz zählt Quellanschläge, geschriebene Ereignisse und sichtbare Notenköpfe jeweils für sich.<a name="beleg-4-verfahren-3"></a><sup><a href="#quelle-bilanzen">[46]</a></sup> [Bilanz und Identität](#kapitel-6-1)
 
@@ -433,7 +432,7 @@ Für die Berechnung des Stimmenbedarfs bündelt EtuSchlopf Ereignisse mit gleich
 
 Drei gleichzeitig belegte Intervalle brauchen im Graphen drei Farben. Nach Dilworth entsprechen überlappungsfreie Kanäle den Ketten und gleichzeitig belegte Intervalle einer Antikette.<a name="beleg-6-2-faerbung"></a><sup><a href="#quelle-dilworth">[6]</a> <a href="#quelle-golumbic">[7]</a></sup> Die musikalische Stimmenzuordnung muss zusätzlich Linien, Akkorde, Balken und Pausenpflichten wahren.
 
-**◆ Welche Stimme liegt oben?** Bei exakt getakteter MIDI legt EtuSchlopf die Stimmen vor der ersten MusicXML-Ausgabe fest. Töne mit gleichem Einsatz und gleichem Ende bilden einen Akkord. Überlappen sich zwei Akkorde $u,v$ einer Notenzeile zeitlich und liegt der tiefste Ton von $u$ über dem höchsten von $v$, schreibt man $u\succ v$. Die Nummer eines Akkords zählt die längste Folge über ihm.
+**Welche Stimme liegt oben?** Bei exakt getakteter MIDI legt EtuSchlopf die Stimmen vor der ersten MusicXML-Ausgabe fest. Töne mit gleichem Einsatz und gleichem Ende bilden einen Akkord. Überlappen sich zwei Akkorde $u,v$ einer Notenzeile zeitlich und liegt der tiefste Ton von $u$ über dem höchsten von $v$, schreibt man $u\succ v$. Die Nummer eines Akkords zählt die längste Folge über ihm.
 
 ```math
 r(v)=\begin{cases}0,&\text{wenn nichts über } v \text{ liegt},\\ 1+\max\{r(u)\mid u\succ v\},&\text{sonst.}\end{cases}
@@ -502,7 +501,7 @@ Der Haltebogen bindet beide Fragmente an denselben Anschlag. Ein konkurrierender
 
 Die linke Hand muss bei gleichzeitiger Belegung unter der rechten bleiben. Konkurrierende Anschläge derselben Akkordtaste schließen den Wechsel aus. Die fünf Tasten und zwölf Halbtöne sind Modellgrenzen. Ein Fingersatz braucht zusätzlich die konkrete Handkonfiguration.<a name="beleg-6-5-ergonomie"></a><sup><a href="#quelle-chi">[34]</a> <a href="#quelle-turner">[33]</a></sup> [Handzuordnung bei Wiederholungsakkorden](selector_derivation_contract_repeated_accompaniment_hand_implementation.md) · [Sprungwarnung](../src/rules.rs)
 
-**◆ Aufteilung über das ganze Stück.** An jedem Einsatz und jedem Tastenende $u$ klingt eine Menge verschiedener Tasten. Eine Aufteilung $\alpha_u$ ordnet jeder davon die linke oder rechte Hand zu. Eine gehaltene Taste behält ihre Hand bis zum Loslassen. Für die Kosten eines vollständigen Verlaufs zählt das Programm der Reihe nach
+**Aufteilung über das ganze Stück.** An jedem Einsatz und jedem Tastenende $u$ klingt eine Menge verschiedener Tasten. Eine Aufteilung $\alpha_u$ ordnet jeder davon die linke oder rechte Hand zu. Eine gehaltene Taste behält ihre Hand bis zum Loslassen. Für die Kosten eines vollständigen Verlaufs zählt das Programm der Reihe nach
 
 ```math
 \bigl(v,\ f,\ s,\ x,\ m\bigr)_{\mathrm{lex}}.
@@ -697,7 +696,7 @@ Für MIDI 69 ergibt $f(m)=440\cdot2^{(m-69)/12}$ genau 440 Hz. Die Frequenz kann
 
 ### 6.13 System- und Seitenumbruch
 
-**◆ Druck.** Der eigene Notensatz prüft für jeden Taktbereich $[a,b)$, ob er in ein System passt. Maßgeblich ist die kleinste zulässige Breite aus [Kapitel 6.22](#kapitel-6-22). Mit der Satzbreite $W$ und der gewünschten Breite $w$ kostet ein passendes System
+**Druck.** Der eigene Notensatz prüft für jeden Taktbereich $[a,b)$, ob er in ein System passt. Maßgeblich ist die kleinste zulässige Breite aus [Kapitel 6.22](#kapitel-6-22). Mit der Satzbreite $W$ und der gewünschten Breite $w$ kostet ein passendes System
 
 ```math
 c(a,b)=1+\left(\frac{W-w(a,b)}{W}\right)^{2}.
@@ -734,7 +733,7 @@ Die Kosten einer Schlüsselpassage entsprechen der Summe ihrer Einzelkosten. Anf
 
 ### 6.15 Metrum und Seitensatz in den Notenbeispielen
 
-Mozarts Sonate KV 331 beginnt im 6/8-Takt mit einer punktierten Viertel als Metronomschlag. [Tempomarke in der Partitur](examples/mozart-k331-p01-r2127.pdf)
+Mozarts Sonate KV 331 beginnt im 6/8-Takt mit einer punktierten Viertel als Metronomschlag. [Tempomarke in der Partitur](examples/mozart-k331-p01-r2272.pdf)
 
 Schuberts Deutscher Tanz D 783 Nr. 15 umfasst sechs Klaviersysteme auf einer Seite.<a name="beleg-6-15-speicher"></a><sup><a href="#quelle-notenbeispiele">[48]</a></sup> [Abstände zwischen den Notenzeilen und Systemen](MATHEMATIK-TECHNIK.md#kapitel-6-15)
 
@@ -755,7 +754,7 @@ Die Take-Prüfung bindet Paketbytes mit FNV-1a und SHA-256 unter den jeweiligen 
 
 ### 6.17 Phrasierungsbögen und Konturabstände
 
-**◆** Ein Bogen ist eine kubische Bézierkurve. Ihre inneren Stützpunkte liegen auf den Dritteln der Bogenlänge und bei Haltebögen einen, bei Phrasierungsbögen zwei Notenlinienabstände weiter außen als die Enden. Über einen Systemumbruch hinweg gehören alle Teilstücke zum selben Bogen.
+Ein Bogen ist eine kubische Bézierkurve. Ihre inneren Stützpunkte liegen auf den Dritteln der Bogenlänge und bei Haltebögen einen, bei Phrasierungsbögen zwei Notenlinienabstände weiter außen als die Enden. Über einen Systemumbruch hinweg gehören alle Teilstücke zum selben Bogen.
 
 Das Programm geht mögliche Lagen in fester Reihenfolge durch. Es beginnt dicht an den Noten und rückt in Schritten von einem Viertel Linienabstand nach außen, jeweils zuerst oberhalb, dann unterhalb. Für jede Lage prüft es auch seitlich versetzte Enden. Gewählt wird die erste Lage $l$, deren Abstand zu jedem schon gesetzten Zeichen $A$ des Systems den Mindestabstand $g$ einhält.
 
@@ -769,7 +768,7 @@ $L$ ist die Untergrenze aus den Hüllen in [Kapitel 6.25](#kapitel-6-25). Hälse
 
 ### 6.18 Halsanschluss und Abstände
 
-**◆** Ein Akkord hat einen gemeinsamen Hals. Zeigt er nach oben, beginnt er am tiefsten Kopf, sonst am höchsten. Für die Fläche $\widehat H$ um diesen Kopf, den Halsfuß $f$ und die Halsspitze $p$ gilt nach dem Setzen aller Köpfe
+Ein Akkord hat einen gemeinsamen Hals. Zeigt er nach oben, beginnt er am tiefsten Kopf, sonst am höchsten. Für die Fläche $\widehat H$ um diesen Kopf, den Halsfuß $f$ und die Halsspitze $p$ gilt nach dem Setzen aller Köpfe
 
 ```math
 f\in\widehat H,\qquad p\notin\widehat H.
@@ -855,7 +854,7 @@ Ein MusicXML-Forward bewegt den Cursor und trägt null zur sichtbaren Deckung be
 
 ### 6.21 Pausenlage auf der eigenen Notenzeile
 
-**◆** Pausen kommen nach den Köpfen und Hälsen derselben Zeitspalte an die Reihe. Eine Pause beginnt an ihrer üblichen Höhe $y_0$. Ist der Platz belegt, wechselt sie in ganzen Linienabständen auf beide Seiten.
+Pausen kommen nach den Köpfen und Hälsen derselben Zeitspalte an die Reihe. Eine Pause beginnt an ihrer üblichen Höhe $y_0$. Ist der Platz belegt, wechselt sie in ganzen Linienabständen auf beide Seiten.
 
 ```math
 y\in\{y_0,\ y_0\pm1,\ y_0\pm2,\dots\}.
@@ -869,7 +868,7 @@ Zu welcher Stimme eine Pause gehört, ist vorher entschieden. [Stimm- und Einsat
 
 <a name="kapitel-6-22"></a>
 
-### 6.22 Waagerechte Abstände ◆
+### 6.22 Waagerechte Abstände
 
 Alle Zeichen mit gleichem Einsatz bilden eine Zeitspalte. Sie ragt um $l_i$ nach links und um $r_i$ nach rechts über ihre gemeinsame Achse $x_i$ hinaus. Vorzeichen und Schlüssel zählen zum linken Überstand, Punkte und Fähnchen zum rechten. Zwischen benachbarten Spalten gelten der Mindestabstand $\delta_i$ und der gewünschte Abstand $\omega_i$.
 
@@ -897,7 +896,7 @@ Als Mischung zweier zulässiger Lagen hält auch die Zwischenlage jeden Mindesta
 
 <a name="kapitel-6-23"></a>
 
-### 6.23 Gleichzeitige Akkorde nebeneinander ◆
+### 6.23 Gleichzeitige Akkorde nebeneinander
 
 Setzen mehrere Stimmen gleichzeitig ein, teilen sie sich möglichst eine Achse. Stoßen Köpfe, Hälse oder Fähnchen zusammen, rücken ganze Akkorde zur Seite. Berühren sich die Akkorde $i$ und $j$ in der Höhe, muss einer rechts vom anderen stehen.
 
@@ -907,13 +906,15 @@ x_j\ge x_i+d_{ij}\qquad\text{oder}\qquad x_i\ge x_j+d_{ji}.
 
 Ist für jedes Paar eine Seite gewählt, bleiben Differenzbedingungen. Ihre kleinste Lösung sind die längsten Wege im Bedingungsgraphen. Ein Kreis mit positiver Länge zeigt, dass die Wahl unmöglich ist. Das Rechenverfahren folgt der schrittweisen Verbesserung, die Bellman für kürzeste Wege angibt.<a name="beleg-6-23-wege"></a><sup><a href="#quelle-bellman-wege">[50]</a></sup> Die Suche verzweigt bei jedem noch verletzten Paar in beide Seiten und bricht einen Zweig ab, sobald er mindestens so breit ist wie die beste bekannte Lösung. Dieses Prinzip geht auf Land und Doig zurück.<a name="beleg-6-23-verzweigung"></a><sup><a href="#quelle-land-doig">[51]</a></sup>
 
-Das Ergebnis ist die schmalste Anordnung der starren Akkorde im gewählten Modell. Passt die gemeinsame Achse ohne Verschiebung, bleibt sie erhalten. Umschließt ein Balken eine andere Gruppe, steht deren Reihenfolge von vornherein fest.
+Vor der Anordnung kann [Regel T](selector_derivation_contract_regel_t.md) gleich lange Töne verschiedener Stimmen an einem Hals zusammenfassen. Die [Platzierung](../src/satz_z2_attack.rs) berücksichtigt unter anderem die Lage von Einzelhälsen am Balkenrand und die Lesbarkeit von Verlängerungspunkten. Bei gleicher Zahl erfüllter Platzierungswünsche zählt die kleinste Kopfspanne. Passt die gemeinsame Achse ohne Verschiebung, bleibt sie erhalten. Umschließt ein Balken eine andere Gruppe, steht deren Reihenfolge von vornherein fest.
 
 <a name="kapitel-6-24"></a>
 
-### 6.24 Halslänge und Balkenachse ◆
+### 6.24 Halslänge und Balkenachse
 
-Ein Hals misst ab dem Kopf, der seiner Spitze am nächsten liegt, mindestens 3,5 Linienabstände. Ab der Sechzehntel kommen für jeden weiteren Balken oder jedes weitere Fähnchen 0,75 hinzu. Er reicht mindestens bis zur Mittellinie. Alle Hälse einer Balkengruppe enden auf einer waagerechten Achse. Die Richtung der Gruppe steht nach [Kapitel 6.19](#kapitel-6-19) fest.
+Im eigenen Druck beträgt die [Grundlänge](../src/satz_z2_notes.rs) bei normaler Größe 3,5 Linienabstände bis zur Außenkante des Balkens, also 3,25 bis zur Achse. Erst ab der dritten Balkenebene kommen je 0,75 hinzu. Für einzelne Fähnchenhälse gilt eine eigene Berechnung. Die Richtung der Gruppe steht nach [Kapitel 6.19](#kapitel-6-19) fest.
+
+Zunächst wird eine waagerechte Achse bestimmt. Dabei berücksichtigt die Gruppe die Pausen ihrer eigenen Stimme. Fremde Pausen werden [gegen die fertigen Balken gesetzt](../src/satz_z2_attack.rs). Die [Balkenneigung](../src/satz_z5_neigung.rs) kann nach Festlegung der horizontalen Positionen die Hälse verkürzen.
 
 Liegt ein fremdes Zeichen im Weg, rückt die Achse nach außen. Sei $a$ ihre Entfernung von der Mittellinie in Halsrichtung. Ein Zeichen, das in dieser Richtung von $u$ bis $v$ reicht, sperrt bei $k$ Balkenebenen das Intervall
 
@@ -925,7 +926,7 @@ Die Viertel stehen für die halbe Balkendicke, die Dreiviertel für den Abstand 
 
 <a name="kapitel-6-25"></a>
 
-### 6.25 Sichere Hüllen für gezeichnete Kurven ◆
+### 6.25 Sichere Hüllen für gezeichnete Kurven
 
 Notenköpfe, Schlüssel und Bögen bestehen aus kubischen Kurven
 
@@ -939,7 +940,7 @@ Ein positiver Abstand zwischen den Hüllen beweist damit den Abstand der Zeichen
 
 <a name="kapitel-6-26"></a>
 
-### 6.26 Vom Rechenwert zur PDF-Datei ◆
+### 6.26 Vom Rechenwert zur PDF-Datei
 
 Beim Schreiben der Datei wird jede Koordinate gerundet. Ein knapp eingehaltener Abstand darf dabei nicht verloren gehen. EtuSchlopf prüft ihn zweimal, mit den gespeicherten Binärzahlen und mit den ganzen Zahlen des Dezimalrasters von $10^{-10}$ Linienabständen.
 
@@ -987,7 +988,7 @@ Zwei zeitlich gebundene Noten können denselben Ausgabekanal belegen, wenn eine 
 
 ## 9 Korpusprüfung und Grenzen
 
-Die Galerie enthält 15 Partituren mit 57 PDF-Seiten. Jede Partitur hat eine zugeordnete Druckquelle. Sie zeigt den veröffentlichten Stand mit MuseScore als Drucker. Die mit ◆ gekennzeichneten Verfahren sind an diesen Seiten nicht abzulesen. [Notengalerie](examples/README.md#notenbilder) · [Druckquellennachweis](evidence/r2128/README.md)
+Die Galerie zeigt Partituren, die EtuSchlopf selbst gesetzt hat. [Notengalerie](examples/README.md#notenbilder)
 
 An den Notenbeispielen lassen sich Metrum, Stimmen und Seitensatz ablesen. [Mozart, Chopin und Schubert](MATHEMATIK-VOLLKORPUS.md#notenbeispiele)
 
@@ -1165,7 +1166,7 @@ Die Einträge erläutern den Beitrag der Quellen und verlinken die Projektnachwe
 
 <a name="quelle-sysel"></a>**[31]** **Spektralmessung zwischen DFT-Frequenzpunkten.** Petr Sysel und Pavel Rajmic, *Goertzel algorithm generalized to non-integer multiples of fundamental frequency* (2012). Die Arbeit behandelt die gezielte Spektralauswertung bei frei gewählten Frequenzen. Die WAV-Probe setzt die Frequenz jeder Klaviertaste direkt in die Goertzel-Rekurrenz ein und wertet das durch das Quadrat der Fensterlänge normierte Betragsquadrat aus. [Originalarbeit](https://doi.org/10.1186/1687-6180-2012-56) · [↑ 6.12](#beleg-6-12-frequenz)
 
-<a name="quelle-basic"></a>**[32]** Rachel M. Bittner, Juan José Bosch, David Rubinstein, Gabriel Meseguer-Brocal und Sebastian Ewert, *A Lightweight Instrument-Agnostic Model for Polyphonic Note Transcription and Multipitch Estimation* (ICASSP 2022). EtuSchlopf verwendet Basic Pitch als externes Modell zur WAV-Analyse. Der Sensor liefert Beobachtungen für den Vergleich. [Autorenfassung](https://arxiv.org/abs/2203.09893) · [Einbindung und Grenzen](RESEARCH_CONTEXT.md) · [↑ 6.12](#beleg-6-12-basic-pitch) · [↑ 4](#beleg-4-verfahren-25)
+<a name="quelle-basic"></a>**[32]** Rachel M. Bittner, Juan José Bosch, David Rubinstein, Gabriel Meseguer-Brocal und Sebastian Ewert, *A Lightweight Instrument-Agnostic Model for Polyphonic Note Transcription and Multipitch Estimation* (ICASSP 2022). EtuSchlopf verwendet Basic Pitch als externes Modell zur WAV-Analyse. Der Sensor liefert Beobachtungen für den Vergleich. [Autorenfassung](https://arxiv.org/abs/2203.09893) · [Einbindung und Grenzen](https://github.com/Funcry241/EtuSchlopf/blob/a4ed96c401ed2ab133a91806de5996e1332a7bb0/docs/RESEARCH_CONTEXT.md) · [↑ 6.12](#beleg-6-12-basic-pitch) · [↑ 4](#beleg-4-verfahren-25)
 
 <a name="quelle-turner"></a>**[33]** Craig Turner, Justine Pelletier, Robin Mailly, Luis Angel Rivera, Fabien Dal Maso, Mickaël Begon und Felipe Verdugo, „An alternative 6-inch octave keyboard reduces forearm muscle activation level and improves finger postures in expert pianists with smaller hand spans“, *Applied Ergonomics* 133 (2026, online 2025), Artikel 104709. Die Studie untersucht Muskelaktivität und Fingerhaltung bei kleiner Handspanne auf zwei Klaviaturgrößen. Sie liefert empirischen Kontext zur Instrumentengeometrie in Kapitel 2.3. [Publikation](https://doi.org/10.1016/j.apergo.2025.104709) · [↑ 2.3](#beleg-2-3-handspanne) · [↑ 6.5](#beleg-6-5-ergonomie)
 
@@ -1209,7 +1210,7 @@ Die Einträge erläutern den Beitrag der Quellen und verlinken die Projektnachwe
 
 <a name="quelle-beams"></a>**[47]** EtuSchlopf, *Ursprüngliche Gegenstimmen und verbundene Primärbalkenpaare*. Die Rücklesung identifiziert die beiden Endnoten jeder Verbindung vor und nach einem Stimmenwechsel. [Rücklesung](../src/structural_write_authority/primary_beam_pair_readback.rs) · [↑ 6.3](#beleg-6-3-balken)
 
-<a name="quelle-speicher"></a><a name="quelle-notenbeispiele"></a>**[48]** EtuSchlopf, *Notenbeispiele und Druckquellen*. [Galerie](examples/README.md#notenbilder) · [Druckquellennachweis](evidence/r2128/README.md) · [↑ 6.15](#beleg-6-15-speicher) · [↑ 4](#beleg-4-verfahren-38)
+<a name="quelle-speicher"></a><a name="quelle-notenbeispiele"></a>**[48]** EtuSchlopf, *Notenbeispiele und Druckquellen*. [Galerie](examples/README.md#notenbilder) · [Druckquellennachweis](evidence/r2272/README.md) · [↑ 6.15](#beleg-6-15-speicher) · [↑ 4](#beleg-4-verfahren-38)
 
 <a name="kapitel-12-7"></a>
 

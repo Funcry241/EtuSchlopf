@@ -188,7 +188,7 @@ fn count_metric_beam_cursor_splits(
     let boundaries = metric_beam_clef_boundaries(measure)?;
     let mut states = BTreeMap::new();
     add_beat_scoped_beam_groups(
-        infos, beat_unit, &boundaries, &mut states, &mut BTreeSet::new(),
+        &metric_beam_support(infos, raw_notes), beat_unit, &boundaries, &mut states, &mut BTreeSet::new(),
         &mut BeatScopedBeamPatchStats::default(),
     );
 

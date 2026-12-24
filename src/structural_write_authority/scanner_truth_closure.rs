@@ -45,12 +45,14 @@ pub fn write_behind_bars_rest_tie_audit_candidate_authorized(
     BehindBarsRestTieAuditSinkCapability::issue(path, candidate_xml).consume(path, candidate_xml)
 }
 
+#[cfg(test)]
 struct ExternalNotationFeedbackAuditSinkCapability {
     path: PathBuf,
     candidate_fingerprint: u64,
     candidate_len: usize,
 }
 
+#[cfg(test)]
 impl ExternalNotationFeedbackAuditSinkCapability {
     fn issue(path: &Path, candidate_xml: &str) -> Self {
         Self {
@@ -81,6 +83,7 @@ impl ExternalNotationFeedbackAuditSinkCapability {
     }
 }
 
+#[cfg(test)]
 pub fn write_external_notation_feedback_audit_candidate_authorized(
     path: &Path,
     candidate_xml: &str,

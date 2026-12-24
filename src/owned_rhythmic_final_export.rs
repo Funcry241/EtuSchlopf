@@ -734,3 +734,90 @@ mod readback_reuse_tests;
 #[cfg(test)]
 #[path = "../tests/unit/final_chord_notation_obligations.rs"]
 mod notation_obligation_tests;
+
+impl OwnedRhythmicContinuation {
+    /// Observe carried identities only. No fallback from pitch, order or voice.
+    pub(crate) fn source_plan_master_heads(
+        &self,
+        received: &Self,
+        original: &etuschlopf::z1::Snapshot<'_>,
+    ) -> Result<Vec<etuschlopf::z1::HeadReceipt>> {
+        ensure!(
+            Arc::ptr_eq(&self.initial_custody, &received.initial_custody),
+            "foreign source course"
+        );
+        let before = received.original_joint_source_occurrences(original.xml)?;
+        let mut input = BTreeMap::new();
+        for head in &original.heads {
+            ensure!(
+                input
+                    .insert((head.bytes.start, head.bytes.end), head)
+                    .is_none(),
+                "duplicate original range"
+            );
+        }
+        let mut by_creation = BTreeMap::new();
+        let physical = received
+            .occurrences
+            .iter()
+            .map(|o| ((o.bytes.start, o.bytes.end), o.creation))
+            .collect::<BTreeMap<_, _>>();
+        for (range, source) in before {
+            let key = (range.start, range.end);
+            let id = physical
+                .get(&key)
+                .ok_or_else(|| anyhow!("missing original creation"))?;
+            let head = input
+                .remove(&key)
+                .ok_or_else(|| anyhow!("missing canonical origin"))?;
+            ensure!(
+                head.source == source as u64 && by_creation.insert(*id, head).is_none(),
+                "foreign source or repeated creation"
+            );
+        }
+        ensure!(input.is_empty(), "unconsumed original range");
+        let mut current = self
+            .spelling_master_occurrences(self.document())?
+            .into_iter()
+            .map(|(src, r)| ((r.start, r.end), src))
+            .collect::<BTreeMap<_, _>>();
+        let mut heads = Vec::new();
+        let mut seen = BTreeSet::new();
+        let mut carry = |old: &Occurrence, bytes: &Range<usize>, part: usize| -> Result<()> {
+            let Some(source) = current.remove(&(bytes.start, bytes.end)) else {
+                ensure!(
+                    !by_creation.contains_key(&old.creation),
+                    "pitched origin lost"
+                );
+                return Ok(());
+            };
+            let h = by_creation
+                .get(&old.creation)
+                .ok_or_else(|| anyhow!("foreign master creation"))?;
+            ensure!(
+                h.source == source as u64 && seen.insert((old.creation, part)),
+                "master source or emission mismatch"
+            );
+            heads.push(etuschlopf::z1::HeadReceipt {
+                bytes: bytes.clone(),
+                part,
+                ..(**h).clone()
+            });
+            Ok(())
+        };
+        for o in &self.occurrences {
+            carry(o, &o.bytes, 0)?;
+        }
+        for g in &self.encoded {
+            for piece in &g.fragments {
+                carry(&g.received, &piece.bytes, piece.ordinal)?;
+            }
+        }
+        ensure!(
+            current.is_empty() && by_creation.keys().all(|id| seen.contains(&(*id, 0))),
+            "incomplete original/master coverage"
+        );
+        heads.sort_unstable_by_key(|h| h.bytes.start);
+        Ok(heads)
+    }
+}

@@ -181,7 +181,6 @@ fn bounded_guard_reference(xml: &mut String) -> (OwnerReceipts, [usize; 3]) {
     let mut receipts = OwnerReceipts::default();
     let mut changed = [0; 3];
     receipts.append(hide_exact_duplicate_visible_noteheads(xml).1);
-    receipts.append(hide_redundant_visible_staff_rests(xml).1);
     for _ in 0..4 {
         let ((slurs, ties), endpoints) = remove_orphan_slur_and_tie_endpoints(xml);
         receipts.append(endpoints);
@@ -309,4 +308,170 @@ fn exact_head_suppression_preserves_unequal_written_releases() {
     let notes = parse_atomic_notes(&xml);
     assert_eq!(notes.len(), 3);
     assert_eq!(notes.iter().filter(|n| n.visible).map(|n| n.duration).collect::<Vec<_>>(), [48, 96]);
+}
+
+mod timed_graphic_ties {
+    use super::{remove_orphan_slur_and_tie_endpoints, sounding_ties};
+
+    fn head(step: char, ticks: u32, kind: &str, member: bool, include_graphic: bool) -> String {
+        let chord = if member { "<chord/>" } else { "" };
+        let graphic = if include_graphic {
+            format!("<notations><tied type='{kind}'/></notations>")
+        } else {
+            String::new()
+        };
+        format!(
+            "<note>{chord}<pitch><step>{step}</step><octave>4</octave></pitch><duration>{ticks}</duration><tie type='{kind}'/><voice>1</voice><staff>1</staff>{graphic}</note>"
+        )
+    }
+
+    fn two_bars(left: &str, right: &str, pickup: bool, divisions: u32) -> String {
+        let implicit = if pickup { " implicit='yes'" } else { "" };
+        format!(
+            "<score-partwise><part id='test'><measure number='a'{implicit}><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>{left}</measure><measure number='a'><attributes><divisions>{divisions}</divisions></attributes>{right}</measure></part></score-partwise>"
+        )
+    }
+
+    fn check(before: &str, expected: &str, removed: usize) {
+        let mut after = before.to_owned();
+        let (counts, receipts) = remove_orphan_slur_and_tie_endpoints(&mut after);
+        assert_eq!(counts, (0, removed));
+        assert_eq!(receipts.len(), if removed == 0 { 0 } else { 2 });
+        assert_eq!(sounding_ties(&after), sounding_ties(before));
+        assert_eq!(after, expected);
+        let (again, receipts) = remove_orphan_slur_and_tie_endpoints(&mut after);
+        assert_eq!(again, (0, 0));
+        assert_eq!(receipts.len(), 0);
+        assert_eq!(after, expected);
+    }
+
+    #[test]
+    fn every_reordering_of_two_triads_keeps_each_written_tie() {
+        let orders = ["CEG", "CGE", "ECG", "EGC", "GCE", "GEC"];
+        let chord = |steps: &str, kind| {
+            steps
+                .chars()
+                .enumerate()
+                .map(|(i, step)| head(step, 4, kind, i > 0, true))
+                .collect::<String>()
+        };
+        for first in orders {
+            for next in orders {
+                let xml = two_bars(&chord(first, "start"), &chord(next, "stop"), false, 1);
+                check(&xml, &xml, 0);
+            }
+        }
+    }
+
+    #[test]
+    fn crossing_the_bar_requires_the_exact_pitch_at_zero_in_either_cursor_order() {
+        for reverse in [false, true] {
+            for swap in [false, true] {
+                let score = |show_late: bool| {
+                    let c = head('C', 4, "start", swap, true);
+                    let e = head('E', 4, "start", !swap, show_late);
+                    let left = if swap {
+                        format!("{e}{c}")
+                    } else {
+                        format!("{c}{e}")
+                    };
+                    let on_time = head('C', 3, "stop", false, true);
+                    let late = head('E', 3, "stop", false, show_late);
+                    let right = if reverse {
+                        format!(
+                            "<forward><duration>3</duration></forward>{late}<backup><duration>6</duration></backup>{on_time}<forward><duration>9</duration></forward>"
+                        )
+                    } else {
+                        format!("{on_time}{late}<forward><duration>6</duration></forward>")
+                    };
+                    two_bars(&left, &right, false, 3)
+                };
+                check(&score(true), &score(false), 2);
+            }
+        }
+    }
+
+    #[test]
+    fn short_measure_requires_an_explicit_pickup_and_a_rest_does_not_connect() {
+        let short = |visible, pickup| {
+            two_bars(
+                &head('C', 1, "start", false, visible),
+                &head('C', 4, "stop", false, visible),
+                pickup,
+                1,
+            )
+        };
+        let pickup = short(true, true);
+        check(&pickup, &pickup, 0);
+        check(&short(true, false), &short(false, false), 2);
+        let gap = |visible| {
+            let start = head('C', 1, "start", false, visible);
+            let stop = head('C', 2, "stop", false, visible);
+            two_bars(
+                &format!("{start}<note><rest/><duration>1</duration></note>{stop}"),
+                "",
+                false,
+                1,
+            )
+        };
+        check(&gap(true), &gap(false), 2);
+    }
+
+    #[test]
+    fn unison_competitors_and_chained_endpoints_keep_their_own_marks() {
+        let start = head('G', 4, "start", false, true);
+        let other_start = head('G', 4, "start", true, true);
+        let stop = head('G', 4, "stop", false, true);
+        let other_stop = head('G', 4, "stop", true, true);
+        for right in [stop.clone(), format!("{stop}{other_stop}")] {
+            let xml = two_bars(&format!("{start}{other_start}"), &right, false, 1);
+            check(&xml, &xml, 0);
+        }
+        let middle = "<note><pitch><step>G</step><octave>4</octave></pitch><duration>1</duration><tie type='stop'/><tie type='start'/><voice>1</voice><staff>1</staff><notations><tied type='stop'/><tied type='start'/></notations></note>";
+        let end = head('G', 3, "stop", false, true);
+        let xml = two_bars(&start, &format!("{middle}{end}"), false, 1);
+        check(&xml, &xml, 0);
+    }
+
+    #[test]
+    fn foreign_streams_numbers_and_parts_cannot_supply_a_missing_tie_end() {
+        for (voice, staff, number, split) in [
+            (2, 1, 1, false),
+            (1, 2, 1, false),
+            (1, 1, 2, false),
+            (1, 1, 1, true),
+        ] {
+            let score = |visible| {
+                let first = head('G', 4, "start", false, visible);
+                let boundary = if split { "</part><part id='b'>" } else { "" };
+                let symbol = if visible {
+                    format!("<notations><tied number='{number}' type='stop'/></notations>")
+                } else {
+                    String::new()
+                };
+                format!(
+                    "<score-partwise><part id='a'><measure number='m'>{first}</measure>{boundary}<measure number='n'><note><pitch><step>G</step><octave>4</octave></pitch><duration>4</duration><tie type='stop'/><voice>{voice}</voice><staff>{staff}</staff>{symbol}</note></measure></part></score-partwise>"
+                )
+            };
+            check(&score(true), &score(false), 2);
+        }
+    }
+
+    #[test]
+    fn unsupported_or_unbound_ranges_grant_no_graphic_deletion() {
+        for body in [
+            "<tied type='continue'/>",
+            "<tied type='start' xmlns='urn:other'/>",
+            "<tied type='stop'></tied>",
+            "<!-- <tied type='stop'/> -->",
+            "<tied type='stop' time-only='1'/>",
+            "<tied type='stop' number='0'/>",
+        ] {
+            let note = format!(
+                "<note><pitch><step>A</step><octave>4</octave></pitch><duration>1</duration><notations>{body}</notations></note>"
+            );
+            let xml = two_bars(&note, "", false, 1);
+            check(&xml, &xml, 0);
+        }
+    }
 }

@@ -3362,11 +3362,7 @@ mod pruefungen {
         assert!(!beweis.abweichungsgruende.is_empty());
     }
 
-    #[test]
-    fn beobachtung_hat_nur_unveraenderlichen_text_eingang() {
-        let beobachter: fn(&str) = beobachte_vor_k00;
-        let _ = beobachter;
-    }
+    const _: fn(&str) = beobachte_vor_k00;
 
     #[test]
     fn keine_etueden_takt_oder_positionssonderregel_im_fachmodell() {

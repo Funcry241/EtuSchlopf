@@ -101,6 +101,7 @@ impl std::fmt::Debug for ArrangementRhythmicCourses {
 }
 
 pub(super) struct CourseMeasure {
+    pub(super) written_values: bool,
     coverage: Vec<SeedArrangementCourse>,
     history: BTreeMap<RhythmicCreationIdentity, CreationEdge>,
     incoming: Vec<CourseOccurrence>,
@@ -213,6 +214,7 @@ impl ArrangementRhythmicCourses {
     fn measure_from_occurrences(&self, text: &str, offset: i64, duration: i64,
         incoming: Vec<CourseOccurrence>) -> Result<CourseMeasure> {
         let measure = CourseMeasure {
+            written_values: false,
             coverage: self.coverage.clone(), history: BTreeMap::new(),
             incoming, outgoing: Vec::new(), offset, duration,
         };

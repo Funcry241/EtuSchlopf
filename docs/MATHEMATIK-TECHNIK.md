@@ -1,14 +1,25 @@
 # Mathematik in EtuSchlopf · Technische Vertiefung
 
-Wie erkennt man einen sinnvollen Schlüsselwechsel? Wann darf eine Pause näher an die Noten ihrer Stimme rücken? Die Formeln auf dieser Seite beziehen sich auf die Zeichen, die im Notenbild zu sehen sind. Die [Mathematik-Seite](MATHEMATIK.md) erklärt die musikalischen Grundlagen. Mit ◆ gekennzeichnete Abschnitte gehören zum aktuellen Programm, ihr Quellcode ist noch nicht in diesem Repository enthalten.
+Wie erkennt man einen sinnvollen Schlüsselwechsel? Wann darf eine Pause näher an die Noten ihrer Stimme rücken? Die Formeln auf dieser Seite beziehen sich auf die Zeichen, die im Notenbild zu sehen sind. Die [Mathematik-Seite](MATHEMATIK.md) erklärt die musikalischen Grundlagen. Die Galerie zeigt den MIDI-Lauf mit r2272 unter Linux.
 
+
+<a name="klickraster"></a>
+### Klickraster und Haltedauern
+
+Nach einer gescheiterten exakten Zeitzuordnung prüft die Klickzeit bei einheitlicher Taktart das Sechzehntel- und das Achtelraster. Die Einsatzphasen sind die Reste der Tickpositionen modulo Rasterweite. Der kürzeste Bogen, der sie enthält, ist das Gegenstück zur größten freien Lücke. Die Lage zu den Zählzeiten und die Abweichung jedes Einsatzes werden zusätzlich geprüft.
+
+Für n unabhängige, gleichverteilte Phasen und einen vorgegebenen Bogenanteil s ist die Wahrscheinlichkeit einer solchen Bündelung höchstens n · s^(n−1). Jeder der n möglichen Bogenanfänge verlangt, dass die übrigen n−1 Phasen in seinen Bogen fallen. Für die beiden Raster prüft der Code 2 · n · s^(n−1) ≤ 10⁻⁶.
+
+Für die Dauerprüfung sei Q die Anzahl Ticks pro Viertel. Pro Sechzehntel von Q/4 Ticks liegen bei ganzzahliger Rasterweite höchstens drei Tickpositionen im Toleranzbereich von ±1 Tick. Für N Haltedauern prüft der Code (12/Q)^N ≤ 10⁻⁶. Zusätzlich muss jede Dauer höchstens einen Tick von einem positiven Vielfachen der Sechzehntel entfernt sein. Eine einzige Abweichung verwirft den gemeinsamen Dauerbeleg. Das Zufallsmodell setzt unabhängige gleichverteilte Phasen voraus. Mehrere Stimmen können ihre Tasten gemeinsam loslassen. Die Schranke ist daher keine Fehlerwahrscheinlichkeit für reale Aufführungen.
+
+Quellstellen in [free_performance_timing.rs](../src/free_performance_timing.rs) sind click_onsets, exact_holds und click_performance. Die zwei Prüfungen verwenden dieselbe Schranke MAX_CHANCE_GRID.
 ## Verfahren im Quellcode
 
 | Musikalische Frage | Größen, die darüber entscheiden | Umsetzung |
 | --- | --- | --- |
 | Welcher Schlüssel passt zu einer Passage? | Einsatz, Ende und Kosten der Noten im betreffenden Zeitintervall | [Schlüsselplanung](../src/structural_write_authority/rustig_clef_planning.rs) |
 | Wo liegt die Zielhöhe einer Basspause? | Gezeichnete Notenköpfe derselben Stimme vor und nach der Pause | [Pausenplatzierung](../src/structural_write_authority/rest_svg_placement.rs) |
-| Bleibt zwischen Pause und Nachbarzeichen genügend Platz? | Abstand der Zeichenflächen im Verhältnis zum örtlichen Notenlinienabstand | [Abstandsgeometrie](../src/structural_write_authority/rest_svg_geometry.rs) |
+| Wie prüft der Rust-Druck den Abstand benachbarter Zeichen? | Die Endprüfung vergleicht Zeichen auf derselben Seite. Der Mindestabstand hängt unter anderem von Zeichenart und gemeinsamer Zugehörigkeit ab. | [Endprüfung](../src/satz_z3.rs) und [Konturhüllen](../src/satz_z3_ink.rs) |
 
 <a name="kapitel-6-14"></a>
 
@@ -39,9 +50,9 @@ Beim Vergleich zweier Phrasen zählen die Reihenfolge der Einsatzgruppen und ihr
 
 ## 6.15 Metrum und Seitensatz in den Notenbeispielen
 
-**Mozart, Sonate KV 331.** Über dem ersten System steht im 6/8-Takt die punktierte Viertel mit der Angabe „ca. 43“. Der Metronomschlag umfasst drei Achtel. Für einen Takt ergeben sich zwei solche Schläge. [Mozarts Notenbild](examples/mozart-k331-p01-r2127.pdf)
+**Mozart, Sonate KV 331.** Über dem ersten System steht im 6/8-Takt die punktierte Viertel mit der Angabe „ca. 43“. Der Metronomschlag umfasst drei Achtel. Für einen Takt ergeben sich zwei solche Schläge. [Mozarts Notenbild](examples/mozart-k331-p01-r2272.pdf)
 
-**Schubert, Deutscher Tanz D 783 Nr. 15.** Die Partitur steht auf einer Seite mit sechs Klaviersystemen. Im Abstandsnachweis beträgt die kleinste gemessene Reserve 4,418 Notenlinienabstände zwischen aufeinanderfolgenden Systemen und 2,147 zwischen den Notenzeilen der beiden Hände. [Schuberts Notenbild](examples/schubert-d783-no15-p18-r2127.pdf) · [Abstandsnachweis](https://github.com/Funcry241/EtuSchlopf/blob/074046df10ff480c31b79bede2eab86890762f52/docs/MATHEMATIK-VOLLKORPUS.md#notenbeispiele) · [Planung der Seitenaufteilung](MATHEMATIK.md#kapitel-2-2)
+**Schubert, Deutscher Tanz D 783 Nr. 15.** Die Partitur steht auf einer Seite mit sechs Klaviersystemen. Im Abstandsnachweis beträgt die kleinste gemessene Reserve 4,418 Notenlinienabstände zwischen aufeinanderfolgenden Systemen und 2,147 zwischen den Notenzeilen der beiden Hände. [Schuberts Notenbild](examples/schubert-d783-no15-p18-r2272.pdf) · [Abstandsnachweis](https://github.com/Funcry241/EtuSchlopf/blob/074046df10ff480c31b79bede2eab86890762f52/docs/MATHEMATIK-VOLLKORPUS.md#notenbeispiele) · [Planung der Seitenaufteilung](MATHEMATIK.md#kapitel-2-2)
 
 <a name="kapitel-6-16"></a>
 <a name="projektion-und-integrität"></a>
@@ -62,7 +73,7 @@ Eine Dateiprüfsumme beantwortet eine andere Frage. Sie bezieht sich auf die Byt
 h_{i+1}=\bigl((h_i\mathbin{\mathrm{XOR}} b_i)\cdot1099511628211\bigr)\bmod 2^{64}.
 ```
 
-Der [Galerienachweis](evidence/r2128/README.md) nennt die gewählte Druckquelle jeder Partitur und verzeichnet die SHA-256-Prüfsummen der zugehörigen Dateien. Die musikalische Bedeutung eines Zeichens wird aus der Partitur bestimmt. [FNV-1a](MATHEMATIK.md#quelle-fnv) · [SHA-256](MATHEMATIK.md#quelle-nist)
+Der [Galerienachweis](evidence/r2272/README.md) nennt die gewählte Druckquelle jeder Partitur und verzeichnet die SHA-256-Prüfsummen der zugehörigen Dateien. Die musikalische Bedeutung eines Zeichens wird aus der Partitur bestimmt. [FNV-1a](MATHEMATIK.md#quelle-fnv) · [SHA-256](MATHEMATIK.md#quelle-nist)
 
 ## Herleitung der SchlopfKopfFormel
 
@@ -114,7 +125,7 @@ Bei einer Überdeckung ist der Abstand der gezeichneten Flächen bereits null. I
 \land\bigl(\forall q\in Q\setminus\widehat P:\ \mathrm{Ausschluss\ belegt}(q)\bigr).
 ```
 
-## Herleitungen zum eigenen Notensatz ◆
+## Herleitungen zum eigenen Notensatz
 
 <a name="pareto-umbruch"></a>
 
@@ -159,7 +170,7 @@ d(B(P),B(H))\le d(P,H),\qquad
 \min_H\frac{\max(0,d(B(P),B(H))-2\varepsilon)}{s}\ge 0{,}50 .
 ```
 
-Bei geschwungenen Zeichen können sich die Rechtecke überschneiden, obwohl zwischen den gezeichneten Konturen Luft bleibt. In Chopins Einspielung p02, Takt 12, liegt die Sechzehntelpause dadurch näher an den flankierenden Bassnoten. Ihre Kontur lässt den erforderlichen Abstand zu den Nachbarzeichen einschließlich der Hilfslinien. Notenlinien bilden die Führung für die Lage und dürfen die Pause kreuzen. [Notengalerie](examples/README.md#notenbilder) · [Aktuelle Druckquellen und Notennachweise](evidence/r2128/README.md)
+Bei geschwungenen Zeichen können sich die Rechtecke überschneiden, obwohl zwischen den gezeichneten Konturen Luft bleibt. In Chopins Einspielung p02, Takt 12, liegt die Sechzehntelpause dadurch näher an den flankierenden Bassnoten. Ihre Kontur lässt den erforderlichen Abstand zu den Nachbarzeichen einschließlich der Hilfslinien. Notenlinien bilden die Führung für die Lage und dürfen die Pause kreuzen. [Notengalerie](examples/README.md#notenbilder) · [Aktuelle Druckquellen und Notennachweise](evidence/r2272/README.md)
 
 ### Automatische Pausen und zulässige Layoutlagen
 

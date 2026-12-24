@@ -658,3 +658,16 @@ fn repeated_three_ledger_heads_can_pay_for_a_sustained_clef_change() {
     assert_eq!(result.selected[11], state(0));
     assert_eq!((result.selected_cost, result.selected), enumerate(&input));
 }
+
+#[test]
+fn late_boundaries_require_improvement_over_the_cheapest_reading() {
+    let mut d=domain(vec![layer(35,(1,1),0), layer(35,(1,1),1), layer(35,(1,1),0)]);
+    let ambiguous=BTreeMap::from([(1,vec![0])]);
+    assert!(solve_ordered(&d,None,&ambiguous).unwrap().improved);
+    assert!(solve_ordered(&d,None,&BTreeMap::from([(0,vec![0])])).is_err());
+    assert!(solve_ordered(&d,None,&BTreeMap::from([(1,vec![1])])).is_err());
+    d.layers[1].heads[0].diatonic=28;
+    let out=solve_ordered(&d,None,&ambiguous).unwrap();
+    assert!(out.complete && out.selected[1].ledgers(28).unwrap()<4);
+    assert!(!solve_ordered(&d,Some(0),&ambiguous).unwrap().complete);
+}

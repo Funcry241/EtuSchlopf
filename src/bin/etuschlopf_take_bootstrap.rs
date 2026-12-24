@@ -821,6 +821,16 @@ fn run() -> AppResult<i32> {
             bootstrap_detail!("[EtuSchlopf rust-take-bootstrap] Versionwechsel: {current_version} -> {incoming_version}");
         }
 
+        if same_version_known {
+            match fs::read_to_string(source_root.join("ZIP_KIND.txt")) {
+                Ok(incoming) => {
+                    let active = fs::read_to_string(project_root.join("ZIP_KIND.txt")).unwrap_or_default();
+                    check_take_base(&active, &incoming, candidate_revision)?;
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => return Err(format!("Take-Basis nicht lesbar. ZIP_KIND.txt fehlt oder ist ungültig ({error}).")),
+            }
+        }
         let (_, current_revision, _) = failure_parent_identity(&project_root);
         let current_revision = current_revision.strip_prefix('r')
             .and_then(|revision| revision.parse::<u64>().ok())
@@ -1501,6 +1511,43 @@ fn invalidate_published_assistant_export(project_root: &Path) -> AppResult<()> {
         &project_root.join("assistant_export_latest.post_acceptance.pending.zip"),
     )?;
     remove_file_if_exists(&project_root.join("assistant_export_latest.take_failure.pending.zip"))?;
+    Ok(())
+}
+
+/// A valid successor on a different parent is a selection problem. Do not
+/// invalidate the previous handover or blacklist its ZIP before that parent exists.
+/// Matching metadata never replaces the content and lifecycle checks below.
+fn check_take_base(active: &str, incoming: &str, candidate: u64) -> AppResult<()> {
+    fn unique_revision(text: &str, key: &str) -> AppResult<u64> {
+        let mut values = text.lines().filter_map(|line| {
+            let (field, value) = line.split_once('=')?;
+            (field.trim() == key).then(|| value.trim())
+        });
+        let value = values.next().and_then(|field| field.strip_prefix('r'))
+            .filter(|digits| digits.bytes().all(|b| b.is_ascii_digit()))
+            .and_then(|digits| digits.parse::<u64>().ok());
+        match (value, values.next()) {
+            (Some(revision), None) => Ok(revision),
+            _ => Err(format!("Take-Basis unklar. ZIP_KIND.txt benötigt eine eindeutige gültige Angabe für {key}.")),
+        }
+    }
+
+    // Packages predating parent declarations still go through normal preflight.
+    if !incoming.lines().any(|line| line.split_once('=')
+        .is_some_and(|(key, _)| key.trim() == "parent_revision")) {
+        return Ok(());
+    }
+    let declared = unique_revision(incoming, "revision")?;
+    let parent = unique_revision(incoming, "parent_revision")?;
+    if declared != candidate || parent >= declared {
+        return Err(format!("Take-Basis widersprüchlich. Dateiname r{candidate}, ZIP_KIND.txt r{declared}, Vorgänger r{parent}."));
+    }
+    let installed = unique_revision(active, "revision")?;
+    if installed != candidate && installed != parent {
+        return Err(format!(
+            "Take r{candidate} setzt r{parent} voraus. Aktiv ist r{installed}. Setze einen Take für r{installed} ein und lege das Folgepaket bis dahin außerhalb von Projektordner und Downloads ab. Der Quellstand bleibt erhalten."
+        ));
+    }
     Ok(())
 }
 
@@ -4591,6 +4638,34 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn take_base_accepts_declared_direct_successor_including_revision_gaps() {
+        let incoming = "kind=EtuSchlopfTake\r\nrevision=r30\r\nparent_revision=r11\r\n";
+        assert!(check_take_base("revision=r11", incoming, 30).is_ok());
+        // Installed content and forced peers remain subject to the existing SHA checks.
+        assert!(check_take_base("revision=r30", incoming, 30).is_ok());
+        assert!(check_take_base("revision=r11", "revision=r12", 12).is_ok());
+    }
+
+    #[test]
+    fn take_base_names_the_missing_predecessor_and_the_active_tree() {
+        let error = check_take_base("revision=r11", "revision=r13\nparent_revision=r12", 13)
+            .expect_err("wrong parent");
+        assert!(error.contains("r13") && error.contains("r12") && error.contains("r11"));
+    }
+
+    #[test]
+    fn take_base_rejects_bad_or_ambiguous_revision_evidence() {
+        let incoming = "revision=r13\nparent_revision=r12";
+        for bad in ["r13", "r15", "12", "r+12", "r", "r12\n parent_revision =r12",
+                    "r12\nrevision=r13", "r18446744073709551616"] {
+            assert!(check_take_base("revision=r12", &format!("revision=r13\nparent_revision={bad}"), 13).is_err());
+        }
+        assert!(check_take_base("revision=r12", incoming, 14).is_err());
+        assert!(check_take_base("revision=r12\nrevision=r11", incoming, 13).is_err());
+        assert!(check_take_base("", incoming, 13).is_err());
+    }
 
     #[test]
     fn payload_stable_sync_skips_byte_identical_file_and_copies_changed_file() {

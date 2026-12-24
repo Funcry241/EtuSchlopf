@@ -594,6 +594,48 @@ fn an_opening_companion_moves_only_with_free_bass_room_for_the_complete_beat() {
 }
 
 #[test]
+fn an_opening_companion_stays_above_when_one_tone_would_need_more_ledger_lines() {
+    use crate::arrangement::{OpeningCourseNote, opening_accompaniment_staff_moves};
+    use crate::clef_readability_observation::observe_written_pitch;
+    let moves = |tones: [(i32, &str, i64); 4]| {
+        let note = |slot, staff, voice, start, duration, (midi, step, octave), melody: bool, chord| {
+            OpeningCourseNote {
+                slot,
+                staff,
+                voice,
+                start,
+                duration,
+                midi: Some(midi),
+                pitch: observe_written_pitch(step, octave),
+                independent: staff == 1 && !melody,
+                chord,
+                tied: melody,
+                tie_stop: melody,
+            }
+        };
+        opening_accompaniment_staff_moves(
+            &[
+                note(0, 1, "1", 0, 96, (72, "C", 5), true, false),
+                note(1, 1, "3", 0, 48, tones[0], false, false),
+                note(2, 1, "3", 0, 48, tones[1], false, true),
+                note(3, 1, "3", 48, 48, tones[2], false, false),
+                note(4, 1, "3", 48, 48, tones[3], false, true),
+                note(5, 2, "2", 0, 96, (36, "C", 2), false, false),
+            ],
+            96,
+        )
+    };
+    let all = [1, 2, 3, 4].into_iter().collect::<BTreeSet<_>>();
+    let (f, g, a, c) = ((53, "F", 3), (55, "G", 3), (57, "A", 3), (60, "C", 4));
+    assert_eq!(moves([f, a, g, a]), all);
+    // C4 needs one ledger line on either staff and does not forbid the transfer.
+    assert_eq!(moves([f, a, g, c]), all);
+    // D4 hangs below the upper staff without one. The sum would still favour the lower staff.
+    assert!(moves([f, a, g, (62, "D", 4)]).is_empty());
+    assert!(moves([(62, "D", 4), a, f, g]).is_empty());
+}
+
+#[test]
 fn adjacent_sounding_fragments_transfer_one_whole_external_cursor() {
     let (_, mut seed) = emitted(&[(35, 0, 192), (48, 48, 24), (50, 96, 72)]);
     let mut group = plan(&seed).remove(0);

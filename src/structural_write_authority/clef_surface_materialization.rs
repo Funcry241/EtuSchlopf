@@ -32,6 +32,7 @@ impl ClefSurfaceInspection {
         if fingerprint(source_measure) != self.source_measure_fingerprint
             || self.lower_f_clefs == 0
             || self.visible_lower_g_clefs == 0
+            || !has_shared_clef_context(source_measure, self.visible_lower_g_clefs)
         {
             return None;
         }
@@ -44,6 +45,29 @@ impl ClefSurfaceInspection {
         })
     }
 }
+/// A measure may contain a genuine change of register. Only simultaneous
+/// declarations in the same attributes block establish a duplicated surface.
+/// The writer hides all visible lower G clefs, so every one needs a witness.
+fn has_shared_clef_context(measure: &str, expected: usize) -> bool {
+    let Ok(document) = roxmltree::Document::parse(measure) else { return false };
+    let mut matched = 0;
+    for block in document.root_element().children().filter(|n| n.has_tag_name("attributes")) {
+        let mut bass = false;
+        let mut treble = 0;
+        for clef in block.children().filter(|n| n.has_tag_name("clef")
+            && n.attribute("number") == Some("2") && n.attribute("print-object") != Some("no")) {
+            let value = |tag: &str| clef.children().find(|c| c.has_tag_name(tag)).and_then(|n| n.text());
+            match (value("sign"), value("line")) {
+                (Some("F"), Some("4")) => bass = true,
+                (Some("G"), Some("2")) => treble += 1,
+                _ => {}
+            }
+        }
+        if bass { matched += treble; }
+    }
+    matched == expected
+}
+
 pub fn inspect_clef_surface_span(
     source_xml: &str,
     source_start: usize,
@@ -368,6 +392,23 @@ mod tests {
             .unwrap()
             .verify_sounding_invariants(true, 1, 1)
             .is_some());
+    }
+
+    #[test]
+    fn separate_clef_changes_are_not_simultaneous_declarations() {
+        let f = r#"<clef number="2"><sign>F</sign><line>4</line></clef>"#;
+        let g = r#"<clef number="2"><sign>G</sign><line>2</line></clef>"#;
+        let gap = "<note><rest/><duration>48</duration><staff>2</staff></note>";
+        for (first, last) in [(f, g), (g, f)] {
+            let xml = source(&format!("<attributes>{first}</attributes>{gap}<attributes>{last}</attributes>"));
+            assert!(inspection(&xml).hide_visible_lower_staff_g_preserve_f_context(&xml).is_none());
+        }
+        let mixed = source(&format!("<attributes>{f}{g}</attributes>{gap}<attributes>{g}</attributes>"));
+        assert!(inspection(&mixed).hide_visible_lower_staff_g_preserve_f_context(&mixed).is_none());
+        let hidden = source(&format!("<attributes>{}{g}</attributes>", f.replace("<clef ", "<clef print-object=\"no\" ")));
+        assert!(inspection(&hidden).hide_visible_lower_staff_g_preserve_f_context(&hidden).is_none());
+        let actual = source(&format!("<attributes>{f}{g}</attributes>"));
+        assert!(inspection(&actual).hide_visible_lower_staff_g_preserve_f_context(&actual).is_some());
     }
 
     #[test]

@@ -25,14 +25,20 @@ use std::path::Path;
 
 #[path = "midi_seed/bound_duration.rs"]
 mod bound_duration;
+#[path = "midi_seed/metric_value.rs"]
+mod metric_value;
 #[path = "midi_seed/boundary_rest_role.rs"]
 pub(crate) mod boundary_rest_role;
 #[path = "midi_seed/chromatic_spelling.rs"]
 mod chromatic_spelling;
+#[path = "midi_seed/exact_sustain.rs"]
+mod exact_sustain;
 #[path = "midi_seed/interior_rest_band.rs"]
 mod interior_rest_band;
 #[path = "midi_seed/interior_rest_role.rs"]
 pub(crate) mod interior_rest_role;
+#[path = "midi_seed/independent_lines.rs"]
+mod independent_lines;
 #[path = "midi_seed/local_voice_rest.rs"]
 pub(crate) mod local_voice_rest;
 #[path = "midi_seed/tonal_spelling.rs"]
@@ -200,7 +206,7 @@ struct SeedRhythmicOccurrence {
     bytes: std::ops::Range<usize>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 struct PlannedSeedOccurrence {
     course: RhythmicCreationIdentity,
     interval: std::ops::Range<i64>,
@@ -223,6 +229,8 @@ pub(crate) struct MidiSeedRhythmicCourses {
     courses: Vec<SeedPrimaryCourse>,
     sources: Vec<MidiSeedNote>,
     planned: Vec<PlannedSeedOccurrence>,
+    // A performance release, once determined, belongs to its source.
+    inferred_performance: bool,
     occurrences: Vec<SeedRhythmicOccurrence>,
     presentation_voices: BTreeMap<usize, usize>,
     pub(crate) interior_roles: Vec<interior_rest_role::BoundInteriorRole>,
@@ -235,8 +243,12 @@ pub(crate) struct MidiSeedRhythmicCourses {
     early_diatonic_spellings: Option<std::sync::Arc<SeedDiatonicSpellings>>,
     chromatic_spelling: Option<tonal_spelling::ChromaticSpellingOutcome>,
     source_voices: bool,
+    exact_voices: Option<std::sync::Arc<VoicePlanV>>,
     bound_written_sections: BTreeSet<(usize, u8)>,
     preserve_attacks: bool,
+    // The visibility constraint follows the decoded input independently of
+    // metrical planning, including exact MIDI with no special timing policy.
+    decoded_attacks: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -364,7 +376,7 @@ fn select_upper_independent_sustain(
 
 fn select_upper_sustains_with_distinct_releases(
     onsets: &[i64], notes_by_onset: &BTreeMap<i64, Vec<MidiSeedNote>>,
-    bar_start: i64, bar_end: i64, beat: i64,
+    bar: &MetricMeasure,
 ) -> Option<[(MidiSeedNote, Vec<std::ops::Range<i64>>); 2]> {
     let [start, _, ..] = onsets else { return None; };
     let group = notes_by_onset.get(start)?;
@@ -379,7 +391,7 @@ fn select_upper_sustains_with_distinct_releases(
     let parts = |source: MidiSeedNote| {
         let release = source.pos + source.len;
         let following = onsets[1..].iter().take_while(|&&onset| onset < release);
-        if release > bar_end || following.clone().count() < 2
+        if release > bar.end || following.clone().count() < 2
             || following.clone().any(|onset| notes_by_onset[onset].iter().any(|note| note.midi == source.midi))
             || !following.clone().any(|onset| notes_by_onset[onset].iter().any(|note| note.midi < lower.midi))
             || (source.midi == upper.midi && following.clone().any(|onset| {
@@ -388,16 +400,7 @@ fn select_upper_sustains_with_distinct_releases(
         {
             return None;
         }
-        let mut fragments = Vec::new();
-        let mut cursor = source.pos;
-        while cursor < release {
-            let end = (cursor + beat - (cursor - bar_start) % beat).min(release);
-            if !matches!(end - cursor, 96 | 72 | 48 | 36 | 24 | 18 | 12 | 9 | 6) {
-                return None;
-            }
-            fragments.push(cursor..end);
-            cursor = end;
-        }
+        let fragments = metric_value::metric_note_parts(bar, source.pos..release).ok()?;
         Some((source, fragments))
     };
     Some([parts(*upper)?, parts(*lower)?])
@@ -736,27 +739,13 @@ fn source_voice_fragments(
             && c.coverage.contains(&source.pos))
             .ok_or_else(|| anyhow!("Missing source voice staff"))?;
         let release = source.pos + source.len;
-        let mut start = source.pos;
-        while start < release {
-            let bar = metric.ordinal_at(start).and_then(|i| metric.measure(i))
-                .ok_or_else(|| anyhow!("Source voice escapes the metric"))?;
-            let duration = bar.end.min(release) - start;
-            let beat = metric.divisions * 4 / i64::from(bar.beat_type);
-            let bar_offset = start - bar.start;
-            let part = if (start == source.pos && duration == source.len)
-                || (bar.beats == 4 && bar.beat_type == 4
-                    && aligned_long_tie_value(bar_offset, duration, bar.end - bar.start, beat))
-            {
-                duration
-            } else {
-                let until_beat = beat - bar_offset % beat;
-                [96, 72, 48, 36, 24, 18, 12, 6]
-                    .into_iter().find(|part| *part <= duration.min(until_beat))
-                    .ok_or_else(|| anyhow!("Source fragment duration is unsupported"))?
-            };
+        for (ordinal, interval) in metric_value::fragments(metric,source.pos..release)? {
+            let bar = metric.measure(ordinal).context("Source voice escapes the metric")?;
+            let start = interval.start;
+            let end = interval.end;
             measures.entry((bar.start, course.creation)).or_default().push(PlannedSeedOccurrence {
                 course: course.creation,
-                interval: start..start + part,
+                interval,
                 source: Some(source.source_ordinal),
                 pitch: Some(source.midi),
                 chord: false,
@@ -764,9 +753,8 @@ fn source_voice_fragments(
                 opposite_stem: voice.opposite_stem,
                 source_voice: Some(voice.voice),
                 tie_stop: start != source.pos,
-                tie_start: start + part != release,
+                tie_start: end != release,
             });
-            start += part;
         }
     }
     let mut plan = Vec::new();
@@ -803,23 +791,28 @@ fn source_voice_fragments(
 }
 
 fn cross_bar_sustain_group(
-    attack: &[MidiSeedNote], sources: &[MidiSeedNote], bar_start: i64, boundary: i64,
-    next_end: i64,
+    attack: &[MidiSeedNote], sources: &[MidiSeedNote], bar: &MetricMeasure, next: &MetricMeasure,
 ) -> Vec<MidiSeedNote> {
+    let boundary = bar.end;
     let mut held = attack.iter().copied().filter(|note| note.pos + note.len > boundary)
         .collect::<Vec<_>>();
     let Some(first) = held.first() else { return held; };
     let release = first.pos + first.len;
-    let exact_value = |length| matches!(length, 384 | 288 | 192 | 144 | 96 | 72 | 48 | 36 | 24 | 18 | 12 | 9 | 6);
+    // Keep the existing admission of an inferred cross-bar duration separate
+    // from its spelling. Being able to write a value in one bar is not
+    // evidence of an independent sustain in the next bar.
     let head = boundary - first.pos;
     let tail = release - boundary;
-    let offset = first.pos - bar_start;
+    let offset = first.pos - bar.start;
     let mut pitches = BTreeSet::new();
-    if release > next_end || !exact_value(head) || !exact_value(tail)
-        || (head > 96 - offset % 96 && !aligned_long_tie_value(offset, head, boundary - bar_start, 96))
-        || (tail > 96
-            && !initial_dotted_quarter_tie_value(tail, next_end - boundary, 96)
-            && !aligned_long_tie_value(0, tail, next_end - boundary, 96))
+    if release > next.end
+        || (head > DIVISIONS - offset % DIVISIONS
+            && !aligned_long_tie_value(offset, head, boundary - bar.start, DIVISIONS))
+        || (tail > DIVISIONS
+            && !initial_dotted_quarter_tie_value(tail, next.end - boundary, DIVISIONS)
+            && !aligned_long_tie_value(0, tail, next.end - boundary, DIVISIONS))
+        || !metric_value::metric_note_parts(bar, first.pos..boundary).is_ok_and(|v| v.len() == 1)
+        || !metric_value::metric_note_parts(next, boundary..release).is_ok_and(|v| v.len() == 1)
         || held.iter().any(|note| note.pos + note.len != release || !pitches.insert(note.midi))
         || sources.iter().any(|note| {
             note.pos < release && note.pos + note.len > first.pos && pitches.contains(&note.midi)
@@ -879,6 +872,55 @@ fn assigned_voice_staff_lifetimes(
     Ok(ranges)
 }
 
+// A short and a sustained strike of the same key cannot share a cursor.
+// Only split two fully evidenced chords. No inference from XML order.
+fn unison_release_split(
+    group: &[MidiSeedNote], next: i64, bar_end: i64,
+    sources: &[MidiSeedNote], time: &NotationTimePlan,
+) -> Option<i64> {
+    let first = group.first()?;
+    let start = first.pos;
+    let short = next.checked_sub(start)?;
+    let long = group.iter().map(|n| n.len).max()?;
+    let release = start.checked_add(long)?;
+    if long <= short || release > bar_end
+        || ![short, long].iter().all(|len| crate::midi::source_time::WRITTEN_NOTE_VALUES.contains(len))
+        || !group.iter().any(|a| a.len == short && group.iter().any(|b| b.len == long && a.midi == b.midi))
+    {
+        return None;
+    }
+    let mut keys = BTreeSet::new();
+    for note in group {
+        if note.pos != start || (note.len != short && note.len != long)
+            || !keys.insert((note.len, note.midi))
+            || time.exact_midi_written_interval(note.source_ordinal) != Some(start..start + note.len)
+            || (note.len == long && sources.iter().any(|other| other.midi == note.midi
+                && other.pos > start && other.pos < release && other.len > 0))
+        {
+            return None;
+        }
+    }
+    Some(release)
+}
+
+// A recorded common release can leave a silence in the primary course.
+// Use the actual metric decomposition, including its position in the bar.
+fn shared_chord_gap(
+    primary: &[&MidiSeedNote], next: i64, bar: &MetricMeasure, beat: i64,
+) -> Vec<i64> {
+    let Some(head) = primary.first() else { return Vec::new() };
+    if head.len <= 0 || primary.iter().any(|n| n.pos != head.pos || n.len != head.len) {
+        return Vec::new();
+    }
+    let Some(release) = head.pos.checked_add(head.len) else { return Vec::new() };
+    if release >= next || release < bar.start || next > bar.end {
+        return Vec::new();
+    }
+    crate::model::metric_rest_notation::plan_partial_visible_rest_durations(
+        release - bar.start, next - release, bar.end - bar.start, beat,
+    )
+}
+
 /// Written ends for the primary attacks of one staff at the same position.
 fn primary_written_ends<'a>(
     primary: &'a [&'a MidiSeedNote],
@@ -918,6 +960,49 @@ fn primary_written_ends<'a>(
             next
         }
     })
+}
+
+/// The later metric writer can split identical chord spans as a unit.
+/// Different releases that straddle a pulse need their own source-bound
+/// fragments before that writer. The longest key carries the cursor and
+/// a key that has already ended never receives another fragment.
+fn partition_released_chord(
+    planned: &mut Vec<PlannedSeedOccurrence>,
+    first: usize,
+    metric: &MetricTimeline,
+    bar: &MetricMeasure,
+) -> anyhow::Result<()> {
+    let group = &planned[first..];
+    let Some(head) = group.first() else { return Ok(()); };
+    let start = head.interval.start;
+    let end = head.interval.end;
+    let pulse = crate::midi::source_time::notation_pulse_duration(
+        metric.divisions, i64::from(bar.beats), i64::from(bar.beat_type),
+    ).max(1);
+    let boundary = |at| at + pulse - (at - bar.start) % pulse;
+    if end <= boundary(start) || group.iter().all(|note| note.interval.end == end) {
+        return Ok(());
+    }
+    let mut pieces = Vec::new();
+    let mut at = start;
+    while at < end {
+        let active = group.iter().take_while(|note| note.interval.end > at);
+        let release = active.clone().last().context("Missing continuing chord member")?.interval.end;
+        let span = metric_value::metric_note_parts(bar, at..release)?.into_iter().next().context("Missing chord value")?;
+        for (index, note) in active.enumerate() {
+            anyhow::ensure!(note.interval.start == start && note.interval.end >= span.end
+                && note.source.is_some() && !note.tie_start && !note.tie_stop,
+                "Invalid original chord support before release partition");
+            pieces.push(PlannedSeedOccurrence {
+                chord: index != 0, tie_stop: at > start, tie_start: span.end < note.interval.end,
+                interval: span.clone(), ..note.clone()
+            });
+        }
+        at = span.end;
+    }
+    planned.truncate(first);
+    planned.extend(pieces);
+    Ok(())
 }
 
 /// Complete only unresolved regular events after the seed has assigned their staff.
@@ -961,74 +1046,17 @@ fn resolve_open_performance_durations(
     Ok(())
 }
 
-/// Resolve only the metric sections whose cursor allocation is affected by a
-/// witnessed continuation. Existing ties carry section membership across bars.
-fn reconcile_inferred_seed_intervals(
-    sources: &mut [MidiSeedNote], metric: &MetricTimeline, courses: &[SeedPrimaryCourse],
-    time: &NotationTimePlan, holds: &BTreeMap<usize, WrittenHoldProposal>,
-    planned: &mut Vec<PlannedSeedOccurrence>,
-) -> anyhow::Result<BTreeSet<(usize, u8)>> {
-    let proposed_ends: BTreeMap<_, _> = planned.iter()
-        .filter_map(|note| note.source.map(|source| (source, note.interval.end)))
-        .collect();
-    let mut bound_sections = BTreeSet::new();
-    let mut written_spans = Vec::new();
-    let mut changed_duration = false;
-    for source in sources.iter().filter(|note| note.len > 0) {
-        let proposed = *proposed_ends.get(&source.source_ordinal)
-            .ok_or_else(|| anyhow!("Missing inferred seed end"))?;
-        let hold = holds.get(&source.source_ordinal).filter(|hold| hold.early_end == proposed);
-        let end = hold.filter(|hold| hold.confirmed).map_or(proposed, |hold| hold.continuation);
-        changed_duration |= end != proposed;
-        let first = metric.ordinal_at(source.pos).ok_or_else(|| anyhow!("Missing onset section"))?;
-        let last = metric.ordinal_at(end - 1).ok_or_else(|| anyhow!("Missing release section"))?;
-        let span = first..=last;
-        if let Some(hold) = hold {
-            let last_possible = metric.ordinal_at(hold.continuation - 1)
-                .ok_or_else(|| anyhow!("Missing candidate release section"))?;
-            bound_sections.extend((first..=last_possible).map(|bar| (bar, source.staff)));
-        }
-        written_spans.push((source.source_ordinal, source.staff, span, end));
-    }
-    if !changed_duration {
-        return Ok(BTreeSet::new());
-    }
-    loop {
-        let before = bound_sections.len();
-        for (_, staff, span, _) in &written_spans {
-            if span.clone().any(|bar| bound_sections.contains(&(bar, *staff))) {
-                bound_sections.extend(span.clone().map(|bar| (bar, *staff)));
-            }
-        }
-        if before == bound_sections.len() {
-            break;
-        }
-    }
-    let mut resolved = time.clone();
-    let mut allocated = sources.to_vec();
-    let ends: BTreeMap<_, _> = written_spans.into_iter().map(|(id, _, _, end)| (id, end)).collect();
-    for (original, note) in sources.iter_mut().zip(&mut allocated) {
-        if let Some(end) = ends.get(&note.source_ordinal) {
-            note.len = end - note.pos;
-            resolved.events[note.source_ordinal].len = note.len;
-            let bar = metric.ordinal_at(note.pos).ok_or_else(|| anyhow!("Missing seed section"))?;
-            if bound_sections.contains(&(bar, note.staff)) {
-                original.len = note.len;
-            }
-        }
-    }
-    let section = |occurrence: &PlannedSeedOccurrence| {
-        let staff = courses.iter().find(|course| course.creation == occurrence.course)
-            .expect("planned course exists").staff;
-        let bar = metric.ordinal_at(occurrence.interval.start).expect("planned section exists");
-        (bar, staff)
-    };
-    let allocated = bound_duration::plan(&allocated, metric, courses, &resolved)?;
-    planned.retain(|occurrence| !bound_sections.contains(&section(occurrence)));
-    planned.extend(allocated.into_iter().filter(|occurrence| bound_sections.contains(&section(occurrence))));
-    planned.sort_by_key(section);
-    Ok(bound_sections)
-}
+#[path = "midi_seed/performance_release.rs"]
+mod performance_release;
+#[path = "midi_seed/linie_ueber_figur.rs"]
+mod linie_ueber_figur;
+#[path = "midi_seed/hand_path.rs"]
+mod hand_path;
+use performance_release::reconcile_inferred_seed_intervals;
+
+#[path = "midi_seed/voice_receipt.rs"]
+mod voice_receipt;
+pub(crate) use voice_receipt::{ExactVoicePlace, VoicePlanV};
 
 impl MidiSeedRhythmicCourses {
     pub(crate) fn physical_measure_duration(&self, ordinal: usize) -> Option<i64> {
@@ -1098,6 +1126,32 @@ impl MidiSeedRhythmicCourses {
     }
 
     pub(crate) fn has_bound_source_voices(&self) -> bool { self.source_voices }
+
+    pub(crate) fn has_written_note_values(&self) -> bool { self.decoded_attacks }
+
+    pub(crate) fn has_fixed_voices(&self) -> bool {
+        self.source_voices || self.exact_voices.is_some()
+    }
+
+    pub(crate) fn voice_plan_v(&self) -> Option<&std::sync::Arc<VoicePlanV>> {
+        self.exact_voices.as_ref()
+    }
+
+    fn verify_first_voices(&self, xml: &str) -> anyhow::Result<()> {
+        if self.has_written_note_values() {
+            metric_value::read_back(&self.metric, &self.planned, self.voice_plan_v().map(std::sync::Arc::as_ref))?;
+        }
+        if let Some(plan) = self.voice_plan_v() {
+            anyhow::ensure!(self.presentation_voices.is_empty(), "A rest role attempted to assign an exact voice");
+            plan.verify_xml("Seed", xml, self.occurrences.iter().filter_map(|row|
+                row.source.map(|id| (id, row.bytes.clone()))))?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn requires_visible_attacks(&self) -> bool {
+        self.decoded_attacks || self.preserve_attacks || self.has_bound_source_voices()
+    }
 
     pub(crate) fn preserves_attacks(&self) -> bool {
         self.preserve_attacks
@@ -1264,9 +1318,9 @@ impl MidiSeedRhythmicCourses {
         if let Some(source_voices) = source_voices {
             let planned = source_voice_fragments(sources, metric, source_voices, &courses)?;
             return Ok(Self {
-                courses, sources: sources.to_vec(), planned, occurrences: Vec::new(),
-                metric: metric.clone(), emission_snapshot: None, interior_roles: Vec::new(), boundary_rests: Vec::new(), local_voice_rests: Vec::new(), presentation_voices: BTreeMap::new(), source_voices: true, bound_written_sections: BTreeSet::new(), preserve_attacks,
-                tonal_opening_allowed, opening_tonality: Default::default(), early_diatonic_spellings: None,
+                courses, sources: sources.to_vec(), planned, inferred_performance: false, occurrences: Vec::new(),
+                metric: metric.clone(), emission_snapshot: None, interior_roles: Vec::new(), boundary_rests: Vec::new(), local_voice_rests: Vec::new(), presentation_voices: BTreeMap::new(), source_voices: true, exact_voices: None, bound_written_sections: BTreeSet::new(), preserve_attacks,
+                decoded_attacks: inferred_time.is_some(), tonal_opening_allowed, opening_tonality: Default::default(), early_diatonic_spellings: None,
                 chromatic_spelling: None,
             });
         }
@@ -1275,13 +1329,22 @@ impl MidiSeedRhythmicCourses {
             let bound_written_sections = (0..measures)
                 .flat_map(|measure| [(measure, 1), (measure, 2)]).collect();
             return Ok(Self {
-                courses, sources: sources.to_vec(), planned, occurrences: Vec::new(),
-                metric: metric.clone(), emission_snapshot: None, interior_roles: Vec::new(), boundary_rests: Vec::new(), local_voice_rests: Vec::new(), presentation_voices: BTreeMap::new(), source_voices: false,
+                courses, sources: sources.to_vec(), planned, inferred_performance: false, occurrences: Vec::new(),
+                metric: metric.clone(), emission_snapshot: None, interior_roles: Vec::new(), boundary_rests: Vec::new(), local_voice_rests: Vec::new(), presentation_voices: BTreeMap::new(), source_voices: false, exact_voices: None,
                 bound_written_sections, preserve_attacks,
-                tonal_opening_allowed, opening_tonality: Default::default(), early_diatonic_spellings: None,
+                decoded_attacks: inferred_time.is_some(), tonal_opening_allowed, opening_tonality: Default::default(), early_diatonic_spellings: None,
                 chromatic_spelling: None,
             });
         }
+        // Bind before the choice of a primary duration, including when there
+        // are no inferred hold proposals. Explicit source voices returned above.
+        // A presentation without a decoded source retains its own cursor.
+        // Never claim a bound MIDI interval from notation alone.
+        let (joint, exact_voices) = if let Some((time, _)) = inferred_time {
+            bound_duration::plan_bound_sections(sources, metric, &courses, time)?
+        } else {
+            (bound_duration::JointPlan::new(), None)
+        };
         let mut grouped = BTreeMap::<(i64, u8), BTreeMap<i64, Vec<MidiSeedNote>>>::new();
         for source in sources.iter().filter(|s| s.len > 0) {
             grouped.entry((metric.ordinal_at(source.pos).ok_or_else(|| anyhow!("Source outside metric domain"))? as i64, source.staff)).or_default()
@@ -1295,6 +1358,14 @@ impl MidiSeedRhythmicCourses {
             let measure_duration = bar.end - bar.start;
             for course in &courses {
                 let mut by_start = grouped.remove(&(measure as i64, course.staff)).unwrap_or_default();
+                if let Some(rows) = joint.get(&(measure, course.staff)) {
+                    anyhow::ensure!(
+                        !incoming_sustains.contains_key(&(measure, course.staff)),
+                        "Unbound sustain crosses a jointly planned section"
+                    );
+                    planned.extend(rows.iter().cloned());
+                    continue;
+                }
                 let starts = by_start.keys().copied().collect::<Vec<_>>();
                 let mut cursor = begin;
                 let mut independent = incoming_sustains.remove(&(measure, course.staff)).unwrap_or_default();
@@ -1351,7 +1422,7 @@ impl MidiSeedRhythmicCourses {
                     let across_bar = if preserve_attacks && start >= independent_end && start >= upper_line_end
                     {
                         metric.measure(measure + 1).map_or_else(Vec::new, |next_bar| {
-                            cross_bar_sustain_group(&by_start[&start], sources, bar.start, bar.end, next_bar.end)
+                            cross_bar_sustain_group(&by_start[&start], sources, &bar, &next_bar)
                         })
                     } else {
                         Vec::new()
@@ -1368,6 +1439,34 @@ impl MidiSeedRhythmicCourses {
                             PlannedSeedOccurrence { interval: bar.end..source.pos + source.len,
                                 tie_stop: true, tie_start: false, ..head });
                         independent_end = bar.end;
+                    }
+                    if start >= independent_end && start >= upper_line_end && across_bar.is_empty()
+                        && let Some((time, _)) = inferred_time
+                        && let Some(release) = unison_release_split(&by_start[&start], next, bar.end, sources, time)
+                    {
+                        let group = by_start.get_mut(&start).expect("planned onset exists");
+                        group.sort_by_key(|note| (note.len, note.midi));
+                        for grace in sources.iter().filter(|g| g.len == 0 && g.pos == start && g.staff == course.staff) {
+                            planned.push(PlannedSeedOccurrence {
+                                course: course.creation, interval: start..start,
+                                source: Some(grace.source_ordinal), pitch: Some(grace.midi),
+                                chord: false, independent: false, opposite_stem: false,
+                                source_voice: None, tie_start: false, tie_stop: false,
+                            });
+                        }
+                        for (end, lane, held) in [(next, &mut planned, false), (release, &mut independent, true)] {
+                            for (i, note) in group.iter().filter(|n| n.len == end - start).enumerate() {
+                                lane.push(PlannedSeedOccurrence {
+                                    course: course.creation, interval: start..end,
+                                    source: Some(note.source_ordinal), pitch: Some(note.midi),
+                                    chord: i != 0, independent: held, opposite_stem: held,
+                                    source_voice: None, tie_start: false, tie_stop: false,
+                                });
+                            }
+                        }
+                        cursor = next;
+                        independent_end = release;
+                        continue;
                     }
                     let independent_sustain = if start >= independent_end {
                         select_continuous_sustain_source(&starts[index..], &by_start, bar.end)
@@ -1399,7 +1498,7 @@ impl MidiSeedRhythmicCourses {
                         && start >= upper_line_end && start >= independent_end
                         && independent_sustain.is_none();
                     let paired_sustains = if use_upper_cursor {
-                        select_upper_sustains_with_distinct_releases(&starts[index..], &by_start, begin, bar.end, beat)
+                        select_upper_sustains_with_distinct_releases(&starts[index..], &by_start, &bar)
                     } else { None };
                     let upper_sustain = if use_upper_cursor && paired_sustains.is_none() {
                         select_upper_independent_sustain(&starts[index..], &by_start, bar.end)
@@ -1434,7 +1533,7 @@ impl MidiSeedRhythmicCourses {
                             source: Some(grace.source_ordinal), pitch: Some(grace.midi), chord: false, independent: false, opposite_stem: false, source_voice: None, tie_stop: false, tie_start: false,
                         });
                     }
-                    let primary = group.iter().filter(|source| {
+                    let mut primary = group.iter().filter(|source| {
                         Some(source.source_ordinal) != upper_sustain
                             && !paired_sustains.as_ref().is_some_and(|pair| pair.iter().any(|(held, _)| held.source_ordinal == source.source_ordinal))
                             && !across_bar.iter().any(|selected| selected.source_ordinal == source.source_ordinal)
@@ -1456,9 +1555,55 @@ impl MidiSeedRhythmicCourses {
                     }
                     let primary_begin = planned.len();
                     let mut head_end = next;
+                    // A long gap in this staff is not a sustain licence if
+                    // the other staff already strikes a released key again.
+                    // Bind the entire primary group to the exact input before
+                    // generating any tied fragments. A silent suffix belongs
+                    // to the existing cursor/rest owner.
+                    // A staff gap must not prolong a wide grip beyond the
+                    // release of its original members. The limit belongs to
+                    // the physical rule and is independent of the profile.
+                    let wide = primary.iter().any(|a| primary.iter().any(|b| {
+                        a.midi.abs_diff(b.midi) > crate::rules::PIANO_HAND_MAX_SPAN
+                    })) || primary.len() > crate::rules::PIANO_HAND_MAX_KEYS;
+                    // A silence belongs after the longest certified key in
+                    // this cursor. Never fill it by extending a shorter tone.
+                    let free = start >= independent_end && start >= upper_line_end
+                        && independent_sustain.is_none() && across_bar.is_empty()
+                        && upper_sustain.is_none() && paired_sustains.is_none();
+                    let rest_parts = if free {
+                        shared_chord_gap(&primary, next, &bar, beat)
+                    } else {
+                        Vec::new()
+                    };
+                    // For different releases the established gap belongs to the
+                    // next cursor step. Require a notatable suffix here, without
+                    // issuing a second rest on behalf of the chord members.
+                    let separate_ends = free && primary.iter().copied().max_by_key(|n| n.len)
+                        .is_some_and(|last| {
+                            primary.iter().any(|n| n.len < last.len)
+                                && (last.len == next - start
+                                    || !shared_chord_gap(&[last], next, &bar, beat).is_empty())
+                        });
+                    let use_releases = independent_sustain.is_none()
+                        && inferred_time.is_some_and(|(time, _)| {
+                            primary.iter().all(|note| {
+                                note.len <= next - start
+                                    && crate::midi::source_time::WRITTEN_NOTE_VALUES.contains(&note.len)
+                                    && time.exact_midi_written_interval(note.source_ordinal)
+                                        == Some(start..start + note.len)
+                            }) && (wide || separate_ends || !rest_parts.is_empty() || primary.iter().any(|note| sources.iter().any(|other| {
+                                other.midi == note.midi && other.len > 0
+                                    && other.pos >= start + note.len && other.pos < next
+                            })))
+                        });
+                    if use_releases {
+                        primary.sort_by_key(|note| std::cmp::Reverse(note.len));
+                    }
                     let ends = primary_written_ends(&primary, start, next, &bar, metric.divisions, preserve_attacks);
                     for (member, (source, end)) in primary.iter().zip(ends).enumerate() {
                         let source_end = start + source.len;
+                        let end = if use_releases { source_end } else { end };
                         let separate = start >= upper_line_end
                             && independent_sustain == Some(source.source_ordinal);
                         let occurrence = PlannedSeedOccurrence {
@@ -1486,6 +1631,21 @@ impl MidiSeedRhythmicCourses {
                     if let Some((_, members)) = planned[primary_begin..].split_first_mut() {
                         members.sort_by_key(|note| std::cmp::Reverse(note.interval.end));
                     }
+                    if use_releases {
+                        partition_released_chord(&mut planned, primary_begin, metric, &bar)?;
+                        if !rest_parts.is_empty() {
+                            for duration in rest_parts {
+                                let end = head_end + duration;
+                                planned.push(PlannedSeedOccurrence {
+                                    course: course.creation, interval: head_end..end,
+                                    source: None, pitch: None, chord: false, independent: false,
+                                    opposite_stem: false, source_voice: None, tie_stop: false, tie_start: false,
+                                });
+                                head_end = end;
+                            }
+                            anyhow::ensure!(head_end == next, "Incomplete metric silence after chord");
+                        }
+                    }
                     if primary.is_empty() && (start < upper_line_end || upper_sustain.is_some() || paired_sustains.is_some() || !across_bar.is_empty()) {
                         planned.push(PlannedSeedOccurrence {
                             course: course.creation, interval: start..next,
@@ -1509,16 +1669,29 @@ impl MidiSeedRhythmicCourses {
         let mut bound_written_sections = BTreeSet::new();
         if let Some((time, decoded)) = inferred_time {
             let holds = time.independent_written_intervals(decoded)?;
-            if !holds.is_empty() {
+            if time.is_inferred_performance() {
+                anyhow::ensure!(joint.is_empty(), "Conflicting exact and inferred timing");
                 bound_written_sections = reconcile_inferred_seed_intervals(
                     &mut sources, metric, &courses, time, &holds, &mut planned,
                 )?;
+            } else if !preserve_attacks {
+                exact_sustain::complete(&mut planned, &sources, metric, time)?;
             }
         }
+        // Check the existing completion path, never reassign its output.
+        bound_duration::verify_joint_sections(&joint, &planned, metric, &courses)?;
+        bound_written_sections.extend(joint.keys().copied());
+        let inferred_performance = inferred_time.is_some_and(|(time, _)| time.is_inferred_performance());
+        if inferred_time.is_some() && exact_voices.is_none() {
+            planned = metric_value::write_cohorts(metric,planned)?;
+        }
+        if inferred_performance {
+            bound_duration::validate_partition(&sources, &planned)?;
+        }
         Ok(Self {
-            courses, sources, planned, occurrences: Vec::new(),
-            metric: metric.clone(), emission_snapshot: None, interior_roles: Vec::new(), boundary_rests: Vec::new(), local_voice_rests: Vec::new(), presentation_voices: BTreeMap::new(), source_voices: false, bound_written_sections, preserve_attacks,
-            tonal_opening_allowed, opening_tonality: Default::default(), early_diatonic_spellings: None,
+            courses, sources, planned, inferred_performance, occurrences: Vec::new(),
+            metric: metric.clone(), emission_snapshot: None, interior_roles: Vec::new(), boundary_rests: Vec::new(), local_voice_rests: Vec::new(), presentation_voices: BTreeMap::new(), source_voices: false, exact_voices, bound_written_sections, preserve_attacks,
+            decoded_attacks: inferred_time.is_some(), tonal_opening_allowed, opening_tonality: Default::default(), early_diatonic_spellings: None,
             chromatic_spelling: None,
         })
     }
@@ -1648,21 +1821,33 @@ impl MidiSeedRhythmicCourses {
                 .ok_or_else(|| anyhow!("Invalid rhythmic seed byte continuation"))?;
             let note_document = roxmltree::Document::parse(fragment.trim())?;
             let note = note_document.root_element();
-            let planned_voice_matches = self.presentation_voices.get(&slot).is_none_or(|voice| {
+            if !emitted_seed_ties_match(note, planned.tie_start, planned.tie_stop) {
+                return Err(anyhow!("Seed tie differs from plan at slot {slot}, source {:?}", occurrence.source));
+            }
+            // A written role overrides the local lane. Otherwise the implicit
+            // primary label is the staff number, just as in append_staff_voice.
+            let expected_voice = self.presentation_voices.get(&slot).copied().or_else(|| {
+                let bar = self.metric.ordinal_at(planned.interval.start)?;
+                self.bound_written_sections.contains(&(bar, course.staff))
+                    .then(|| planned.source_voice.unwrap_or(usize::from(course.staff)))
+            });
+            let planned_voice_matches = expected_voice.as_ref().is_none_or(|voice| {
                 note.children().find(|child| child.has_tag_name("voice"))
                     .and_then(|child| child.text())
                     .and_then(|value| value.parse().ok()) == Some(*voice)
             });
-            if (self.source_voices || planned.tie_start || planned.tie_stop) && let Some(source) = occurrence.source {
+            if let Some(source) = occurrence.source
+                && (self.source_voices || planned.tie_start || planned.tie_stop || (self.inferred_performance && !grace)) {
                 let original = self.sources.iter().find(|n| n.source_ordinal == source)
                     .ok_or_else(|| anyhow!("Missing original source voice interval"))?;
+                let release = original.pos + original.len;
                 let expected = releases.entry(source).or_insert(original.pos);
                 if occurrence.interval.start != *expected
-                    || occurrence.interval.end > original.pos + original.len
+                    || occurrence.interval.end > release
                     || planned.tie_stop != (occurrence.interval.start != original.pos)
-                    || planned.tie_start != (occurrence.interval.end != original.pos + original.len)
+                    || planned.tie_start != (occurrence.interval.end != release)
                 {
-                    return Err(anyhow!("Source voice fragments do not partition their interval"));
+                    return Err(anyhow!("Source voice fragments do not partition their interval source={source} expected={expected} original={original:?} value={planned:?}"));
                 }
                 *expected = occurrence.interval.end;
             }
@@ -1694,8 +1879,8 @@ impl MidiSeedRhythmicCourses {
             byte_cursor = occurrence.bytes.end;
         }
         if self.sources.iter().any(|source| {
-            (self.source_voices || releases.contains_key(&source.source_ordinal))
-                && releases.get(&source.source_ordinal) != Some(&(source.pos + source.len))
+            (self.source_voices || releases.contains_key(&source.source_ordinal) || (self.inferred_performance && source.len > 0))
+                && releases.get(&source.source_ordinal).copied() != Some(source.pos + source.len)
         }) {
             return Err(anyhow!("Incomplete source voice releases"));
         }
@@ -1731,7 +1916,8 @@ impl MidiSeedRhythmicCourses {
         if self.emission_snapshot.as_deref() != Some(xml) {
             return Err(anyhow!("Rhythmic creation plan belongs to another seed state"));
         }
-        self.validate_occurrences(xml)
+        self.validate_occurrences(xml)?;
+        self.verify_first_voices(xml)
     }
 }
 
@@ -1827,6 +2013,102 @@ fn removal_decision(
 }
 
 
+// Keep project identity and output paths separate from the printed title.
+// Only technical labels are candidates. A track name alone can be an
+// instrument, so require a work reference or a composer/title separator.
+fn printed_title(label: &str, sequence: Option<&str>) -> String {
+    if !label.contains('_') {
+        return label.to_owned();
+    }
+    if let Some(name) = sequence {
+        let work = name.split_whitespace().any(|word| {
+            matches!(
+                word.to_ascii_lowercase().as_str(),
+                "op." | "bwv" | "kv" | "wv"
+            )
+        });
+        if (work
+            || name
+                .split_once(": ")
+                .is_some_and(|(a, b)| !a.is_empty() && !b.is_empty()))
+            && !name.contains('_')
+            && name.chars().all(|c| !c.is_control() && c <= 'ÿ')
+            && name.chars().count() <= 64
+        {
+            return name.to_owned();
+        }
+    }
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let mut words = Vec::new();
+    let mut catalogue = false;
+    for token in label.split('_').filter(|s| !s.is_empty()) {
+        let lower = token.to_ascii_lowercase();
+        if let Some(number) = lower.strip_prefix("op").filter(|s| digits(s)) {
+            words.push(format!("op. {number}"));
+            catalogue = true;
+        } else if let Some(number) = lower.strip_prefix("no").filter(|s| digits(s)) {
+            words.push(format!("Nr. {number}"));
+        } else if let Some(number) = token.strip_prefix(['K', 'D']).filter(|s| digits(s)) {
+            words.push(format!("{} {number}", &token[..1]));
+            catalogue = true;
+        } else if let Some(movement) = lower.strip_suffix("-mov")
+            && let Some(number) = ["st", "nd", "rd", "th"]
+                .iter()
+                .find_map(|s| movement.strip_suffix(s))
+            && digits(number)
+        {
+            words.push(format!("{number}. Satz"));
+        } else if catalogue && lower.strip_prefix('p').is_some_and(digits) {
+            words.push(format!("({token})"));
+        } else {
+            words.push(token.to_owned());
+        }
+    }
+    if catalogue
+        && words
+            .last()
+            .is_some_and(|w| w.eq_ignore_ascii_case("import"))
+    {
+        words.pop();
+    }
+    if words.is_empty() {
+        label.to_owned()
+    } else {
+        words.join(" ")
+    }
+}
+
+#[cfg(test)]
+mod printed_title_tests {
+    use super::*;
+    #[test]
+    fn metadata_needs_work_evidence_and_respects_free_titles() {
+        assert_eq!(printed_title("Freier Titel", Some("A: B")), "Freier Titel");
+        assert_eq!(printed_title("a_b", Some("Piano 1")), "a b");
+        assert_eq!(printed_title("a_b", Some("Ä: A & B")), "Ä: A & B");
+        assert_eq!(
+            escape_xml(&printed_title("a_b", Some("Ä: A & B"))),
+            "Ä: A &amp; B"
+        );
+        assert_eq!(printed_title("a_b", Some("A: B\nC")), "a b");
+        assert_eq!(printed_title("a_b", Some(&"op. 1 ".repeat(30))), "a b");
+        assert_eq!(printed_title("___", None), "___");
+    }
+    #[test]
+    fn catalogue_numbers_and_unresolved_page_codes_stay_distinct() {
+        assert_eq!(
+            printed_title("A_op12_no4_p03_Import", None),
+            "A op. 12 Nr. 4 (p03)"
+        );
+        assert_eq!(
+            printed_title("B_K25_2nd-mov_p02", None),
+            "B K 25 2. Satz (p02)"
+        );
+        assert_eq!(printed_title("C_D12_no2", None), "C D 12 Nr. 2");
+        assert_eq!(printed_title("Mein_Import", None), "Mein Import");
+    }
+}
+
 pub fn midi_to_musicxml_seed_with_profile_and_hotspots(
     path: &Path,
     title: &str,
@@ -1842,10 +2124,14 @@ pub fn midi_to_musicxml_seed_with_profile_and_hotspots(
             .with_context(|| format!("Konnte MIDI nicht als produktive Quelle lesen: {}", path.display()))?;
         (&standalone, std::sync::Arc::new(NotationTimePlan::from_midi(&standalone)?))
     };
+    let quiet_retained = notation_time.events.iter()
+        .filter(|e| e.kind == NotationEventKind::PlaybackOnly && !notation_time.declared_playback(e.source_ordinal))
+        .map(|e| e.source_ordinal).collect::<Vec<_>>();
+    notation_time.include_undocumented_attacks(decoded)?;
     let provisional_note_end = notation_time.provisional_note_end();
     let metric = &notation_time.metric;
     let preserve_attacks = notation_time.preserves_attacks();
-    let allow_removal = !preserve_attacks;
+    let mut rejected_reductions = Vec::new();
     let mut events = decoded.notes.clone();
     events.sort_by_key(|event| event.source_ordinal);
     let mut notes = events
@@ -1865,7 +2151,7 @@ pub fn midi_to_musicxml_seed_with_profile_and_hotspots(
     let mut decision_trace = notes.iter().map(initial_staff_decision).collect::<Vec<_>>();
     let mut removal_reasons = Vec::new();
     notes.retain(|note| {
-        if notation_time.events[note.source_ordinal].kind != NotationEventKind::PlaybackOnly {
+        if !notation_time.declared_playback(note.source_ordinal) {
             return true;
         }
         let reason = ExistingSourceSelectionRemovalReason::DeclaredPlaybackOnly;
@@ -1903,15 +2189,18 @@ pub fn midi_to_musicxml_seed_with_profile_and_hotspots(
     } else {
         let refinement_hotspots = hotspots.filter(|plan| !plan.inner_tone_only);
         redistribute_midi_seed_hands_for_piano(metric, &mut notes, &profile, refinement_hotspots, preserve_attacks, &mut decision_trace);
-        if allow_removal {
-            apply_hotspot_reductions(&notation_time, &mut notes, &profile, hotspots,
-                &mut removal_reasons, &mut decision_trace);
+        // Keep the destructive proposal observable, isolated from the selected
+        // event population and its causal log. Only hand moves are adoptable.
+        if !preserve_attacks && hotspots.is_some() {
+            let mut probe = notes.clone();
+            apply_hotspot_reductions(&notation_time, &mut probe, &profile, hotspots,
+                &mut rejected_reductions, &mut Vec::new());
         }
         let trajectory = apply_hand_trajectory_solver(metric, 
             &mut notes,
             &profile,
             refinement_hotspots,
-            allow_removal,
+            false,
             &mut removal_reasons,
             &mut decision_trace,
         );
@@ -1932,7 +2221,7 @@ pub fn midi_to_musicxml_seed_with_profile_and_hotspots(
             &mut notes,
             &profile,
             refinement_hotspots,
-            allow_removal,
+            false,
             &mut removal_reasons,
             &mut decision_trace,
         );
@@ -1959,6 +2248,10 @@ pub fn midi_to_musicxml_seed_with_profile_and_hotspots(
         if preserve_attacks {
             restore_repeated_accompaniment_hand(&mut notes, &mut decision_trace);
         }
+        if notes.iter().all(|n| notation_time.exact_midi_written_interval(n.source_ordinal)
+            == Some(n.pos..n.pos + n.len)) {
+            hand_path::assign(&mut notes, &mut decision_trace);
+        }
     }
     notes.sort_by_key(|n| (n.pos, n.staff, n.midi));
     for grace in &mut grace_notes {
@@ -1979,6 +2272,18 @@ pub fn midi_to_musicxml_seed_with_profile_and_hotspots(
         }
     }
     notes.extend(grace_notes);
+    let mut protected = BTreeSet::new();
+    for note in &notes {
+        anyhow::ensure!(protected.insert(note.source_ordinal)
+            && !notation_time.declared_playback(note.source_ordinal)
+            && notation_time.source_event(note.source_ordinal)?.midi == note.midi,
+            "Anschlag doppelt oder fremd: {}", note.source_ordinal);
+    }
+    for event in &events {
+        anyhow::ensure!(notation_time.declared_playback(event.source_ordinal)
+            || protected.contains(&event.source_ordinal),
+            "Anschlag {} bei der Handverteilung verloren", event.source_ordinal);
+    }
     notes.sort_by_key(|n| (n.pos, n.staff, n.midi));
     // Retained notes must fit the bound metric; keep exact legacy extent
     // semantics (including the point event's host location), never clip notes.
@@ -2070,10 +2375,29 @@ pub fn midi_to_musicxml_seed_with_profile_and_hotspots(
     };
 
     let mut stats = stats;
-    let (proposed_roles, presentation) = interior_rest_role::admitted_presentation(
+    for id in quiet_retained {
+        stats.written_role_report.push_str(&format!(
+            "QuietCluster: source_ordinal={id} velocity={} disposition=retained evidence=unconfirmed_timing\n",
+            decoded.attack_velocities[id],
+        ));
+    }
+    for proposal in rejected_reductions {
+        stats.written_role_report.push_str(&format!(
+            "ProtectedAttack: source={} rejected_reduction={:?} retained=yes\n",
+            proposal.source_ordinal, proposal.reason,
+        ));
+    }
+    let mut try_lines=true;
+    let original=stats;
+    let (xml,mut stats)=loop {
+    let mut stats=original.clone();
+    let (mut proposed_roles, mut presentation) = interior_rest_role::admitted_presentation(
         &stats.rhythmic_courses, tonal_spelling::SeedPitchPlan::base(decoded.opening_key_signature),
         &mut stats.written_role_report,
     )?;
+    let expanded = try_lines && independent_lines::complete(&mut stats.rhythmic_courses,
+        &mut presentation,&mut proposed_roles).is_some();
+    let attempt = (|| -> anyhow::Result<String> {
     let boundary_rests = boundary_rest_role::plan(
         &stats.rhythmic_courses,
         source_voices.as_ref(),
@@ -2087,7 +2411,16 @@ pub fn midi_to_musicxml_seed_with_profile_and_hotspots(
         &mut stats.written_role_report,
     );
     let (xml, measure_raw_note_counts, serialized_source_identity_rows) =
-        build_musicxml(title, &notes, measures, &mut stats.rhythmic_courses, decoded.opening_key_signature)?;
+        build_musicxml(&printed_title(title, decoded.sequence_title.as_deref()), &notes, measures, &mut stats.rhythmic_courses, decoded.opening_key_signature)?;
+    stats.rhythmic_courses.verify_first_voices(&xml)?;
+    if expanded { independent_lines::admission(&xml)?; }
+    if let Some(plan) = stats.rhythmic_courses.voice_plan_v() {
+        let data = plan.read(plan.fingerprint())?;
+        let open = data.values().filter(|v| !v.ranked).count();
+        let relaxed = data.values().filter(|v| v.relaxed).count();
+        eprintln!("VoicePlanV: stage=Seed seal={:016x} attacks={} open_rank={open} relaxed={relaxed}",
+            plan.fingerprint(), data.len());
+    }
     stats.rhythmic_courses.append_chromatic_spelling_report(&mut stats.written_role_report);
     stats.rhythmic_courses.interior_roles = interior_rest_role::bind_emitted(&stats.rhythmic_courses, proposed_roles)?;
     stats.rhythmic_courses.boundary_rests =
@@ -2099,6 +2432,20 @@ pub fn midi_to_musicxml_seed_with_profile_and_hotspots(
         measure_raw_note_counts,
         serialized_source_identity_rows,
     )?;
+    Ok(xml)
+    })();
+    match attempt {
+        Err(why) if expanded => {
+            eprintln!("SeedIndependentLines: declined={why:#} retry=original_plan");
+            try_lines=false;
+        }
+        other => {
+            let xml=other?;
+            stats.written_role_report.push_str(&format!("SeedIndependentLines: expanded={expanded} retry={}\n",!try_lines));
+            break (xml,stats);
+        }
+    }
+    };
     let genesis_input = crate::master_state_identity::GenesisInputBinding::ProductiveSourcePlanSha256(
         stats.notation_time.bind_productive_plan(
             &stats.source_selection_full_causal.productive_plan_seed_fingerprint_sha256),
@@ -3223,8 +3570,10 @@ fn restore_repeated_accompaniment_hand(
             let following = chords.range((release, release)..=(release, i64::MAX)).map(|(_, chord)| chord);
             let low_pitch = members.first_key_value().expect("nonempty chord").0;
             let high_pitch = members.last_key_value().expect("nonempty chord").0;
+            let neighbours = prior.chain(following).collect::<Vec<_>>();
             let mut hand = None;
-            for chord in prior.chain(following) {
+            let mut complete = false;
+            for &chord in &neighbours {
                 let Some(&low) = chord.get(low_pitch) else { continue };
                 let staff = original_hands[low];
                 // An independent attack in the other hand may share both times.
@@ -3235,11 +3584,34 @@ fn restore_repeated_accompaniment_hand(
                     continue;
                 }
                 let high = chord[high_pitch];
+                complete = true;
                 if hand.is_some_and(|(existing, _, _)| existing != staff) {
                     hand = None;
                     break;
                 }
                 hand = Some((staff, low, high));
+            }
+            // Without a complete repetition, the upper part of the chord can
+            // return in the hand which already holds all other members.
+            if !complete {
+                for &chord in &neighbours {
+                    let Some(&high) = chord.get(high_pitch) else { continue };
+                    let staff = original_hands[high];
+                    let part = chord.iter().filter(|&(_, &index)| original_hands[index] == staff)
+                        .collect::<Vec<_>>();
+                    if part.len() < 2 || part.len() >= members.len()
+                        || !part.iter().all(|(pitch, _)| members.contains_key(pitch))
+                        || !members.iter().all(|(pitch, &index)| notes[index].staff == staff
+                            || part.iter().any(|(other, _)| *other == pitch))
+                    {
+                        continue;
+                    }
+                    if hand.is_some_and(|(existing, _, _)| existing != staff) {
+                        hand = None;
+                        break;
+                    }
+                    hand = Some((staff, *part[0].1, high));
+                }
             }
             let Some((staff, low, high)) = hand else { continue };
             let mut sounding = held.clone();
@@ -3983,6 +4355,27 @@ fn append_rest(xml: &mut String, duration: i64, staff: u8, voice: &str) {
     xml.push_str("      </note>\n");
 }
 
+// This writer owns both MusicXML layers. Compare them to the plan before
+// sealing the emitted bytes. A matching duration cannot attest an attack.
+fn emitted_seed_ties_match(note: roxmltree::Node<'_, '_>, start: bool, stop: bool) -> bool {
+    let mut sound = (false, false);
+    let mut drawn = (false, false);
+    for e in note.descendants().filter(roxmltree::Node::is_element) {
+        let flags = match e.tag_name().name() {
+            "tie" if e.parent() == Some(note) => &mut sound,
+            "tied" if e.parent().is_some_and(|p| p.has_tag_name("notations") && p.parent() == Some(note)) => &mut drawn,
+            "tie" | "tied" => return false,
+            _ => continue,
+        };
+        match e.attribute("type") {
+            Some("start") if !flags.0 => flags.0 = true,
+            Some("stop") if !flags.1 => flags.1 = true,
+            _ => return false,
+        }
+    }
+    sound == (start, stop) && drawn == sound
+}
+
 fn append_note(
     xml: &mut String,
     pitch: (&'static str, i32, i32),
@@ -4154,3 +4547,7 @@ mod continuous_alto_staff_tests {
         assert!(low_alto_source_spans(&alto, &[(&lower, true), (&conflict, true)]).is_empty());
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/exact_seed_sustain.rs"]
+mod exact_seed_sustain_tests;

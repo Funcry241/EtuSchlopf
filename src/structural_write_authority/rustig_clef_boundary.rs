@@ -63,6 +63,13 @@ fn other_beam_conflict(notes: &[Note<'_>], own_start: usize, own_end: usize, at:
 }
 
 pub(super) fn observe(xml: &str) -> BTreeSet<usize> {
+    observe_with_time(xml, None)
+}
+
+/// `time` is the caller's observation of exactly these bytes.
+pub(super) fn observe_with_time(
+    xml: &str, time: Option<&super::TemporalPart>,
+) -> BTreeSet<usize> {
     let mut allowed = BTreeSet::new();
     let Ok(doc) = roxmltree::Document::parse(xml) else { return allowed; };
     // The original policy supplies shifted pitch and resolved structural origin.
@@ -70,7 +77,13 @@ pub(super) fn observe(xml: &str) -> BTreeSet<usize> {
     let mut original = BTreeMap::new();
     for part in doc.descendants().filter(|n| n.has_tag_name("part")) {
         let range = part.range();
-        for note in super::scan_lower_pitches_with_boundary_policy(&xml[range.clone()], None, &BTreeSet::new()) {
+        let part = &xml[range.clone()];
+        let pitches = match time {
+            Some(time) if range == (0..xml.len()) => super::scan_lower_pitches_with_prepared_time(
+                part, None, &BTreeSet::new(), Some(time)),
+            _ => super::scan_lower_pitches_with_boundary_policy(part, None, &BTreeSet::new()),
+        };
+        for note in pitches {
             original.insert(range.start + note.start, (note.pitch, note.clef_transition_anchor.is_some()));
         }
     }

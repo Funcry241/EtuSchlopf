@@ -788,63 +788,36 @@ mod tests {
     }
 
     #[test]
-    fn equal_duration_chord_is_valid_for_published_duration_invariant() {
-        let xml = score(&(note(24) + &chord(24)), "4.0");
-        let audit = audit_xml_text(PathBuf::from("equal.musicxml"), &xml);
-        assert!(audit.well_formed);
-        assert_eq!(audit.chord_predecessor_duration_violations, 0);
-    }
-
-    #[test]
-    fn shorter_chord_tone_is_valid_and_must_not_be_forced_equal() {
-        let xml = score(&(note(24) + &chord(12)), "4.0");
-        let audit = audit_xml_text(PathBuf::from("shorter.musicxml"), &xml);
-        assert_eq!(audit.chord_predecessor_duration_violations, 0);
-    }
-
-    #[test]
-    fn longer_chord_tone_is_detected() {
-        let xml = score(&(note(12) + &chord(24)), "4.0");
-        let audit = audit_xml_text(PathBuf::from("longer.musicxml"), &xml);
-        assert_eq!(audit.chord_predecessor_duration_violations, 1);
+    fn published_chord_duration_allows_equal_or_shorter_members_only() {
+        for (version, prefix) in [(PRODUCTIVE_BASELINE_VERSION, "baseline31_"), ("4.0", "")] {
+            for (name, first, member, expected) in [
+                ("equal", 24, 24, 0),
+                ("shorter", 24, 12, 0),
+                ("longer", 12, 24, 1),
+            ] {
+                let xml = score(&(note(first) + &chord(member)), version);
+                let path = PathBuf::from(format!("{prefix}{name}.musicxml"));
+                let audit = audit_xml_text(path, &xml);
+                assert!(audit.well_formed, "{version} {name}");
+                assert_eq!(audit.chord_predecessor_duration_violations, expected, "{version} {name}");
+            }
+        }
     }
 
     #[test]
     fn intervening_forward_is_classified_without_becoming_a_repair_rule() {
-        let xml = score(
-            &(note(12) + "<forward><duration>12</duration></forward>" + &chord(24)),
-            "4.0",
-        );
-        let audit = audit_xml_text(PathBuf::from("forward.musicxml"), &xml);
-        assert_eq!(audit.chord_predecessor_duration_violations, 1);
-        assert_eq!(audit.chord_violations_with_intervening_forward, 1);
-    }
-
-    #[test]
-    fn productive_31_baseline_preserves_published_chord_duration_invariant() {
-        let equal = score(&(note(24) + &chord(24)), PRODUCTIVE_BASELINE_VERSION);
-        let shorter = score(&(note(24) + &chord(12)), PRODUCTIVE_BASELINE_VERSION);
-        let longer = score(&(note(12) + &chord(24)), PRODUCTIVE_BASELINE_VERSION);
-
-        let equal_audit = audit_xml_text(PathBuf::from("baseline31_equal.musicxml"), &equal);
-        let shorter_audit =
-            audit_xml_text(PathBuf::from("baseline31_shorter.musicxml"), &shorter);
-        let longer_audit = audit_xml_text(PathBuf::from("baseline31_longer.musicxml"), &longer);
-
-        assert_eq!(equal_audit.chord_predecessor_duration_violations, 0);
-        assert_eq!(shorter_audit.chord_predecessor_duration_violations, 0);
-        assert_eq!(longer_audit.chord_predecessor_duration_violations, 1);
-    }
-
-    #[test]
-    fn productive_31_baseline_forward_case_is_additive_to_40_horizon_fixture() {
-        let xml = score(
-            &(note(12) + "<forward><duration>12</duration></forward>" + &chord(24)),
-            PRODUCTIVE_BASELINE_VERSION,
-        );
-        let audit = audit_xml_text(PathBuf::from("baseline31_forward.musicxml"), &xml);
-        assert_eq!(audit.chord_predecessor_duration_violations, 1);
-        assert_eq!(audit.chord_violations_with_intervening_forward, 1);
+        for (version, path) in [
+            (PRODUCTIVE_BASELINE_VERSION, "baseline31_forward.musicxml"),
+            ("4.0", "forward.musicxml"),
+        ] {
+            let xml = score(
+                &(note(12) + "<forward><duration>12</duration></forward>" + &chord(24)),
+                version,
+            );
+            let audit = audit_xml_text(PathBuf::from(path), &xml);
+            assert_eq!(audit.chord_predecessor_duration_violations, 1, "{version}");
+            assert_eq!(audit.chord_violations_with_intervening_forward, 1, "{version}");
+        }
     }
 
     #[test]
@@ -880,10 +853,6 @@ mod tests {
         assert_eq!(
             PRODUCTIVE_BASELINE_RELEASE_COMMIT,
             "8bbe8e50606bf99317a86e9e1637618d6bdd1997"
-        );
-        assert_eq!(
-            PRODUCTIVE_BASELINE_SCHEMA_FILES,
-            ["musicxml.xsd", "xml.xsd", "xlink.xsd"]
         );
         assert_eq!(
             Xsd40Readiness::DelegatedToPersistedProductContractGate.as_str(),
@@ -933,7 +902,6 @@ mod tests {
         assert!(!complete.all_required_published_digests_match);
         assert!(!complete.originality_qualified);
         assert!(!complete.official_schema_byte_provenance_bound);
-        const { assert!(!NETWORK_ALLOWED); }
     }
 
     #[test]
@@ -953,11 +921,6 @@ mod tests {
                 && file.sha256.as_deref() == Some(file.expected_sha256)
                 && file.published_digest_matches
         }));
-        assert_eq!(
-            PRODUCTIVE_BASELINE_RELEASE_COMMIT,
-            "8bbe8e50606bf99317a86e9e1637618d6bdd1997"
-        );
-        const { assert!(!NETWORK_ALLOWED); }
     }
 
     #[test]

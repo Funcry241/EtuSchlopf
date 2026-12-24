@@ -125,7 +125,38 @@ fn required_product_state(root: &Path) -> Result<bool, String> {
     }
     Ok(true)
 }
+// Two immutable full-file images. Only the duplicate closure test is removed.
+// The running parent checks the entire declared change set before installation.
+const CLOSURE_TESTS: &str = "src/structural_write_authority/master_adoption/render_adopted_state_tests.rs";
+const WITH_DUPLICATE: &str = "6269191178e9aa9577cc7aae1760fcb3f4e35a61ae4376ff3cca18ef5f03b9a7";
+const WITHOUT_DUPLICATE: &str = "ed141708ef948d8d1c12baf62fb6845275fa917cd0d763c3bb4db1342919a8c8";
+
+fn closure_test_transition(parent: &Path, child: &Path, class: &str) -> Result<(), String> {
+    let before = writer_image(parent, CLOSURE_TESTS)?;
+    let after = writer_image(child, CLOSURE_TESTS)?;
+    if before == after { return Ok(()); }
+    if before.as_deref() == Some(WITHOUT_DUPLICATE) {
+        return Err("Checkpoint58: closure test retirement cannot revert or drift".into());
+    }
+    if after.as_deref() != Some(WITHOUT_DUPLICATE) { return Ok(()); }
+    if before.as_deref() != Some(WITH_DUPLICATE)
+        || class != "RefactorOnly"
+        || !writer_identity(parent, "r2247", "r2246", "SscK2GovernanceRevisionKodex", "KodexOnly")?
+        || !writer_identity(child, "r2248", "r2247", "RenderHistoryTestCleanup", class)?
+        || crate::sha256::hex(&read(child, "src/build_gate/take_change_class.txt")?) != "cf6640cb74b14523fe1d4b7b62f05e522bb172fc37ef38f085cffe0e2b671c07"
+    {
+        return Err("Checkpoint58: expected the isolated r2247 to r2248 closure test cleanup".into());
+    }
+    Ok(())
+}
+
 fn required_product_bound_image(root: &Path, path: &str, digest: &str) -> Result<bool,String> {
+    if path == CLOSURE_TESTS && digest == WITHOUT_DUPLICATE {
+        return Ok(true);
+    }
+    if path == "src/structural_write_authority/master_adoption/render_adopted_state.rs" && digest == "fbcacd70e16716d8b61f26f92a1e042cebdc08dedc8eb460388960abdc1059ca" {
+        return rest_writer_images_match(Some(digest), |p| writer_image(root,p));
+    }
     if bprime::bound_image(root, path, digest)? {
         return Ok(true);
     }
@@ -195,6 +226,7 @@ pub(crate) fn initial_render_retirement_dispatch_lines(
     rest_retirement::removed_adoption_controls(parent, child, source_path, contract_path)
 }
 pub(crate) fn validate_transition(parent: &Path, child: &Path, class: &str) -> Result<(), String> {
+    closure_test_transition(parent, child, class)?;
     rest_retirement::validate_transition(parent, child, class)?;
     edge_rest_custody::validate_transition(parent, child, class)?;
     binding_report_ir9::validate_transition(parent, child, class)?;
@@ -411,7 +443,8 @@ fn rest_writer_images_match(
 ) -> Result<bool, String> {
     let render_path = INNER_ROLE_IMAGES[0].0;
     let render = REST_WRITER_IMAGES.iter().find(|&&(path, _)| path == render_path);
-    if !render.is_some_and(|&(_, digest)| Some(digest) == render_digest) {
+    let clean_stage = observed(REST_WRITER_STAGE.0)?.as_deref() == Some(bprime::CLEAN_STAGE);
+    if !render.is_some_and(|&(_, digest)| Some(if clean_stage { "fbcacd70e16716d8b61f26f92a1e042cebdc08dedc8eb460388960abdc1059ca" } else { digest }) == render_digest) {
         return Ok(false);
     }
     let stage = observed(REST_WRITER_STAGE.0)?;
@@ -490,7 +523,7 @@ fn metric_continuation_checkpoint_images_match(root: &Path, successor: bool) -> 
         let expected = if successor { after } else { before };
         let actual = writer_image(root, path)?;
         let expression_successor = successor && *path == "src/structural_write_authority/mod.rs"
-            && matches!(actual.as_deref(), Some("ea24a8bb1944bb4c5f52fb28218d7c387d3d48c050b89047385a4b9b65d5742e" | "d3075cd8f2a161599d76201159c0aa61140170429c0adfc2a989039516e37863"));
+            && matches!(actual.as_deref(), Some("68b54254801df25651f6d35e939e06cbf86bc34b6c38f780f4738a5c080037c1" | "ea24a8bb1944bb4c5f52fb28218d7c387d3d48c050b89047385a4b9b65d5742e" | "d3075cd8f2a161599d76201159c0aa61140170429c0adfc2a989039516e37863"));
         let role_successor = successor && *path == INNER_ROLE_IMAGES[0].0
             && interior_role_images(root, actual.as_deref())?;
         if actual.as_deref() != Some(*expected) && !expression_successor && !role_successor {
@@ -540,13 +573,13 @@ fn sister_feedback_retirement_bound_image(path: &str, digest: &str, installed: O
         Some(SisterFeedbackRetirementImages::MetricInteriorRole)
             if path == INNER_ROLE_IMAGES[0].0 && digest == INNER_ROLE_IMAGES[0].1 => true,
         Some(SisterFeedbackRetirementImages::MetricInteriorRestWriter)
-            if REST_WRITER_IMAGES.contains(&(path, digest)) => true,
+            if REST_WRITER_IMAGES.contains(&(path, digest)) || (path == INNER_ROLE_IMAGES[0].0 && digest == "fbcacd70e16716d8b61f26f92a1e042cebdc08dedc8eb460388960abdc1059ca") => true,
         Some(SisterFeedbackRetirementImages::MetricContinuation
             | SisterFeedbackRetirementImages::MetricInteriorRole
             | SisterFeedbackRetirementImages::MetricInteriorRestWriter) => METRIC_CONTINUATION_CHECKPOINT_IMAGES.iter()
             .any(|(bound_path, _, after)| *bound_path == path && *after == digest)
             || (path == "src/structural_write_authority/mod.rs"
-                && matches!(digest, "ea24a8bb1944bb4c5f52fb28218d7c387d3d48c050b89047385a4b9b65d5742e" | "d3075cd8f2a161599d76201159c0aa61140170429c0adfc2a989039516e37863")),
+                && matches!(digest, "68b54254801df25651f6d35e939e06cbf86bc34b6c38f780f4738a5c080037c1" | "ea24a8bb1944bb4c5f52fb28218d7c387d3d48c050b89047385a4b9b65d5742e" | "d3075cd8f2a161599d76201159c0aa61140170429c0adfc2a989039516e37863")),
         None => false,
     }
 }
@@ -556,6 +589,13 @@ fn writer_installed_images_match(root: &Path) -> Result<bool, String> {
     for (path, _, after) in WRITER_RETIREMENT_IMAGES {
         if *path == "ZIP_KIND.txt" || path.starts_with("docs/") { continue; }
         let actual = writer_image(root,path)?;
+        if *path == CLOSURE_TESTS {
+            let revision = super::metadata(root, "revision")?;
+            let number = revision.strip_prefix('r').and_then(|n| n.parse::<u64>().ok())
+                .ok_or("Checkpoint58: missing closure test revision")?;
+            let expected = if number < 2248 { WITH_DUPLICATE } else { WITHOUT_DUPLICATE };
+            if actual.as_deref() != Some(expected) { return Ok(false); }
+        }
         let bound = after.is_none() || writer_retirement_exact_after_installation(path);
         if bound && actual.as_deref() != *after {
             let product_bound = match actual.as_deref() {
@@ -1102,53 +1142,6 @@ fn copy_interior_role_fixture(parent: &Path, root: &Path) {
         std::fs::create_dir_all(destination.parent().unwrap()).unwrap();
         std::fs::copy(parent.join(path), destination).unwrap();
     }
-}
-
-#[cfg(test)]
-#[test]
-fn ir16_read_handoff_adds_only_the_two_bound_arguments() {
-    const BEFORE: &str = concat!(
-        "            let root = render_state.require_state_root(\"IR16 visible rest role\");\n",
-        "            let (candidate, audit, receipts) = apply_final_visible_rest_role_purge_and_vertical_placement_write_with_receipts(\n",
-        "                root.document(), \"Render-XML nach Oberhand-Schattenpausen-Fix und StrictStaff\",\n",
-    );
-    const AFTER: &str = concat!(
-        "            let root = render_state.require_state_root(\"IR16 visible rest role\");\n",
-        "            let interior = render_state.interior_reads_for_root(&root)?;\n",
-        "            let (candidate, audit, receipts) = apply_final_visible_rest_role_purge_and_vertical_placement_write_with_receipts(\n",
-        "                root.document(), \"Render-XML nach Oberhand-Schattenpausen-Fix und StrictStaff\", &interior,\n",
-    );
-    const PARENT: &str = "cafaaa1b2cfecb9d428cd93623ed8627ee3aa2ee37d46bb8072be5b673d15e6d";
-    // Rebuild the historical beam-custody predecessor from its accepted C3
-    // fixture. Later legal stage successors do not change this regression proof.
-    let mut parent = include_str!("ssc_c3_initial_stage_successor_r1564.txt").to_owned();
-    for (before, after) in [
-        ("    pre_preview_render_xml_for_gap: String,\n",
-         "    pre_preview_render_xml_for_gap: String,\n    render_beam_custody: JointReadingRenderCustody,\n"),
-        ("    apply_joint_reading_course(&mut best, &mut render_state, joint_reading_custody)?;",
-         "    apply_joint_reading_course(&mut best, &mut render_state, joint_reading_custody.clone())?;"),
-        ("            pre_preview_render_xml_for_gap,\n",
-         "            pre_preview_render_xml_for_gap,\n            render_beam_custody: joint_reading_custody,\n"),
-    ] {
-        assert_eq!(parent.matches(before).count(), 1);
-        parent = parent.replacen(before, after, 1);
-    }
-    assert_eq!(crate::sha256::hex(parent.as_bytes()), PARENT);
-    assert_eq!(parent.matches(BEFORE).count(), 1);
-    let child = parent.replacen(BEFORE, AFTER, 1);
-    assert_eq!(crate::sha256::hex(child.as_bytes()), INNER_ROLE_STAGE.1);
-    assert!(stage_successor(parent.as_bytes()));
-    assert!(stage_successor(child.as_bytes()));
-    for (from, to) in [
-        ("let interior = render_state.interior_reads_for_root(&root)?;", ""),
-        (" &interior,", " &Default::default(),"),
-        ("IR16 visible rest role", "IR17 final rest closure"),
-        ("check_master_cursor_boundary(best.layout_xml())?", "check_master_cursor_boundary(best.layout_xml()).unwrap()"),
-    ] {
-        assert!(child.contains(from));
-        assert!(!stage_successor(child.replacen(from, to, 1).as_bytes()));
-    }
-    assert!(!stage_successor(format!("{child}\n{AFTER}").as_bytes()));
 }
 
 #[cfg(test)]

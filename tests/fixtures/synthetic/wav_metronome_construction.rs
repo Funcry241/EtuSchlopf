@@ -422,6 +422,27 @@ mod batch_input_admission_tests {
     }
 
     #[test]
+    fn quiet_cluster_is_not_a_source_omission_permit() {
+        use crate::midi::notation_time::NotationEventKind;
+        let fixture = Fixture::new();
+        let path = fixture.0.join("Leiser Einsatz.mid");
+        let mut notes = synthetic_free_performance();
+        notes.push((4 * 96, 76, 80, 1));
+        write_synthetic_midi(&path, &notes, false);
+        let admitted = validate_project_input_files(
+            &scan_batch_projects(&fixture.0).unwrap().projects[0].source,
+        ).unwrap();
+        let (source, mut plan) = admitted.prepared_timing.source_and_plan();
+        let &(id, _) = plan.unconfirmed_playback_attacks().first().unwrap();
+        assert!(!plan.declared_playback(id));
+        plan.include_undocumented_attacks(source).unwrap();
+        assert_eq!(source.notes.len(), plan.events.len());
+        assert!(plan.events.iter().enumerate().all(|(ordinal,e)|
+            e.source_ordinal == ordinal && e.kind != NotationEventKind::PlaybackOnly));
+        assert!(plan.unconfirmed_playback_attacks().is_empty());
+    }
+
+    #[test]
     fn free_midi_and_matching_wav_bind_the_same_events_with_quiet_playback_only() {
         use crate::midi::notation_time::NotationEventKind;
 

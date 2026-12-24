@@ -240,12 +240,19 @@ fn append_render_difference(
         "RenderVisibleDifference: duplicate_class_compatible_reduction {compatible}; absent_classes {absent}; added_heads {added}; with_visible_continuation_partner {continuation_partners}; absent_classes_mean_no_visible_attack_not_no_visible_fragment; equality_key part_measure_onset_pitch_first_fragment_duration; full_sounding_duration_equivalence not_claimed; no_new_unisono_permission."
     );
 }
+#[derive(Default)]
+pub(crate) struct Documents {
+    pub(crate) valid_population: bool,
+    pub(crate) master: Option<Vec<PitchedFragment>>,
+    pub(crate) render: Option<Vec<PitchedFragment>>,
+}
+
 pub(crate) fn append_material_conservation(
     out: &mut String,
     input: &MaterialPopulation<'_>,
     master: &str,
     render: Option<&str>,
-) {
+) -> Documents {
     out.push_str("Documents: final in-memory Master and Render. MusicalAuthority none; ReleaseAuthority none. Cardinalities, source identity rows, printed fragments and existing origin records are separate dimensions.\n");
     let p = populations(input);
     let notes = match material_fragments(master) {
@@ -255,7 +262,7 @@ pub(crate) fn append_material_conservation(
                 out,
                 "MaterialConservation: status MODEL_INPUT_UNAVAILABLE; reason {reason}; counts unknown."
             );
-            return;
+            return Documents { valid_population: p.valid, ..Documents::default() };
         }
     };
     let counts = head_counts(&notes);
@@ -345,11 +352,13 @@ pub(crate) fn append_material_conservation(
             record.sources
         );
     }
+    let mut printed = None;
     if let Some(xml) = render {
         match material_fragments(xml) {
             Ok(render_notes) => {
                 append_heads(out, "Render", &render_notes);
                 append_render_difference(out, &notes, &render_notes);
+                printed = Some(render_notes);
             }
             Err(reason) => {
                 let _ = writeln!(
@@ -361,6 +370,7 @@ pub(crate) fn append_material_conservation(
     } else {
         out.push_str("MaterialConservationRender: status DOCUMENT_UNAVAILABLE; counts unknown.\n");
     }
+    Documents { valid_population: p.valid, master: Some(notes), render: printed }
 }
 #[cfg(test)]
 #[path = "material_conservation_tests.rs"]

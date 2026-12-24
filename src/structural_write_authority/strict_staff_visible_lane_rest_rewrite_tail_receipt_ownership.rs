@@ -2,6 +2,7 @@
 // Included in the pipeline lexical namespace to retain private selection facts.
 // The complete preparation and mutation implementations live here; no forwarding facade.
 
+#[cfg(test)]
 fn apply_structural_duplicate_same_pitch_exact_render_write_with_receipts(
     xml: &str,
     max_actions: usize,
@@ -114,6 +115,7 @@ fn prepare_upper_staff_duplicate_visible_rest_suppression_preserving_roles(
     ), receipts)
 }
 
+#[cfg(test)]
 fn build_external_notation_feedback_safe_write_audit_prepared(
     xml: &str,
     source_label: &str,

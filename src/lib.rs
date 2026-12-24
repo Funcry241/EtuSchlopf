@@ -24,3 +24,27 @@ pub mod observation_transport;
 pub mod observation_receiver;
 
 pub mod observation_session_aggregator;
+
+// Gemeinsame Schnittstelle für Quelle, Zeichen, Seitenplanung und Druck.
+#[cfg(test)]
+#[path = "satz_beispiel.rs"]
+pub mod beispiel;
+#[path = "satz_vertrag.rs"]
+pub mod vertrag;
+#[path = "satz_z1.rs"]
+pub mod z1;
+#[path = "satz_z2.rs"]
+pub mod z2;
+#[path = "satz_z3.rs"]
+pub mod z3;
+#[path = "satz_z4.rs"]
+pub mod z4;
+#[path = "satz_z5.rs"]
+pub mod z5;
+#[path = "satz_z5_gesamt.rs"]
+pub mod z5_gesamt;
+#[path = "satz_z6.rs"]
+pub mod z6;
+
+#[path = "satz_druck.rs"]
+pub mod satz_druck;

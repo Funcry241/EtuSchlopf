@@ -59,11 +59,11 @@ fn apply_octave_notation_policy(xml: &mut String) -> OctaveNotationPolish {
         }
 
         {
-            let preview = match take_register_preview_geometry(xml) {
+            let (preview, lower_loco) = match take_register_preview_geometry(xml) {
                 Ok(preview) => preview,
                 Err(error) => {
                     eprintln!("JointRegisterPreviewGeometry: original spelling unavailable: {error:#}; physical preview retained");
-                    None
+                    (None, false)
                 }
             };
             let written_geometry = preview.as_deref().unwrap_or(xml);
@@ -71,6 +71,7 @@ fn apply_octave_notation_policy(xml: &mut String) -> OctaveNotationPolish {
             crate::registernotation::vergleiche_gebundene_lesekurse_mit_schreibsicht(
                 xml,
                 written_geometry,
+                lower_loco,
                 |proposal, limit| input.evaluate_comparison(proposal, limit),
             ).map_err(|error| anyhow!("GemeinsamerLesekurs: {error}"))?;
         }
@@ -240,11 +241,11 @@ fn apply_octave_notation_policy(xml: &mut String) -> OctaveNotationPolish {
 enum RegisterPreviewCustody {
     Selected {
         original: std::sync::Arc<crate::arrangement::OwnedRhythmicContinuation>,
-        seed: std::sync::Arc<crate::midi_seed::SeedDiatonicSpellings>,
+        seed: Option<std::sync::Arc<crate::midi_seed::SeedDiatonicSpellings>>,
     },
     Received {
         original: crate::arrangement::OwnedRhythmicContinuation,
-        seed: std::sync::Arc<crate::midi_seed::SeedDiatonicSpellings>,
+        seed: Option<std::sync::Arc<crate::midi_seed::SeedDiatonicSpellings>>,
         document: *const u8,
     },
 }
@@ -257,7 +258,8 @@ fn begin_register_preview_custody(
     original: Option<&std::sync::Arc<crate::arrangement::OwnedRhythmicContinuation>>,
     seed: Option<std::sync::Arc<crate::midi_seed::SeedDiatonicSpellings>>,
 ) {
-    REGISTER_PREVIEW_CUSTODY.replace(original.zip(seed).map(|(original, seed)| {
+    // Source coverage remains available even when no early respelling was needed.
+    REGISTER_PREVIEW_CUSTODY.replace(original.map(|original| {
         RegisterPreviewCustody::Selected { original: original.clone(), seed }
     }));
 }
@@ -282,17 +284,22 @@ pub(crate) fn continue_register_preview_custody(
     });
 }
 
-fn take_register_preview_geometry(xml: &str) -> anyhow::Result<Option<String>> {
+fn take_register_preview_geometry(xml: &str) -> anyhow::Result<(Option<String>,bool)> {
     match REGISTER_PREVIEW_CUSTODY.take() {
         Some(RegisterPreviewCustody::Received { original, seed, document }) => {
             anyhow::ensure!(document == xml.as_ptr(), "Register preview belongs to another document");
             let origins = original.original_joint_source_occurrences(xml)?;
-            original_register_preview_geometry(xml, origins, &seed)
+            let lower = c3_adapter::constant_loco(xml, "2", Some(&origins)).is_some();
+            let preview = match seed {
+                Some(seed) => original_register_preview_geometry(xml, origins, &seed)?,
+                None => None,
+            };
+            Ok((preview, lower))
         }
         Some(RegisterPreviewCustody::Selected { .. }) => {
             anyhow::bail!("Register preview has no received additive custody")
         }
-        None => Ok(None),
+        None => Ok((None, false)),
     }
 }
 
@@ -848,6 +855,14 @@ fn registernotationsrichtungen_in_takt(
     takt: &str,
     richtungen: &[RegisternotationsRichtung],
 ) -> anyhow::Result<(String, crate::arrangement::representation_transport::RepresentationStep)> {
+    register_directions_at_anchors(takt, richtungen, false)
+}
+
+fn register_directions_at_anchors(
+    takt: &str,
+    richtungen: &[RegisternotationsRichtung],
+    joint: bool,
+) -> anyhow::Result<(String, crate::arrangement::representation_transport::RepresentationStep)> {
     let anker = registernotations_tonanker(takt)?;
     let mut einfuegungen = BTreeMap::<usize, Vec<&RegisternotationsRichtung>>::new();
 
@@ -886,6 +901,13 @@ fn registernotationsrichtungen_in_takt(
                 .max()
                 .ok_or_else(|| anyhow!("RegisternotationsSichtmaterialisierung: Stopanker fehlt"))?,
         };
+        // A later XML lane can end at the very same time at which the
+        // first one starts. Put the stop before that attack, never after
+        // the next octave start. The original end proof remains mandatory.
+        let position = if joint && richtung.art == RegisternotationsGrenzart::Stop {
+            anker.iter().filter(|a| a.system == richtung.system && a.beginn == richtung.einsatz)
+                .map(|a| a.bereich.start).min().map_or(position, |at| at.min(position))
+        } else { position };
         einfuegungen.entry(position).or_default().push(richtung);
     }
 
@@ -1396,6 +1418,23 @@ mod registernotations_besitzumschaltung_tests {
     }
 
     #[test]
+    fn joint_octave_stop_precedes_simultaneous_attack_in_an_earlier_lane() {
+        let takt = r#"<measure><attributes><divisions>24</divisions></attributes>
+        <note><pitch><step>C</step><octave>6</octave></pitch><duration>24</duration><voice>1</voice><staff>1</staff></note>
+        <note><pitch><step>D</step><octave>6</octave></pitch><duration>24</duration><voice>1</voice><staff>1</staff></note>
+        <backup><duration>48</duration></backup>
+        <note><pitch><step>G</step><octave>5</octave></pitch><duration>24</duration><voice>3</voice><staff>1</staff></note></measure>"#;
+        let directions = [
+            richtung(24, RegisternotationsGrenzart::Start, crate::registernotation::RegisternotationsDarstellung::Achtvb),
+            richtung(24, RegisternotationsGrenzart::Stop, crate::registernotation::RegisternotationsDarstellung::Achtva),
+        ];
+        let (post, _) = register_directions_at_anchors(takt, &directions, true).unwrap();
+        let stop = post.find("type=\"stop\"").unwrap();
+        let start = post.find("type=\"up\"").unwrap();
+        assert!(stop < start && start < post.find("<step>D").unwrap());
+    }
+
+    #[test]
     fn gemeinsamer_grenzzeitpunkt_schliesst_vor_neuem_start() {
         let takt = "<measure number=\"\
 1\"><attributes><divisions>24</divisions></attributes><note><pitch><step>C</step><octave>6</octave></pitch><duration>24</duration><voice>1</voice><staff>1</staff></note><note><pitch><step>D</step><octave>6</octave></pitch><duration>24</duration><voice>1</voice><staff>1</staff></note></measure>";
@@ -1900,7 +1939,11 @@ fn lower_staff_clef_measure(measure: &str, mut state: LowerStaffClefState) -> Lo
                         } else {
                             LowerStaffClefState::Bass
                         };
-                        if wanted != state {
+                        // The document cursor is already at the end of the
+                        // principal note before a chord member. This local
+                        // prelude has no authority to open a second clef there.
+                        // Leave group decisions to the timed clef planner.
+                        if wanted != state && !note.contains("<chord") {
                             let attributes = lower_staff_clef_attributes(wanted);
                             insertions.push((note_start..note_start, attributes.to_owned()));
                             out.push_str(attributes);
@@ -1918,6 +1961,61 @@ fn lower_staff_clef_measure(measure: &str, mut state: LowerStaffClefState) -> Lo
     out.push_str(&measure[last..]);
     LowerStaffClefMeasure { xml: out, switches, high_notes, state, insertions }
 }
+#[cfg(test)]
+mod lower_clef_preparation_tests {
+    use super::*;
+
+    fn pitched(staff: u8, member: &str, octave: u8) -> String {
+        format!("<note>{member}<pitch><step>C</step><octave>{octave}</octave></pitch><duration>12</duration><staff>{staff}</staff></note>")
+    }
+
+    #[test]
+    fn chord_members_cannot_put_a_change_at_the_end_of_the_principal() {
+        for member in ["<chord/>", "<chord />", "<chord></chord>"] {
+            for head_staff in [1, 2] {
+                let head = pitched(head_staff, "", 4);
+                let high = pitched(2, member, 6);
+                let xml = format!("<measure>{head}{high}</measure>");
+                let result = lower_staff_clef_measure(&xml, LowerStaffClefState::Bass);
+                assert_eq!(result.high_notes, 1);
+                assert_eq!(result.xml, xml);
+                assert!(result.insertions.is_empty());
+                assert_eq!(result.state, LowerStaffClefState::Bass);
+            }
+        }
+    }
+
+    #[test]
+    fn a_later_principal_keeps_the_change_with_the_original_cursor_and_receipt() {
+        let start = pitched(2, "", 5);
+        let low = pitched(2, "<chord/>", 3);
+        let next = pitched(2, "", 3);
+        let xml = format!("<measure>{start}{low}{next}</measure>");
+        let result = lower_staff_clef_measure(&xml, LowerStaffClefState::Bass);
+        let first = xml.find(&start).unwrap();
+        let second = xml.find(&next).unwrap();
+        let g = lower_staff_clef_attributes(LowerStaffClefState::Treble);
+        let f = lower_staff_clef_attributes(LowerStaffClefState::Bass);
+        assert_eq!(result.switches, 2);
+        assert_eq!(result.insertions, vec![(first..first, g.to_owned()), (second..second, f.to_owned())]);
+        assert_eq!(result.xml, format!("<measure>{g}{start}{low}{f}{next}</measure>"));
+        assert_eq!(result.state, LowerStaffClefState::Bass);
+    }
+
+    #[test]
+    fn existing_changes_on_another_cursor_are_never_removed() {
+        let start = pitched(1, "", 4);
+        let high = pitched(2, "<chord/>", 5);
+        let f = lower_staff_clef_attributes(LowerStaffClefState::Bass);
+        let xml = format!("<measure>{start}{high}<backup><duration>12</duration></backup>{f}</measure>");
+        let result = lower_staff_clef_measure(&xml, LowerStaffClefState::Bass);
+        assert_eq!(result.xml, xml);
+        assert_eq!(result.state, LowerStaffClefState::Bass);
+        assert_eq!(result.high_notes, 1);
+        assert_eq!(result.switches, 0);
+    }
+}
+
 fn lower_staff_clef_attributes(state: LowerStaffClefState) -> &'static str {
     match state {
         LowerStaffClefState::Treble => "\n      <attributes>\n        <clef number=\"2\"><sign>G</sign><line>2</line></clef>\n      </attributes>",
@@ -2071,7 +2169,7 @@ pub(crate) fn prepare_clef_beam_revision(before: &str, source: &str) -> anyhow::
         let infos = partial_beat_note_infos(post, &notes);
         let plan = |cuts| {
             let mut stats = BeatScopedBeamPatchStats::default();
-            add_beat_scoped_beam_groups(&infos, divisions, cuts,
+            plan_metric_beam_emissions(&metric_beam_support(&infos, &notes), (post,&notes), divisions, cuts,
                 &mut BTreeMap::new(), &mut BTreeSet::new(), &mut stats);
             stats.actual_beam_emissions
         };
@@ -2207,7 +2305,7 @@ pub(crate) fn extend_bound_sustain_beam_group(
         let raw = raw_notes.iter().map(|note| (note.start, note)).collect::<BTreeMap<_, _>>();
         let by_start = infos.iter().map(|note| (note.index, note)).collect::<BTreeMap<_, _>>();
         let mut stats = BeatScopedBeamPatchStats::default();
-        add_beat_scoped_beam_groups(&infos, divisions, &cuts,
+        plan_metric_beam_emissions(&metric_beam_support(&infos, &raw_notes), (measure,&raw_notes), divisions, &cuts,
             &mut BTreeMap::new(), &mut BTreeSet::new(), &mut stats);
         for mut emission in stats.actual_beam_emissions {
             let Some(&head) = emission.members.first() else { continue; };
@@ -2309,6 +2407,130 @@ fn beat_scoped_unchanged_note_map(text: &str, source: usize, output: usize) -> A
     map
 }
 
+// E053 owns the connected runs and their explicit negative decisions. A lone
+// secondary edge has no connection of its own. Define it once, on exactly
+// those members, before exposing either the writer map or the capture.
+
+// Restrict the decision to plain, complete primary edges and their
+// inward secondary hooks. No foreign levels, annotations or extra moves.
+fn split_pulse_pair(left:&PartialBeatRawNote,right:&PartialBeatRawNote,
+    l:&PartialBeatNoteInfo,r:&PartialBeatNoteInfo,gap:&str)->bool{
+    let Some(end)=l.start.checked_add(l.duration) else{return false};
+    let Some(distance)=r.start.checked_sub(end).filter(|v|*v>0) else{return false};
+    let Ok(doc)=roxmltree::Document::parse(gap) else{return false};
+    let root=doc.root_element();
+    let mut fields=BTreeMap::new();
+    if root.range()!=(0..gap.len()) || !root.has_tag_name("forward")
+        || root.children().any(|n|{
+            if n.is_text(){return n.text().is_none_or(|t|!t.trim().is_empty())}
+            !n.is_element() || n.attributes().len()!=0 || n.children().count()!=1
+                || !n.first_child().is_some_and(|c|c.is_text())
+                || fields.insert(n.tag_name().name(),n.text().unwrap_or("").trim()).is_some()
+        }){return false}
+    let Some(&v)=fields.get("voice") else{return false};
+    if fields.len()!=3 || v.is_empty() || (v==l.voice && v==r.voice)
+        || (v!=l.voice && v!=r.voice) || fields.get("staff").copied()!=Some(l.staff.as_str())
+        || fields.get("duration").and_then(|d|d.parse::<i64>().ok())!=Some(distance){return false}
+    let simple=|note:&PartialBeatRawNote,n:&PartialBeatNoteInfo,edge:&str,hook:&str|{
+        let Ok(xml)=roxmltree::Document::parse(&note.text) else{return false};
+        let carrier=xml.root_element();
+        if carrier.children().filter(|x|x.is_element()).any(|x|!matches!(x.tag_name().name(),
+            "pitch"|"voice"|"duration"|"staff"|"stem"|"type"|"beam"|"accidental")
+            || x.has_tag_name("beam") && x.attributes().any(|a|a.name()!="number")){return false}
+        match partial_beat_observed_beam_states(&note.text).as_deref(){
+            Some([(1,a)])=>a==edge && n.note_type=="eighth",
+            Some([(1,a),(2,b)])=>a==edge && b==hook && n.note_type=="16th",
+            _=>false,
+        }
+    };
+    simple(left,l,"begin","forward hook") && simple(right,r,"end","backward hook")
+}
+
+fn plan_metric_beam_emissions(
+    notes: &[PartialBeatNoteInfo],
+    (measure,raw): (&str,&[PartialBeatRawNote]),
+    beat: i64,
+    cuts: &BTreeMap<String, Vec<i64>>,
+    states: &mut BTreeMap<usize, Vec<(usize, &'static str)>>,
+    negative: &mut BTreeSet<usize>,
+    stats: &mut BeatScopedBeamPatchStats,
+) {
+    let first = stats.actual_beam_emissions.len();
+    add_beat_scoped_beam_groups(notes, beat, cuts, states, negative, stats);
+    // A complete, isolated old pair can straddle a cursor movement
+    // assigned to a different lane. Retire both ends together, and
+    // never claim a member of another positive decision.
+    for pair in raw.windows(2) {
+        let [left,right]=[&pair[0],&pair[1]];
+        let Some(gap)=measure.get(left.end..right.start).map(str::trim) else{continue};
+        if !gap.starts_with("<forward>") || beat<=0 {continue}
+        let lookup=|index| notes.iter().find(|n|n.index==index);
+        let (Some(l),Some(r))=(lookup(left.start),lookup(right.start)) else{continue};
+        if l.staff!=r.staff || l.cursor_run.is_none() || l.cursor_run!=r.cursor_run
+            || !partial_beat_is_beam_candidate(l) || !partial_beat_is_beam_candidate(r)
+            || l.start<0 || l.start%beat!=0 || r.start.checked_add(r.duration)!=l.start.checked_add(beat)
+            || [l,r].iter().any(|n|states.contains_key(&n.index) || negative.contains(&n.index))
+            || !split_pulse_pair(left,right,l,r,gap) {continue}
+        for index in [l.index,r.index] {
+            negative.insert(index);
+            stats.actual_beam_emissions.push(ActualBeamEmission::negative(index));
+        }
+    }
+    // A rewritten pulse may leave the preceding eighth with a lone
+    // opening edge. Retire only that exact edge, at its metric owner.
+    for pair in notes.windows(2) {
+        let [left,right]=[&pair[0],&pair[1]];
+        if beat<=0 || left.note_type!="eighth" || left.existing_beams!=1
+            || !partial_beat_is_beam_candidate(left) || !partial_beat_is_beam_candidate(right)
+            || left.cursor_run.is_none() || left.cursor_run!=right.cursor_run
+            || left.staff!=right.staff || left.voice!=right.voice
+            || left.start.checked_add(left.duration)!=Some(right.start)
+            || right.start%beat!=0 || states.contains_key(&left.index)
+            || negative.contains(&left.index)
+            || !states.get(&right.index).is_some_and(|levels|levels.contains(&(1,"begin")))
+        {continue}
+        let Some(old)=raw.iter().find(|r|r.start==left.index) else{continue};
+        if !matches!(partial_beat_observed_beam_states(&old.text).as_deref(),Some([(1,mark)]) if mark=="begin"){continue}
+        let conflicts=notes.iter().any(|other| other.index!=left.index && !other.is_chord
+            && other.staff==left.staff && other.voice==left.voice && other.duration>0
+            && other.start<right.start && other.start.saturating_add(other.duration)>left.start);
+        if !conflicts && negative.insert(left.index){
+            stats.actual_beam_emissions.push(ActualBeamEmission::negative(left.index));
+        }
+    }
+    let depths = notes
+        .iter()
+        .filter(|n| partial_beat_is_beam_candidate(n))
+        .map(|n| (n.index, partial_beat_level(n)))
+        .collect::<BTreeMap<_, _>>();
+    for emission in &mut stats.actual_beam_emissions[first..] {
+        let count = emission.members.len();
+        if count < 2 || emission.owned_levels < 2 {
+            continue;
+        }
+        let depth = emission.members.iter()
+            .map(|index| depths.get(index).copied().unwrap_or_default())
+            .collect::<Vec<_>>();
+        for (i, primary, mark) in structural_write_authority::BeamPlan::secondary_edges(&depth) {
+            let at = emission.members[i];
+            if negative.contains(&at) { continue; }
+            let Some(written) = states.get_mut(&at) else {
+                continue;
+            };
+            if written.as_slice() != [(1, primary)] {
+                continue;
+            }
+            let mut rows = emission.edits.iter().filter(|row| row.0 == i);
+            if !matches!(rows.next(),Some((_,1,s)) if s == primary) || rows.next().is_some() {
+                continue;
+            }
+            written.push((2, mark));
+            emission.edits.push((i, 2, mark.into()));
+        }
+        emission.edits.sort_by_key(|row| (row.0, row.1));
+    }
+}
+
 fn patch_beat_scoped_beaming_in_measure(
     measure_text: &str,
     metric: BeatScopedMetric,
@@ -2325,8 +2547,9 @@ fn patch_beat_scoped_beaming_in_measure(
     let Some(clef_boundaries) = metric_beam_clef_boundaries(measure_text) else {
         return (measure_text.to_owned(), stats);
     };
-    add_beat_scoped_beam_groups(
-        &note_infos,
+    plan_metric_beam_emissions(
+        &metric_beam_support(&note_infos, &raw_notes),
+        (measure_text,&raw_notes),
         beat_unit,
         &clef_boundaries,
         &mut states_by_note,
@@ -2382,6 +2605,119 @@ mod beat_scoped_beam_decision_scope_materialization_tests {
         format!(
             "<note><rest/><duration>{duration}</duration><voice>1</voice><type>{note_type}</type><staff>1</staff></note>"
         )
+    }
+
+    fn planned_marks(body: &str, divisions: i64) -> (String, Vec<(usize, u8, String)>) {
+        let measure = format!(
+            "<measure><attributes><divisions>{divisions}</divisions></attributes>{body}</measure>"
+        );
+        let (after, stats) = patch_beat_scoped_beaming_in_measure(
+            &measure,
+            BeatScopedMetric {
+                divisions,
+                ..Default::default()
+            },
+        );
+        let edges = stats
+            .actual_beam_emissions
+            .into_iter()
+            .flat_map(|group| group.edits)
+            .filter(|row| row.1 == 2)
+            .collect::<Vec<_>>();
+        assert_eq!(after.matches(r#"<beam number="2">"#).count(), edges.len());
+        (after, edges)
+    }
+
+    #[test]
+    fn separated_pulse_retires_only_the_complete_foreign_cursor_pair(){
+        for d in [48,96]{
+            let left=note("D",d/2,"eighth",r#"<beam number="1">begin</beam>"#);
+            let right=note("F",d/4,"16th",r#"<beam number="1">end</beam><beam number="2">backward hook</beam>"#)
+                .replace("<voice>1","<voice>3");
+            let gap=format!("<forward><duration>{}</duration><voice>3</voice><staff>1</staff></forward>",d/4);
+            let body=format!("{left}{gap}{right}");
+            let (after,_)=planned_marks(&body,d);
+            assert!(!after.contains("<beam "));
+            assert!(after.contains(&gap));
+            for bad in [body.replace("<voice>3","<voice>1"),body.replace("backward hook","forward hook"),
+                body.replace("</forward>","</forward><direction/>"),body.replace("end</beam>","continue</beam>")]{
+                let measure=format!("<measure>{bad}</measure>");
+                let (kept,_)=patch_beat_scoped_beaming_in_measure(&measure,BeatScopedMetric{divisions:d,..Default::default()});
+                assert_eq!(kept,measure);
+            }
+        }
+    }
+
+    #[test]
+    fn overwritten_pulse_retires_only_the_stranded_primary_begin(){
+        for d in [48,96] {
+            let beam=r#"<beam number="1">begin</beam>"#;
+            let prefix=note("D",d/2,"eighth",beam);
+            let pair=format!("{}{}",note("E",d/4,"16th",""),note("F",d/4,"16th",""));
+            let body=format!("{}{prefix}{pair}",rest(d/2,"eighth"));
+            let (after,_)=planned_marks(&body,d);
+            assert_eq!(after.matches(beam).count(),1);
+            assert!(after.contains(&note("D",d/2,"eighth","")));
+            let (stable,_)=patch_beat_scoped_beaming_in_measure(&after,BeatScopedMetric{divisions:d,..Default::default()});
+            // The emitter can add indentation between elements on each pass.
+            // Compare all non-layout bytes and the unclaimed prefix exactly.
+            let tokens=|xml:&str|xml.split_whitespace().collect::<String>();
+            assert_eq!(tokens(&stable),tokens(&after));
+            assert!(stable.contains(&note("D",d/2,"eighth","")));
+            let (foreign,_)=planned_marks(&body.replace(&pair,&pair.replace("<voice>1","<voice>2")),d);
+            assert!(foreign.contains(&prefix));
+        }
+    }
+
+    #[test]
+    fn metric_edge_hooks_follow_the_written_depth_before_capture() {
+        for unit in [3, 12, 24] {
+            for step in ["C", "F", "A"] {
+                let a = note(step, unit, "16th", "");
+                let b = note("D", 2 * unit, "eighth", "");
+                for prefix in [String::new(), rest(4 * unit, "quarter")] {
+                    for (body, i, mark) in [
+                        (format!("{prefix}{a}{b}"), 0, "forward hook"),
+                        (format!("{prefix}{b}{a}"), 1, "backward hook"),
+                    ] {
+                        let (xml, edits) = planned_marks(&body, 4 * unit);
+                        assert_eq!(edits, [(i, 2, mark.into())]);
+                        assert!(xml.contains(&format!(r#"<beam number="2">{mark}</beam>"#)));
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn secondary_edge_never_creates_a_primary_bridge() {
+        let a = note("A", 24, "16th", "");
+        let b = note("B", 48, "eighth", "");
+        let skip = "<forward><duration>24</duration></forward>";
+        for body in [
+            format!("{a}{skip}{b}"),
+            format!("{a}{}{b}", rest(72, "quarter")),
+            format!("{a}"),
+        ] {
+            assert!(planned_marks(&body, 96).1.is_empty());
+        }
+        let (xml, edits) = planned_marks(&format!("{b}{}{a}", rest(24, "16th")), 96);
+        assert!(xml.contains(r#"<beam number="1">end</beam>"#));
+        assert_eq!(edits, [(1, 2, "backward hook".into())]);
+    }
+
+    #[test]
+    fn secondary_runs_and_two_independent_copies_stay_separate() {
+        let a = note("A", 24, "16th", "");
+        let b = note("B", 48, "eighth", "");
+        let (_, run) = planned_marks(&format!("{a}{a}{b}"), 96);
+        assert_eq!(run, [(0, 2, "begin".into()), (1, 2, "end".into())]);
+        let (_, copies) = planned_marks(&format!("{a}{b}{a}{a}{b}{a}"), 96);
+        let half = [
+            (0, 2, "forward hook".into()),
+            (2, 2, "backward hook".into()),
+        ];
+        assert_eq!(copies, [half.clone(), half].concat());
     }
 
     #[test]
@@ -3411,11 +3747,12 @@ fn realize_metric_rest_continuation( xml: &str, source_label: &str, output_path:
         let beat_unit = inherited_divisions.max(1);
         let restore_rows = withdrawal.into_iter().flat_map(|rows| rows.iter())
             .filter(|(begin,end,_)| *begin >= span.start && *end <= span.end).collect::<Vec<_>>();
+        let support = metric_beam_support(&infos, &raw_notes);
         let candidate_groups = if withdrawal.is_some() {
             Vec::new()
         } else {
             choose_clef_bounded_rest_bridges(
-                measure_text, &infos, beat_unit, voice_guard.bridge_is_post_projection(),
+                measure_text, &support, beat_unit, voice_guard.bridge_is_post_projection(),
             )
         };
         if candidate_groups.is_empty() && restore_rows.is_empty() {
@@ -3454,6 +3791,17 @@ fn realize_metric_rest_continuation( xml: &str, source_label: &str, output_path:
             let admission = if members.len() == targets.len() {
                 voice_guard.bridge_voice_admission(xml, &members)
             } else { None };
+            // Simulate and emit the same complete decision. In particular a
+            // confirmed primary bridge never discards its isolated end marks.
+            let mut planned_bridge = structural_rest_bridge_beam_states(&targets);
+            let depths = targets.iter().map(|n| partial_beat_level(n)).collect::<Vec<_>>();
+            for (i, primary, mark) in structural_write_authority::BeamPlan::secondary_edges(&depths) {
+                if let Some(rows) = planned_bridge.get_mut(&targets[i].index)
+                    && rows.as_slice() == [(1, primary)]
+                {
+                    rows.push((2, mark));
+                }
+            }
             match admission {
                 Some(true) => provisional_flags.push(false),
                 Some(false) if voice_guard.bridge_is_post_projection() => {
@@ -3462,7 +3810,7 @@ fn realize_metric_rest_continuation( xml: &str, source_label: &str, output_path:
                 },
                 Some(false) if voice_guard.provisional_bridge_offered(&members) => provisional_flags.push(true),
                 Some(false) => {
-                    let unchanged = structural_rest_bridge_beam_states(&targets).iter().all(|(idx, rows)| {
+                    let unchanged = planned_bridge.iter().all(|(idx, rows)| {
                         raw_notes.iter().find(|raw| raw.start == *idx).and_then(|raw| partial_beat_observed_beam_states(&raw.text))
                             .is_some_and(|observed| {
                                 let mut owned = observed.into_iter().filter(|(level, _)| *level <= 2).collect::<Vec<_>>();
@@ -3486,7 +3834,7 @@ fn realize_metric_rest_continuation( xml: &str, source_label: &str, output_path:
             }
             authored_groups.push(members);
             target_rows += targets.len();
-            for (idx, rows) in structural_rest_bridge_beam_states(&targets) {
+            for (idx, rows) in planned_bridge {
                 states.entry(idx).or_default().extend(rows);
             }
         }
@@ -4125,35 +4473,6 @@ struct ExternalFeedbackClosureRenderWriteAudit {
     pipeline_line: String,
 }
 
-
-
-
-
-
-#[cfg(test)]
-fn lower_staff_ledger_pressure(midi: i64, clef: &str) -> i64 {
-    match clef {
-        "G" => {
-            if midi < 64 {
-                (64 - midi + 1) / 2
-            } else if midi > 77 {
-                (midi - 77 + 1) / 2
-            } else {
-                0
-            }
-        }
-        "F" => {
-            if midi < 43 {
-                (43 - midi + 1) / 2
-            } else if midi > 57 {
-                (midi - 57 + 1) / 2
-            } else {
-                0
-            }
-        }
-        _ => 0,
-    }
-}
 /// Final export normalization. A wrapper only: it returns the PRESERVING E055
 /// receipt of its inner owner on every path, including the validation error.
 fn normalize_final_export_xml(
@@ -4177,9 +4496,6 @@ fn normalize_final_export_xml(
     )), receipt)
 }
 fn purge_previous_report_outputs(source: &source::SourcePlan) -> anyhow::Result<()> {
-    if let Some(previous_native) = render::native_mscx::owned_previous_native(source) {
-        render::native_mscx::withdraw_previous_native(source, &previous_native)?;
-    }
     let outputs: Vec<PathBuf> = vec![
         source.musicxml_out.clone(),
         source.render_musicxml_out.clone(),
@@ -4886,7 +5202,6 @@ fn apply_final_notation_polish_guard(xml: &mut String) -> master_state_identity:
     let _detail = crate::audit_only::performance_timings::ScopedCallTiming::current("FinalNotationPolishGuard", "");
     let mut receipts = master_state_identity::OwnerReceipts::default();
     receipts.append(hide_exact_duplicate_visible_noteheads(xml).1);
-    receipts.append(hide_redundant_visible_staff_rests(xml).1);
 
     // Each existing owner closes its own domain in one visit. Clef-only
     // deletions cannot invalidate retained endpoints or create a new empty
@@ -5256,7 +5571,7 @@ mod joint_register_preview_parse_reuse_tests {
             assert!(initial.plaene.len() > 1, "exercise the actual multi-span comparison");
             let input = JointRegisterPreviewInput::new(&source);
             let visits = std::cell::RefCell::new(Vec::new());
-            crate::registernotation::vergleiche_gebundene_lesekurse_mit_schreibsicht(&source, &source, |p, limit| {
+            crate::registernotation::vergleiche_gebundene_lesekurse_mit_schreibsicht(&source, &source, false, |p, limit| {
                 visits.borrow_mut().push(p.clone());
                 match mode {
                     "original" => parent_preview(&source, p).ok(),

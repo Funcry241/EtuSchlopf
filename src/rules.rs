@@ -10,7 +10,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) const PIANO_HAND_MAX_SPAN: u32 = 12;
 pub(crate) const PIANO_HAND_MAX_KEYS: usize = 5;
-const PIANO_FAST_JUMP_MIN_INTERVAL: u32 = 19;
+pub(crate) const PIANO_FAST_JUMP_MIN_INTERVAL: u32 = 19;
+
+#[path="rules/sounding.rs"]
+pub(crate) mod sounding;
+#[path="rules/source_hands.rs"]
+pub(crate) mod source_hands;
 
 #[derive(Debug, Clone)]
 pub struct CheckOptions {

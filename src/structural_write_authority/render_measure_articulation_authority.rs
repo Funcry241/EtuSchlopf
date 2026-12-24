@@ -10,11 +10,8 @@ use crate::master_state_identity::{BlockTransformationReceipt, ExactEdit, ExactT
 use super::destructive_edit_attribution::{DestructiveEditBatchAttribution, IndividualEditIdentity};
 use super::authority_primitives::{
     fingerprint,
-    parsed_exact_note as exact_note,
-    parsed_exact_rest_note as exact_rest_note,
     xml_fragment_parses,
     child_text,
-    child_block,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -23,6 +20,7 @@ enum RenderEditEffect {
     OctaveMeasure,
     MissingRest,
 
+#[cfg(test)]
     StaccatoPersistence,
 }
 
@@ -45,6 +43,7 @@ struct RenderEditBatchCapability {
     attribution: DestructiveEditBatchAttribution,
 }
 
+#[cfg(test)]
 #[derive(Debug, Clone)]
 pub struct StaccatoPersistenceOccurrenceReceipt {
     source_xml: String,
@@ -52,6 +51,7 @@ pub struct StaccatoPersistenceOccurrenceReceipt {
     pitched_source_ranges: Vec<(usize, usize)>,
 }
 
+#[cfg(test)]
 impl StaccatoPersistenceOccurrenceReceipt {
     pub(crate) fn source_xml(&self) -> &str {
         &self.source_xml
@@ -100,6 +100,7 @@ impl RenderEditBatchCapability {
                 return None;
             }
         }
+#[cfg(test)]
         if effect == RenderEditEffect::StaccatoPersistence
             && !staccato_persistence_batch_allowed(source, &bound)
         {
@@ -164,6 +165,7 @@ fn edit_allowed(effect: RenderEditEffect, original: &str, replacement: &str) -> 
                 && original.matches("<backup").count() == replacement.matches("<backup").count()
                 && original.matches("<forward").count() == replacement.matches("<forward").count()
         }
+#[cfg(test)]
         RenderEditEffect::StaccatoPersistence => {
             let pitched_identity_preserved = exact_note(original)
                 && exact_note(replacement)
@@ -192,6 +194,7 @@ fn edit_allowed(effect: RenderEditEffect, original: &str, replacement: &str) -> 
     }
 }
 
+#[cfg(test)]
 fn staccato_persistence_batch_allowed(source: &str, edits: &[BoundRenderEdit]) -> bool {
     if edits.is_empty() {
         return true;
@@ -500,6 +503,8 @@ pub fn apply_bound_missing_rest_batch_authorized(
     if edits.is_empty() {
         return (Some(source.to_owned()), None);
     }
+    use super::rest_voice_family_authority::rest_exchange_trace;
+    let observed = rest_exchange_trace::capture(&edits);
     let Some(capability) = RenderEditBatchCapability::issue(
         source, edits, RenderEditEffect::MissingRest, attribution,
     ) else { return (None, None); };
@@ -511,11 +516,15 @@ pub fn apply_bound_missing_rest_batch_authorized(
         MissingRestRenderExactMint { _sealed: () }, source, &out, geometry,
     );
     assert!(source == out || receipt.is_some(), "Row69 changed bytes require an EXACT receipt");
+    if let (Some(edits), Some(proof)) = (observed, receipt.as_ref()) {
+        rest_exchange_trace::observe(source, &out, edits, proof, rest_exchange_trace::Direction::Restore);
+    }
     (Some(out), receipt)
 }
 
 
 
+#[cfg(test)]
 #[track_caller]
 pub fn apply_bound_staccato_persistence_batch_authorized(
     source: &str,
@@ -714,3 +723,6 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+use super::authority_primitives::{parsed_exact_note as exact_note, parsed_exact_rest_note as exact_rest_note, child_block};
