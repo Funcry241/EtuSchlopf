@@ -24,29 +24,42 @@ fn capture_horizontal_layout_directives(
     let mut slots = Vec::new();
     let mut scan = 0usize;
 
-    while let Some(rel) = xml[scan..].find("<measure") {
+    while let Some(rel) = crate::musicxml::layout_marker(&xml[scan..], |s| s.starts_with("<measure"))? {
         let start = scan + rel;
-        if !horizontal_layout_is_measure_start(xml, start) {
+        if !horizontal_layout_is_measure_start(xml, start) && !xml[start..].starts_with("<measure/>") {
             scan = start + "<measure".len();
             continue;
         }
-        let Some(open_end_rel) = xml[start..].find('>') else {
+        let Some(open_end_rel) = crate::musicxml::layout_open_end(&xml[start..]) else {
             anyhow::bail!("HorizontalLayoutDecisionPlan: unvollstaendiges measure-Starttag");
         };
         let open_end = start + open_end_rel + 1;
         let opening_tag = &xml[start..open_end];
-        let Some(close_rel) = xml[open_end..].find("</measure>") else {
+        if opening_tag.ends_with("/>") {
+            anyhow::bail!("horizontal-layout requires an explicit measure closing tag");
+        }
+        let Some(close_rel) = crate::musicxml::layout_marker(&xml[open_end..], |s| s.starts_with("</measure>"))? else {
             anyhow::bail!("HorizontalLayoutDecisionPlan: unvollstaendiger measure-Block");
         };
         let close_start = open_end + close_rel;
         let body = &xml[open_end..close_start];
 
+        let mut starts_new_system = false;
+        let mut starts_new_page = false;
+        if body.contains("<print") {
+            let mut rest = body;
+            while let Some(range) = crate::musicxml::next_print_tag(rest)? {
+                let tag = &rest[range.clone()];
+                let enabled = |key| matches!(crate::musicxml::layout_attribute(tag, key), Some((_, "yes")));
+                starts_new_system |= enabled("new-system");
+                starts_new_page |= enabled("new-page");
+                rest = &rest[range.end..];
+            }
+        }
         slots.push(HorizontalLayoutDirectiveState {
             explicit_width: horizontal_layout_opening_tag_attribute(opening_tag, "width"),
-            starts_new_system: body.contains("new-system=\"yes\"")
-                || body.contains("new-system='yes'"),
-            starts_new_page: body.contains("new-page=\"yes\"")
-                || body.contains("new-page='yes'"),
+            starts_new_system,
+            starts_new_page,
         });
 
         scan = close_start + "</measure>".len();
@@ -64,7 +77,6 @@ enum HorizontalLayoutDecisionOwner {
     VisualLayoutPressure,
     FinalShortSystemBalance,
     GlobalPageSystemReflow,
-    RendererFeasibility,
 }
 
 #[derive(Debug, Clone)]
@@ -430,16 +442,7 @@ fn horizontal_layout_is_measure_start(xml: &str, start: usize) -> bool {
 }
 
 fn horizontal_layout_opening_tag_attribute(opening_tag: &str, key: &str) -> Option<String> {
-    for quote in ['\"', '\''] {
-        let needle = format!("{key}={quote}");
-        let Some(start) = opening_tag.find(&needle) else {
-            continue;
-        };
-        let value_start = start + needle.len();
-        let value_end = opening_tag[value_start..].find(quote)? + value_start;
-        return Some(opening_tag[value_start..value_end].to_string());
-    }
-    None
+    crate::musicxml::layout_attribute(opening_tag, key).map(|(_, value)| value.to_owned())
 }
 
 #[cfg(test)]
@@ -448,6 +451,31 @@ mod horizontal_layout_decision_plan_tests {
         HorizontalLayoutDecisionOwner, HorizontalLayoutPlanBuilder,
         HorizontalLayoutSeedPlan, HorizontalLayoutSeedSlot,
     };
+
+    #[test]
+    fn width_is_read_only_from_the_measure_attribute() {
+        let xml = r#"<measure text='A > width="12"' width = '900'></measure>"#;
+        let slots = super::capture_horizontal_layout_directives(xml).unwrap();
+        assert_eq!(slots[0].explicit_width.as_deref(), Some("900"));
+    }
+
+    #[test]
+    fn only_print_attributes_control_breaks() {
+        let xml = r#"<measure><!-- <print new-page="yes"/> -->
+            <print new-system = 'yes'/><direction><direction-type>
+            <words>new-page="yes"</words></direction-type></direction></measure>"#;
+        let slots = super::capture_horizontal_layout_directives(xml).unwrap();
+        assert!(slots[0].starts_new_system);
+        assert!(!slots[0].starts_new_page);
+    }
+
+    #[test]
+    fn layout_ignores_example_measures_and_rejects_merged_slots() {
+        let xml = r#"<!-- <measure></measure> --><measure></measure>"#;
+        assert_eq!(super::capture_horizontal_layout_directives(xml).unwrap().len(), 1);
+        let short = r#"<measure/><measure></measure>"#;
+        assert!(super::capture_horizontal_layout_directives(short).is_err());
+    }
 
     #[test]
     fn decision_builder_preserves_renderer_auto_width_seed_boundary() {

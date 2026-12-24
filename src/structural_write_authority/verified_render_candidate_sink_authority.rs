@@ -11,7 +11,6 @@ use std::path::{Path, PathBuf};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum RenderCandidateEffect {
     VisualCleanup,
-    SingleStaccato,
     SurfaceClefNeutralization,
     RendererFeasibilityShadow,
 }
@@ -29,7 +28,6 @@ impl RenderCandidateEffect {
     fn tag(self) -> &'static str {
         match self {
             Self::VisualCleanup => "visual_cleanup",
-            Self::SingleStaccato => "single_staccato_candidate",
             Self::SurfaceClefNeutralization => "surface_clef_neutralization",
             Self::RendererFeasibilityShadow => "renderer_feasibility_shadow_candidate",
         }
@@ -97,9 +95,6 @@ impl VerifiedRenderCandidateSink {
 fn effect_contract_green(effect: RenderCandidateEffect, candidate: &str) -> bool {
     match effect {
         RenderCandidateEffect::VisualCleanup => candidate.contains("<measure"),
-        RenderCandidateEffect::SingleStaccato => candidate.contains("<articulations>")
-            || candidate.contains("<staccato")
-            || candidate.contains("<accent"),
         RenderCandidateEffect::SurfaceClefNeutralization => candidate.contains("<clef"),
         RenderCandidateEffect::RendererFeasibilityShadow => candidate.contains("<measure"),
     }
@@ -114,13 +109,6 @@ pub fn write_visual_cleanup_candidate_authorized(
     candidate: &str,
 ) -> io::Result<()> {
     write_candidate(path, candidate, RenderCandidateEffect::VisualCleanup)
-}
-
-pub fn write_single_staccato_candidate_authorized(
-    path: &Path,
-    candidate: &str,
-) -> io::Result<()> {
-    write_candidate(path, candidate, RenderCandidateEffect::SingleStaccato)
 }
 
 fn renderer_feasibility_shadow_path_green(path: &Path) -> bool {

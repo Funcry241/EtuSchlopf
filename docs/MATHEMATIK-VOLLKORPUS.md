@@ -2,7 +2,11 @@
 
 Diese Seite erklärt die Verfahren an der veröffentlichten Galerie. Den eigenen Notensatz des aktuellen Programms beschreibt die [Mathematik-Seite](MATHEMATIK.md#kapitel-6-22).
 
-Die Galerie zeigt zu jeder Partitur das PDF und seine Druckquelle. [Notengalerie](examples/README.md#notenbilder) · [Notennachweis](evidence/r2128/README.md)
+
+<a name="klickprobe"></a>
+**Prüfung der Klickzeit** · Für die Klickzeit werden zusätzlich sieben MIDI-Fassungen eines 24-Takte-Ausschnitts geprüft. Exakte Zeiten und ein gemeinsamer Versatz von 29 Ticks ergeben dieselben 527 Einsätze und Dauern. Bei zehn Prozent kürzeren Tönen sowie in den angenommenen Varianten mit 10 und 20 ms Streuung bleibt ein langer Ton mehrdeutig. Die zweite 20-ms-Fassung und die Temposchwankung enden ohne Druck.
+
+Die Galerie zeigt zu jeder Partitur das PDF und seine Druckquelle. [Notengalerie](examples/README.md#notenbilder) · [Notennachweis](evidence/r2272/README.md)
 
 <a name="wie-die-aussagen-zu-lesen-sind"></a>
 <a name="prüfstände-und-verbleibende-grenzen"></a>
@@ -14,22 +18,15 @@ Die Galerie zeigt zu jeder Partitur das PDF und seine Druckquelle. [Notengalerie
 
 | Stück | Was im Notenbild steht | Musikalische Erklärung |
 | --- | --- | --- |
-| Mozart, KV 331, Andante grazioso | Über dem ersten System steht die punktierte Viertel mit „ca. 43“. Der Takt ist 6/8. | Eine punktierte Viertel umfasst drei Achtel. Die rund 64,39 Viertel pro Minute der Wiedergabe ergeben auf dieser Zählzeit $64{,}39 / 1{,}5 \approx 42{,}93$, gerundet 43. [Mozart, Seite 1](examples/mozart-k331-p01-r2127.pdf) |
-| Chopin, Etüde op. 10 Nr. 3, Einspielung p02 | In Takt 12 richtet sich die Sechzehntelpause im Bass nach den flankierenden Noten. | Die gezeichneten Konturen der Pause und der Nachbarzeichen lassen sich getrennt verfolgen, auch wenn ihre umschließenden Rechtecke überlappen. Für die verankerte Lage verlangt die Regel mindestens 0,50 Notenlinienabstände. [Chopin, Takt 12](examples/chopin-op10-no3-p02-r2127.pdf) |
-| Schubert, Deutscher Tanz As-Dur D. 783 Nr. 15 | Die sechs Klaviersysteme stehen auf einer Seite. | Die im Abstandsnachweis gemessene kleinste Reserve beträgt 4,418 Notenlinienabstände zwischen aufeinanderfolgenden Klaviersystemen und 2,147 innerhalb eines Klaviersystems. [Abstandsnachweis](https://github.com/Funcry241/EtuSchlopf/blob/074046df10ff480c31b79bede2eab86890762f52/docs/MATHEMATIK-VOLLKORPUS.md#notenbeispiele) · [Schuberts Notenseite](examples/schubert-d783-no15-p18-r2127.pdf) |
+| Mozart, KV 331, Andante grazioso | Über dem ersten System steht die punktierte Viertel mit „ca. 43“. Der Takt ist 6/8. | Eine punktierte Viertel umfasst drei Achtel. Die rund 64,39 Viertel pro Minute der Wiedergabe ergeben auf dieser Zählzeit $64{,}39 / 1{,}5 \approx 42{,}93$, gerundet 43. [Mozart, Seite 1](examples/mozart-k331-p01-r2272.pdf) |
+| Chopin, Etüde op. 10 Nr. 3, Einspielung p02 | In Takt 12 richtet sich die Sechzehntelpause im Bass nach den flankierenden Noten. | Die gezeichneten Konturen der Pause und der Nachbarzeichen lassen sich getrennt verfolgen, auch wenn ihre umschließenden Rechtecke überlappen. Für die verankerte Lage verlangt die Regel mindestens 0,50 Notenlinienabstände. [Chopin, Takt 12](examples/chopin-op10-no3-p02-r2272.pdf) |
+| Schubert, Deutscher Tanz As-Dur D. 783 Nr. 15 | Die sechs Klaviersysteme stehen auf einer Seite. | Die im Abstandsnachweis gemessene kleinste Reserve beträgt 4,418 Notenlinienabstände zwischen aufeinanderfolgenden Klaviersystemen und 2,147 innerhalb eines Klaviersystems. [Abstandsnachweis](https://github.com/Funcry241/EtuSchlopf/blob/074046df10ff480c31b79bede2eab86890762f52/docs/MATHEMATIK-VOLLKORPUS.md#notenbeispiele) · [Schuberts Notenseite](examples/schubert-d783-no15-p18-r2272.pdf) |
 
 <a name="windows-abnahme-r2121-und-vergleich-mit-r2125"></a>
 
 ### Schuberts Seitensatz
 
-Schuberts Seite lässt Platz für Bögen und Dynamikzeichen zwischen den Notenzeilen jedes Klaviersystems. Der Abstand zum nächsten System wird zwischen den äußersten Zeichen beider Gruppen bestimmt. [Bedingungen für den Seitensatz](MATHEMATIK.md#kapitel-2-2) · [Notenseite](examples/schubert-d783-no15-p18-r2127.pdf)
-
-## Druckvergleich im Vollkorpus
-
-Die 15 Partituren umfassen 57 Seiten mit 217 Systemen. Der Windows-Lauf und die
-Galerie stimmen in allen 30 MusicXML-Dateien bytegenau und bei 144 dpi in allen
-57 Seiten pixelgenau überein.
-[Halsrichtung und Druckprüfung](MATHEMATIK.md#kapitel-6-19) · [Windows-Prüfnachweis](evidence/r2128/README.md)
+Schuberts Seite lässt Platz für Bögen und Dynamikzeichen zwischen den Notenzeilen jedes Klaviersystems. Der Abstand zum nächsten System wird zwischen den äußersten Zeichen beider Gruppen bestimmt. [Bedingungen für den Seitensatz](MATHEMATIK.md#kapitel-2-2) · [Notenseite](examples/schubert-d783-no15-p18-r2272.pdf)
 
 ## Vom Anschlag zur geschriebenen Dauer
 
@@ -75,7 +72,7 @@ Der erste Kopf trägt den Anschlag. Jeder folgende Kopf bewahrt seine Tonhöhe u
 [t,e)=[t,b)\cup[b,e),\qquad e-t=(b-t)+(e-b).
 ```
 
-Im Auftakt von Schuberts Tanz verbindet der Bogen eine Viertel mit einer punktierten Viertel im Folgetakt. Zusammen belegen beide Fragmente $96+144=240$ Einheiten. [Schuberts Auftakt](examples/schubert-d783-no15-p18-r2127.pdf)
+Im Auftakt von Schuberts Tanz verbindet der Bogen eine Viertel mit einer punktierten Viertel im Folgetakt. Zusammen belegen beide Fragmente $96+144=240$ Einheiten. [Schuberts Auftakt](examples/schubert-d783-no15-p18-r2272.pdf)
 
 <a name="quellzeit-pausen-und-balken-in-r1938"></a>
 <a name="stimmfortsetzungen-im-vollkorpus-r1961"></a>
@@ -301,7 +298,7 @@ Für einen spielbaren Fingersatz müssen außer der gleichzeitigen Belegung auch
 
 ## Quellen
 
-Die ausführliche [Mathematik des Projekts](MATHEMATIK.md) beschreibt die musikalischen Regeln von der Einspielung bis zum Druck. [Forschungsbezüge](RESEARCH_CONTEXT.md) erläutert den Einsatz von Audiomodellen und die Literatur zur Spielbarkeit.
+Die ausführliche [Mathematik des Projekts](MATHEMATIK.md) beschreibt die musikalischen Regeln von der Einspielung bis zum Druck. [Forschungsbezüge](https://github.com/Funcry241/EtuSchlopf/blob/a4ed96c401ed2ab133a91806de5996e1332a7bb0/docs/RESEARCH_CONTEXT.md) erläutert den Einsatz von Audiomodellen und die Literatur zur Spielbarkeit.
 
 | Verfahren | Literatur |
 | --- | --- |

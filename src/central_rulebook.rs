@@ -40,6 +40,8 @@ pub const RULEBOOK: &[RuleBookEntry] = &[
     RuleBookEntry { id: RuleId::Han06, severity: "WARNUNG", weight: 950,},
     RuleBookEntry { id: RuleId::Han07, severity: "SCORE", weight: 260,},
     RuleBookEntry { id: RuleId::Han08, severity: "WARNUNG", weight: 800,},
+    RuleBookEntry { id: RuleId::Han09, severity: "HINWEIS", weight: 0,},
+    RuleBookEntry { id: RuleId::Han10, severity: "HINWEIS", weight: 0,},
     RuleBookEntry { id: RuleId::Reg01, severity: "HINWEIS", weight: 850,},
     RuleBookEntry { id: RuleId::Reg02, severity: "SCORE", weight: 420,},
     RuleBookEntry { id: RuleId::Reg03, severity: "SCORE", weight: 300,},

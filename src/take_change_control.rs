@@ -1,14 +1,3 @@
-// r1492 WindowsJobDependencyAdmissionBoundary: freezes only the exact future KodexOnly Windows job dependency addition; no Cargo, guard, unsafe or music change in this take.
-// r1102 CompletedSchemaSchlopfMusicXml40TransitionRetirementLedgerClosure: retires the completed one-shot SchemaSchlopf-r020 dependency admission and r020->r021 MusicXML-4.0 cutover machinery; r021 qualified-component bytes remain closed in ValidationOnly steady state and root Cargo dependency changes remain fail-closed.
-// r1036 r09 AuthorityRetirementKodexClosure: pure productive writer-authority loss requires authority_retirement_v1; candidate/selector/multiplicity/threshold semantics remain unchanged and causal_class_first_v1 is never bypassed.
-// r1031 ProxyIdentityTargetConditionedSelectorKodexClosure: rejects selector-sensitive new decision logic unless its causal error-class definition was frozen without selector code in an already accepted parent; classification and repair scopes may only consume that unchanged parent contract, so syntactic identity-freedom cannot hide target-conditioned proxy identity.
-// r575 SchemaSchlopfIntegrationManifestWarningFreeClosure: keeps SchemaSchlopf r020 source bytes exact while hardening only the future EtuSchlopf-local integration Cargo manifest to warnings=deny; the rejected r575 runtime candidate is not authority and productive runtime remains unchanged in this take.
-// r596 MusicXml40ProductContractCutoverTestCompileRecoveryAdmission: rebinds the exact one-shot MusicXML-4.0 cutover target from rejected r595 to r597 after a test-only Rust lifetime compile failure; ValidationOnly and productive runtime remain unchanged.
-// r594 MusicXml40ProductContractCutoverRecoveryAdmission: rebinds the exact one-shot MusicXML-4.0 cutover target from rejected r593 to r595 without widening ValidationOnly or changing runtime.
-// r592 MusicXml40ProductContractAdmissionBoundary: admits exactly one future ValidationOnly transition from the qualified SchemaSchlopf-r020 / MusicXML-3.1 product contract to the qualified SchemaSchlopf-r021 / MusicXML-4.0 product contract; this take changes governance only and also closes steady-state mutation of qualified component bytes.
-// r574 SchemaSchlopfDependencyAdmissionBoundary: adds an exact ValidationOnly/SchemaSchlopf-r020 dependency admission contract without changing Cargo.toml or productive runtime in this take.
-// r528 ChangeClassPathRoleChangeKindColdStartReadbackClosure: explicit Audit owner roots precede lexical music-subject markers in PathRole while existing semantic/writer defenses remain fail-closed; adds regression coverage for the r526 rejection class.
-// r449 CompletedCargoTransitionRetirementSuperCut: removes completed one-shot Cargo/build-owner transition capabilities; steady-state root Cargo changes are version-only and Watch Cargo metadata is closed.
 use crate::rust_source_scan_primitives::fnv1a64;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;

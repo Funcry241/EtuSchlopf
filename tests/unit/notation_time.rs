@@ -685,3 +685,21 @@ fn free_performance_projects_a_supported_pickup_into_the_metric_timeline() {
     }
     assert!(ends.is_empty());
 }
+
+#[test]
+fn playback_omission_needs_the_original_verified_declaration() {
+    let source = decoded_with_markers(
+        &[(0, 0, 384, 60), (0, 384, 384, 62)], 384, &[(0, 4, 2)],
+        &[(0,"v2 meter 4 pickup 0"), (0,"v2 note 0 0 60 0 96"), (384,"v2 playback 1 0 62")],
+    );
+    let mut time = std::sync::Arc::new(NotationTimePlan::from_midi(&source).unwrap());
+    assert!(!time.declared_playback(0));
+    assert!(time.declared_playback(1));
+    assert!(!time.declared_playback(2));
+    time.include_undocumented_attacks(&source).unwrap();
+    let mut fake = time.events[1];
+    fake.source_ordinal = 0;
+    std::sync::Arc::make_mut(&mut time).events[0] = fake;
+    assert!(!time.declared_playback(0));
+    assert!(time.include_undocumented_attacks(&source).is_err());
+}

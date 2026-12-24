@@ -48,22 +48,19 @@ nicht mit `--take` angewendet werden. Sein Inhalt gehört nur in den Git-Checkou
 ## Notengalerie und Windows-Vorschau
 
 PDFs, bearbeitbare Druckquellen, Vorschaubilder und SHA-256-Prüfsummen für die
-Galerie stammen aus demselben angenommenen Windows-Export. Die erwartete
-Seitenzahl ergibt sich aus den belegten PDFs. Verweise auf ältere öffentliche
+Galerie stammen aus demselben angenommenen Export. Die erwartete Seitenzahl ist
+die Summe der Seiten der belegten PDFs. Verweise auf ältere öffentliche
 Prüfbelege zeigen auf den jeweiligen Release-Tag oder einen festen Commit.
 
-Für die Windows-Vorschau dokumentiert `inventory_sha256` die Prüfsumme des
-nativ angenommenen Quellbestands. `build_inventory_sha256` bindet die für
-den öffentlichen Engine-Bau geprüften Eingaben. Der Workflow verifiziert
-diesen Stand und baut direkt im öffentlichen Git-Checkout.
-[Windows-Prüfnachweis](../evidence/r2128/README.md) · [Herkunft der Galerie](../evidence/r2128/README.md#herkunft-der-galerie)
+Für die Windows-Vorschau bindet `accepted-source.tsv` die exakten installierten
+Quellbytes samt `Cargo.lock`. Der Workflow liest die Release-ID aus
+`accepted-release.json`. Veröffentlichte Dokumente mit anderen Bytes brauchen
+die geprüfte Zuordnung zu den akzeptierten Originalen für den Build.
 
-Vor dem Wechsel der README-Downloadlinks prüfen wir die veröffentlichte EXE,
-das Beispiel-ZIP, die Prüfsummenliste und den Prüfnachweis-JSON. Die EXE muss in
-einer Windows-Startprobe mit WAV und einer weiteren mit MIDI allein jeweils ein
-PDF liefern. Beide Einstiege zeigen danach auf denselben Release-Tag. Die
-Galerie verlinkt Hörbeispiele bei den jeweiligen Notenbildern und führt dort
-die Rechteangaben.
+Vor dem Wechsel der README-Downloadlinks prüfen wir die neue veröffentlichte
+EXE, das Beispiel-ZIP, die Prüfsummenliste und den Prüfnachweis-JSON. Die EXE
+muss in einer Windows-Startprobe mit WAV und einer weiteren mit MIDI allein
+jeweils ein PDF liefern. Beide Einstiege zeigen danach auf denselben Release-Tag.
 
 ## Grenzen der Kontaktwege
 
@@ -78,12 +75,3 @@ GitHub-eigenen Missbrauchsmeldeweg. Keine fiktive E-Mail-Adresse einsetzen.
 - [Community-Dateien](https://docs.github.com/en/communities/setting-up-your-project-for-healthy-contributions/creating-a-default-community-health-file)
 - [Issue- und PR-Vorlagen](https://docs.github.com/en/communities/using-templates-to-encourage-useful-issues-and-pull-requests/about-issue-and-pull-request-templates)
 - [Private Sicherheitsmeldungen](https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/report-privately)
-
-<a name="fermate"></a>
-
-<details>
-<summary>Die Druckfahne</summary>
-
-Der Dachs liest die Druckfahne. Die Maus sucht das Fähnchen an ihrer Achtelnote. Am Ende halten beide dasselbe Blatt in den Pfoten.
-
-</details>

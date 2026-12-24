@@ -1,4 +1,6 @@
+#[cfg(test)]
 type RenderTickInterval = (i32, i32);
+#[cfg(test)]
 type StrictStaffOverlayRestLayer = (String, usize, i32, Vec<RenderTickInterval>);
 type RenderNoteIdentityKey = (usize, String, String, i32, i32, i32);
 type UpperStaffDuplicateVisibleRestSuppressionCandidate = (
@@ -13,6 +15,7 @@ type UpperStaffDuplicateVisibleRestSuppressionCandidate = (
 );
 type UpperStaffBeatLocalCoalesceCandidate = (bool, usize, usize, usize, usize, String, i32, usize);
 
+#[cfg(test)]
 fn build_strict_staff_local_release_completeness_readback(
     xml: &str,
     source_label: &str,
@@ -217,6 +220,7 @@ fn build_strict_staff_local_release_completeness_readback(
 
 
 
+#[cfg(test)]
 fn render_timeline_cursor_at_segment_end(segment: &str) -> i32 {
     let mut scan = 0_usize;
     let mut cursor = 0_i32;
@@ -273,6 +277,7 @@ fn render_timeline_cursor_at_segment_end(segment: &str) -> i32 {
     cursor.max(0)
 }
 
+#[cfg(test)]
 fn strict_staff_overlay_rest_layer_for_gaps(
     expected: i32,
     backup_duration: i32,

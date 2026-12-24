@@ -86,6 +86,7 @@ pub(crate) enum SourceSelectionDecisionPass {
     PostResidualWideSimultaneity,
     AlignedHandSpanSplit,
     RepeatedAccompanimentHand,
+    ContinuousHandPlan,
     DeclaredPlaybackOnly,
 }
 
@@ -108,6 +109,7 @@ impl SourceSelectionDecisionPass {
             Self::PostResidualWideSimultaneity => "post_residual_wide_simultaneity",
             Self::AlignedHandSpanSplit => "aligned_hand_span_split",
             Self::RepeatedAccompanimentHand => "repeated_accompaniment_hand",
+            Self::ContinuousHandPlan => "continuous_hand_plan",
             Self::DeclaredPlaybackOnly => "declared_playback_only",
         }
     }
@@ -133,6 +135,7 @@ impl SourceSelectionDecisionPass {
             Self::PostResidualWideSimultaneity => 14,
             Self::AlignedHandSpanSplit => 17,
             Self::RepeatedAccompanimentHand => 19,
+            Self::ContinuousHandPlan => 20,
             Self::DeclaredPlaybackOnly => 18,
         }
     }

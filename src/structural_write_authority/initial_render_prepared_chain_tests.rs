@@ -161,7 +161,7 @@ mod r1230_ir17_ir18_prepared_chain_tests {
     }
 
     #[test]
-    fn ir18_full_builder_commits_42_before_two_fragment_consumer_transactions() {
+    fn ir18_preserves_equal_heads_and_commits_two_fragment_consumer_transactions() {
         for base in [17_usize, 911_usize] {
             let duplicate_measure = duplicate_measure_at(base + 513);
             let a = format!("<score-partwise><part id=\"P1\">{duplicate_measure}{}{}</part></score-partwise>", measure(base), measure(base + 1));
@@ -170,9 +170,16 @@ mod r1230_ir17_ir18_prepared_chain_tests {
             let _ = std::fs::remove_file(&p);
             let (legacy_output, audit, candidate, chain) = build_external_notation_feedback_safe_write_audit_prepared(&a, "test", &p).unwrap();
             assert!(audit.written);
-            assert_eq!(audit.duplicate_adopted, 1);
+            assert_eq!(audit.duplicate_candidates_seen, 1);
+            assert_eq!(audit.duplicate_attempted, 0);
+            assert_eq!(audit.duplicate_adopted, 0);
+            assert_eq!(audit.duplicate_rejected, 0);
+            assert_eq!((audit.visible_pitched_before, audit.visible_pitched_after), (4, 4));
+            assert_eq!((audit.hidden_pitched_before, audit.hidden_pitched_after), (0, 0));
+            assert_eq!(audit.sounding_signature_before, audit.sounding_signature_after);
             assert_eq!(audit.transactional_rest_coalesce_adopted, 2);
-            assert_eq!(chain.len(), 5, "#42 then two Generated #17→#37 pairs");
+            assert_eq!(chain.len(), 4, "only the two Generated #17→#37 pairs");
+            assert!(legacy_output.contains(&duplicate_measure), "both original heads must survive unchanged");
             assert!(!p.exists(), "prepare is pure");
             let c = candidate.unwrap();
             assert_eq!(legacy_output, c);
@@ -278,27 +285,37 @@ mod r1230_ir17_ir18_prepared_chain_tests {
     }
 
     #[test]
-    fn unbalanced_cursor_discards_prepared_duplicate_without_writing() {
+    fn unbalanced_cursor_preserves_both_heads_and_rejects_rest_transaction_without_writing() {
         for ordinal in [17, 911] {
             let duplicate = duplicate_measure_at(ordinal);
             let next = ordinal + 1;
             let underflow = format!(
                 r#"<measure number="{next}"><backup><duration>1</duration></backup></measure>"#
             );
+            // Supply a genuine rest transaction. A duplicate observation
+            // alone no longer authorizes any preparation by owner #42.
+            let rests = measure(ordinal + 2);
             let xml = format!(
-                r#"<score-partwise><part id="P1">{duplicate}{underflow}</part></score-partwise>"#
+                r#"<score-partwise><part id="P1">{duplicate}{rests}{underflow}</part></score-partwise>"#
             );
             let path = path("declined-duplicate");
             std::fs::write(&path, "existing sink").unwrap();
             let (post, audit, candidate, receipts) =
                 build_external_notation_feedback_safe_write_audit_prepared(&xml, "test", &path).unwrap();
             assert_eq!(post, xml);
-            assert_eq!(audit.duplicate_attempted, 1);
-            assert_eq!(audit.duplicate_rejected, 1);
+            assert_eq!(audit.duplicate_candidates_seen, 1);
+            assert_eq!(audit.duplicate_attempted, 0);
+            assert_eq!(audit.duplicate_rejected, 0);
             assert_eq!(audit.duplicate_adopted, 0);
+            assert_eq!((audit.visible_pitched_before, audit.visible_pitched_after), (3, 3));
+            assert_eq!((audit.hidden_pitched_before, audit.hidden_pitched_after), (0, 0));
+            assert!(!audit.raw_cursor_after_ok);
+            assert_eq!(audit.transactional_rest_coalesce_attempted, 1);
+            assert_eq!(audit.transactional_rest_coalesce_rejected, 1);
+            assert_eq!(audit.transactional_rest_coalesce_adopted, 0);
             assert!(!audit.written);
             assert!(candidate.is_none());
-            assert_eq!(receipts.len(), 1);
+            assert!(receipts.is_empty(), "rejected local transaction must not escape");
             let master = master(&xml);
             let state = RenderSovereignState::begin_project_render(&path, &master);
             let root = state.initial_trial_root(false);
@@ -306,6 +323,24 @@ mod r1230_ir17_ir18_prepared_chain_tests {
             assert_eq!(std::fs::read_to_string(&path).unwrap(), "existing sink");
             std::fs::remove_file(path).unwrap();
         }
+    }
+
+    #[test]
+    fn ir18_declining_real_prepared_rest_receipts_preserves_existing_sink() {
+        let xml = source();
+        let p = path("decline-ir18");
+        std::fs::write(&p, "original sink").unwrap();
+        let (_, audit, candidate, receipts) =
+            build_external_notation_feedback_safe_write_audit_prepared(&xml, "test", &p).unwrap();
+        assert_eq!(audit.transactional_rest_coalesce_adopted, 2);
+        assert!(candidate.is_some());
+        assert_eq!(receipts.len(), 4);
+        let master = master(&xml);
+        let state = RenderSovereignState::begin_project_render(&p, &master);
+        state.decline_transition(state.initial_trial_root(false), receipts);
+        assert_eq!(state.document(), None);
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), "original sink");
+        std::fs::remove_file(p).unwrap();
     }
 
     #[test]

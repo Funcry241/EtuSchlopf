@@ -26,6 +26,8 @@ pub(super) struct FreePerformance {
     pub(super) key: Option<MidiKeySignature>,
     pub(super) events: Vec<NotationEvent>,
     pub(super) open_durations: BTreeSet<usize>,
+    // Every place is proven on the MIDI click and every length is bound.
+    pub(super) read_on_click: bool,
     // Absent when WAV validation succeeded. MIDI-only inference retains
     // the source ordinal and velocity of each playback-only attack.
     pub(super) unconfirmed_playback_attacks: Option<Vec<(usize, u8)>>,
@@ -94,7 +96,7 @@ struct AttackGroup {
     velocity: f64,
 }
 
-fn attack_groups(attacks: &[Attack]) -> (Vec<AttackGroup>, Vec<Attack>) {
+fn attack_groups(attacks: &[Attack], include_quiet: bool) -> (Vec<AttackGroup>, Vec<Attack>) {
     let mut clusters: Vec<Vec<Attack>> = vec![];
     for &attack in attacks {
         if let Some(last) = clusters.last_mut()
@@ -107,7 +109,7 @@ fn attack_groups(attacks: &[Attack]) -> (Vec<AttackGroup>, Vec<Attack>) {
     }
     let (played, quiet): (Vec<_>, Vec<_>) = clusters
         .into_iter()
-        .partition(|cluster| cluster.iter().any(|attack| attack.velocity > 8));
+        .partition(|cluster| include_quiet || cluster.iter().any(|attack| attack.velocity > 8));
     let groups = played
         .into_iter()
         .map(|attacks| AttackGroup {
@@ -1822,23 +1824,336 @@ pub(super) fn infer_performance(
     samples: &[f32],
     sample_rate: u32,
 ) -> Result<FreePerformance> {
-    infer_with_optional_audio(source, Some((samples, sample_rate)))
+    infer_with_optional_audio(source, Some((samples, sample_rate)), None)
 }
 
 pub(super) fn infer_performance_from_midi(source: &DecodedMidiSource) -> Result<FreePerformance> {
-    infer_with_optional_audio(source, None)
+    infer_with_optional_audio(source, None, None)
+}
+
+/// A quiet restrike can share the previous written release, but only
+/// where both events meet at one raw tick in the same track and key.
+/// Such an attack supplies no new downbeat. Keep the metrical witnesses.
+fn restrike_grid(
+    entries: &[crate::source_event::SourceEventCausalEntry],
+    plan: &[NotationEvent],
+    quiet: &[Attack],
+) -> Option<BTreeMap<usize, i64>> {
+    let mut at = BTreeMap::new();
+    for attack in quiet {
+        let on = entries.iter().find(|e| e.source_ordinal == attack.id)?.note_on;
+        let same = |p: crate::source_event::SourceEventLocator|
+            (p.tick, p.track_index, p.channel, p.key) == (on.tick, on.track_index, on.channel, on.key);
+        if plan.get(attack.id)?.kind != NotationEventKind::PlaybackOnly
+            || entries.iter().filter(|e| same(e.note_on)).count() != 1 {
+            return None;
+        }
+        let mut releases = entries.iter().filter(|e| same(e.note_off));
+        let previous = releases.next()?;
+        let note = plan.get(previous.source_ordinal)?;
+        if releases.next().is_some() || previous.note_off.event_index >= on.event_index
+            || note.source_ordinal != previous.source_ordinal
+            || note.kind != NotationEventKind::Regular || note.len <= 0 {
+            return None;
+        }
+        let pos = note.pos.checked_add(note.len)?;
+        // The extra onset must lie within the occupied gap. A crossed
+        // neighbour cannot be justified by the same-key release alone.
+        let following = entries.iter().filter_map(|e| {
+            let other = plan.get(e.source_ordinal)?;
+            (e.note_on.tick > on.tick && other.kind == NotationEventKind::Regular).then_some(other.pos)
+        }).min()?;
+        if pos >= following || entries.iter().any(|e| {
+            e.note_on.tick < on.tick && plan.get(e.source_ordinal)
+                .is_some_and(|p| p.kind == NotationEventKind::Regular && p.pos >= pos)
+        }) {
+            return None;
+        }
+        at.insert(attack.id, pos);
+    }
+    (!at.is_empty()).then_some(at)
+}
+
+pub(super) fn with_all_attacks(
+    source: &DecodedMidiSource, prior: &[NotationEvent],
+) -> Result<FreePerformance> {
+    infer_with_optional_audio(source, None, Some(prior))
+}
+
+/// Upper bound for mistaking attacks unrelated to the click for a grid.
+const MAX_CHANCE_GRID: f64 = 1e-6;
+
+struct ClickOnsets {
+    positions: Vec<i64>,
+    // Largest onset deviation in whole notation units, rounded down.
+    deviation: i64,
+}
+
+/// Written onsets read from the declared MIDI click without a tempo model.
+///
+/// Folded onto one grid step, all attacks occupy an arc. A single gap cuts it,
+/// so every attack has one place. The attacks on the beats supply the common
+/// delay as their median. Within the exclusive limits no attack reaches a
+/// triplet place (sixteenth grid) or lies nearer to a skipped sixteenth
+/// (eighth grid). Integers only; no attack is moved to make the reading fit.
+fn click_onsets(
+    ticks: &[u64], moments: usize, ppq: i64, beat: i64,
+) -> Option<ClickOnsets> {
+    // Grid step in notation units and the exclusive deviation limit in units.
+    [(UNIT, UNIT / 3), (2 * UNIT, UNIT / 2)]
+        .into_iter()
+        .find_map(|(unit, limit)| {
+            let step = ppq.checked_mul(unit).filter(|step| step % 96 == 0)? / 96;
+            let (start, arc) = occupied_arc(ticks, step)?;
+            let within = |doubled: i64| {
+                i128::from(doubled) * i128::from(unit) < 2 * i128::from(limit) * i128::from(step)
+            };
+            if !within(arc) {
+                return None;
+            }
+            // For n independent uniform phases, some arc of share s holds all
+            // of them with probability at most n * s^(n - 1). Two grids are tried.
+            let count = moments as f64;
+            let share = arc as f64 / step as f64;
+            if moments < 2 || 2.0 * count * share.powf(count - 1.0) > MAX_CHANCE_GRID {
+                return None;
+            }
+            let (positions, offsets): (Vec<_>, Vec<_>) = ticks
+                .iter()
+                .map(|&tick| {
+                    let tick = i64::try_from(tick).ok()?;
+                    let place = (tick - start).div_euclid(step);
+                    Some((place * unit, tick - place * step))
+                })
+                .collect::<Option<Vec<_>>>()?
+                .into_iter()
+                .unzip();
+            let mut on_beat: Vec<_> = positions
+                .iter()
+                .zip(&offsets)
+                .filter_map(|(position, &offset)| (position % beat == 0).then_some(offset))
+                .collect();
+            on_beat.sort_unstable();
+            let doubled_delay =
+                on_beat.get(on_beat.len().checked_sub(1)? / 2)? + on_beat[on_beat.len() / 2];
+            let doubled_deviation = offsets
+                .iter()
+                .map(|offset| (2 * offset - doubled_delay).abs())
+                .max()?;
+            (positions.iter().all(|&position| position >= 0)
+                && within(doubled_delay.abs())
+                && within(doubled_deviation)
+                && !(beat == 96 && triplet_fits_better(ticks, &positions, doubled_delay, ppq)))
+            .then_some(ClickOnsets { positions, deviation: doubled_deviation * 96 / (2 * ppq) })
+        })
+}
+
+/// Shortest arc containing every attack modulo `step`, as (start, length).
+/// The start is the representative whose arc centre lies nearest to the click.
+fn occupied_arc(ticks: &[u64], step: i64) -> Option<(i64, i64)> {
+    let modulus = u64::try_from(step).ok().filter(|&step| step > 0)?;
+    let phases: BTreeSet<i64> = ticks
+        .iter()
+        .map(|tick| i64::try_from(tick % modulus).ok())
+        .collect::<Option<_>>()?;
+    let first = *phases.first()?;
+    let following = phases.iter().copied().skip(1).chain([first + step]);
+    let (gap, next) = phases
+        .iter()
+        .zip(following)
+        .map(|(phase, next)| (next - phase, next))
+        .max()?;
+    let (start, arc) = (next % step, step - gap);
+    let start = if 2 * start + arc > step { start - step } else { start };
+    Some((start, arc))
+}
+
+/// A quarter whose attacks lie closer to distinct triplet places than to the
+/// binary ones contradicts the binary grid. Equality keeps the common grid.
+fn triplet_fits_better(
+    ticks: &[u64],
+    positions: &[i64],
+    doubled_delay: i64,
+    ppq: i64,
+) -> bool {
+    const TRIPLET: i128 = 32;
+    let mut quarters = BTreeMap::<i64, BTreeMap<i64, Vec<i128>>>::new();
+    for (&tick, &position) in ticks.iter().zip(positions) {
+        // Onset without the common delay in 1 / (2 * ppq) notation units.
+        let onset = (2 * i128::from(tick) - i128::from(doubled_delay)) * 96;
+        quarters
+            .entry(position.div_euclid(96))
+            .or_default()
+            .entry(position)
+            .or_default()
+            .push(onset);
+    }
+    let scale = 2 * i128::from(ppq);
+    let deviation = |onset: i128, place: i128| (onset - place * scale).abs();
+    quarters.values().any(|quarter| {
+        let mut binary = 0;
+        let mut triplet = 0;
+        let mut places = BTreeSet::new();
+        for (&position, onsets) in quarter {
+            let nearest = |onset: i128| {
+                (2 * onset + TRIPLET * scale).div_euclid(2 * TRIPLET * scale) * TRIPLET
+            };
+            let place = nearest(onsets[0]);
+            if onsets.iter().any(|&onset| nearest(onset) != place) || !places.insert(place) {
+                return false;
+            }
+            for &onset in onsets {
+                binary = binary.max(deviation(onset, i128::from(position)));
+                triplet = triplet.max(deviation(onset, place));
+            }
+        }
+        triplet < binary
+    })
+}
+
+/// Smallest plain written value covering the hold up to the deviation already
+/// proven for the attacks. A value V with predecessor P is recovered whenever
+/// P + deviation < hold <= V + deviation. Shorter holds are written as played.
+fn covering_value(hold: i64, deviation: i64) -> i64 {
+    let hold = hold - deviation;
+    VALUES
+        .into_iter()
+        .skip(1)
+        .find(|&value| value >= hold)
+        .unwrap_or_else(|| hold.div_euclid(96) * 96 + if hold % 96 == 0 { 0 } else { 96 })
+}
+
+/// A performance along the declared click. Its meter and bars stay
+/// authoritative, every attack is kept and none is read as an ornament.
+/// Holds that all equal whole sixteenth steps to within one tick are the
+/// written values themselves. Unrelated holds do so with probability s^n.
+fn exact_holds(ticks: &[i64], ppq: i64) -> Option<Vec<i64>> {
+    let step = UNIT * ppq;
+    let share = 3.0 * 96.0 / step as f64;
+    if share.powf(ticks.len() as f64) > MAX_CHANCE_GRID {
+        return None;
+    }
+    ticks
+        .iter()
+        .map(|hold| {
+            let scaled = hold.checked_mul(96)?;
+            let steps = (scaled + step / 2).div_euclid(step);
+            (steps > 0 && (scaled - steps * step).abs() <= 96).then_some(steps * UNIT)
+        })
+        .collect()
+}
+
+fn click_performance(
+    source: &DecodedMidiSource, attacks: &[Attack], moments: usize,
+) -> Option<FreePerformance> {
+    let &[(beats, beat_type)] = source.time_signatures.as_slice() else {
+        return None;
+    };
+    // One segment starting with the declared meter: no implicit 4/4 before it.
+    let mut segments = source.metric_timeline.segments();
+    let segment = segments.next()?;
+    if segments.next().is_some() || (segment.beats, segment.beat_type) != (beats, beat_type) {
+        return None;
+    }
+    let mut spans = vec![(0_u64, 0_u64); attacks.len()];
+    for entry in &source.source_event_causal_ledger.entries {
+        *spans.get_mut(entry.source_ordinal)? = (entry.note_on.tick, entry.note_off.tick);
+    }
+    // Compound meters count dotted beats.
+    let beat = 384 / i64::from(beat_type) * if beats > 3 && beats % 3 == 0 { 3 } else { 1 };
+    let ticks: Vec<_> = spans.iter().map(|span| span.0).collect();
+    let ClickOnsets { positions, deviation } =
+        click_onsets(&ticks, moments, source.source_ppq, beat)?;
+
+    // Attacks at one place must sound together. Successive notes would need a
+    // finer value or an ornament, which this grid cannot establish.
+    let mut together = BTreeMap::<i64, (u64, u64)>::new();
+    let mut keys = BTreeMap::<_, Vec<(i64, usize)>>::new();
+    for attack in attacks {
+        let (on, off) = spans[attack.id];
+        let place = together.entry(positions[attack.id]).or_insert((on, off));
+        *place = (place.0.max(on), place.1.min(off));
+        keys.entry((attack.channel, attack.pitch))
+            .or_default()
+            .push((positions[attack.id], attack.id));
+    }
+    if together.values().any(|&(last_on, first_off)| last_on >= first_off) {
+        return None;
+    }
+    let holds = spans
+        .iter()
+        .map(|(on, off)| i64::try_from(off - on).ok())
+        .collect::<Option<Vec<_>>>()?;
+    let exact = exact_holds(&holds, source.source_ppq);
+    let mut lengths = vec![0; attacks.len()];
+    for repeated in keys.values_mut() {
+        repeated.sort_unstable();
+        for (index, &(position, id)) in repeated.iter().enumerate() {
+            let value = match &exact {
+                Some(values) => values[id],
+                None => {
+                    covering_value(holds[id].checked_mul(96)? / source.source_ppq, deviation)
+                }
+            };
+            let free = repeated.get(index + 1).map_or(i64::MAX, |next| next.0 - position);
+            if free == 0 {
+                return None;
+            }
+            lengths[id] = value.min(free);
+        }
+    }
+    let mut regular = attacks.to_vec();
+    regular.sort_by_key(|a| (positions[a.id], a.pitch, a.id));
+    let ordered: Vec<_> = regular.iter().map(|attack| lengths[attack.id]).collect();
+    Some(FreePerformance {
+        beats,
+        beat_type,
+        pickup: 0,
+        key: opening_key(&regular, &positions, &ordered),
+        events: positions
+            .iter()
+            .zip(&lengths)
+            .enumerate()
+            .map(|(source_ordinal, (&pos, &len))| NotationEvent {
+                source_ordinal,
+                pos,
+                len,
+                kind: NotationEventKind::Regular,
+            })
+            .collect(),
+        open_durations: BTreeSet::new(),
+        read_on_click: true,
+        unconfirmed_playback_attacks: Some(Vec::new()),
+    })
 }
 
 fn infer_with_optional_audio(
     source: &DecodedMidiSource,
     audio: Option<(&[f32], u32)>,
+    prior: Option<&[NotationEvent]>,
 ) -> Result<FreePerformance> {
+    let attacks = source_attacks(source)?;
+    if prior.is_none() {
+        let (moments, _) = attack_groups(&attacks, true);
+        if let Some(played) = click_performance(source, &attacks, moments.len()) {
+            if let Some((samples, sample_rate)) = audio {
+                let (groups, quiet) = attack_groups(&attacks, false);
+                validate_audio(&groups, &quiet, samples, sample_rate)?;
+            }
+            return Ok(played);
+        }
+    }
     ensure!(
         source.notes.len() <= 1024,
         "Freies Performanceraster ist fuer diese Eingabegroesse nicht belegt"
     );
-    let attacks = source_attacks(source)?;
-    let (groups, quiet) = attack_groups(&attacks);
+    let (mut groups, mut quiet) = attack_groups(&attacks, false);
+    let aligned = prior.and_then(|plan| restrike_grid(
+        &source.source_event_causal_ledger.entries, plan, &quiet,
+    ));
+    if prior.is_some() && aligned.is_none() {
+        (groups, quiet) = attack_groups(&attacks, true);
+    }
     ensure!(
         groups.len() >= 32,
         "Zu wenige getrennte Einsatzgruppen fuer freies Performanceraster"
@@ -1870,7 +2185,7 @@ fn infer_with_optional_audio(
             || source.time_signatures == [(meter.beats, meter.beat_type)],
         "MIDI-Taktart und abgeleitetes Performanceraster widersprechen sich"
     );
-    let (positions, grace) = project_attacks(&groups, &trace, nominal, attacks.len());
+    let (mut positions, grace) = project_attacks(&groups, &trace, nominal, attacks.len());
     let mut unique = BTreeSet::default();
     let mut regular: Vec<_> = groups
         .iter()
@@ -1878,6 +2193,12 @@ fn infer_with_optional_audio(
         .copied()
         .filter(|attack| grace[attack.id].is_none())
         .collect();
+    if let Some(aligned) = &aligned {
+        for a in quiet.drain(..) {
+            positions[a.id] = aligned[&a.id];
+            regular.push(a);
+        }
+    }
     ensure!(
         !regular.is_empty()
             && regular
@@ -1895,6 +2216,19 @@ fn infer_with_optional_audio(
         &trace,
         meter.pulse as i64 * UNIT,
     );
+    if let (Some(extra), Some(prior)) = (&aligned, prior) {
+        for (a, &len) in regular.iter().zip(&lengths) {
+            // The common duration solver retains all open proposals.
+            if !extra.contains_key(&a.id) {
+                ensure!(positions[a.id] == prior[a.id].pos,
+                    "Quiet restrike moved a metrical witness");
+            }
+            ensure!(!regular.iter().any(|b| b.pitch == a.pitch
+                && (extra.contains_key(&b.id) || extra.contains_key(&a.id))
+                && positions[b.id] > positions[a.id] && positions[b.id] < positions[a.id] + len),
+                "Written release crosses a quiet restrike");
+        }
+    }
     let key = opening_key(&regular, &positions, &lengths);
     let mut events: Vec<_> = regular
         .iter()
@@ -1952,9 +2286,113 @@ fn infer_with_optional_audio(
         key,
         events,
         open_durations,
+        read_on_click: false,
         unconfirmed_playback_attacks,
     })
 }
+
+#[cfg(test)]
+mod click_grid_tests {
+    use super::*;
+
+    // Sixteenth step of 120 ticks at 480 ticks per quarter.
+    fn played(places: &[i64], delay: i64, deviations: &[i64]) -> Vec<u64> {
+        places.iter().enumerate()
+            .map(|(i, place)| (place * 5 + delay + deviations[i % deviations.len()]) as u64)
+            .collect()
+    }
+
+    fn read(ticks: &[u64]) -> Option<Vec<i64>> {
+        click_onsets(ticks, ticks.len(), 480, 96).map(|onsets| onsets.positions)
+    }
+
+    fn sixteenths(count: i64) -> Vec<i64> {
+        (0..count).map(|i| i * UNIT).collect()
+    }
+
+    #[test]
+    fn bounded_deviations_and_a_common_delay_keep_every_written_place() {
+        let places = sixteenths(200);
+        for delay in [0, 12, 29] {
+            assert_eq!(read(&played(&places, delay, &[0])), Some(places.clone()));
+            assert_eq!(read(&played(&places, delay, &[0, 9, 4, 0, 7])), Some(places.clone()));
+        }
+        assert_eq!(read(&played(&places, 36, &[-36, 0, 36, 11, -7])), Some(places.clone()));
+        assert_eq!(read(&played(&places, 45, &[0])), None);
+    }
+
+    #[test]
+    fn the_deviation_limit_is_exclusive_at_the_triplet_place() {
+        let places = sixteenths(400);
+        assert_eq!(read(&played(&places, 39, &[0, -39, 39])), Some(places.clone()));
+        assert_eq!(read(&played(&places, 40, &[0, -40, 40])), None);
+    }
+
+    #[test]
+    fn unrelated_or_drifting_attacks_do_not_establish_a_grid() {
+        let irregular: Vec<_> = (0..80_u64).map(|i| i * 97 + i * i % 53).collect();
+        assert_eq!(read(&irregular), None);
+        // One percent beside the declared tempo.
+        let drift: Vec<_> = (0..200_u64).map(|i| i * 1212 / 10).collect();
+        assert_eq!(read(&drift), None);
+        // Too few attacks inside a wide arc remain a possible coincidence.
+        assert_eq!(read(&played(&sixteenths(12), 36, &[-36, 0, 36])), None);
+    }
+
+    #[test]
+    fn triplets_and_thirty_seconds_stay_open() {
+        let mut places = sixteenths(96);
+        places.extend([96 * 24, 96 * 24 + 32, 96 * 24 + 64]);
+        assert_eq!(read(&played(&places, 0, &[0])), None);
+        places.truncate(96);
+        places.push(96 * 24 + 12);
+        assert_eq!(read(&played(&places, 0, &[0])), None);
+        // Offbeats only slightly before their triplet place pass the arc but
+        // fit three equal parts better than sixteenths.
+        let mut ticks = played(&sixteenths(96), 0, &[0]);
+        ticks.extend([96 * 120, 96 * 120 + 157, 96 * 120 + 323]);
+        assert_eq!(read(&ticks), None);
+        let swing: Vec<_> = (0..200_u64).map(|i| i / 2 * 480 + i % 2 * 320).collect();
+        assert_eq!(read(&swing), None);
+        // A short late note must not shift the common delay to hide itself.
+        let mut ticks = played(&sixteenths(96), 0, &[0, 5]);
+        ticks.push(96 * 120 + 60);
+        assert_eq!(read(&ticks), None);
+    }
+
+    #[test]
+    fn a_wide_spread_can_still_prove_eighths() {
+        let places: Vec<_> = (0..120).map(|i| i * 2 * UNIT).collect();
+        assert_eq!(read(&played(&places, 50, &[-50, 30, 50, -30, 0, 0, 0, 0])), Some(places.clone()));
+        assert_eq!(read(&played(&places, 60, &[0, -60, 0, 60])), None);
+    }
+
+    #[test]
+    fn holds_on_the_grid_are_written_as_held() {
+        let mut holds = vec![120, 241, 479, 600, 2160];
+        assert_eq!(exact_holds(&holds, 480), Some(vec![24, 48, 96, 120, 432]));
+        // One shortened hold withdraws the proof for the whole piece.
+        holds.push(108);
+        assert_eq!(exact_holds(&holds, 480), None);
+        // Too few holds, or too coarse ticks, remain a possible coincidence.
+        assert_eq!(exact_holds(&[120, 240], 480), None);
+        assert_eq!(exact_holds(&[6, 12, 24, 108], 24), None);
+        assert_eq!(exact_holds(&[120, 240, 480, 0, 120], 480), None);
+    }
+
+    #[test]
+    fn three_quarters_of_a_value_recover_it_without_rounding_up_longer_holds() {
+        for value in [24, 48, 72, 96, 144, 192, 288, 384] {
+            assert_eq!(covering_value(value, 0), value);
+            assert_eq!(covering_value(value * 3 / 4 + 1, 0), value);
+            assert_eq!(covering_value(value + 5, 5), value);
+        }
+        assert_eq!(covering_value(480, 0), 480);
+        assert_eq!(covering_value(481, 0), 576);
+        assert_eq!(covering_value(3, 0), 24);
+    }
+}
+
 
 #[cfg(test)]
 mod repeated_ending_release_tests {
@@ -2577,5 +3015,50 @@ mod independent_hold_tests {
             assert_ne!(confirmed_holds(&attacks, &events).get(&0),
                        Some(&(offset + UNIT, offset + 4 * UNIT)));
         }
+    }
+}
+
+#[cfg(test)]
+mod restrike_grid_tests {
+    use super::*;
+    use crate::source_event::{CanonicalSourceEvent, SourceEventCausalEntry, SourceEventLocator};
+
+    fn event(id: usize, key: u8, tick: u64, release: u64) -> SourceEventCausalEntry {
+        let locator = |time, index| SourceEventLocator {
+            tick: time, track_index: 0, event_index: index, channel: 2, key,
+        };
+        SourceEventCausalEntry {
+            source_ordinal: id, note_on: locator(tick, id * 2), note_off: locator(release, id * 2 + 1),
+            canonical: CanonicalSourceEvent {
+                source_ordinal: id, pos: tick as i64, len: (release - tick) as i64, midi: i32::from(key),
+            },
+        }
+    }
+
+    #[test]
+    fn exact_release_witness_needs_matching_track_channel_key_and_order() {
+        let notes = [event(0, 62, 0, 35), event(1, 62, 35, 122), event(2, 71, 120, 161)];
+        let plan = [
+            NotationEvent { source_ordinal: 0, pos: 0, len: 24, kind: NotationEventKind::Regular },
+            NotationEvent { source_ordinal: 1, pos: 0, len: 0, kind: NotationEventKind::PlaybackOnly },
+            NotationEvent { source_ordinal: 2, pos: 96, len: 48, kind: NotationEventKind::Regular },
+        ];
+        let attack = Attack { id: 1, time: 0.35, hold: 0.87, pitch: 62, velocity: 2, track: 0, channel: 2 };
+        assert_eq!(restrike_grid(&notes, &plan, &[attack]), Some(BTreeMap::from([(1, 24)])));
+        for case in 0..6 {
+            let mut other = notes;
+            match case {
+                0 => other[0].note_off.channel += 1,
+                1 => other[0].note_off.track_index += 1,
+                2 => other[0].note_off.key += 1,
+                3 => other[0].note_off.tick -= 1,
+                4 => other[0].note_off.event_index = other[1].note_on.event_index + 1,
+                _ => other[2].note_off = other[0].note_off,
+            }
+            assert!(restrike_grid(&other, &plan, &[attack]).is_none());
+        }
+        let mut occupied = plan;
+        occupied[2].pos = 24;
+        assert!(restrike_grid(&notes, &occupied, &[attack]).is_none());
     }
 }

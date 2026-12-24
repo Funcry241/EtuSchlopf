@@ -1,4 +1,8 @@
 use super::corpus_run_manifest::json_escape;
+#[path = "assistant_delta.rs"]
+mod assistant_delta;
+#[path = "assistant_profiles.rs"]
+mod profiles;
 use super::*;
 use std::fmt::Write as _;
 
@@ -2827,6 +2831,7 @@ fn create_corpus_run_assistant_export_bundle(
     json.string(Some("build_exit"), &state.build_exit);
     json.string(Some("launcher_test_exit"), &state.strict_test_exit);
     json.string(Some("launcher_test_summary"), &state.strict_test_summary);
+    included.extend(assistant_delta::FILES.map(String::from));
     declare_assistant_handoff_export(&mut included);
     let mut context_exported = included.clone();
     context_exported.push("assistant_context.json".to_string());
@@ -2969,7 +2974,9 @@ fn create_corpus_run_assistant_export_bundle(
     write_project_export_manifest_footer(&mut manifest, &included, &omitted)?;
     drop(manifest);
 
+    assistant_delta::stage(project_root, &latest_dir)?;
     stage_assistant_handoff_export(project_root, &latest_dir, "corpus_run", None)?;
+    profiles::stage(project_root, &latest_dir, final_exit)?;
     publish_assistant_export_zip(&latest_dir, &latest_zip, &root_latest_zip)?;
     Ok(root_latest_zip)
 }

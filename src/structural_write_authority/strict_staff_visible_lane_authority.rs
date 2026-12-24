@@ -19,8 +19,11 @@ use std::path::Path;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum VisibleLaneEffect {
+#[cfg(test)]
     BackupAnchor,
+#[cfg(test)]
     HiddenRestVisibility,
+#[cfg(test)]
     MissingStaffEdgeRest,
                 
                           
@@ -169,6 +172,7 @@ fn edit_allowed(
         return false;
     }
     match effect {
+#[cfg(test)]
         VisibleLaneEffect::BackupAnchor => {
             !insertion
                 && exact_backup(original)
@@ -176,12 +180,14 @@ fn edit_allowed(
                 && child_text(original, "duration").is_some()
                 && child_text(replacement, "duration").is_some()
         }
+#[cfg(test)]
         VisibleLaneEffect::HiddenRestVisibility => {
             !insertion
                 && exact_rest_note(original)
                 && exact_rest_note(replacement)
                 && preserved_note_ledger(original, replacement)
         }
+#[cfg(test)]
         VisibleLaneEffect::MissingStaffEdgeRest => {
             insertion
                 && !replacement.trim().is_empty()
@@ -283,6 +289,7 @@ fn rest_timeline_fragment(fragment: &str) -> bool {
                 || trimmed.contains("<backup")))
 }
 
+#[cfg(test)]
 fn preserved_note_ledger(before: &str, after: &str) -> bool {
     ["duration", "voice", "staff", "type"]
         .iter()
@@ -326,6 +333,7 @@ fn before_has_same_chord_role(before: &str, after: &str) -> bool {
       
  
 
+#[cfg(test)]
 #[track_caller]
 pub fn apply_backup_anchor_rewrite_authorized(source: &str, edits: Vec<(usize, usize, String)>) -> (Option<String>, Option<crate::master_state_identity::ExactTransformationReceipt>) {
     let geometry = edits.iter().map(|(start, end, replacement)| crate::master_state_identity::ExactEdit::bound(*start, *end, replacement.clone())).collect();
@@ -336,6 +344,7 @@ pub fn apply_backup_anchor_rewrite_authorized(source: &str, edits: Vec<(usize, u
     let receipt = output.as_deref().filter(|post| *post != source).map(|post| crate::master_state_identity::ExactTransformationReceipt::mint_exact_receipt(super::VisibleLane41RenderExactMint, source, post, geometry).expect("EXACT owner changed bytes without receipt"));
     (output, receipt)
 }
+#[cfg(test)]
 #[track_caller]
 pub fn apply_hidden_rest_visibility_rewrite_authorized(source: &str, edits: Vec<(usize, usize, String)>) -> (Option<String>, Option<crate::master_state_identity::ExactTransformationReceipt>) {
     let geometry = edits.iter().map(|(start, end, replacement)| crate::master_state_identity::ExactEdit::bound(*start, *end, replacement.clone())).collect();
@@ -432,8 +441,10 @@ pub fn apply_upper_initial_rest_coalescing_authorized(source: &str, edits: Vec<(
     (output, receipt)
 }
 
+#[cfg(test)]
 use crate::master_state_identity::ExactTransformationReceipt;
 
+#[cfg(test)]
 #[track_caller]
 pub fn insert_missing_staff_edge_rest_authorized(
     source: &str,
@@ -471,11 +482,25 @@ pub fn write_cross_staff_hand_role_trial_authorized(
     anyhow::bail!("IR7 CrossStaffHandRole is NO-WRITE")
 }
 
+#[cfg(test)]
 pub(crate) struct RenderRow51ExactMint { _private: () }
 
 #[cfg(test)]
 mod normalized_macro_receipt_tests {
     use super::*;
+    #[test]
+    fn retired_edge_rest_rejects_pitch_and_replays_only_the_bound_insertion() {
+        let source = "<measure></measure>";
+        let insert = |payload: &str| insert_missing_staff_edge_rest_authorized(
+            source, vec![("<measure>".len(), payload.to_owned())],
+        );
+        let invalid = insert("<note><pitch/></note>");
+        assert!(invalid.0.is_none() && invalid.1.is_none());
+        let (output, receipt) = insert("<note><rest/><duration>4</duration></note>");
+        let receipt = receipt.unwrap();
+        assert_eq!(receipt.realize_post_document(source).unwrap(), output.unwrap());
+        assert!(receipt.realize_post_document("<measure> </measure>").is_none());
+    }
     type Owner = fn(&str, Vec<(usize, usize, String)>) -> (Option<String>, Option<crate::master_state_identity::ExactTransformationReceipt>);
     fn legacy(source: &str, edits: Vec<(usize, usize, String)>, effect: VisibleLaneEffect) -> Option<String> {
         let attribution = DestructiveEditBatchAttribution::begin_destructive_edit_batch_attribution(edits.len());

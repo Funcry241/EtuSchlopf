@@ -1,9 +1,14 @@
-use crate::clef_readability_observation::{PianoClef, observe_pitch};
+use crate::clef_readability_observation::{ClefPitchObservation, PianoClef, observe_written_pitch};
 use roxmltree::{Document, Node};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[path = "notation_final_stems_tie_chain.rs"]
 mod tie_chain;
+
+#[path = "notation_bounded_lines.rs"]
+mod bounded_lines;
+pub(crate) use bounded_lines::{timed_rest_clefs};
+
 
 pub(super) type StemEdit = (usize, usize, &'static str);
 
@@ -20,36 +25,6 @@ pub(crate) struct H3PrintGroup {
     pub(crate) pitched_ordinals: Vec<usize>,
     pub(crate) direction: Direction,
     pub(crate) beamed: bool,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum H3HookSide {
-    Forward,
-    Backward,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct H3BeamBand {
-    pub(crate) level: u8,
-    /// Zero-based attack indices within this group. A hook owns one attack.
-    pub(crate) attacks: Vec<usize>,
-    pub(crate) hook: Option<H3HookSide>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct H3MixedAttack {
-    /// Includes every pitched head at this attack in the source measure order.
-    pub(crate) pitched_ordinals: Vec<usize>,
-    pub(crate) staff_steps: Vec<i64>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct H3MixedGroup {
-    pub(crate) print: H3PrintGroup,
-    pub(crate) incumbent_direction: Direction,
-    pub(crate) attacks: Vec<H3MixedAttack>,
-    pub(crate) bands: Vec<H3BeamBand>,
-    pub(super) edits: Vec<StemEdit>,
 }
 
 pub(super) struct H3StemProposal {
@@ -99,7 +74,7 @@ struct Attack<'a> {
     beam: Option<&'a str>,
     beam_levels: Option<[Option<&'a str>; 8]>,
     flagged: bool,
-    primary_only: bool,
+    single_span: bool,
     ordinary_beam_levels: Option<i64>,
     tie: Option<TieEndpoint>,
     clef: Option<PianoClef>,
@@ -191,7 +166,7 @@ impl<'a> Group<'a> {
                 .windows(2)
                 .all(|pair| pair[0].end == pair[1].start)
             && self.attacks.iter().all(|attack| {
-                attack.start < attack.end
+                attack.start < attack.end && attack.beam_levels.is_some()
                     && attack.heads.iter().all(|head| head.stem.is_some() && head.written_pitch.is_some())
             })
     }
@@ -207,7 +182,7 @@ impl<'a> Group<'a> {
         self.complete && clef.is_some()
             && self.attacks.windows(2).all(|pair| pair[0].end == pair[1].start)
             && self.attacks.iter().all(|attack| {
-                attack.start < attack.end && attack.h2b_clef == clef
+                attack.start < attack.end && attack.h2b_clef == clef && attack.beam_levels.is_some()
                     && (!attack.short_chord_member || self.attacks.len() > 1)
                     && attack.heads.iter().all(|head| head.stem.is_some())
             })
@@ -247,12 +222,24 @@ fn staff_index(staff: &str) -> Option<usize> {
     }
 }
 
+fn staff_of(node: Node<'_, '_>) -> Option<usize> {
+    let mut fields = node.children().filter(|n| n.has_tag_name("staff"));
+    let Some(staff) = fields.next() else { return Some(0) };
+    if fields.next().is_some() || staff.children().any(|n| n.is_element()) {
+        return None;
+    }
+    let mut parts = staff.children().filter(Node::is_text)
+        .filter_map(|n| n.text().map(str::trim)).filter(|s| !s.is_empty());
+    let index = staff_index(parts.next()?)?;
+    parts.next().is_none().then_some(index)
+}
+
 fn visible_voice_counts(measure: Node<'_, '_>) -> [usize; 2] {
     let mut voices = [BTreeSet::new(), BTreeSet::new()];
     for note in measure.children().filter(|node| {
         node.has_tag_name("note") && node.attribute("print-object") != Some("no")
     }) {
-        if let Some(staff) = staff_index(field(note, "staff").unwrap_or("1")) {
+        if let Some(staff) = staff_of(note) {
             voices[staff].insert(field(note, "voice").unwrap_or("1"));
         }
     }
@@ -363,11 +350,16 @@ impl StaffPrint {
 }
 
 fn rhythmic_duration(node: Node<'_, '_>) -> Option<i64> {
-    match field(node, "duration") {
-        Some(value) => value.parse().ok().filter(|&duration| duration >= 0),
-        None if node.has_tag_name("note") => Some(0),
-        None => None,
+    let mut durations = node.children().filter(|n| n.has_tag_name("duration"));
+    let Some(duration) = durations.next() else {
+        return node.has_tag_name("note").then_some(0);
+    };
+    if durations.next().is_some() || duration.children().enumerate().any(|(i, n)| {
+        n.is_element() || i > 0 && n.is_text() && n.text().is_some_and(|text| !text.trim().is_empty())
+    }) {
+        return None;
     }
+    duration.text()?.trim().parse().ok().filter(|&value| value >= 0)
 }
 
 fn rhythmic_cursor(node: Node<'_, '_>, cursor: i64) -> Option<i64> {
@@ -440,7 +432,19 @@ impl PrintContext {
                     }
                 }
                 "direction" => {
-                    let Some(staff) = staff_index(field(node, "staff").unwrap_or("1")) else {
+                    let Some(staff) = staff_of(node) else {
+                        // An unassigned octave mark may affect either staff, also across a barline.
+                        for shift in octave_markers(node) {
+                            let number = shift.attribute("number").unwrap_or("1");
+                            for (lane, active) in events.iter_mut().zip(&mut self.octave_shifts) {
+                                lane.push(OctaveEvent { node: shift, at: None });
+                                if active.contains_key(number)
+                                    || !matches!(shift.attribute("type"), Some("stop" | "continue"))
+                                {
+                                    active.insert(number.to_owned(), None);
+                                }
+                            }
+                        }
                         continue;
                     };
                     for shift in octave_markers(node) {
@@ -510,6 +514,25 @@ struct PrintedMeasure<'a> {
     other_symbols: Vec<PositionedSymbol>,
 }
 
+fn stem_pitch(note: Node<'_, '_>) -> Option<ClefPitchObservation> {
+    fn unique<'a, 'i>(parent: Node<'a, 'i>, name: &str) -> Option<Node<'a, 'i>> {
+        let mut nodes = parent.children().filter(|n| n.has_tag_name(name));
+        let node = nodes.next()?;
+        nodes.next().is_none().then_some(node)
+    }
+    // Only the actual pitch supplies the head position, never example XML in comments.
+    let pitch = unique(note, "pitch")?;
+    let value = |name| {
+        let field = unique(pitch, name)?;
+        let mut parts = field.children().filter(|n| n.is_element() || n.is_text());
+        let first = parts.next()?;
+        if !first.is_text() || parts.next().is_some() { return None; }
+        first.text().map(str::trim)
+    };
+    let octave = value("octave")?.parse::<i16>().ok()?;
+    observe_written_pitch(value("step")?, i64::from(octave))
+}
+
 fn collect_attacks<'a>(
     xml: &str,
     measure: Node<'a, '_>,
@@ -532,7 +555,7 @@ fn collect_attacks<'a>(
         if child(node, "grace").is_some() {
             if visible {
                 other_symbols.push(PositionedSymbol {
-                    staff: staff_index(field(node, "staff").unwrap_or("1")),
+                    staff: staff_of(node),
                     onset: cursor,
                 });
             }
@@ -554,9 +577,12 @@ fn collect_attacks<'a>(
         if !visible {
             continue;
         }
-        let staff = staff_index(field(node, "staff").unwrap_or("1"));
+        let staff = staff_of(node);
         if child(node, "pitch").is_none() {
-            other_symbols.push(PositionedSymbol { staff, onset: start });
+            other_symbols.push(PositionedSymbol {
+                staff,
+                onset: start,
+            });
             continue;
         }
         let staff = staff?;
@@ -567,7 +593,7 @@ fn collect_attacks<'a>(
             start
         };
         let end = start.checked_add(duration)?;
-        let pitch = observe_pitch(xml.get(node.range())?);
+        let pitch = stem_pitch(node);
         let printed = print[staff].as_ref().and_then(|context| {
             let clef = context.clef_during(start, end)?;
             let steps = context.octave.iter()
@@ -587,13 +613,24 @@ fn collect_attacks<'a>(
         let primary = beams
             .clone()
             .find(|n| n.attribute("number").unwrap_or("1") == "1");
-        let primary_only = primary.is_some() && beams.clone().count() == 1;
+        // An inward hook adds ink at one endpoint but no second span between stems.
+        // Keep its full depth for clearance and both XML states for the print bands.
+        let edge_hook = field(node, "type") == Some("16th")
+            && beams.clone().count() == 2
+            && matches!(
+                (primary.and_then(|b| b.text()).map(str::trim),
+                 beams.clone().find(|b| b.attribute("number") == Some("2"))
+                     .and_then(|b| b.text()).map(str::trim)),
+                (Some("begin"), Some("forward hook")) | (Some("end"), Some("backward hook"))
+            );
+        let single_span = primary.is_some() && (beams.clone().count() == 1 || edge_hook);
         let ordinary_beam_levels = if primary.is_some()
             && !node.children().any(|child| matches!(child.tag_name().name(),
                 "tie" | "notations" | "time-modification" | "cue" | "notehead"))
         {
             match beams.clone().count() {
                 1 => Some(1),
+                2 if edge_hook => Some(2),
                 2 if beams.clone().any(|beam| beam.attribute("number") == Some("2")
                     && matches!(beam.text().map(str::trim), Some("begin" | "continue" | "end"))) => Some(2),
                 _ => None,
@@ -611,7 +648,9 @@ fn collect_attacks<'a>(
             |mut levels, beam| {
                 let level = beam.attribute("number").unwrap_or("1").parse::<usize>().ok()?;
                 let entry = levels.get_mut(level.checked_sub(1)?)?;
-                if entry.replace(beam.text()?.trim()).is_some() {
+                if beam.children().enumerate().any(|(i, n)| {
+                    n.is_element() || i > 0 && n.is_text() && n.text().is_some_and(|v| !v.trim().is_empty())
+                }) || entry.replace(beam.text()?.trim()).is_some() {
                     return None;
                 }
                 Some(levels)
@@ -665,7 +704,7 @@ fn collect_attacks<'a>(
                 voice,
                 beam,
                 beam_levels,
-                primary_only,
+                single_span,
                 ordinary_beam_levels,
                 flagged: beam.is_none() && matches!(note_type,
                     Some("eighth" | "16th" | "32nd" | "64th" | "128th" | "256th")),
@@ -987,45 +1026,6 @@ fn complete_beam_levels(group: &Group<'_>) -> bool {
     !open.into_iter().any(|pending| pending)
 }
 
-fn mixed_beam_bands(group: &Group<'_>) -> Option<Vec<H3BeamBand>> {
-    let mut bands = Vec::new();
-    let mut starts = [None; 8];
-    for (index, attack) in group.attacks.iter().enumerate() {
-        for (slot, (marker, pending)) in attack.beam_levels?.into_iter().zip(&mut starts).enumerate() {
-            let level = u8::try_from(slot + 1).ok()?;
-            match (marker, *pending) {
-                (Some("begin"), None) => *pending = Some(index),
-                (Some("continue"), Some(_)) | (None, None) => {}
-                (Some("end"), Some(first)) => {
-                    bands.push(H3BeamBand {
-                        level, attacks: (first..=index).collect(), hook: None,
-                    });
-                    *pending = None;
-                }
-                (Some(hook @ ("forward hook" | "backward hook")), None) if level > 1 => {
-                    bands.push(H3BeamBand {
-                        level,
-                        attacks: vec![index],
-                        hook: Some(if hook == "forward hook" {
-                            H3HookSide::Forward
-                        } else {
-                            H3HookSide::Backward
-                        }),
-                    });
-                }
-                _ => return None,
-            }
-        }
-    }
-    if starts.into_iter().any(|start| start.is_some()) {
-        return None;
-    }
-    bands.sort_unstable_by_key(|band| (band.level, band.attacks[0]));
-    let primary = bands.first()?;
-    (primary.level == 1 && primary.hook.is_none() && primary.attacks.len() == group.attacks.len())
-        .then_some(bands)
-}
-
 fn unambiguous_tie_carry(measure: Node<'_, '_>, staff: usize) -> bool {
     let Some(previous) = measure.prev_siblings().skip(1).find(|node| node.has_tag_name("measure"))
     else {
@@ -1033,7 +1033,7 @@ fn unambiguous_tie_carry(measure: Node<'_, '_>, staff: usize) -> bool {
     };
     let mut open = BTreeSet::new();
     for note in previous.children().filter(|node| node.has_tag_name("note")) {
-        let lane = staff_index(field(note, "staff").unwrap_or("1"));
+        let lane = staff_of(note);
         if lane.is_some_and(|lane| lane != staff) {
             continue;
         }
@@ -1080,7 +1080,7 @@ fn isolated_h3_direction(
         let visible = note.attribute("print-object") != Some("no");
         let pitched = child(note, "pitch").is_some();
         let same_voice = field(note, "voice").unwrap_or("1") == group.voice();
-        match staff_index(field(note, "staff").unwrap_or("1")) {
+        match staff_of(note) {
             Some(staff) if staff == group.staff() => {
                 if visible {
                     same_voice
@@ -1459,12 +1459,13 @@ fn interleaved_beam_side(
     let [anchor] = left.heads.as_slice() else {
         return None;
     };
-    // The renderer probe qualifies the five-line staff's ordinary
-    // single-level beam. Ledger-line and stacked-beam offsets vary.
+    // The direction test is for one horizontal span. A hook on its inside
+    // stays on the same side as that span. A second span or ledger line
+    // would need a separate bound.
     if !group.writable()
         || !(-4..=4).contains(&anchor.distance)
         || !group.attacks.iter().all(|attack| {
-            attack.isolation_supported && attack.primary_only
+            attack.isolation_supported && attack.single_span
                 && matches!(attack.heads.as_slice(), [head] if head.distance == anchor.distance)
         })
         || other_symbols.iter().any(|symbol| {
@@ -1658,7 +1659,7 @@ fn h2b_component(
     // E049 needs a voice present on both staves in the measure. A complete
     // same-staff H2b group cannot certify what E049 will do to that voice.
     if measure_notes.any(|note| {
-        staff_index(field(note, "staff").unwrap_or("1")) != Some(staff)
+        staff_of(note) != Some(staff)
             && indices.iter().any(|&index| {
                 groups[index].voice() == field(note, "voice").unwrap_or("1")
             })
@@ -1685,8 +1686,12 @@ fn measure_edits(
     let mut visited = vec![false; groups.len()];
     let mut edits = Vec::new();
     let mut h2b = Vec::new();
+    let mut pending = Vec::new();
     for (root, &isolated_direction) in isolated.iter().enumerate() {
-        let mut pending = vec![root];
+        if visited[root] {
+            continue;
+        }
+        pending.push(root);
         let mut component = Vec::new();
         while let Some(i) = pending.pop() {
             if std::mem::replace(&mut visited[i], true) {
@@ -1700,7 +1705,7 @@ fn measure_edits(
         let mut h2b_plan = (component.len() > 1).then(|| {
             h2b_component(measure, groups, &relations, &component, bound_ties)
         });
-        let writable = !component.is_empty() && component.iter().all(|&i| groups[i].writable());
+        let writable = component.iter().all(|&i| groups[i].writable());
         let directions = if !writable {
             None
         } else if component.len() == 1 {
@@ -1774,6 +1779,7 @@ fn measure_edits(
 pub(super) fn plan_master_stem_directions(xml: &str, allow_direct_master: bool) -> Vec<StemEdit> {
     plan_stem_directions(xml, false, |_, measure, groups, _| {
         let mut edits = separate_flag_from_beam(groups, &[], true);
+        edits.extend(bounded_lines::bounded_directions(measure, groups, &edits));
         if allow_direct_master {
             let voices = visible_voice_counts(measure);
             edits.extend(groups.iter().zip(compare_groups(groups)).filter_map(|(group, relation)| {
@@ -1866,79 +1872,6 @@ pub(super) fn plan_h3_stem_directions(
     Some(H3StemProposal { edits, groups: print_groups })
 }
 
-fn mixed_group(
-    ordinal: usize,
-    group: &Group<'_>,
-    direction: Direction,
-    ordinals: &BTreeMap<usize, usize>,
-) -> Option<H3MixedGroup> {
-    let incumbent_direction = direction.opposite();
-    let mut edits = Vec::new();
-    let mut attacks = Vec::new();
-    for attack in &group.attacks {
-        let mut pitched_ordinals = Vec::new();
-        let mut staff_steps = Vec::new();
-        for head in &attack.heads {
-            let (start, end, original) = head.stem?;
-            if original != incumbent_direction.xml() {
-                return None;
-            }
-            edits.push((start, end, direction.xml()));
-            pitched_ordinals.push(*ordinals.get(&head.source.0)?);
-            staff_steps.push(head.distance);
-        }
-        if pitched_ordinals.is_empty() {
-            return None;
-        }
-        attacks.push(H3MixedAttack { pitched_ordinals, staff_steps });
-    }
-    let print = H3PrintGroup {
-        measure: ordinal,
-        staff: [1, 2][group.staff()],
-        pitched_ordinals: attacks.iter().map(|attack| attack.pitched_ordinals[0]).collect(),
-        direction,
-        beamed: true,
-    };
-    Some(H3MixedGroup {
-        print, incumbent_direction, attacks, bands: mixed_beam_bands(group)?, edits,
-    })
-}
-
-/// Read mixed-beam candidates from the frozen incumbent. Selecting candidates
-/// and authorizing their complete printed result belongs to the print path.
-pub(super) fn plan_h3_mixed_stem_directions(
-    xml: &str,
-    authenticated_chains: &[Vec<std::ops::Range<usize>>],
-) -> Option<Vec<H3MixedGroup>> {
-    let bound_ties = authenticated_chains.iter().flatten()
-        .map(|range| (range.start, range.end)).collect();
-    let mut mixed = Vec::new();
-    plan_stem_directions(xml, true, |ordinal, measure, groups, _| {
-        let voices = visible_voice_counts(measure);
-        let clear_boundary = [unambiguous_tie_carry(measure, 0), unambiguous_tie_carry(measure, 1)];
-        let ordinals = measure.children()
-            .filter(|note| note.has_tag_name("note") && child(*note, "pitch").is_some())
-            .enumerate().map(|(index, note)| (note.range().start, index)).collect();
-        for (group, relation) in groups.iter().zip(compare_groups(groups)) {
-            let mut heads = group.attacks.iter().flat_map(|attack| &attack.heads);
-            if group.attacks[0].beam.is_none()
-                || !heads.clone().any(|head| head.distance < 0)
-                || !heads.any(|head| head.distance > 0)
-            {
-                continue;
-            }
-            let staff = group.staff();
-            if let Some(direction) = isolated_h3_direction(
-                measure, group, &relation, voices[staff], clear_boundary[staff], &bound_ties,
-            ) && let Some(bound) = mixed_group(ordinal, group, direction, &ordinals) {
-                mixed.push(bound);
-            }
-        }
-        Vec::new()
-    });
-    (!mixed.is_empty()).then_some(mixed)
-}
-
 pub(super) fn plan_final_stem_directions(
     xml: &str,
     authenticated_chains: &[Vec<std::ops::Range<usize>>],
@@ -1955,8 +1888,10 @@ fn plan_final_stem_directions_with_probe(
         .map(|range| (range.start, range.end)).collect();
     let mut simultaneous = Vec::default();
     let established = plan_stem_directions(xml, false, |_, measure, groups, other_symbols| {
-        measure_edits(measure, groups, other_symbols, &mut simultaneous, &bound_ties,
-            |indices, decision| probe(measure, groups, indices, decision))
+        let mut edits = measure_edits(measure, groups, other_symbols, &mut simultaneous, &bound_ties,
+            |indices, decision| probe(measure, groups, indices, decision));
+        edits.extend(bounded_lines::bounded_directions(measure, groups, &edits));
+        edits
     });
     (established, simultaneous)
 }
@@ -2067,6 +2002,9 @@ pub(super) fn matches_planned_stem_edit(source: &str, post: &str, edits: &[StemE
     let mut old = 0;
     let mut new = 0;
     for &(start, end, replacement) in edits {
+        if start < old || source.get(start..end).is_none_or(str::is_empty) {
+            return false;
+        }
         let unchanged = start - old;
         if source.get(old..start) != post.get(new..new + unchanged) {
             return false;
@@ -2084,6 +2022,16 @@ pub(super) fn matches_planned_stem_edit(source: &str, post: &str, edits: &[StemE
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stem_edit_rejects_bad_ranges_even_when_text_matches() {
+        assert!(!matches_planned_stem_edit("abc", "abXbc", &[(2, 1, "X")]));
+        assert!(!matches_planned_stem_edit("abc", "aXbc", &[(1, 1, "X")]));
+        assert!(!matches_planned_stem_edit("abc", "XY", &[(0, 2, "X"), (1, 3, "Y")]));
+        assert!(!matches_planned_stem_edit("éa", "Xa", &[(0, 1, "X")]));
+        assert!(!matches_planned_stem_edit("abc", "X", &[(0, usize::MAX, "X")]));
+        assert!(matches_planned_stem_edit("éab", "éXY", &[(2, 3, "X"), (3, 4, "Y")]));
+    }
 
     fn h2b_directions(body: &str) -> Result<Vec<&'static str>, H2bRejection> {
         let xml = score(body);
@@ -2312,6 +2260,13 @@ mod tests {
             ("<note><grace/></note>", Some(0), Some(4)),
             ("<note><chord/><duration>2</duration></note>", Some(2), Some(4)),
             ("<note><duration>2</duration></note>", Some(2), Some(6)),
+            ("<note><duration/></note>", None, None),
+            ("<note><duration>2</duration><duration>3</duration></note>", None, None),
+            ("<note><duration>2<x/></duration></note>", None, None),
+            ("<note><duration>2<!--split-->0</duration></note>", None, None),
+            ("<forward><duration>2<?p x?>0</duration></forward>", None, None),
+            ("<backup><duration>4<!--split-->0</duration></backup>", None, None),
+            ("<backup><duration>4<!--end--> </duration></backup>", Some(4), Some(0)),
             ("<note><duration>-1</duration></note>", None, None),
             ("<note><duration>invalid</duration></note>", None, None),
             ("<forward/>", None, None),
@@ -2323,6 +2278,18 @@ mod tests {
             assert_eq!(rhythmic_duration(node), expected_duration, "{xml}");
             assert_eq!(rhythmic_cursor(node, 4), expected_cursor, "{xml}");
         }
+    }
+
+    #[test]
+    fn ambiguous_backup_never_authorizes_countervoice_stems() {
+        let first = note("F", 2, 7, "down", "<beam>begin</beam>");
+        let last = note("E", 2, 7, "up", "<beam>end</beam>");
+        let lower = note("C", 4, 2, "up", "");
+        let xml = score(&format!("{first}{last}<backup><duration>4</duration></backup>{lower}"));
+        let edits = |source: &str| plan_final_stem_directions(source, &[]).0;
+        assert_eq!(edits(&xml).len(), 2);
+        let split = xml.replace(">4</duration></backup>", ">4<!--split-->0</duration></backup>");
+        assert!(edits(&split).is_empty());
     }
 
     #[test]
@@ -2372,6 +2339,40 @@ mod tests {
         ] {
             assert_eq!(preview(&unresolved), unresolved);
         }
+    }
+
+    #[test]
+    fn staff_comments_do_not_move_notes_or_octave_marks() {
+        let bass = r#"<attributes><clef number="2"><sign>F</sign><line>4</line></clef></attributes>"#;
+        let head = note("C", 8, 1, "up", "")
+            .replace("<octave>5", "<octave>4")
+            .replace("<stem>", "<type>quarter</type><stem>");
+        let input = |staff: &str| score(&format!("{bass}{}", head.replace("</note>", &format!("{staff}</note>"))));
+        let check = |xml: &str, expected: &str| {
+            let master = plan_master_stem_directions(xml, true);
+            let final_edits = plan_final_stem_directions(xml, &[]).0;
+            assert!(matches_planned_stem_edit(xml, expected, &master), "{xml}");
+            assert!(matches_planned_stem_edit(xml, expected, &final_edits), "{xml}");
+        };
+        for staff in ["2", "<!--lower-->2", "<?lane lower?>2", " <!--a-->2<!--b--> "] {
+            let xml = input(&format!("<staff>{staff}</staff>"));
+            check(&xml, &xml.replace("<stem>up</stem>", "<stem>down</stem>"));
+        }
+        for staff in ["", "<staff>1</staff>", "<staff>2<!--split-->0</staff>",
+            "<staff>2</staff><staff>1</staff>", "<staff>2<x/></staff>"]
+        {
+            let xml = input(staff);
+            check(&xml, &xml);
+        }
+        let shift = r#"<direction><direction-type><octave-shift type="down" size="8"/></direction-type><staff><!--lower-->2</staff></direction>"#;
+        let xml = score(&format!("{bass}{shift}{}", head.replace("<stem>up", "<stem>down")));
+        check(&xml, &xml.replace("<stem>down</stem>", "<stem>up</stem>"));
+        let unknown = xml.replace("<!--lower-->2", "2<!--split-->0");
+        check(&unknown, &unknown);
+        let next = unknown.replace("</measure>", &format!(
+            "</measure><measure number=\"next\">{}</measure>", head.replace("<stem>up", "<stem>down")
+        ));
+        check(&next, &next);
     }
 
     #[test]
@@ -2435,6 +2436,31 @@ mod tests {
                 <duration>8</duration><voice>1</voice><type>quarter</type><stem>{stem}</stem></note>")
         }).collect::<String>();
         score(&body)
+    }
+
+    #[test]
+    fn chord_stems_use_the_actual_pitch_not_example_markup() {
+        let edits = |xml: &str| plan_final_stem_directions(xml, &[]).0;
+        let mixed = h3_chord(&[("D", 5), ("C", 4)], "up");
+        assert!(edits(&mixed).is_empty());
+        for example in [
+            "<!--<step>D</step><octave>6</octave>-->",
+            "<?example <step>D</step><octave>6</octave>?>",
+        ] {
+            let decorated = mixed.replace("<chord/>", &format!("<chord/>{example}"));
+            assert!(edits(&decorated).is_empty(), "{example}");
+        }
+        let high = h3_chord(&[("D", 5), ("E", 5)], "up");
+        assert_eq!(edits(&high).len(), 2);
+        let inside = high.replace("<step>E", "<!--<step>C</step><octave>3</octave>--><step>E");
+        assert_eq!(edits(&inside).len(), 2);
+        for bad in [
+            "<step>E</step><step>C</step>",
+            "<step>E<!--split-->C</step>",
+            "<step>E<x/></step>",
+        ] {
+            assert!(edits(&high.replace("<step>E</step>", bad)).is_empty(), "{bad}");
+        }
     }
 
     fn preview_h3(source: &str) -> String {
@@ -2533,65 +2559,34 @@ mod tests {
             .unwrap().is_none());
     }
 
-    fn synthetic_mixed_hook_line() -> String {
-        let attack = |step, duration, note_type, beams| {
-            note(step, duration, 1, "up", beams)
-                .replace("<stem>", &format!("<type>{note_type}</type><stem>"))
-        };
-        let first = attack("A", 2, "16th", "<beam>begin</beam><beam number=\"2\">forward hook</beam>")
-            .replace("<octave>5</octave>", "<octave>4</octave>");
-        let middle = attack("D", 4, "eighth", "<beam>continue</beam>");
-        let chord = attack("F", 4, "eighth", "").replace("<note>", "<note><chord/>");
-        let last = attack("E", 2, "16th", "<beam>end</beam><beam number=\"2\">backward hook</beam>");
-        format!("{first}{middle}{chord}{last}")
-    }
-
     #[test]
-    fn mixed_h3_binds_all_heads_and_both_hook_sides_to_the_source() {
-        let grace = concat!("<note><grace/><pitch><step>A</step><octave>4</octave></pitch>",
-            "<voice>2</voice><staff>2</staff></note>");
-        let initial = score(&format!("{grace}{}", synthetic_mixed_hook_line()));
-        // The measure's printed label is not its source ordinal.
-        let initial = initial.replace("synthetic", "label");
-        assert!(plan_h3_stem_directions(&initial, &[], &[]).is_none());
-        let groups = plan_h3_mixed_stem_directions(&initial, &[]).unwrap();
-        let [group] = groups.as_slice() else { panic!("expected exactly one mixed group") };
-        assert_eq!(group.print, H3PrintGroup {
-            measure: 1, staff: 1, pitched_ordinals: vec![1, 2, 4], direction: Direction::Down, beamed: true,
-        });
-        assert_eq!(group.incumbent_direction, Direction::Up);
-        assert_eq!(group.attacks, [
-            H3MixedAttack { pitched_ordinals: vec![1], staff_steps: vec![-1] },
-            H3MixedAttack { pitched_ordinals: vec![2, 3], staff_steps: vec![2, 4] },
-            H3MixedAttack { pitched_ordinals: vec![4], staff_steps: vec![3] },
-        ]);
-        assert_eq!(group.bands, [
-            H3BeamBand { level: 1, attacks: vec![0, 1, 2], hook: None },
-            H3BeamBand { level: 2, attacks: vec![0], hook: Some(H3HookSide::Forward) },
-            H3BeamBand { level: 2, attacks: vec![2], hook: Some(H3HookSide::Backward) },
-        ]);
-        let selected = initial.replace("<stem>up</stem>", "<stem>down</stem>");
-        assert_eq!(group.edits.len(), 4);
-        assert!(matches_planned_stem_edit(&initial, &selected, &group.edits));
-        assert!(plan_h3_mixed_stem_directions(&selected, &[]).is_none());
-    }
-
-    #[test]
-    fn mixed_h3_keeps_unbound_or_competing_source_groups_unchanged() {
-        let line = synthetic_mixed_hook_line();
-        let second_voice = "<note><rest/><duration>4</duration><voice>2</voice><type>eighth</type></note>";
-        for body in [
-            format!("{line}{second_voice}"),
-            line.replacen("<voice>", "<tie type=\"start\"/><voice>", 1),
-            line.replacen("backward hook", "continue", 1),
-            line.replacen("<stem>up</stem>", "<stem>down</stem>", 1),
+    fn ambiguous_beam_levels_block_only_dependent_stem_edits() {
+        let phrase = |beam: &str| format!(
+            "{}{}<backup><duration>8</duration></backup>{}",
+            note("F", 4, 7, "down", beam).replace("<stem>", "<type>eighth</type><stem>"),
+            note("E", 4, 7, "up", "<beam>end</beam>").replace("<stem>", "<type>eighth</type><stem>"),
+            note("C", 8, 2, "up", "").replace("<stem>", "<type>quarter</type><stem>"),
+        );
+        let valid = phrase("<beam>begin</beam>");
+        let edits = |body: &str| plan_final_stem_directions(&score(body), &[]).0;
+        assert_eq!(edits(&valid).len(), 2);
+        assert!(h2b_directions(&valid).is_ok());
+        assert_eq!(edits(&phrase("<beam>begin<!--ok--> </beam>")).len(), 2);
+        for markers in [
+            "<beam>begin</beam><beam number=\"1\">end</beam>",
+            "<beam number=\"1\">end</beam><beam>begin</beam>",
+            "<beam>begin</beam><beam number=\"2\">begin</beam><beam number=\"2\">end</beam>",
+            "<beam>begin</beam><beam number=\"9\">end</beam>",
+            "<beam>begin<!--split-->ning</beam>",
         ] {
-            assert!(plan_h3_mixed_stem_directions(&score(&body), &[]).is_none(), "{body}");
+            let bad = phrase(markers);
+            assert!(edits(&bad).is_empty(), "{markers}");
+            assert_eq!(h2b_directions(&bad), Err(H2bRejection::IncompleteGroup));
+            let expected = edits(&valid).into_iter()
+                .map(|(a, b, text)| (a + bad.len(), b + bad.len(), text))
+                .collect::<Vec<_>>();
+            assert_eq!(edits(&format!("{bad}{valid}")), expected, "{markers}");
         }
-        let xml = score(&line);
-        let document = Document::parse(&xml).unwrap();
-        let first = document.descendants().find(|node| node.has_tag_name("note")).unwrap();
-        assert!(plan_h3_mixed_stem_directions(&xml, &[vec![first.range()]]).is_none());
     }
 
     #[test]

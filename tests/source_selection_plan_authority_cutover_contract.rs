@@ -18,7 +18,13 @@ fn immutable_selection_plan_is_the_productive_seed_materialization_source() {
         .find("notes = productive_plan_retained_identities")
         .expect("productive seed rebuild from immutable plan");
     let stats_pos = midi_seed.find("let stats = MidiSeedStats").expect("seed stats");
-    let write_pos = midi_seed.find("build_musicxml(title, &notes").expect("MusicXML seed build");
+    // The title is presentation data. Follow the selected notes and their
+    // rhythmic plan through the actual fallible call, not the declaration.
+    let write_pos = midi_seed.find("build_musicxml(").expect("MusicXML seed build");
+    let (call, _) = midi_seed[write_pos..].split_once(")?;").expect("fallible seed write");
+    let compact: String = call.chars().filter(|c| !c.is_whitespace()).collect();
+    assert!(compact.starts_with("build_musicxml(&printed_title(title,decoded.sequence_title.as_deref()),"));
+    assert!(compact.ends_with(",&notes,measures,&mutstats.rhythmic_courses,decoded.opening_key_signature"));
 
     assert!(audit_pos < bind_pos);
     assert!(bind_pos < rebuild_pos);

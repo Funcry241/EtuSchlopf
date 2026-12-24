@@ -540,6 +540,7 @@ pub(crate) fn expected_visible_line(xml: &str, id: &str) -> Option<VisibleLine> 
         .find(|(request, _)| request.id == id)
         .map(|(_, line)| line.clone())
 }
+#[cfg(test)]
 pub(crate) fn observe_probe(
     source: &str,
     shadow: &str,
@@ -577,6 +578,7 @@ pub(crate) fn plan_final_document(
     Ok(())
 }
 
+#[cfg(test)]
 pub(crate) fn with_shadow_final_plan<T>(
     source: &str,
     directives: &[HorizontalLayoutMaterializationDirective],

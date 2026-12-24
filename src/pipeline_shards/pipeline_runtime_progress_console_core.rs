@@ -18,7 +18,7 @@ use notation::{polish_musicxml, PolishStats};
 // the decision and receipt through StructuralWriteAuthority.
 use crate::structural_write_authority::clef_surface_materialization::prepare_initial_render_clef_course as decompose_lower_staff_clef_islands;
 use reference::{build_reference_signature, check_reference_fidelity, inspect_reference_wav, FidelityCheck, ReferenceReport, ReferenceSignature};
-use render::{count_pdf_pages, render_pdf_if_possible, RenderStatus};
+use render::publish_verified_sheet;
 use report::{write_console_summary, write_text_report, PdfFileFingerprintReport, ReportOptions};
 use rules::{run_checks, CheckOptions};
 use source::resolve_source_plan;

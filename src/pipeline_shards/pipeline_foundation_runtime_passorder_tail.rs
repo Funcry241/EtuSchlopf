@@ -72,7 +72,7 @@ rest_only_auxiliary_lane_candidates_seen: usize, rest_only_auxiliary_lane_attemp
 duplicate_stem_same_pitch_candidates: usize, duplicate_stem_same_pitch_rows: Vec<BehindBarsRuleCheckDuplicateStemRow>, visible_pitched_before: usize, visible_pitched_after: usize, visible_rests_before: usize, visible_rests_after: usize,
 hidden_pitched_before: usize, hidden_pitched_after: usize, hidden_rests_before: usize, hidden_rests_after: usize, sounding_signature_before: u64, sounding_signature_after: u64, sounding_signature_stable: bool, visible_rest_delta: i64,
 parse_before_ok: bool, parse_after_ok: bool, backup_forward_before_ok: bool, backup_forward_after_ok: bool, verdict: String, actions: Vec<BehindBarsRuleCheckRestAndTieAction>, same_pitch_rows: Vec<BehindBarsRuleCheckSamePitchRow>,
-examples: Vec<String>, } #[derive(Debug, Clone, Default)] struct BehindBarsRuleCheckRestAndTieAction { action_kind: String, old_rest_count: usize, new_rest_count: usize, verdict: String, } #[derive(Debug, Clone, Default)] struct BehindBarsRuleCheckSamePitchRow { scope: usize, staff: String,
+examples: Vec<String>, } #[derive(Debug, Clone, Default)] struct BehindBarsRuleCheckRestAndTieAction { action_kind: String, #[cfg(test)] old_rest_count: usize, #[cfg(test)] new_rest_count: usize, verdict: String, } #[derive(Debug, Clone, Default)] struct BehindBarsRuleCheckSamePitchRow { scope: usize, staff: String,
 voice: String, first_onset: i32, has_tie_boundary: bool, classification: String, } #[derive(Debug, Clone, Default)] struct BehindBarsRuleCheckDuplicateStemRow { scope: usize,
 staff: String, midi: i32, onset: i32, }
 
@@ -125,9 +125,7 @@ struct SingleClearStaccatoRenderWriteAudit {
     target_note_duration: i32,
     target_total_duration: i32,
     target_chord_member_midis: Vec<i32>,
-    staccato_equivalence_stable: bool,
     written: bool,
-    render_xml_write: bool,
 }
 #[derive(Debug, Clone, Default)] struct AssertiveVisibleArticulationRow { scope: usize, staff: String, voice: String, onset: i64, midi: i32, duration: i64, mark: String, }
 #[derive(Debug, Clone, Default)] struct AssertiveVisibleArticulationRenderWriteAudit { written: bool, }

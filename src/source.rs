@@ -150,6 +150,12 @@ fn has_extension(path: &Path, extensions: &[&str]) -> bool {
         .is_some_and(|ext| extensions.iter().any(|candidate| ext.eq_ignore_ascii_case(candidate)))
 }
 
+pub(crate) fn batch_stem_is_literal(name: &str) -> bool {
+    let path = Path::new(name);
+    name.trim() == name && !matches!(name, "" | "." | "..")
+        && !is_midi_or_wav_path(path) && !has_extension(path, SCORE_EXTENSIONS)
+}
+
 fn is_midi_or_wav_path(path: &Path) -> bool {
     has_extension(path, MIDI_EXTENSIONS) || has_extension(path, WAV_EXTENSIONS)
 }

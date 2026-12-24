@@ -1,6 +1,6 @@
 # Wegweiser durch die Dokumentation
 
-[Windows-Prüfnachweis zur Notengalerie](evidence/r2128/README.md) ·
+[Windows- und Linux-Prüfnachweis zur Notengalerie](evidence/r2272/README.md) ·
 [Notengalerie](examples/README.md#notenbilder) ·
 [Prüfnachweis zur Windows-EXE r2128](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2128-windows-preview/Windows-Pruefnachweis-r2128.json)
 
@@ -15,7 +15,7 @@ Schließe die Augen und ertaste am Klavier eine Zweiergruppe schwarzer Tasten. D
 | --- | --- |
 | Windows-EXE herunterladen und erstes Stück verarbeiten | [Erster Start und Download](../.github/README.md#dein-erstes-stück) |
 | Aus dem Quellprojekt starten und die Notenausgaben finden | [Aufruf des Quellprojekts](../README.md#aus-dem-quellcode-starten) · [Ausgaben in `Noten/`](../README.md#ausgaben) |
-| Noten ansehen | [Alle 15 Notenbilder](examples/README.md#notenbilder) |
+| Noten ansehen | [Alle 16 Notenbilder](examples/README.md#notenbilder) |
 | Eine falsche Note oder ein Startproblem melden | [Kurzer Fehlerbericht](https://github.com/Funcry241/EtuSchlopf/issues/new?template=01_fehler.md) |
 | Aufrufe und Optionen des Launchers und der Engine | [Aufrufreferenz](DEVELOPMENT.md#vollständige-aufrufreferenz) |
 | Etwas beitragen | [Beitragsleitfaden](CONTRIBUTING.md) |

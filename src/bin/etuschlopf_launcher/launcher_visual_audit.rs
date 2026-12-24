@@ -68,7 +68,7 @@ fn execute_visual_preflight_project_batch(
                 writeln!(file, "RendererReuseStatus: reused")?;
                 writeln!(file)?;
             }
-            RunResult { exit_code: 0, elapsed_ms: 0 }
+            RunResult { child_id: None, exit_code: 0, elapsed_ms: 0 }
         } else if guard_blocked {
             state.audit_signal = AuditSignal::ExpectedBlocked;
             state.renderer_outcome = state
@@ -96,7 +96,7 @@ fn execute_visual_preflight_project_batch(
                 writeln!(file, "RendererReuseStatus: {reuse_status}")?;
                 writeln!(file)?;
             }
-            RunResult { exit_code: 0, elapsed_ms: 0 }
+            RunResult { child_id: None, exit_code: 0, elapsed_ms: 0 }
         } else {
             renderer_reuse_rows.push(format!("{project} | {reuse_action} | {reuse_status} | rendered"));
             launcher.line(

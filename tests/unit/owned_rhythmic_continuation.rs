@@ -187,12 +187,47 @@ fn actual_gap_births_do_not_license_label_derived_silence_or_shift_received_obli
     let post = post.unwrap(); let mut receipts = OwnerReceipts::default(); receipts.push_exact(receipt);
     let restified = receipts.continue_owned_rhythm(&state, &post).unwrap();
     let normalized = crate::arrangement::normalize_visible_rhythm_musicxml(&post);
-    assert!(normalized.stats.visible_rhythm_rests_inserted > 0);
-    let births = &normalized.stats.physical_births[0];
-    assert!(births.records().iter().any(|b| b.kind == PhysicalBirthKind::GapRest && b.input.is_none()));
-    // Legacy insertion moved an existing physical rest. The stronger custody
-    // refuses this context even though the ordinary BLOCK receipt still exists.
+    // A hidden rest already consumes its time. No additional rest or
+    // unbound birth may survive the rollback of the proposed completion.
+    assert_eq!(normalized.stats.visible_rhythm_rests_inserted, 0);
+    assert_eq!(normalized.stats.visible_rhythm_measures_completed, 0);
+    assert_eq!(normalized.stats.physical_birth_capture_unknown, 0);
+    assert!(normalized.stats.physical_births.iter().all(|capture|
+        capture.records().iter().all(|b| b.kind != PhysicalBirthKind::GapRest && b.input.is_some())));
+    let mut owners = OwnerReceipts::default();
+    owners.push_visible_block_with_births(normalized.visible_rhythm_block_identity,
+        normalized.stats.physical_births.first().cloned(), &post).unwrap();
+    let next = owners.continue_owned_rhythm(&restified, &normalized.xml).unwrap();
+    next.require_complete_course_context(&normalized.xml).unwrap();
+    let hidden = restified.occurrences.iter().find(|o| o.origin.parent == Some(input.creation)).unwrap();
+    let retained = next.occurrences.iter().find(|o| o.creation == hidden.creation).unwrap();
+    assert_eq!(retained.origin, hidden.origin);
+    assert_eq!(&normalized.xml[retained.bytes.clone()], &post[hidden.bytes.clone()]);
+
+    // End the synthetic input before the hidden rest. This time there is
+    // a real gap. Only the normalizer may emit the corresponding gap rests.
+    let gap_input = format!("{}{}", &post[..hidden.bytes.start], &post[post.find("</measure>").unwrap()..]);
+    let completed = crate::arrangement::normalize_visible_rhythm_musicxml(&gap_input);
+    assert!(completed.stats.visible_rhythm_rests_inserted > 0);
+    let births = &completed.stats.physical_births[0];
+    births.validate_binding(&gap_input, &completed.xml).unwrap();
+    let gaps = births.records().iter()
+        .filter(|b| b.kind == PhysicalBirthKind::GapRest)
+        .collect::<Vec<_>>();
+    assert_eq!(gaps.len(), completed.stats.visible_rhythm_rests_inserted);
+    assert!(gaps.iter().all(|b| b.input.is_none()));
     assert!(restified.continue_visible(births).is_err());
+
+    // Independent negative fixture: the completed gap is followed by the
+    // original hidden rest. Its exact bytes survive but its support moves.
+    let start = hidden.bytes.start;
+    let extra = gaps.iter().map(|b| &completed.xml[b.output.clone()]).collect::<String>();
+    let shifted = format!("{}{}{}", &post[..start], extra, &post[start..]);
+    let error = restified.continue_operations(&shifted, None, None, false, |bytes| {
+        let offset = if bytes.start >= start { extra.len() } else { 0 };
+        Ok(bytes.start + offset..bytes.end + offset)
+    }, |_| false).unwrap_err();
+    assert!(error.to_string().contains("Retained occurrence changed licensed support"), "{error}");
     restified.require_complete_course_context(&post).unwrap();
 }
 

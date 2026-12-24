@@ -26,7 +26,6 @@ use super::audit_only::serialized_temporal_replay::{
 
 #[path = "notation.rs"]
 mod notation;
-pub(crate) use notation::{H3BeamBand, H3HookSide, H3MixedGroup, H3PrintDirection, H3PrintGroup};
 pub(crate) use notation::{LedgerBoundedLowerStaffClefReadbackPreservingMint, NotationPolishPreservingMint, tied_stem_plan_counts};
 #[cfg(test)]
 pub(crate) use notation::NotationClefIslandPreservingMint;
@@ -34,9 +33,9 @@ pub(crate) use notation::NotationClefIslandPreservingMint;
 mod render;
 #[path = "structural_write_authority/rest_svg_placement.rs"]
 mod rest_svg_placement;
-#[path = "structural_write_authority/phrase_svg_geometry.rs"]
-pub(crate) mod svg_notation_geometry;
-pub(crate) use render::{PhraseSvgPreview, SameLaneRawSpliceExactMint};
+pub(crate) use render::SameLaneRawSpliceExactMint;
+// Frozen final_pdf_source_commit signature. Only None can be supplied.
+pub(crate) struct PhraseSvgPreview { pub(crate) disabled: std::convert::Infallible, pub(crate) adopted: bool }
 #[path = "persisted_schema_validation.rs"]
 mod persisted_schema_validation;
 
@@ -84,12 +83,8 @@ fn released_output_files(source: &source::SourcePlan, pdf_written: bool) -> Stri
 
     let mut files = String::new();
     let pdf = pdf_written.then_some(source.pdf_out.as_path());
-    let native = pdf
-        .filter(|_| render::native_mscx::owned_previous_native(source).is_some())
-        .map(|path| path.with_extension("mscx"));
     for (role, path) in [
         ("Druck", pdf),
-        ("Editierbare Druckquelle", native.as_deref()),
         ("Satzfassung für Austausch", Some(source.render_musicxml_out.as_path())),
     ] {
         if let Some(path) = path.filter(|path| path.is_file()) {
@@ -144,6 +139,9 @@ thread_local! {
         const { std::cell::RefCell::new(None) };
 }
 
+#[path = "pipeline_shards/source_census.rs"]
+mod source_census;
+
 pub(super) fn run() -> std::process::ExitCode {
     let _c3_failure_evidence = crate::audit_only::c3_diagnostics::FailureEvidenceGuard;
     match real_main() {
@@ -178,6 +176,9 @@ pub(super) fn run() -> std::process::ExitCode {
                 let _ = std::io::stderr().lock().write_all(files.as_bytes());
             }
             PipelineExit::from_process_code(code).into_exit_code()
+        }
+        Err(error) if error.is::<source_census::Finished>() => {
+            std::process::ExitCode::from(source_census::STOP as u8)
         }
         Err(error) => {
             eprintln!("ETUSCHLOPF: FEHLER");
@@ -214,7 +215,6 @@ include!("pipeline_shards/staff_voice_move_restify_atomic_patch_tail.rs");
 include!("pipeline_shards/render_hidden_material_prune_core.rs");
 include!("pipeline_shards/render_polish_hidden_rest_readability_tail.rs");
 include!("pipeline_shards/strict_staff_local_release_core.rs");
-include!("pipeline_shards/strict_staff_beat_local_rest_observation_core.rs");
 include!("pipeline_shards/strict_staff_same_pitch_planning_core.rs");
 include!("pipeline_shards/strict_staff_rest_lane_planning_core.rs");
 include!("pipeline_shards/strict_staff_visible_lane_rest_rewrite_tail.rs");

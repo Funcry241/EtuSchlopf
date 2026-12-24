@@ -3,6 +3,7 @@
 //! project ends, so parallel projects cannot interleave lines. No musical decision, gate
 //! or exit code reads these files; every failure here only loses a copy of diagnostics.
 
+use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -41,14 +42,67 @@ impl BatchProjectLog {
     }
 
     /// Appends the finished project's log to this process's stderr (the console log).
-    pub(crate) fn append_to_console(&self, project: &str) {
+    pub(crate) fn append_to_console(&self, project: &str, timings: &mut CorpusProjectTimings) {
         let Some((path, _)) = &self.file else {
             return;
         };
         let Ok(body) = std::fs::read(path) else {
             return;
         };
+        timings.record(&String::from_utf8_lossy(&body));
         let _ = std::io::stderr().lock().write_all(&console_block(project, path, body));
+    }
+}
+
+/// Aggregates completed phase records from the current batch's project logs.
+#[derive(Default)]
+pub(crate) struct CorpusProjectTimings {
+    phases: BTreeMap<String, (usize, u128)>,
+    renderer: (usize, u128),
+}
+
+impl CorpusProjectTimings {
+    fn record(&mut self, log: &str) {
+        const TOP_LEVEL: [&str; 6] = [
+            "ProjectRunPreparation",
+            "ArrangementSolver",
+            "MasterNotationAndSalience",
+            "InitialRenderTransaction",
+            "MetricBeamAndFinalNotation",
+            "ReleaseReportAndExit",
+        ];
+        for line in log.lines() {
+            if let Some(fields) = line.strip_prefix("RendererProcessTiming: elapsed_ms=")
+                && let Some((ms, _)) = fields.split_once(';')
+                && let Ok(ms) = ms.parse::<u128>()
+            {
+                self.renderer.0 += 1;
+                self.renderer.1 += ms;
+            } else if let Some(fields) = line.strip_prefix("ETUSCHLOPF: PhaseTiming: project=")
+                && let Some((_, stage)) = fields.rsplit_once("; stage=")
+                && let Some((phase, ms)) = stage.split_once("; ms=")
+                && let Ok(ms) = ms.parse::<u128>()
+                && (TOP_LEVEL.contains(&phase) || phase.starts_with("MetricBeamAndFinalNotation/"))
+            {
+                let (samples, total) = self.phases.entry(phase.to_owned()).or_default();
+                *samples += 1;
+                *total += ms;
+            }
+        }
+    }
+
+    pub(crate) fn write_summary(&self, mut out: impl Write) -> std::io::Result<()> {
+        writeln!(out, "[CORPUS-PHASE-TIMING]")?;
+        writeln!(out, "Unit: milliseconds; parallel project wall times overlap.")?;
+        writeln!(out, "Metric subphases and renderer processes are included in enclosing phases.")?;
+        writeln!(out, "Samples count captured spans; absent phases have no recorded duration.")?;
+        let mut totals: Vec<_> = self.phases.iter().collect();
+        totals.sort_by_key(|(phase, (_, total))| (phase.contains('/'), std::cmp::Reverse(*total), *phase));
+        for (phase, (samples, total)) in totals {
+            writeln!(out, "Phase={phase}; Samples={samples}; ProjectWallSumMs={total}")?;
+        }
+        writeln!(out, "RendererProcesses={}; ProcessWallSumMs={}", self.renderer.0, self.renderer.1)?;
+        writeln!(out, "[/CORPUS-PHASE-TIMING]")
     }
 }
 
@@ -65,6 +119,33 @@ fn console_block(project: &str, path: &Path, mut body: Vec<u8>) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn no_external_process_is_reported_as_zero() {
+        let mut out=Vec::new();
+        CorpusProjectTimings::default().write_summary(&mut out).unwrap();
+        assert!(String::from_utf8(out).unwrap().contains("RendererProcesses=0; ProcessWallSumMs=0"));
+    }
+
+    #[test]
+    fn corpus_readback_keeps_nested_project_samples_separate() {
+        let log = concat!(
+            "ETUSCHLOPF: PhaseTiming: project=P; stage=MetricBeamAndFinalNotation; ms=20\r\n",
+            "ETUSCHLOPF: PhaseTiming: project=Q; stage=MetricBeamAndFinalNotation; ms=19\n",
+            "ETUSCHLOPF: PhaseTiming: project=P; stage=MetricBeamAndFinalNotation/Layout; ms=7\n",
+            "ETUSCHLOPF: PhaseTiming: project=Q; stage=MetricBeamAndFinalNotation/Layout; ms=bad\n",
+            "RendererProcessTiming: elapsed_ms=6; success=true\n",
+        );
+        let mut timings = CorpusProjectTimings::default();
+        timings.record(log);
+        let mut report = Vec::new();
+        timings.write_summary(&mut report).unwrap();
+        let report = String::from_utf8(report).unwrap();
+        assert!(report.contains("Phase=MetricBeamAndFinalNotation; Samples=2; ProjectWallSumMs=39"));
+        assert!(report.contains("Phase=MetricBeamAndFinalNotation/Layout; Samples=1; ProjectWallSumMs=7"));
+        assert!(report.contains("RendererProcesses=1; ProcessWallSumMs=6"));
+        assert!(!report.contains("Phase=InitialRenderTransaction"));
+    }
 
     #[test]
     fn project_log_file_names_are_safe_and_keep_letters() {

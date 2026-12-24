@@ -237,6 +237,8 @@ struct FrozenSoundingTemporalLanePlanRow {
 
 #[derive(Debug, Clone)]
 struct FrozenSoundingTemporalLanePlan {
+    early_voices: Option<(std::sync::Arc<crate::midi_seed::VoicePlanV>, u64)>,
+    source_plan_warnings: Vec<String>,
     authority_bound: bool,
     active_attack_count: usize,
     exact_interval_cohort_count: usize,
@@ -266,6 +268,8 @@ struct FrozenSoundingTemporalLanePlan {
 impl Default for FrozenSoundingTemporalLanePlan {
     fn default() -> Self {
         Self {
+            early_voices: None,
+            source_plan_warnings: Vec::new(),
             authority_bound: false,
             active_attack_count: 0,
             exact_interval_cohort_count: 0,
@@ -982,6 +986,47 @@ fn carry_visible_rhythm_split(
     Ok(())
 }
 
+// A hand proposal without its own material receipts can only move
+// existing fragments. Its normalized document must still trace each
+// continuation to the same event, even when the attack counts match.
+#[cfg(test)]
+fn check_hand_fragment_support(
+    before: &[CandidateMaterialFragmentState],
+    after: &mut [CandidateMaterialFragmentState],
+) -> anyhow::Result<()> {
+    check_hand_places(before, after, false)
+}
+
+fn check_hand_places(
+    before: &[CandidateMaterialFragmentState],
+    after: &mut [CandidateMaterialFragmentState],
+    bound: bool,
+) -> anyhow::Result<()> {
+    let effects = if bound { CandidateMaterialDeclaredEffects::representation_only() }
+        else { CandidateMaterialDeclaredEffects::staff_voice_relocation() };
+    map_candidate_material_fragments_forward_with_explicit_pairs(
+        before, after, effects,
+        &[], &[], true,
+    )?;
+    let support = |fragments: &[CandidateMaterialFragmentState]| {
+        let mut rows = Vec::new();
+        for row in fragments {
+            if let Some(pitch) = row.pitch {
+                anyhow::ensure!(row.source_event_id.is_some() && row.attack_id.is_some(),
+                    "Hand proposal lacks source support");
+                rows.push((row.source_event_id, row.attack_id, row.measure, row.onset,
+                    row.duration, pitch, row.visible, row.is_grace, row.tie_start, row.tie_stop,
+                    bound.then(|| (row.staff.clone(), row.voice.clone()))));
+            }
+        }
+        rows.sort_unstable();
+        Ok::<_, anyhow::Error>(rows)
+    };
+    anyhow::ensure!(support(before)? == support(after)?,
+        "Hand proposal changes a source-bound fragment or a tie");
+    Ok(())
+}
+
 #[cfg(test)]
 mod owned_rhythm_split_tests {
     use super::*;
@@ -993,6 +1038,49 @@ mod owned_rhythm_split_tests {
             visible: true, is_chord: false, tie_start, tie_stop,
             source_event_id: None, attack_id: None,
         }
+    }
+
+    #[test]
+    fn hand_proposals_need_each_continuation_even_with_an_equal_attack_census() {
+        let mut original = [fragment(0, 24, false, true), fragment(24, 48, true, false)];
+        for (index, row) in original.iter_mut().enumerate() {
+            row.source_event_id = Some(MaterialSourceEventId(8));
+            row.attack_id = Some(SoundingAttackId(8));
+            row.raw_note_index = index;
+        }
+        let proposed = || original.clone().map(|mut row| {
+            row.source_event_id = None;
+            row.attack_id = None;
+            row.staff = "2".into();
+            row.voice = "b".into();
+            row
+        });
+        let mut moved = proposed();
+        check_hand_fragment_support(&original, &mut moved).unwrap();
+        assert_eq!(moved[1].source_event_id, original[1].source_event_id);
+        let mut continuation = proposed();
+        continuation[0].staff.clone_from(&original[0].staff);
+        continuation[0].voice.clone_from(&original[0].voice);
+        assert!(check_hand_places(&original, &mut continuation, true).is_err());
+        let mut preserved = original.clone().map(|mut row| {
+            row.source_event_id = None;
+            row.attack_id = None;
+            row
+        });
+        check_hand_places(&original, &mut preserved, true).unwrap();
+        let mut shifted = proposed();
+        shifted[1].onset += 1;
+        assert!(check_hand_fragment_support(&original, &mut shifted).is_err());
+        let mut shortened = proposed();
+        shortened[1].duration -= 1;
+        assert!(check_hand_fragment_support(&original, &mut shortened).is_err());
+        let mut altered = proposed();
+        altered[0].tie_start = false;
+        assert!(check_hand_fragment_support(&original, &mut altered).is_err());
+        assert!(check_hand_fragment_support(&original, &mut proposed()[..1]).is_err());
+        let mut extra = proposed().to_vec();
+        extra.push(fragment(72, 24, true, false));
+        assert!(check_hand_fragment_support(&original, &mut extra).is_err());
     }
 
     #[test]
@@ -1644,6 +1732,8 @@ fn reconcile_candidate_material_lineage_with_pairs(
                         "CandidateMaterialLineageSpine: opaque AttackIdentity changed inside owner {owner}"
                     ));
                 }
+                anyhow::ensure!(!before.exists || after.exists,
+                    "Anschlag {} wuerde bei {owner} verloren gehen", before.attack_id.0);
                 if before.exists != after.exists {
                     existence_changes = existence_changes.saturating_add(1);
                     changed = true;
@@ -2645,6 +2735,7 @@ fn reconcile_candidate_material_forward_onset_translations(
 fn frozen_sounding_temporal_lane_plan(
     spine: &CandidateMaterialLineageSpine,
     notation: &crate::midi::notation_time::NotationTimePlan,
+    early_voices: Option<&std::sync::Arc<crate::midi_seed::VoicePlanV>>,
 ) -> anyhow::Result<FrozenSoundingTemporalLanePlan> {
     if !spine.authority_bound || !spine.final_sounding_material_frozen {
         return Err(anyhow!(
@@ -2667,8 +2758,9 @@ fn frozen_sounding_temporal_lane_plan(
         ));
     }
 
+    let places = early_voices.map(|plan| plan.read(plan.fingerprint())).transpose()?;
     let mut cohorts = BTreeMap::<
-        (u8, i64, i64),
+        (u8, i64, i64, Option<u8>),
         Vec<FrozenSoundingTemporalLaneMember>,
     >::new();
     let mut active_source_ids = BTreeSet::<MaterialSourceEventId>::new();
@@ -2729,8 +2821,17 @@ fn frozen_sounding_temporal_lane_plan(
                 attack.source_event_id.0
             )
         })?;
+        let bound_slot = if let Some(places) = places {
+            let source = attack.source_event_id.0;
+            let p = places.get(&source).context("Unbound exact attack at material freeze")?;
+            anyhow::ensure!((staff, absolute_start, absolute_end) == (p.staff, p.start, p.end)
+                && attack.voice.parse::<usize>().ok() == Some(p.voice),
+                "VoicePlanV/Freeze source={source} expected={p:?} received=({staff},{},{absolute_start}..{absolute_end})",
+                attack.voice);
+            Some(p.slot)
+        } else { None };
         cohorts
-            .entry((staff, absolute_start, absolute_end))
+            .entry((staff, absolute_start, absolute_end, bound_slot))
             .or_default()
             .push(FrozenSoundingTemporalLaneMember {
                 source_event_id: attack.source_event_id,
@@ -2778,17 +2879,23 @@ fn frozen_sounding_temporal_lane_plan(
 
     for staff in [1u8, 2u8] {
         let mut lane_ends = Vec::<i64>::new();
-        for (&(cohort_staff, absolute_start, absolute_end), members) in &cohorts {
+        let mut lane_starts = [None; 4];
+        for (&(cohort_staff, absolute_start, absolute_end, bound_slot), members) in &cohorts {
             if cohort_staff != staff {
                 continue;
             }
-            let reusable_lane = lane_ends
-                .iter()
-                .position(|lane_end| *lane_end <= absolute_start);
-            let lane_index = if let Some(index) = reusable_lane {
-                if lane_ends[index] > absolute_start {
+            let lane_index = if let Some(slot) = bound_slot {
+                let index = usize::from(slot);
+                if index >= lane_ends.len() { lane_ends.resize(index + 1, i64::MIN); }
+                // A sealed same-onset capacity chord may have different
+                // releases. Its members share the start, never a later attack.
+                if lane_ends[index] > absolute_start && lane_starts[index] != Some(absolute_start) {
                     overlap_collision_count = overlap_collision_count.saturating_add(1);
                 }
+                lane_starts[index] = Some(absolute_start);
+                lane_ends[index] = lane_ends[index].max(absolute_end);
+                index
+            } else if let Some(index) = lane_ends.iter().position(|end| *end <= absolute_start) {
                 lane_ends[index] = absolute_end;
                 index
             } else {
@@ -2893,6 +3000,8 @@ fn frozen_sounding_temporal_lane_plan(
     }
 
     Ok(FrozenSoundingTemporalLanePlan {
+        early_voices: early_voices.map(|plan| (plan.clone(), plan.fingerprint())),
+        source_plan_warnings: Vec::new(),
         authority_bound: true,
         active_attack_count: spine.frozen_active_attack_count,
         exact_interval_cohort_count: rows.len(),
@@ -3029,7 +3138,10 @@ fn freeze_final_sounding_material(
             "FinalSoundingMaterialFreeze: freeze seal does not match bound material state"
         ));
     }
-    let mut lane_plan = frozen_sounding_temporal_lane_plan(&candidate.material_lineage, &candidate.midi_seed_stats.notation_time)?;
+    let mut lane_plan = frozen_sounding_temporal_lane_plan(
+        &candidate.material_lineage, &candidate.midi_seed_stats.notation_time,
+        candidate.midi_seed_stats.rhythmic_courses.voice_plan_v(),
+    )?;
     let mut frozen_voice_attacks = Vec::<crate::structural_write_authority::FrozenVoiceAttackEvidenceRow>::new();
     for row in lane_plan.rows.iter() {
         for member in row.members.iter() {
@@ -3052,6 +3164,12 @@ fn freeze_final_sounding_material(
         .filter(|attack| attack.exists)
         .map(|attack| (attack.source_event_id, attack))
         .collect::<std::collections::BTreeMap<_, _>>();
+    anyhow::ensure!(active_attack_by_source.len()
+        == candidate.material_lineage.attacks.iter().filter(|a| a.exists).count(),
+        "Doppelte aktive Quellidentitaet vor der Stimmenverteilung");
+    lane_plan.source_plan_warnings = candidate.final_result.issues.iter()
+        .filter(|issue| issue.severity == crate::model::Severity::Warning)
+        .map(|issue| format!("{issue:?}")).collect();
     let mut pre_serialization_source_rows = Vec::<
         crate::audit_only::notation_voice_pre_serialization_constraint_closure_audit::
             PreSerializationSourceAttackRow,
@@ -3148,28 +3266,20 @@ fn freeze_final_sounding_material(
     allocator_canonical.bind_original_beam_voice_groups(
         pre_final_chord_xml, candidate.master_state.actual_beam_capture(), &original_notation_voices,
     );
+    let (source_heads, _) = allocator_canonical.z1_original(pre_final_chord_xml)?;
+    let mut bound = std::collections::BTreeSet::new();
+    for head in &source_heads.heads {
+        let id = MaterialSourceEventId(usize::try_from(head.source)?);
+        anyhow::ensure!(active_attack_by_source.get(&id)
+            .is_some_and(|a| a.attack_id.0 as u64 == head.attack),
+            "Fremder Anschlag vor der Stimmenverteilung: {}", head.source);
+        bound.insert(id);
+    }
+    anyhow::ensure!(bound.len() == active_attack_by_source.len(),
+        "Unvollstaendige Quellbindung vor der Stimmenverteilung");
     let final_chord_structural_plan = &allocator_canonical;
     let mut first_allocation_report = String::new();
     let mut primary_beam_ties = vec![];
-    let frozen_channels =
-        crate::structural_write_authority::build_frozen_serialization_voice_channels_with_original_beams(
-            final_chord_structural_plan,
-            &frozen_voice_attacks,
-            Some(&lane_plan.actual_source_beam_binding),
-            &legacy_label_preferences,
-            Some(&mut first_allocation_report),
-            Some(&mut primary_beam_ties),
-        )?;
-    let mut frozen_serialized_voice_plan =
-        crate::structural_write_authority::bind_musicxml_voice_labels(
-            &frozen_channels,
-            &legacy_label_preferences,
-        )?;
-    if !final_chord_structural_plan.is_bound() || !frozen_serialized_voice_plan.is_bound() {
-        return Err(anyhow!(
-            "FrozenSerializedVoiceChordConstraintCutover: frozen structure/voice seal did not bind"
-        ));
-    }
     let active_spans = lane_plan.rows.iter().flat_map(|lane| {
         lane.members.iter().map(move |member| {
             (member.source_event_id.0, (lane.staff, lane.absolute_start, lane.absolute_end))
@@ -3177,41 +3287,84 @@ fn freeze_final_sounding_material(
     }).collect();
     let source_voice_gaps = candidate.midi_seed_stats.rhythmic_courses.bounded_source_voice_gaps(&active_spans);
 
-    frozen_serialized_voice_plan.bind_source_voice_gaps(source_voice_gaps.clone());
     let mut written_only_probe = String::new();
-    let primary_beam_selection = final_chord_structural_plan.observe_primary_beam_voice_selection(
-        &lane_plan.actual_source_beam_binding,
-        &frozen_serialized_voice_plan,
-    );
-    let mut replacement = frozen_channels.checked_written_only_replacement(
-        &mut written_only_probe,
-        final_chord_structural_plan,
-        &frozen_voice_attacks,
-        &lane_plan.actual_source_beam_binding,
-        &legacy_label_preferences,
-        &frozen_serialized_voice_plan,
-    );
-    let (reference_channels, reference_voices) = replacement.as_ref()
-        .map_or((&frozen_channels, &frozen_serialized_voice_plan), |(channels, voices)| (channels, voices));
-    if let Some(candidate) = reference_channels.checked_open_original_member_channels(
-        final_chord_structural_plan,
-        &frozen_voice_attacks,
-        &lane_plan.actual_source_beam_binding,
-        reference_voices,
-        &source_voice_gaps,
-        &mut written_only_probe,
-    ) {
-        replacement = Some(candidate);
-    }
-    primary_beam_selection.append(
-        &mut written_only_probe,
-        replacement.as_ref().map(|(_, plan)| plan),
-    );
-    let (frozen_channels, frozen_serialized_voice_plan) =
-        replacement.unwrap_or((frozen_channels, frozen_serialized_voice_plan));
-    let (frozen_channels, mut frozen_serialized_voice_plan) = frozen_channels.align_written_interior_channels(
-        final_chord_structural_plan, &frozen_voice_attacks, frozen_serialized_voice_plan,
-    );
+    let (frozen_channels, mut frozen_serialized_voice_plan) =
+        if let Some((receipt, seal)) = &lane_plan.early_voices {
+            let places = receipt.read(*seal)?;
+            receipt.verify_xml("Freeze", pre_final_chord_xml, source_heads.heads.iter()
+                .map(|head| (head.source as usize, head.bytes.clone())))?;
+            eprintln!("VoicePlanV: stage=Freeze seal={seal:016x} heads={}", source_heads.heads.len());
+            crate::structural_write_authority::FrozenSerializationVoiceChannelPlan::from_early_voices(
+                final_chord_structural_plan,
+                &frozen_voice_attacks,
+                places,
+                &lane_plan.actual_source_beam_binding,
+                &mut first_allocation_report,
+            )?
+        } else {
+            let frozen_channels =
+                crate::structural_write_authority::build_frozen_serialization_voice_channels_with_original_beams(
+                    final_chord_structural_plan,
+                    &frozen_voice_attacks,
+                    Some(&lane_plan.actual_source_beam_binding),
+                    &legacy_label_preferences,
+                    Some(&mut first_allocation_report),
+                    Some(&mut primary_beam_ties),
+                )?;
+            let mut frozen_serialized_voice_plan =
+                crate::structural_write_authority::bind_musicxml_voice_labels(
+                    &frozen_channels,
+                    &legacy_label_preferences,
+                )?;
+            if !final_chord_structural_plan.is_bound() || !frozen_serialized_voice_plan.is_bound() {
+                return Err(anyhow!(
+                    "FrozenSerializedVoiceChordConstraintCutover: frozen structure/voice seal did not bind"
+                ));
+            }
+            frozen_serialized_voice_plan.bind_source_voice_gaps(source_voice_gaps.clone());
+            let primary_beam_selection = final_chord_structural_plan.observe_primary_beam_voice_selection(
+                &lane_plan.actual_source_beam_binding,
+                &frozen_serialized_voice_plan,
+            );
+            let mut replacement = frozen_channels.checked_written_only_replacement(
+                &mut written_only_probe,
+                final_chord_structural_plan,
+                &frozen_voice_attacks,
+                &lane_plan.actual_source_beam_binding,
+                &legacy_label_preferences,
+                &frozen_serialized_voice_plan,
+            );
+            let (reference_channels, reference_voices) = replacement.as_ref()
+                .map_or((&frozen_channels, &frozen_serialized_voice_plan), |(channels, voices)| (channels, voices));
+            if let Some(candidate) = reference_channels.checked_open_original_member_channels(
+                final_chord_structural_plan,
+                &frozen_voice_attacks,
+                &lane_plan.actual_source_beam_binding,
+                reference_voices,
+                &source_voice_gaps,
+                &mut written_only_probe,
+            ) {
+                replacement = Some(candidate);
+            }
+            primary_beam_selection.append(
+                &mut written_only_probe,
+                replacement.as_ref().map(|(_, plan)| plan),
+            );
+            let (frozen_channels, frozen_serialized_voice_plan) =
+                replacement.unwrap_or((frozen_channels, frozen_serialized_voice_plan));
+            let (frozen_channels, frozen_serialized_voice_plan) = frozen_channels.align_written_interior_channels(
+                final_chord_structural_plan, &frozen_voice_attacks, frozen_serialized_voice_plan,
+            );
+            // The original owner compares complete source partitions in memory.
+            // No writer has consumed either candidate at this point.
+            let proof_start = written_only_probe.len();
+            let joint = frozen_channels.checked_primary_lines(
+                final_chord_structural_plan, &frozen_voice_attacks, &lane_plan.actual_source_beam_binding,
+                &frozen_serialized_voice_plan, &source_voice_gaps, &mut written_only_probe,
+            );
+            eprint!("{}", &written_only_probe[proof_start..]);
+            joint.unwrap_or((frozen_channels, frozen_serialized_voice_plan))
+        };
     let mut observed_canonical = final_chord_structural_plan.clone();
     observed_canonical.observe_primary_beam_tie_trials(
         &frozen_voice_attacks,

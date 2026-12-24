@@ -481,9 +481,57 @@ pub fn ledger_metrics(domain: &Domain, path: &[State]) -> Result<LedgerMetrics, 
 
 /// The optional caller-owned resource bound never turns a partial search into a decision.
 pub fn solve(domain: &Domain, expansion_limit: Option<usize>) -> Result<Outcome, Error> {
+    solve_ordered(domain, expansion_limit, &BTreeMap::new())
+}
+
+/// A late boundary has three possible head readings: all before, all
+/// after, or split in document order. Only the head costs vary. Since
+/// C5 is additive, summing the cheapest local readings is exact.
+pub fn solve_ordered(domain: &Domain, expansion_limit: Option<usize>,
+    late: &BTreeMap<usize, Vec<usize>>) -> Result<Outcome, Error> {
     validate(domain)?;
     let incumbent: Vec<_> = domain.layers.iter().map(|layer| layer.incumbent).collect();
     let baseline = evaluate(domain, &incumbent)?;
+    let mut threshold = baseline.cost;
+    let mut forbidden = BTreeMap::new();
+    for (&i, early) in late {
+        if i == 0 || i >= domain.layers.len() || early.is_empty() {
+            return Err(Error::Invalid("unbound register boundary"));
+        }
+        let layer = &domain.layers[i];
+        let before = incumbent[i - 1];
+        let mut old = layer.clone();
+        old.incumbent = before;
+        let local = |l: &Layer| -> Result<Cost, Error> {
+            let mut cost = Cost::default();
+            heads(&mut cost, l, l.incumbent)?;
+            Ok(cost)
+        };
+        let current = local(layer)?;
+        let prior = local(&old)?;
+        let mut blocked = [false; 10];
+        for &s in &layer.allowed {
+            blocked[usize::from(s.index())] = !heads(&mut Cost::default(), &old, s)?;
+        }
+        forbidden.insert(i, blocked);
+        let mut later = layer.clone();
+        for &j in early {
+            later.heads.get_mut(j).ok_or(Error::Invalid("missing early head"))?.visible = false;
+        }
+        for &j in early {
+            old.heads[j].visible = false;
+        }
+        let prior_tail = local(&old)?;
+        let new_tail = local(&later)?;
+        let mut split = prior;
+        for (j, v) in split.0.iter_mut().enumerate() {
+            *v = v.checked_sub(prior_tail.0[j]).and_then(|a| a.checked_add(new_tail.0[j])).ok_or(Error::Arithmetic)?;
+        }
+        let best = prior.min(current).min(split);
+        for (j, v) in threshold.0.iter_mut().enumerate() {
+            *v = v.checked_sub(current.0[j]).and_then(|a| a.checked_add(best.0[j])).ok_or(Error::Arithmetic)?;
+        }
+    }
     let retained = |complete, expansions| Outcome {
         complete,
         incumbent_cost: baseline.cost,
@@ -499,10 +547,13 @@ pub fn solve(domain: &Domain, expansion_limit: Option<usize>) -> Result<Outcome,
             frontier.insert((*state, initial_age(domain, *state)?), label);
         }
     }
-    for layer in domain.layers.iter().skip(1) {
+    for (i, layer) in domain.layers.iter().enumerate().skip(1) {
         let mut next: BTreeMap<(State, Time), Label> = BTreeMap::new();
         for ((_, age), label) in frontier {
             for state in &layer.allowed {
+                if forbidden.get(&i).is_some_and(|row| row[usize::from(state.index())]) {
+                    continue;
+                }
                 if expansion_limit.is_some_and(|limit| expansions >= limit) {
                     return Ok(retained(false, expansions));
                 }
@@ -525,7 +576,7 @@ pub fn solve(domain: &Domain, expansion_limit: Option<usize>) -> Result<Outcome,
             winner = candidate;
         }
     }
-    if winner.cost >= baseline.cost {
+    if winner.cost >= threshold {
         return Ok(retained(true, expansions));
     }
     Ok(Outcome {

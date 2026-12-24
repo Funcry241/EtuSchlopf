@@ -1482,9 +1482,9 @@ fn run_consensus_gesture_probe(
         let max_take = tones.len().min(4);
         for take in 1..=max_take {
             stats.variants_checked += 1;
-            let selected = tones.iter().take(take).cloned().collect::<Vec<_>>();
+            let selected = &tones[..take];
             let mut xml = best.layout_xml().to_string();
-            let (changed, unhide_receipts) = consensus_probe_remove_hidden_attrs(&mut xml, &selected);
+            let (changed, unhide_receipts) = consensus_probe_remove_hidden_attrs(&mut xml, selected);
             if changed == 0 {
                 stats.rejected_not_improved += 1;
                 continue;
@@ -1534,7 +1534,7 @@ fn run_consensus_gesture_probe(
                     },
                 );
                 if replace {
-                    accepted_selected = selected.clone();
+                    accepted_selected = selected.to_vec();
                     accepted_han02_repair_details.clear();
                     accepted_candidate = Some(candidate);
                 }
@@ -1551,7 +1551,7 @@ fn run_consensus_gesture_probe(
                     for mode in 0..=1 {
                         stats.variants_checked += 1;
                         stats.han02_repair_variants_checked += 1;
-                        let (repair_xml, repair_changed, repair_details, repair_receipts) = consensus_probe_apply_han02_staff_distribution(best.layout_xml(), &selected, mode);
+                        let (repair_xml, repair_changed, repair_details, repair_receipts) = consensus_probe_apply_han02_staff_distribution(best.layout_xml(), selected, mode);
                         if repair_changed == 0 {
                             stats.rejected_not_improved += 1;
                             continue;
@@ -1607,8 +1607,8 @@ fn run_consensus_gesture_probe(
                                 },
                             );
                             if replace {
-                                accepted_selected = selected.clone();
-                                accepted_han02_repair_details = repair_details.clone();
+                                accepted_selected = selected.to_vec();
+                                accepted_han02_repair_details = repair_details;
                                 accepted_candidate = Some(candidate);
                             }
                         } else {
@@ -1811,7 +1811,7 @@ fn run_consensus_gesture_probe(
         }
         if !accepted_han02_repair_details.is_empty() {
             stats.han02_repair_accepted = true;
-            stats.han02_repair_details = accepted_han02_repair_details.clone();
+            stats.han02_repair_details = accepted_han02_repair_details;
         }
         previous_best = Some(std::mem::replace(best, candidate));
         crate::audit_only::destructive_edit_attribution::observe_selected_state(best.layout_xml());

@@ -117,7 +117,7 @@ fn prepare_joint_octave_write(source:&str,directions:&[RegisternotationsRichtung
         for (index,measure) in part.children().filter(|node|node.has_tag_name("measure")).enumerate() {
             let span=measure.range();let original=&source[span.clone()];
             let local=directions.iter().filter(|direction|direction.teil==id&&direction.takt_ordinal==index+1).cloned().collect::<Vec<_>>();
-            let (_,insertion)=registernotationsrichtungen_in_takt(original,&local)?;
+            let (_,insertion)=register_directions_at_anchors(original,&local,true)?;
             let mut operations=insertion.original_operations().to_vec();
             operations.extend(old_ranges.iter().filter(|range|span.start<=range.start&&range.end<=span.end)
                 .map(|range|(range.start-span.start..range.end-span.start,String::new())));
@@ -359,7 +359,10 @@ fn joint_verify_prepared_course(input:&JointReadingOwnerInput,proposal:&c3_adapt
         let course=courses.get(staff).ok_or_else(||anyhow!("C3 actual register state is unsupported"))?;
         let actual=solved.anchors.iter().map(|anchor|c3_adapter::course_state_at(course,anchor.at)
             .ok_or_else(||anyhow!("C3 actual state has no bound entry"))).collect::<anyhow::Result<Vec<_>>>()?;
-        anyhow::ensure!(actual==solved.outcome.selected,"Original materializers did not realize the selected complete C3 path");
+        if let Some((i,(got,want)))=actual.iter().zip(&solved.outcome.selected).enumerate().find(|(_, (a,b))|a!=b) {
+            anyhow::bail!("Original materializers differ on staff {staff} at {:?}: {got:?} expected {want:?}",solved.anchors[i].at.parts());
+        }
+        anyhow::ensure!(actual.len()==solved.outcome.selected.len(),"Incomplete C3 course");
         let cost=c3_course::evaluate_course(&solved.domain,&actual).map_err(|error|anyhow!("{error:?}"))?;
         anyhow::ensure!(cost==solved.outcome.selected_cost,"Actual prepared C3 path differs from its compared cost");
     }
@@ -395,6 +398,14 @@ fn validate_joint_tonal_closure(input:&JointReadingOwnerInput,source:&str,render
 }
 fn validate_joint_reading_final_artifacts(master:&Path,render:&Path)->anyhow::Result<()> {
     verify_committed_render_major_third(render)?;
+    for (label,path) in [("Master",master),("Render",render)] {
+        let source=std::fs::read_to_string(path)?;
+        for staff in ["1","2"] {
+            if let Some(count)=c3_adapter::constant_loco(&source,staff,None) {
+                println!("C5FinalLoco: document={label} staff={staff} visible={count} complete=true");
+            }
+        }
+    }
     let accepted=JOINT_READING_ACCEPTED.lock().unwrap_or_else(|error|error.into_inner());
     let Some(accepted)=accepted.as_ref() else{return Ok(());};
     let mut improved=false;
@@ -432,6 +443,7 @@ fn validate_joint_reading_final_artifacts(master:&Path,render:&Path)->anyhow::Re
 
 /// Observation after successful Render commit only; no veto, edits or permits.
 pub(crate) fn observe_joint_render_course_checkpoint(transition:&str,source:&str) {
+    crate::master_state_identity::print_cursor::checkpoint(source);
     let accepted=JOINT_READING_ACCEPTED.lock().unwrap_or_else(|error|error.into_inner());
     let Some(accepted)=accepted.as_ref() else {return;};
     if accepted.selected.contains("2") {crate::audit_only::c3_diagnostics::guard_checkpoint(transition,source);}

@@ -17,7 +17,8 @@ struct GlobalHorizontalSystemReflowPlan {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-struct GlobalHorizontalSystemReflowAudit {
+struct GlobalHorizontalSystemReflowAudit<'a> {
+    measures: Option<LayoutMeasures<'a>>,
     slots_compared: usize,
     pages_compared: usize,
     baseline_systems: usize,
@@ -109,6 +110,8 @@ fn global_reflow_typical_system_capacity(demands: &[usize]) -> anyhow::Result<us
 }
 
 fn global_reflow_page_partition(
+    proof: Option<&ProvenLayout<'_>>,
+    offset: usize,
     demands: &[usize],
     capacity: usize,
 ) -> anyhow::Result<GlobalReflowPartitionCandidate> {
@@ -128,6 +131,9 @@ fn global_reflow_page_partition(
         for len in 1..=max_len {
             load = load.saturating_add(demands[start + len - 1]);
             if len > 1 && load > capacity {
+                continue;
+            }
+            if proof.is_some_and(|p| !p.allows(offset + start, offset + start + len)) {
                 continue;
             }
             let Some(tail) = suffix[start + len].as_ref() else {
@@ -159,7 +165,7 @@ fn global_reflow_page_partition(
         suffix[start] = best;
     }
 
-    suffix[0].clone().with_context(|| {
+    suffix[0].take().with_context(|| {
         "GlobalHorizontalSystemReflowPlanner: keine zulaessige strukturelle Page-Partition gefunden"
     })
 }
@@ -214,14 +220,25 @@ fn global_reflow_system_loads(demands: &[usize], lengths: &[usize]) -> Vec<usize
     loads
 }
 
-fn build_global_horizontal_system_reflow(
-    final_notation_xml: &str,
+fn build_global_horizontal_system_reflow<'a>(
+    xml: &'a str,
     baseline_plan: &HorizontalLayoutPlan,
 ) -> anyhow::Result<(
     GlobalHorizontalSystemReflowPlan,
-    GlobalHorizontalSystemReflowAudit,
+    GlobalHorizontalSystemReflowAudit<'a>,
 )> {
-    let facts = HorizontalLayoutFactSnapshot::capture_final_notation(final_notation_xml)?;
+    // Pitched-only budgets are not certified interval bounds.
+    measured_system_reflow(LayoutMeasures::capture(xml, "", None)?, baseline_plan)
+}
+
+fn measured_system_reflow<'a>(
+    measures: LayoutMeasures<'a>,
+    baseline_plan: &HorizontalLayoutPlan,
+) -> anyhow::Result<(
+    GlobalHorizontalSystemReflowPlan,
+    GlobalHorizontalSystemReflowAudit<'a>,
+)> {
+    let facts = &measures.facts;
     if facts.slots.len() != baseline_plan.slots.len() {
         anyhow::bail!(
             "GlobalHorizontalSystemReflowPlanner: finale Fact-Slots {} stimmen nicht mit Baseline-Plan-Slots {} ueberein",
@@ -230,12 +247,8 @@ fn build_global_horizontal_system_reflow(
         );
     }
 
-    let demands = facts
-        .slots
-        .iter()
-        .map(global_reflow_measure_demand)
-        .collect::<Vec<_>>();
-    let typical_system_capacity = global_reflow_typical_system_capacity(&demands)?;
+    let demands = measures.points.as_slice();
+    let typical_system_capacity = global_reflow_typical_system_capacity(demands)?;
     let page_starts = global_reflow_page_starts(baseline_plan);
     let mut reflow_plan = GlobalHorizontalSystemReflowPlan {
         starts_new_system: vec![false; baseline_plan.slots.len()],
@@ -274,7 +287,17 @@ fn build_global_horizontal_system_reflow(
         }
         audit.max_page_capacity = audit.max_page_capacity.max(capacity);
 
-        let selected = global_reflow_page_partition(page_demands, capacity)?;
+        // Fixed seed pages are advisory. A forbidden singleton here may fit
+        // inside a longer interval across the old page boundary. Fall back
+        // only for the reference count. The joint selector still checks proof.
+        let selected =
+            global_reflow_page_partition(measures.physical, page_start, page_demands, capacity)
+                .or_else(|error| {
+                    if measures.physical.is_none() {
+                        return Err(error);
+                    }
+                    global_reflow_page_partition(None, page_start, page_demands, capacity)
+                })?;
         let mut cursor = page_start;
         for (system_index, length) in selected.system_lengths.iter().copied().enumerate() {
             if system_index > 0 {
@@ -350,6 +373,7 @@ fn build_global_horizontal_system_reflow(
         })
         .count();
 
+    audit.measures = Some(measures);
     Ok((reflow_plan, audit))
 }
 
@@ -391,7 +415,7 @@ mod horizontal_layout_global_reflow_tests {
 
     #[test]
     fn balanced_five_slot_page_avoids_a_singleton_when_three_slots_fit() {
-        let selected = global_reflow_page_partition(&[100, 100, 100, 100, 100], 300)
+        let selected = global_reflow_page_partition(None, 0, &[100, 100, 100, 100, 100], 300)
             .expect("reflow partition");
         assert_eq!(selected.system_lengths.len(), 2);
         assert_eq!(selected.singletons, 0);
@@ -400,15 +424,16 @@ mod horizontal_layout_global_reflow_tests {
 
     #[test]
     fn dense_three_slot_group_is_split_without_exceeding_capacity() {
-        let selected = global_reflow_page_partition(&[170, 170, 100], 300)
-            .expect("reflow partition");
+        let selected =
+            global_reflow_page_partition(None, 0, &[170, 170, 100], 300).expect("reflow partition");
         assert_eq!(selected.system_lengths, vec![1, 2]);
         assert_eq!(selected.forced_over_capacity_singletons, 0);
     }
 
     #[test]
     fn dense_single_slot_remains_representable_without_hiding_overflow() {
-        let selected = global_reflow_page_partition(&[340], 300).expect("reflow partition");
+        let selected =
+            global_reflow_page_partition(None, 0, &[340], 300).expect("reflow partition");
         assert_eq!(selected.system_lengths, vec![1]);
         assert_eq!(selected.forced_over_capacity_singletons, 1);
     }

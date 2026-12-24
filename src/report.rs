@@ -667,6 +667,7 @@ fn report_section_timing(title: Option<&str>, section: &str, started: std::time:
 }
 
 pub fn write_text_report(
+    project: &str,
     report: &CheckReport,
     options: &ReportOptions,
     bound_wav: Option<&Path>,
@@ -676,9 +677,8 @@ pub fn write_text_report(
     out.push_str("ETUSCHLOPF-ERGEBNIS\n");
     out.push_str("==================\n\n");
     out.push_format_args(format_args!("Werkzeug: {} {}\n", report.tool, report.version));
-    if let Some(title) = report.score_title.as_ref() {
-        out.push_format_args(format_args!("Partitur: {title}\n"));
-    }
+    // The launcher binds this field to the project, even when the printed title differs.
+    out.push_format_args(format_args!("Partitur: {project}\n"));
     out.push_str(&format_result_line(&report.summary.status.to_string()));
     out.push('\n');
     out.push_str(&format_summary_line(
@@ -698,29 +698,29 @@ pub fn write_text_report(
     // r1291: wall time per report section on stderr only (console log).
     let mut section_clock = std::time::Instant::now();
     append_rule_severity_authority_audit(&mut out, report);
-    section_clock = report_section_timing(report.score_title.as_deref(), "rule_severity_authority", section_clock);
-    let wav = ReportWav::new(report.score_title.as_deref(), bound_wav, bound_midi);
+    section_clock = report_section_timing(Some(project), "rule_severity_authority", section_clock);
+    let wav = ReportWav::new(Some(project), bound_wav, bound_midi);
     let frozen_projection = append_wav_pitch_external_sensor_benchmark(&mut out, &wav);
-    section_clock = report_section_timing(report.score_title.as_deref(), "wav_pitch_external_sensor_benchmark", section_clock);
+    section_clock = report_section_timing(Some(project), "wav_pitch_external_sensor_benchmark", section_clock);
     append_wav_observation_legacy_oracle_qualification(&mut out, &wav);
-    section_clock = report_section_timing(report.score_title.as_deref(), "wav_observation_legacy_oracle", section_clock);
+    section_clock = report_section_timing(Some(project), "wav_observation_legacy_oracle", section_clock);
     append_wav_attack_pulse_metric_reconstruction(&mut out, &wav);
-    section_clock = report_section_timing(report.score_title.as_deref(), "wav_attack_pulse_metric", section_clock);
+    section_clock = report_section_timing(Some(project), "wav_attack_pulse_metric", section_clock);
     append_wav_pitch_harmonic_evidence_probe(&mut out, &wav, frozen_projection.as_deref());
     drop(frozen_projection);
-    section_clock = report_section_timing(report.score_title.as_deref(), "wav_pitch_harmonic_evidence", section_clock);
+    section_clock = report_section_timing(Some(project), "wav_pitch_harmonic_evidence", section_clock);
     append_wav_pitch_sensor_qualification_boundary(&mut out, &wav);
     drop(wav);
-    section_clock = report_section_timing(report.score_title.as_deref(), "wav_pitch_sensor_boundary", section_clock);
+    section_clock = report_section_timing(Some(project), "wav_pitch_sensor_boundary", section_clock);
     crate::audit_only::phrase_boundary_evidence::append_report_section(&mut out);
-    section_clock = report_section_timing(report.score_title.as_deref(), "phrase_boundary_evidence", section_clock);
+    section_clock = report_section_timing(Some(project), "phrase_boundary_evidence", section_clock);
     let musicxml_generator_identity = options
         .musicxml_artifact_locators
         .as_ref()
         .map(|_| crate::audit_only::musicxml_generator_snapshot_identity::current());
     crate::audit_only::format40_conformance_foundation::append_report_section(
         &mut out,
-        report.score_title.as_deref(),
+        Some(project),
         options
             .musicxml_artifact_locators
             .as_ref()
@@ -731,9 +731,9 @@ pub fn write_text_report(
             .map(|locators| locators.render.as_path()),
         musicxml_generator_identity.as_ref(),
     );
-    section_clock = report_section_timing(report.score_title.as_deref(), "format40_pianistic_chain", section_clock);
+    section_clock = report_section_timing(Some(project), "format40_pianistic_chain", section_clock);
     crate::registernotation::fuege_berichtsteil_hinzu(&mut out);
-    section_clock = report_section_timing(report.score_title.as_deref(), "registernotation", section_clock);
+    section_clock = report_section_timing(Some(project), "registernotation", section_clock);
     crate::audit_only::voice_run_integrity::append_report_section(
         &mut out,
         options
@@ -745,7 +745,7 @@ pub fn write_text_report(
             .as_ref()
             .map(|locators| locators.render.as_path()),
     );
-    section_clock = report_section_timing(report.score_title.as_deref(), "voice_run_integrity", section_clock);
+    section_clock = report_section_timing(Some(project), "voice_run_integrity", section_clock);
     crate::audit_only::import_channel_profile_readback::append_report_section(
         &mut out,
         options
@@ -757,7 +757,7 @@ pub fn write_text_report(
             .as_ref()
             .map(|locators| locators.render.as_path()),
     );
-    section_clock = report_section_timing(report.score_title.as_deref(), "import_channel_profile", section_clock);
+    section_clock = report_section_timing(Some(project), "import_channel_profile", section_clock);
     crate::audit_only::voice_run_collision_origin::append_report_section(
         &mut out,
         options
@@ -765,8 +765,7 @@ pub fn write_text_report(
             .as_ref()
             .map(|locators| locators.master.as_path()),
     );
-    section_clock = report_section_timing(report.score_title.as_deref(), "voice_run_collision_origin", section_clock);
-    let _ = section_clock;
+    let _ = report_section_timing(Some(project), "voice_run_collision_origin", section_clock);
 
     if report.issues.is_empty() {
         out.push_str("Keine formalen Blocker, keine formalen musikalisch-notatorischen Warnungen, keine Hinweise.\n");

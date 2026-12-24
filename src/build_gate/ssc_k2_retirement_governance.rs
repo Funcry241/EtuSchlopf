@@ -91,37 +91,14 @@ const DOCUMENTS: &[(&str, &str)] = &[
 const CODE: &[(&str, &[u8])] = &[
     ("src/build_gate/ssc_opening_tempo_admission.rs", include_bytes!("ssc_opening_tempo_admission.rs")),
     ("src/build_gate/c3_original_render_note_admission.rs", include_bytes!("c3_original_render_note_admission.rs")),
-    ("src/build_gate/ssc_c3_render_block_struct_r1568.txt", include_bytes!("ssc_c3_render_block_struct_r1568.txt")),
-    ("src/build_gate/ssc_c3_render_block_impl_r1568.txt", include_bytes!("ssc_c3_render_block_impl_r1568.txt")),
-    ("src/build_gate/ssc_c3_render_clef_journal_r1568.txt", include_bytes!("ssc_c3_render_clef_journal_r1568.txt")),
-    ("src/build_gate/ssc_c3_render_cleanup_journal_r1568.txt", include_bytes!("ssc_c3_render_cleanup_journal_r1568.txt")),
-    ("src/build_gate/ssc_c3_render_cleanup_test_r1568.txt", include_bytes!("ssc_c3_render_cleanup_test_r1568.txt")),
 
     ("src/build_gate/c3_initial_stage_admission.rs", include_bytes!("c3_initial_stage_admission.rs")),
-    ("src/build_gate/ssc_c3_initial_stage_parent_r1562.txt", include_bytes!("ssc_c3_initial_stage_parent_r1562.txt")),
-    ("src/build_gate/ssc_c3_initial_stage_successor_r1564.txt", include_bytes!("ssc_c3_initial_stage_successor_r1564.txt")),
     ("src/build_gate/checkpoint58_rest_retirement_admission.rs", include_bytes!("checkpoint58_rest_retirement_admission.rs")),
-    ("src/build_gate/checkpoint58_rest_retirement_stage_parent_r2039.txt", include_bytes!("checkpoint58_rest_retirement_stage_parent_r2039.txt")),
-    ("src/build_gate/checkpoint58_rest_retirement_stage_c.txt", include_bytes!("checkpoint58_rest_retirement_stage_c.txt")),
-    ("src/build_gate/checkpoint58_rest_retirement_stage_c2.txt", include_bytes!("checkpoint58_rest_retirement_stage_c2.txt")),
     ("src/build_gate/checkpoint58_edge_rest_custody_admission.rs", include_bytes!("checkpoint58_edge_rest_custody_admission.rs")),
     ("src/build_gate/checkpoint58_binding_report_ir9_admission.rs", include_bytes!("checkpoint58_binding_report_ir9_admission.rs")),
     ("src/build_gate/checkpoint58_bprime_admission.rs", include_bytes!("checkpoint58_bprime_admission.rs")),
-    ("src/build_gate/checkpoint58_native_binding_report_role_reader_r2048.txt", include_bytes!("checkpoint58_native_binding_report_role_reader_r2048.txt")),
-    ("src/build_gate/checkpoint58_native_binding_report_rhythmic_reader_r2048.txt", include_bytes!("checkpoint58_native_binding_report_rhythmic_reader_r2048.txt")),
-    ("src/build_gate/checkpoint58_initial_render_ir9_stage_r2049.txt", include_bytes!("checkpoint58_initial_render_ir9_stage_r2049.txt")),
-    ("src/build_gate/checkpoint58_edge_rest_custody_stage_r2044.txt", include_bytes!("checkpoint58_edge_rest_custody_stage_r2044.txt")),
-    ("src/build_gate/checkpoint58_edge_rest_custody_reader_r2044.txt", include_bytes!("checkpoint58_edge_rest_custody_reader_r2044.txt")),
-    ("src/build_gate/checkpoint58_edge_rest_custody_ir16_r2044.txt", include_bytes!("checkpoint58_edge_rest_custody_ir16_r2044.txt")),
-    ("src/build_gate/checkpoint58_edge_rest_custody_ir17_r2044.txt", include_bytes!("checkpoint58_edge_rest_custody_ir17_r2044.txt")),
-    ("src/build_gate/checkpoint58_edge_rest_custody_render_reader_r2044.txt", include_bytes!("checkpoint58_edge_rest_custody_render_reader_r2044.txt")),
-    ("src/build_gate/checkpoint58_edge_rest_custody_release_exit_r2044.txt", include_bytes!("checkpoint58_edge_rest_custody_release_exit_r2044.txt")),
-    ("src/build_gate/checkpoint58_edge_rest_custody_ir14_stage_r2046.txt", include_bytes!("checkpoint58_edge_rest_custody_ir14_stage_r2046.txt")),
-    ("src/build_gate/checkpoint58_edge_rest_custody_ir14_writer_r2046.txt", include_bytes!("checkpoint58_edge_rest_custody_ir14_writer_r2046.txt")),
-    ("src/build_gate/checkpoint58_edge_rest_custody_ir14_contract_r2046.txt", include_bytes!("checkpoint58_edge_rest_custody_ir14_contract_r2046.txt")),
     ("src/build_gate/ssc_proof_bundle_preserving_direction_contract_parent_r1485.txt",include_bytes!("ssc_proof_bundle_preserving_direction_contract_parent_r1485.txt")),
     ("src/build_gate/ssc_cursor_temporal_origins_parent_r1444.txt", include_bytes!("ssc_cursor_temporal_origins_parent_r1444.txt")),
-    ("src/build_gate/ssc_cursor_temporal_initial_parent_r1444.txt", include_bytes!("ssc_cursor_temporal_initial_parent_r1444.txt")),
     ("src/build_gate/cursor_temporal_retirement_kodex.rs", include_bytes!("cursor_temporal_retirement_kodex.rs")),
     ("src/build_gate/render_checkpoint_prepare_kodex.rs", include_bytes!("render_checkpoint_prepare_kodex.rs")),
     ("src/build_gate/ssc_test_fixture_r1449_render_adopted_state.txt", include_bytes!("ssc_test_fixture_r1449_render_adopted_state.txt")),
@@ -830,139 +807,97 @@ fn validate_wav_metronome_positive(
     Ok(())
 }
 
-// Exact one-way admission for the independent P2 no-op identity continuation.
-// Runtime stays unchanged in the named Kodex revision that installs these rules.
-const R57_NOOP_STAGE_PATH: &str = "src/pipeline_shards/pipeline_orchestrator_initial_render_stage.rs";
-const R57_NOOP_STAGE_BEFORE: u64 = 0xd6e77ec59a12d30f;
-const R57_NOOP_STAGE_AFTER: u64 = 0xd122561046e72a9c;
-const R57_NOOP_STAGE_EDITS: &[(&str, &str)] = &[
-    ("    if transaction.p2_assertive_return_write_audit.render_written\n        && !transaction\n", "    if transaction.final_render_source_available\n        && !transaction\n"),
-    ("            \"RetentionFirstP2OccurrenceContinuation: productive P2 write did not produce a total retained+generated occurrence receipt\"\n", "            \"RetentionFirstP2OccurrenceContinuation: P2 boundary did not produce a total retained+generated occurrence receipt\"\n"),
-    ("    if transaction.p2_assertive_return_write_audit.render_written {\n", "    if transaction.final_render_source_available {\n        // Continue a participating P2 boundary even without a new P2 write.\n"),
+const R57_STAGE_PATH: &str = "src/pipeline_shards/pipeline_orchestrator_initial_render_stage.rs";
+// Only the approved transition can retire these writers. Test owners remain
+// available to replay real receipts, without a callable production entry point.
+const CLEAN_STAGE: &str = "8d50e856bebddb9964ccc28fab09eb6218906c0763d9e66d3b5deaba6306a8eb";
+const CLEAN_IMAGES: &[(&str,&str)] = &[
+    ("docs/selector_derivation_contract_retained_readback_equivalence.md", "68edc4516a8b046d493bf7ab3e3c0da57d8ee78c9e0ae1394c4082c083a4b3b0"),
+    ("docs/windows_renderer_startup_query.md", "8c9ffd3ed3921ea57ad348cd66273a362de1365f768f000e4d993570ab2dc8cf"),
+    ("src/cli.rs", "6a91cf6208e9575e7148e7250129d47dc6f89cc8154991db68dd743930d87fdc"),
+    ("src/master_state_identity.rs", "b128d8ad36539c5198b57bf6396b7ef85782283ea8bceeb38352f0d70181a9ef"),
+    ("src/pipeline.rs", "c0bfd860903284dc0bf89fbb85464722a1ae46cc72c5b1433d0c01a1e9d26a64"),
+    ("src/pipeline_shards/composer_recovery_octave_beam_export_tail.rs", "092153db7ef3e788fe67c1b3f498f61915caa10ca96b68fb00ad10b6457775d6"),
+    ("src/pipeline_shards/corpus_fastjump_human_potential_repair_tail.rs", "eeff70abec07d356e3545ded91d9a84bd0b3dbc0ded18fe682d14c312ddfbbbb"),
+    ("src/pipeline_shards/human_pdf_pianistic_quality_core.rs", "f3de96579c59029aca9821f8a8408bd9662fe3c3d820926745e1cf3362b63f38"),
+    ("src/pipeline_shards/noether_register_articulation_readback_tail.rs", "d83cded6098a146e474d9a9d1d929cd483895f29ca2df9d9d4c2625a05c23383"),
+    ("src/pipeline_shards/notation_endpoint_layout_core.rs", "70908b8d0055fb1bad97c42c638f8f956b5641488a1b45dc0c407521013ab4f2"),
+    ("src/pipeline_shards/pipeline_foundation_runtime_passorder_tail.rs", "09a951d64ebb6514c9126f46c3cc1c9fc6f24b40d3d6da8cf95b7e7a9e607c35"),
+    ("src/pipeline_shards/pipeline_orchestrator_initial_render_stage.rs", "8d50e856bebddb9964ccc28fab09eb6218906c0763d9e66d3b5deaba6306a8eb"),
+    ("src/pipeline_shards/pipeline_orchestrator_report_compaction.rs", "fa9f9d2bd0acb50c91b6c3f15bf84fb134a72ebac932519ea0a3d3f3dad2fee7"),
+    ("src/pipeline_shards/pipeline_orchestrator_rest_articulation_render_stage.rs", "54fceca2e3a3251e4e1d26b755c487f5c313c4bad3cbf82d1e8a54c484d02d84"),
+    ("src/pipeline_shards/render_polish_hidden_rest_readability_tail.rs", "52c5c208e5dee0c2f7322ae340d1c8bdf608789166e71c7d6f5968a4dde469c5"),
+    ("src/pipeline_shards/sheaf_noether_harmonic_micro_tail.rs", "eb00368c4ae1749ecf1507ce36dfd650254f9a9868cbf99365186fc988f58745"),
+    ("src/pipeline_shards/staff_voice_atomic_move_patch_core.rs", "a0483d0fee571ec754926bc0b7dc3dafdd7a0e59ff6925e1b839f8d582706a3d"),
+    ("src/pipeline_shards/strict_staff_beat_local_rest_observation_core.rs", "-"),
+    ("src/pipeline_shards/strict_staff_local_release_core.rs", "7804cbcd56fc33663522fc455446565f9df1e291fb699b6c6baad2344b776d84"),
+    ("src/pipeline_shards/strict_staff_rest_lane_planning_core.rs", "67975db85b23c0c5f007b81135f1b0193199a2c67094f4c32b65a364257bacaf"),
+    ("src/pipeline_shards/strict_staff_same_pitch_planning_core.rs", "0fd0dba431515c17ee4c1950bbd0fcf9656b6a0efc7b8594c9d9867dd77c943a"),
+    ("src/pipeline_shards/strict_staff_visible_lane_rest_rewrite_tail.rs", "868643eec09d4f4f789d067b378822f820ee2900ee8f839bad3a43a54b63c292"),
+    ("src/render.rs", "87563be30c48052434c5bb7cbd679d83805efdf4b5cd431bb287017d7281dfc0"),
+    ("src/structural_write_authority/master_adoption/render_adopted_state.rs", "fbcacd70e16716d8b61f26f92a1e042cebdc08dedc8eb460388960abdc1059ca"),
+    ("src/structural_write_authority/mod.rs", "68b54254801df25651f6d35e939e06cbf86bc34b6c38f780f4738a5c080037c1"),
+    ("src/structural_write_authority/render_measure_articulation_authority.rs", "26d3658c8013c29b6e5af920c5099fde8cafaf96bd114f834d03f22bac3a0e90"),
+    ("src/structural_write_authority/render_polish_hidden_rest_readability_tail_receipt_ownership.rs", "e368ca82c1f1d292a4faf1f04d806f7026adcedcf5fc22629bd61d5d5229e860"),
+    ("src/structural_write_authority/rest_voice_family_authority.rs", "ec1a3c4ef7798bfe25b56e9d0fe1d65d33a13e98fa6f357685efc7d8c9e5ded2"),
+    ("src/structural_write_authority/scanner_truth_closure.rs", "6bbfc2d1f74f656a731c8023bb48d26bb0190e1b189d0025de6c9408ddadec45"),
+    ("src/structural_write_authority/serialization_plan.rs", "9f899260babea8cb1375a724f2338db48d138a76903de21d80689359dd72be1c"),
+    ("src/structural_write_authority/strict_staff_local_release_core_receipt_ownership.rs", "08bca9fccdecbd1e778b320030ed19aefbb4440891967021e79aa733f8b13183"),
+    ("src/structural_write_authority/strict_staff_visible_lane_authority.rs", "b7da990412e936db27d8eb0533dca33eea47bb2f876fd4edc8cf046427611ce4"),
+    ("src/structural_write_authority/strict_staff_visible_lane_rest_rewrite_tail_receipt_ownership.rs", "6c1f0a79831608c83fce9ec2a81c2a16beea07d091dd8e3a9070ea4686eca9d1"),
+    ("src/structural_write_authority/thirty_surface_productive_authority.rs", "996a6a2563a70fe4ade238878edb7cf3da3261ca4da9529fc56fad6b0b87b5ef"),
+    ("src/structural_write_authority/verified_render_candidate_sink_authority.rs", "40fd2c26a55f1e323d3e7d9888754a42b89ef3ce57e5f6f8447a942314fde839"),
+    ("tests/support/render_authority/r1230_ra3_real_probe_is_never_a_physical_write.rs", "ae9125638fdcf33e0b119e469f316d7b90c9ecef6e08d173142af898dd53318c"),
+    ("tests/unit/notation_endpoint_cleanup_adoption.rs", "350a5eaea6efa357ba1a91d7ecb14ce3f0a2a2acfcb2b7bfd0ea7fc1af59a746"),
+    ("tests/unit/rest_only_orientation_elision_retirement.rs", "9a7ac9042fc0b58123499b8801c90b84dbe2c5794f59963bfe94ad1c685c6ba7"),
 ];
-
-// Independent exact admission; this Kodex revision changes no runtime bytes.
-const R57_MATERIAL_STAGE_AFTER: u64 = 0x41cb4d9c8b7fb327;
-const R57_MATERIAL_STAGE_EDITS: &[(&str, &str)] = &[
-    ("        fragment,\n    };\n    cache.insert(source_range, binding.clone());\n    Ok(binding)\n}\n\nstruct InitialRenderTransaction {\n    render_xml_trial_path: PathBuf,\n    render_xml_pruned_pdf_trial: RenderXmlPrunedPdfTrial,\n    behind_bars_rule_check_rest_and_tie_audit: BehindBarsRuleCheckRestAndTieAudit,\n", "        fragment,\n    };\n    cache.insert(source_range, binding.clone());\n    Ok(binding)\n}\n\n// Representation provenance binds occurrences, not necessarily new attacks.\n// A tie continuation retains its existing attack identity at a later fragment\n// onset. Only an actual onset change enters the attack translation owner.\nfn final_chord_forward_attack_translation(\n    binding: &FinalChordSourceBindingRow,\n    attack: &CandidateMaterialAttackState,\n    source_onset: i64,\n    target_onset: i64,\n) -> anyhow::Result<Option<CandidateMaterialForwardOnsetTranslation>> {\n    let fragment = &binding.fragment;\n    if binding.source_onset != source_onset\n        || fragment.measure != binding.measure\n        || fragment.raw_note_index != binding.raw_note_index\n        || fragment.onset != source_onset\n        || fragment.duration <= 0\n        || fragment.pitch != binding.source_pitch\n        || fragment.pitch != Some(attack.pitch)\n        || fragment.source_event_id != Some(attack.source_event_id)\n        || fragment.attack_id != Some(attack.attack_id)\n        || !attack.exists\n    {\n        return Err(anyhow!(\n            \"FinalChordEncodingSoundingMaterialization: bound occurrence identity disagrees with CandidateMaterialState for SourceEventId {}\",\n            attack.source_event_id.0\n        ));\n    }\n    if source_onset == target_onset && fragment.tie_stop {\n        return Ok(None);\n    }\n    if attack.measure != binding.measure || attack.onset != source_onset {\n        return Err(anyhow!(\n            \"FinalChordEncodingSoundingMaterialization: forward identity bridge disagrees with CandidateMaterialState for SourceEventId {}; fragment_id={} fragment_measure={} attack_measure={} source_onset={} attack_onset={} target_onset={} tie_stop={}\",\n            attack.source_event_id.0, binding.fragment_id, binding.measure, attack.measure,\n            source_onset, attack.onset, target_onset, fragment.tie_stop,\n        ));\n    }\n    if source_onset == target_onset {\n        return Ok(None);\n    }\n    Ok(Some(CandidateMaterialForwardOnsetTranslation {\n        source_event_id: attack.source_event_id,\n        attack_id: attack.attack_id,\n        target_onset,\n    }))\n}\n\n#[cfg(test)]\n#[path = \"../../tests/unit/final_chord_material_identity_continuation.rs\"]\nmod final_chord_material_identity_continuation_tests;\n\nstruct InitialRenderTransaction {\n    render_xml_trial_path: PathBuf,\n    render_xml_pruned_pdf_trial: RenderXmlPrunedPdfTrial,\n    behind_bars_rule_check_rest_and_tie_audit: BehindBarsRuleCheckRestAndTieAudit,\n"),
-    ("        let attack = attack_by_source.get(&source_event_id).cloned().ok_or_else(|| {\n            anyhow!(\n                \"FinalChordEncodingSoundingMaterialization: provenance SourceEventId has no SoundingAttack\"\n            )\n        })?;\n        if !attack.exists\n            || attack.measure != binding.measure\n            || attack.pitch != source_pitch\n            || attack.onset != provenance.source_onset\n        {\n            return Err(anyhow!(\n                \"FinalChordEncodingSoundingMaterialization: forward identity bridge disagrees with CandidateMaterialState for SourceEventId {}\",\n                source_event_id.0\n            ));\n        }\n        if !seen_source_ids.insert(source_event_id) || !seen_attack_ids.insert(attack.attack_id) {\n            return Err(anyhow!(\n                \"FinalChordEncodingSoundingMaterialization: planner provenance is not one-to-one in opaque identity\"\n            ));\n        }\n        final_chord_onset_translations.push(CandidateMaterialForwardOnsetTranslation {\n            source_event_id,\n            attack_id: attack.attack_id,\n            target_onset: provenance.projected_sounding_onset,\n        });\n    }\n\n    reconcile_candidate_material_forward_onset_translations(\n        &mut best,\n        \"FinalChordEncodingSoundingMaterialization\",\n", "        let attack = attack_by_source.get(&source_event_id).cloned().ok_or_else(|| {\n            anyhow!(\n                \"FinalChordEncodingSoundingMaterialization: provenance SourceEventId has no SoundingAttack\"\n            )\n        })?;\n        let Some(translation) = final_chord_forward_attack_translation(\n            &binding, &attack, provenance.source_onset, provenance.projected_sounding_onset,\n        )? else {\n            continue;\n        };\n        if !seen_source_ids.insert(source_event_id) || !seen_attack_ids.insert(attack.attack_id) {\n            return Err(anyhow!(\n                \"FinalChordEncodingSoundingMaterialization: planner provenance is not one-to-one in opaque identity\"\n            ));\n        }\n        final_chord_onset_translations.push(translation);\n    }\n\n    reconcile_candidate_material_forward_onset_translations(\n        &mut best,\n        \"FinalChordEncodingSoundingMaterialization\",\n"),
-];
-fn render57_material_stage_successor(source: &str) -> Result<String, String> {
-    if crate::rust_source_scan_primitives::fnv1a64(source.as_bytes()) != R57_NOOP_STAGE_AFTER {
-        return Err(fail("#57 material identity transition requires the accepted P2 continuation state"));
-    }
-    let mut expected = source.to_string();
-    for &(before, after) in R57_MATERIAL_STAGE_EDITS {
-        if expected.matches(before).count() != 1 || expected.contains(after) {
-            return Err(fail("#57 material identity edit binding missing or ambiguous"));
+fn clean_stage(root: &Path) -> bool {
+    std::fs::read(root.join(R57_STAGE_PATH)).is_ok_and(|bytes| crate::sha256::hex(&bytes) == CLEAN_STAGE)
+}
+fn validate_clean_images(root: &Path) -> Result<(), String> {
+    for &(path, expected) in CLEAN_IMAGES {
+        match std::fs::read(root.join(path)) {
+            Ok(bytes) if crate::sha256::hex(&bytes) == expected => (),
+            Err(e) if expected == "-" && e.kind() == std::io::ErrorKind::NotFound => (),
+            _ => return Err(fail(format!("incomplete writer retirement: {path}"))),
         }
-        expected = expected.replacen(before, after, 1);
     }
-    if crate::rust_source_scan_primitives::fnv1a64(expected.as_bytes()) != R57_MATERIAL_STAGE_AFTER {
-        return Err(fail("#57 material identity complete successor binding drift"));
-    }
-    Ok(expected)
+    Ok(())
 }
-
-// Read-only original #56 evidence borrow at the existing final-sounding freeze.
-// This admits one complete RefactorOnly successor, not a mutable file surface.
-const R57_CURSOR_COURSE_STAGE_AFTER: u64 = 0xc93fea242d1e03d5;
-#[cfg(test)]
-const R57_CURSOR_COURSE_STAGE_BEFORE_TEXT: &str = "        &pre_serialization_occurrences,\n        &pre_serialization_occupancy,\n    )?;\n    crate::structural_write_authority::attach_final_chord_render_occurrence_witnesses(";
-#[cfg(test)]
-const R57_CURSOR_COURSE_STAGE_AFTER_TEXT: &str = "        &pre_serialization_occurrences,\n        &pre_serialization_occupancy,\n        (\n            transaction.master_export_block_receipt.as_ref(),\n            &transaction.cursor_lane_end_invariant_repair_audit,\n        ),\n    )?;\n    crate::structural_write_authority::attach_final_chord_render_occurrence_witnesses(";
-
-#[cfg(test)]
-fn render57_cursor_course_stage_successor(source: &str) -> Result<String, String> {
-    if crate::rust_source_scan_primitives::fnv1a64(source.as_bytes()) != R57_MATERIAL_STAGE_AFTER {
-        return Err(fail("original cursor evidence borrow requires the exact accepted material stage"));
-    }
-    if source.matches(R57_CURSOR_COURSE_STAGE_BEFORE_TEXT).count() != 1
-        || source.contains(R57_CURSOR_COURSE_STAGE_AFTER_TEXT)
-    {
-        return Err(fail("original cursor evidence borrow binding missing or ambiguous"));
-    }
-    let expected = source.replacen(R57_CURSOR_COURSE_STAGE_BEFORE_TEXT,
-        R57_CURSOR_COURSE_STAGE_AFTER_TEXT, 1);
-    if crate::rust_source_scan_primitives::fnv1a64(expected.as_bytes()) != R57_CURSOR_COURSE_STAGE_AFTER {
-        return Err(fail("original cursor evidence borrow complete successor drift"));
-    }
-    Ok(expected)
-}
-
-fn render57_noop_stage_successor(source: &str) -> Result<String, String> {
-    if crate::rust_source_scan_primitives::fnv1a64(source.as_bytes()) != R57_NOOP_STAGE_BEFORE {
-        return Err(fail("#57 no-op stage transition requires the exact accepted before state"));
-    }
-    let mut expected = source.to_string();
-    for &(before, after) in R57_NOOP_STAGE_EDITS {
-        if expected.matches(before).count() != 1 || expected.contains(after) {
-            return Err(fail("#57 no-op stage transition edit binding missing or ambiguous"));
+fn clean_transition(parent: &Path,child: &Path,class:&str) -> Result<(),String> {
+    let before=clean_stage(parent);
+    let after=clean_stage(child);
+    if before && !after { return Err(fail("writer retirement cannot revert")); }
+    if !before && after {
+        if class!="GovernedChange" || metadata(parent,"revision")?!="r2257"
+            || metadata(parent,"name")?!="SscK2GovernanceRevisionKodex"
+            || metadata(parent,"change_class")?!="KodexOnly"
+            || metadata(child,"parent_revision")?!="r2257" || metadata(child,"revision")?!="r2258"
+            || metadata(child,"name")?!="SchreiberRueckbau" {
+            return Err(fail("writer retirement requires the separate r2257 Kodex"));
         }
-        expected = expected.replacen(before, after, 1);
+        validate_clean_images(child)?;
     }
-    if crate::rust_source_scan_primitives::fnv1a64(expected.as_bytes()) != R57_NOOP_STAGE_AFTER {
-        return Err(fail("#57 no-op stage transition post binding drift"));
-    }
-    Ok(expected)
+    Ok(())
 }
 
-fn validate_render57_noop_stage_transition(parent: &Path, child: &Path, class: &str) -> Result<(), String> {
+const R57_STAGE_BEFORE: u64 = 0xd6e77ec59a12d30f;
+
+// Checkpoint preparation owns every admitted stage successor. Anything else must
+// leave a checked stage byte-identical.
+fn validate_checkpoint_stage_transition(parent: &Path, child: &Path, class: &str) -> Result<(), String> {
     if status(parent, "57")? != "READY" && status(child, "57")? != "READY" {
         return Ok(());
     }
-    let before = read(parent, R57_NOOP_STAGE_PATH)?;
-    let after = read(child, R57_NOOP_STAGE_PATH)?;
-    let before_hash = crate::rust_source_scan_primitives::fnv1a64(before.as_bytes());
-    let after_hash = crate::rust_source_scan_primitives::fnv1a64(after.as_bytes());
+    let before = read(parent, R57_STAGE_PATH)?;
+    let after = read(child, R57_STAGE_PATH)?;
     if checkpoint_prepare::applies(parent, child) {
         return checkpoint_prepare::validate_transition(parent, child, class);
     }
-    if cursor_temporal::stage_successor(before.as_bytes()) || cursor_temporal::stage_successor(after.as_bytes()) {
-        if cursor_temporal::stage_successor(before.as_bytes()) {
-            return if before==after { Ok(()) } else { Err(fail("checked cursor stage cannot revert or drift")) };
-        }
-        if before_hash != R57_MATERIAL_STAGE_AFTER || class != "MusicMutation" {
-            return Err(fail("checked cursor stage requires exact material parent and MusicMutation"));
-        }
-        cursor_temporal::validate_tree(child)?;
+    if before == after && cursor_temporal::stage_successor(before.as_bytes()) {
         return Ok(());
     }
-    if before_hash == R57_CURSOR_COURSE_STAGE_AFTER || after_hash == R57_CURSOR_COURSE_STAGE_AFTER {
-        return Err(fail("unactivated original cursor evidence borrow retired by temporal-check contract"));
-    }
-    if before_hash == R57_MATERIAL_STAGE_AFTER || after_hash == R57_MATERIAL_STAGE_AFTER {
-        if before_hash == R57_MATERIAL_STAGE_AFTER {
-            if after_hash != before_hash {
-                return Err(fail("#57 material identity continuation cannot revert or drift"));
-            }
-            return Ok(());
-        }
-        if class != "MusicMutation" || before_hash != R57_NOOP_STAGE_AFTER
-            || after != render57_material_stage_successor(&before)?
-        {
-            return Err(fail("#57 material identity transition requires the exact complete MusicMutation successor"));
-        }
-        return Ok(());
-    }
-    if ![R57_NOOP_STAGE_BEFORE, R57_NOOP_STAGE_AFTER].contains(&before_hash)
-        || ![R57_NOOP_STAGE_BEFORE, R57_NOOP_STAGE_AFTER].contains(&after_hash)
-    {
-        return Err(fail("#57 no-op stage transition contains an unadmitted state"));
-    }
-    if before == after {
-        return Ok(());
-    }
-    if before_hash == R57_NOOP_STAGE_AFTER {
-        return Err(fail("#57 no-op stage transition cannot revert"));
-    }
-    if class != "MusicMutation" {
-        return Err(fail("#57 no-op stage transition requires MusicMutation"));
-    }
-    if after != render57_noop_stage_successor(&before)? {
-        return Err(fail("#57 no-op stage transition requires the exact complete successor"));
-    }
-    Ok(())
+    Err(fail("checked cursor stage cannot revert or drift"))
 }
 
 // Accepted r1271 runtime and independent through-tests; fixed compiled literals.
@@ -971,7 +906,7 @@ const R57_POSITIVE_FILES: &[(&str, u64)] = &[
     ("src/structural_write_authority/remaining_layout_writer_family.rs", 0xa508b9ab6d210241),
     ("src/pipeline_shards/notation_endpoint_layout_core.rs", 0xdee2bc3ee4911734),
     ("src/pipeline_shards/human_pdf_pianistic_cross_staff_ledger_tail.rs", 0x87ee9a605fd9783c),
-    (R57_NOOP_STAGE_PATH, R57_NOOP_STAGE_BEFORE),
+    (R57_STAGE_PATH, R57_STAGE_BEFORE),
     ("src/structural_write_authority/master_adoption/render_adopted_state.rs", 0x51997746bec0b556),
     ("src/structural_write_authority/verified_render_candidate_sink_authority.rs", 0x3006a9194cf07cfe),
     ("src/structural_write_authority/row57_prepare_boundary_tests.rs", 0x447ad1468112a7c7),
@@ -1004,11 +939,11 @@ fn validate_render57_positive(root: &Path, runtime_proven: bool) -> Result<(), S
     for (path, expected) in R57_POSITIVE_FILES {
         let bytes = std::fs::read(root.join(path)).map_err(fail)?;
         let actual = crate::rust_source_scan_primitives::fnv1a64(&bytes);
-        let exact_noop_successor = *path == R57_NOOP_STAGE_PATH && (actual == R57_NOOP_STAGE_AFTER
-            || actual == R57_MATERIAL_STAGE_AFTER || cursor_temporal::stage_successor(&bytes));
+        let exact_stage_successor = *path == R57_STAGE_PATH && cursor_temporal::stage_successor(&bytes);
         let exact_checked_test_successor = *path == "tests/support/render_authority/row57_local_clef_scope_through_trial.rs" && cursor_temporal::row57_test_successor(&bytes);
         let exact_prepared_adoption = *path == "src/structural_write_authority/master_adoption/render_adopted_state.rs" && (checkpoint_prepare::render_successor(&bytes) || (actual != *expected && checkpoint_prepare::writer_retirement_state(root)?));
-        if actual != *expected && !exact_noop_successor && !exact_checked_test_successor && !exact_prepared_adoption && !original_render_notes::accepts_file(path, &bytes) {
+        let retired_sink = *path == "src/structural_write_authority/verified_render_candidate_sink_authority.rs" && clean_stage(root) && crate::sha256::hex(&bytes) == "40fd2c26a55f1e323d3e7d9888754a42b89ef3ce57e5f6f8447a942314fde839";
+        if actual != *expected && !retired_sink && !exact_stage_successor && !exact_checked_test_successor && !exact_prepared_adoption && !original_render_notes::accepts_file(path, &bytes) {
             return Err(fail(format!("#57 accepted construction/adoption/test binding changed: {path}")));
         }
     }
@@ -1302,6 +1237,15 @@ pub(crate) fn validate_runtime(
             &owned_sources
         }
     };
+    if clean_stage(root) {
+        absent(sources, &[
+            "apply_beat_local_voice_rest_rewrite", "apply_beat_local_backup_anchor_rewrite",
+            "apply_beat_local_missing_staff_edge_rest_rewrite", "apply_beat_local_hidden_rest_visibility_rewrite",
+            "hide_redundant_visible_staff_rests", "set_pitched_note_duration_type_add_staccato",
+            "apply_single_clear_staccato_render_write_with_placement_readback",
+            "write_single_staccato_candidate_authorized", "renderer_available",
+        ])?;
+    }
     if !v2 {
         return Err(fail("pre-V2 SSC proof surface is older than the epoch base"));
     }
@@ -1542,6 +1486,7 @@ pub(crate) fn validate_tree(root: &Path) -> Result<(), String> {
     if read(root, BASELINE_PATH)? != BASELINE {
         return Err(fail("K2 baseline changed"));
     }
+    if clean_stage(root) && metadata(root,"revision")? == "r2258" { validate_clean_images(root)?; }
     governed::validate_tree(root)?;
     cursor_temporal::validate_tree(root)?;
     checkpoint_prepare::validate_tree(root)?;
@@ -1603,7 +1548,8 @@ pub(crate) fn validate_transition(parent: &Path, child: &Path, class: &str) -> R
     cursor_temporal::validate_transition(parent, child, class)?;
     checkpoint_prepare::validate_transition(parent, child, class)?;
     validate_render57_writer_transition(parent, child)?;
-    validate_render57_noop_stage_transition(parent, child, class)?;
+    clean_transition(parent,child,class)?;
+    validate_checkpoint_stage_transition(parent, child, class)?;
     validate_exit_closure_transition(parent, child)?;
     validate_anchor_scope(parent, child, class)?;
     validate_tree(child)?;

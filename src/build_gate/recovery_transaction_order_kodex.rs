@@ -1,9 +1,3 @@
-// r1076 BootstrapCacheShortPathClosure: synchronizes the owned Cargo cache-tag contract to target\\bc while recovery ordering and package-only rollback clean remain unchanged.
-// r1054 TakeEvidenceFoundationPrewire: binds Incoming candidate-intent preservation, canonical Acceptance before advisory Evidence, non-authoritative Evidence I/O failure, and final transaction cleanup without changing reject/accept/music authority.
-// r926 IncrementalValidationCacheRetentionClosure: retires destructive post-Take package cleaning while preserving recovery-first ordering and binds retained derived Cargo cache reuse to source-signature + Cargo fingerprint + executable-FNV verification; changed source still requires compilation.\n// r860 KodexDuplicateFullBytePinRetirementAndProofDependencyEssenceClosure: retires Recovery's three exact whole-file pins duplicated by identity_gate_trust_anchor while preserving all recovery-order and ownership semantics.
-// r417 RunCmd-Pin-Closure: r416 was fully rolled back because this recovery owner still pinned the pre-retirement run.cmd bytes. r417 keeps the cache-retention threshold retirement unchanged and rebinds only the existing run.cmd recovery-boundary fingerprint to the final bytes; recovery-first ordering, exact two-root Cargo-cache ownership, CACHEDIR.TAG validation and package-only cargo clean remain fail-closed.
-// r378 Pin-Koordination: mechanischer Kodex-Clippy-Cleanup bindet die bereits gepinnten PublicArtifactRecovery- und FormalGreenContract-Projektionen aus finalen Bytes neu; Recovery- und Commit-Semantik bleiben unveraendert.
-
 pub(super) struct RecoveryTransactionOrderInputs<'a> {
     pub(super) public_artifact_recovery_text: &'a str,
     pub(super) formal_green_contract_text: &'a str,

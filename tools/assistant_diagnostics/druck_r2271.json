@@ -1,0 +1,237 @@
+{
+  "schema": 1,
+  "pymupdf": "1.26.6",
+  "werke": {
+    "BWV847_Fuge": {
+      ".mid": "51558fd2de0477fadd8f1be920d4057e44a80b5a0b2c6ade7f0b0354b3520017",
+      ".musicxml": "b52904e5118cbcba17b8ab1d9b897c0bc35612749cad00f540cb5cca225df0c5",
+      ".render.musicxml": "60d9b6dacc71aad338fd11c014377165f93377be96a4c3c23f3cc1820aecbf74",
+      ".pdf": "87ad595c57e159f81f7e24633c2229b1979c0b9ef0ce61b6c9799dd699263c1e",
+      "Hinweise": 0,
+      "Seiten": [
+        "7df96c9f572d2602945654dbe351755ccc9d5e14f8a9d67de9a6a3e49df25a85",
+        "7c1e47827c83313d52abb0b456d6da9acc37d47ae47638f8c71d4ba2144fad19",
+        "46b7176bf1c572aaac8e126804504ffdba5a9004c84214e1957ced8845fbdfcd",
+        "69e503cb7c1f0d11ead60b392c793ea3ea01ac2aef3aa4078342fa9b9bdca31a"
+      ]
+    },
+    "Chopin_op10_no3_p01": {
+      ".mid": "80dcfd48414a859e325b0fef197a57808a1758dd366469b7ab9174522027ba72",
+      ".musicxml": "58d0170b5cd49dcfb8eb64b052132a1981df9590a923fc2e241d315a6c8a6de4",
+      ".render.musicxml": "2f65c2e0bf1efb2e76fe2fb286d0c042f39a2552823d1d6785be1bd460a725c2",
+      ".pdf": "e75125e377c5df489b63204aeb47095d6e23d10beb76042cb928a0b9aa7ee215",
+      "Hinweise": 0,
+      "Seiten": [
+        "13359f22f904ab481436fef0f1632ec17cdfe996b9aba5f2a092ecb195406e9b",
+        "f1dc32c0f330c9800a8e23a383dfa996fd342fd56e6cfc921974c6331aed182e"
+      ]
+    },
+    "Chopin_op10_no3_p02": {
+      ".mid": "cb10989cb0fd534ba9cbee5473e321e9b68d3e6464356625c080e67fb3391d47",
+      ".musicxml": "59bf467a897da5efb782cfa347c37d21d70d5dbe8a81e95f5b999d7d0a99e74e",
+      ".render.musicxml": "2bcc152656aefbfce749daf5e5dab66cf75bfb79d03c6ff9cc811bd9139db078",
+      ".pdf": "3f442b3134a3b7661163781764c14bb9a23dad64b42bef435aaffd0b923dbed7",
+      "Hinweise": 0,
+      "Seiten": [
+        "0e97088ab81fdc399073a4005a38f5432c7488f5d2e350bfe4120cb5829a1c19",
+        "8e27dade619182d766bab938aab909df1bda01290d11f336307b6555cbbdf9e5"
+      ]
+    },
+    "Etüde Nr. 1": {
+      ".mid": "8f811373ed4627731fda95ea7c26c49c7091633f39afdfa77957224825b43a5a",
+      ".musicxml": "ea3be13a9e07c7c8badf468ee629b5f11125f6386ee3c23953543aea55ef73d7",
+      ".render.musicxml": "cf5041bd7a8de7442781f798a6f6aadc12ce6e467b6fe987a0c8b40ff37967ad",
+      ".pdf": "72156b9dfdc3c04a7706f7c2f87ecba82ea4aa1dcbcf3aae740363600dc37231",
+      "Hinweise": 4,
+      "Seiten": [
+        "09d62b66c2a02fc4f26f64425ca2680d089de9aed80d0aeb65fc894797a4f5d7",
+        "ba17d4ceb959b0a6704685c42a824f38cb83b49e2e81ce6dda880bc848c6f02f",
+        "860ee5f0236693c2da31c6cd28411a53ab89e9bb59a8df9d1d91429ed408de9c"
+      ]
+    },
+    "Etüde Nr. 10": {
+      ".mid": "1a7a0c33b2fe05bbb80d418df187eee2e9ff1465e190ef4363925602c85a0d63",
+      ".musicxml": "e02920b3140746bdc92890b36e7920242baaee66e758fad79c8c910810850d8d",
+      ".render.musicxml": "12319bb9a8c18c2e5ed323a76b62d65dd9093c7a33c09fdbf30c87eaf0270677",
+      ".pdf": "54370ebc21735dc461a3ca26c7b7aa7bc62ae67a9ee45d2a370cf55b9b7cc484",
+      "Hinweise": 22,
+      "Seiten": [
+        "aab14bf2b3e746a5371183d32ef0e3669d4b550bb4a2d009927f4abae8c251ec",
+        "3ddfb552aefb73084e7d44c2bdf5fcc97d4a62c5b93af6bf3f74ec54f12dee07",
+        "786b9c2ddfed0126b7e4fd0bc7fa4183340d101ef66e395894324aaa3d213903",
+        "299dc3b685f43b583597ce95d78dbe4c3b67b91a9f4b0b1fa3a39afc1a0bf2fa",
+        "dfd388ecffe13250719429a5daeb0ccd48e49b02081494a7f9ca4d31a286ed7e",
+        "b717aaefa80b7eafd0fc7cee7d3488e6c9ac2669ed531746a2661d8017590df9",
+        "17bd6dda681946e40654d333ea975327161589af7674068c762164a4ba7aefe7",
+        "c3a5c6957741d433cc70c4eb470f6354d93d7f53d8f3b0647bb17cf15d4c3329"
+      ]
+    },
+    "Etüde Nr. 2": {
+      ".mid": "1c90dd6112ee090d8bfbb5386da0d134668bf14a47baa79855edeca93347d5aa",
+      ".musicxml": "3f7e7c46b558ff98f2ca7847a10775b791bbd50766d0966d68214e1802d3bce2",
+      ".render.musicxml": "1229328675f4ce2c996a4c800d8e6235bddabb1298e3bc6dca2f2e60d4ef6361",
+      ".pdf": "5e941f738e4924f6f05fa8a8ba5e20f1976fade6f26d905faec7378aad01779a",
+      "Hinweise": 25,
+      "Seiten": [
+        "b2335de0909ded46c21f3a009fa0b6a3e5b5281ef1242a5d3a211fa50e52a7da",
+        "8eaeae0044ec5436651f0bcfd5d94913e0aa021e8c6e328082e6a2bd3a57d59d",
+        "7010a568bf9cbff4393ab20686807ca1350cc9955ac46a9164dac09632d44d03",
+        "920a546b38c5a9f8a92df859a25deaa26e4c4cc9be5905f80cd821487d988c0a",
+        "0e77b3f1c1a54cea483b73812993f027480690b87405e1e4238f39aa48cca243"
+      ]
+    },
+    "Etüde Nr. 3": {
+      ".mid": "9acebd6d641bc81b7d2610751a729493df9fa0cbd8bf4c1c427193a1c20f45ad",
+      ".musicxml": "ab5d9d99ec7bba3537ae11b2e4ee2110d6bdf2cc85bbcc4c7abec193667b4509",
+      ".render.musicxml": "10e034ba5a52d6e5fc630a0232b93946f518e070df75b6e8af09d3161ecf21b0",
+      ".pdf": "6d8d1c80a211ccfa2f7557d15662edd2411ec6482b8033f0137285a68fba20e0",
+      "Hinweise": 7,
+      "Seiten": [
+        "d1d425cd51e580f8f2d1329ee3da557e0c7fe843ff5f49215cf73634f591b09f",
+        "3899e6f595d90f787bfa3d708215d001dd792766bcc625fcd92ff1c992c4e2ae",
+        "730d15041331fa839b33123c986d89daa321f39d7207e67c055d117d203bf550",
+        "773335533f429f8968562a5e5826bc4d48f580b581b6eb1184388da5ee56679f"
+      ]
+    },
+    "Etüde Nr. 4": {
+      ".mid": "40e7fab1658fed08747fcaea916db4e21f0d00270a20d8e97bbdb7a87bafb01f",
+      ".musicxml": "9bac5ff004545a291fa969c0a1de2160bb47c49e1c725324ed82d9d0c18b882e",
+      ".render.musicxml": "73fc0269afe03019be04cafe06e91e690897efaa6afb0704331d2eaf8296bce8",
+      ".pdf": "511fee549dd4d3303bc4b21f73708c01df6e406ff5a24cd035531c2376cbf0cb",
+      "Hinweise": 46,
+      "Seiten": [
+        "243dde0b3af69bb4f002d27ed0c3e76d92d133b760e39f4fe9ccb1b48b7b0852",
+        "6995801ace588f4dade8ad16445bba3112f4bab5198b14055f203ce492729c68",
+        "4af3c5feb01720cb45247de617ad2003040d8aeac845d302550ea77236062509",
+        "7a00a113b4dd03ca7e36d02de63b863bcfeec25d5e628b45e7221f0f74db1fbb",
+        "96a31abad3c18c1f9fe8dea21b3e5d6a15406983aee7005d9fc41357138102d9",
+        "a0e584dc28f78806c68e6c4583e56d9ca6bc32cd8b950b91e587fe713b19d883"
+      ]
+    },
+    "Etüde Nr. 5": {
+      ".mid": "6e21ca4e29669ac515f5e413a382ef1d8ddb97f0b149009fd8b5120584756192",
+      ".musicxml": "abbd38f30fe8e9d9607dad5e12eeab0cc22f0cb902ce903e3c92ebea89cb1fc6",
+      ".render.musicxml": "588f8d772ea6b8350ba447e1a77b735d111f67534613205668d3c8206c882507",
+      ".pdf": "21487a479f9470384999abfd5b3bb032aee9fa1c628065c6220e70a0009d0ce0",
+      "Hinweise": 47,
+      "Seiten": [
+        "42e1c43d777165df728f96af0dc0ba6673e0843722be5ed7e811982a7f534327",
+        "a532f6d0b0057259fca22031f00ec270482ad824abf368eafefd261aae08ce68",
+        "313b21d0972c44cf7889c6dffef0ffc5b170294e28e22c4e9278839453b4f407",
+        "52d672ea79a4deda1caf25ff02481d9cef85f64bab619b51c065c29969f7451d",
+        "61671879723ce925dab77602998baf9674ad186cf3f8432a97c55ed32074ca90",
+        "908f4800e28ba6692d098af6d46ab07d7e07a15b53f5429910f570619bd2adf9",
+        "fbcac87f5a9074d7481d2ee27b754a533f838ffd18365fdb110c3b7106e85b59",
+        "6bf1bc205d71ee7a3b0af2d887a8c2a429cc5ba4fc3344f60ded453754b19b92"
+      ]
+    },
+    "Etüde Nr. 6": {
+      ".mid": "fc71146798eeab7cf42ed9128e7c668e363838acbfb8971934808ffad8395e61",
+      ".musicxml": "e206e5e3d8192f79bffb653154f74db89cbfaa890c14bdf5f7dd8bbafbd3386b",
+      ".render.musicxml": "d673555941745a617e6e298bc764fe729e69cf7e357a148d4d0db0a0ff3c7361",
+      ".pdf": "783d7700d3bf59a48ab8c2b919ba861822c7bdb1de441e0b2e5c5d346720243e",
+      "Hinweise": 92,
+      "Seiten": [
+        "5022c516e819fcb4bef645bbeb6a35a341de1d9a63d783d20ac7da71df8791b8",
+        "1ea79bff1a6079f5caa142ae9732f590ed5d1b5e27dbe4ce8d9c0213fd3f9058",
+        "4645a77127623a5b420d05d140812694748c6da98b2b4b258ee919ba341fb4af",
+        "8d789c64556a7bfd7be2be51066499875c3e0ca53025c3919ff81128def0b205",
+        "8114226165ee89d206cc4411089b092f53048b7d1814d9c20e31895beff0cf6d",
+        "08254811f44bbff9a2ead5f6144a335c2b9956065ce43dc787c739e2c70b6f4a",
+        "24c8d2a85e2174104a4424971f98398e13ccb4dd428878e06fd103cc8e8ce309",
+        "fd545d70100f9d0734cb2d2d97e33241a5c3339fd560f7ddbbd12aadc538bfbf"
+      ]
+    },
+    "Etüde Nr. 7": {
+      ".mid": "91165518ef5add9a4cb9917fdec269f9ab9680abb6ff5fa48a431108be0d4b14",
+      ".musicxml": "9c04b7135f75c6dd002818ac53cbffad730e4903eb1b1341444ff45d163da3c2",
+      ".render.musicxml": "5818e4910282b97815976992146e1545856e470a6d4307ee7365909094609475",
+      ".pdf": "f41ab5cda21b035b97eceded01e1e3e499bde80a31f083f5aca338285f92dbbd",
+      "Hinweise": 23,
+      "Seiten": [
+        "8d1f11804a5f752b0ccfb04fd7be9572609cac89a7c3029a2511ab4af4caa7a7",
+        "ab3f658e62b63448c98bc2dd2f519a2fe274dac73d5a9d1d5176188956b5f36d",
+        "22ee3c915765ca0537b2462af240a6b7d818f9055a5fd1e9667ae100f1f869fe",
+        "9a03c854e808599294a639057c700cb10636bdbb3875205c814b9caa69ce1923",
+        "424e8bd0cd4ffb868cf631de1fa477180278af9a563c1647ea01a79c9814f335",
+        "526223ed1c7931e2256f4c7980c36f4ce66135968307bcb28cc742615040704b",
+        "a5b89b7b7c7fabf626db9c6aaea52bfa42e6c73bcdc1447e5b525b5f0f9df9ef",
+        "520b2ca3221345e795981bb14da5686c564f8b95172bf303c4abfbe0ba32066c",
+        "119c1f417eee3ffeaa73e65756ffe2cfe3edf257c491da581c767f103460bc0f",
+        "e4cd0793aaef959f63c18d9693e0bc8944474c6f5390b4a16625d2841fcbd216",
+        "ade0e13026ff2a59dcf00a6ed1719d35283b0b49e2c3e9e1b3f369239d1e671c",
+        "3a95c0f9fce2bf5a906096979b11ea653bf6dfc35cd3efb0bfe9b2d0531fe150",
+        "998b7717715f835e833922d0e080cc6957948a0c5ab37423176fdbaf79cdffd5"
+      ]
+    },
+    "Etüde Nr. 8": {
+      ".mid": "f44aaf4e48e55a2665c1be7f3ca8f8a3ca7b5e7abfac3d0acde38fc0cd2701b2",
+      ".musicxml": "7fabadf9d08e68adc743c8231dc41c5c58dc67e2ff0384ef39985283652c403a",
+      ".render.musicxml": "e33f06ca75c3d09bf28b3e46bb13cf20669007b330e47b6c26fa6b26ddd561cf",
+      ".pdf": "9cad335991ca6e5fca73789eb94fe81fb0bf571517360c04aef41961533bd86c",
+      "Hinweise": 8,
+      "Seiten": [
+        "31a5d5c092b168649ccc9963763b7cf6bab78a36a0452bc889448c31c79b3d6e",
+        "4226dcf05e320c6badc9f399b06aa41870d585bfeae97c286b51bdfc795992df",
+        "034400b60113618b1df6354d230f3726b742b54501ccfa862b4543b37a4e4512",
+        "6975a3f9460d0e5ae92efc1549bb2359a574f9b4132756a9e11e04d3dc35c408",
+        "af7ba960ee1163f3e2c54501520f508d805fdd198250305cfe6ec1319c8da1bc",
+        "21f46270cd7af060acf2b13f361f52e309c16a09511a95377a7c7741477e9cde",
+        "fb8ff6003b97d887994318bbf0674c886ba7b9914f17d160d85e0773b1cbf993",
+        "fbe6daf4f9545386914583e4890e2876eabc75bb126309f3d5405a3f067b575f"
+      ]
+    },
+    "Etüde Nr. 9": {
+      ".mid": "4f29f8623586ff5ad70c0b8c1cd37eb416164f5821403a8a64ade2b8614c5dec",
+      ".musicxml": "f7aa4a527f258551bc5e18878e5cd4da3f53fe642358119d21235cac886d9dac",
+      ".render.musicxml": "fd41d60498654342a9f62742f7595d538bb339fc328b826cecb5a59e2807c58d",
+      ".pdf": "db09bfaa99afe432113bea0d3c46e196e024bf01bae3d7afff6cd58cded3458f",
+      "Hinweise": 47,
+      "Seiten": [
+        "cacd21277b2edb1629cbcf7948798772ef048c2280b424875b18ff89057fb670",
+        "c75baa0e5cc0a3b50e4f8e8dfddc531873a8e9937a9477aeee1c3426663d0d25",
+        "fffa2d6f464f99681fdbc347e747d02c47996f999fbec22a687b6d2ae69a871d",
+        "120be80c3e1532e39d65c39ed88835c759e66edbade0398163d0ce46232a23c3",
+        "746e866824294316fdeed571160e56aaf745b9bc6b989bc0cbc1143fee7a2f42",
+        "37dcb955f472c0b48a0590cdd2d24675918767ce91fff3591d60fdc0f81fe340",
+        "c6952e6d1ea4b00333e219deec098c9a3f96df49ef3a17ebd259b31b35015782"
+      ]
+    },
+    "Mendelssohn_op19_no1": {
+      ".mid": "405c252082d11888a51e5a6d66aca111b48770b7445e7309a5dd918ebf3f555b",
+      ".musicxml": "b0e07d7c5b7ed170b3bcd350cca164e0ff37283028a586061550a9381fa911cd",
+      ".render.musicxml": "ca21fe2fbcd5b3f525c938291c92179011b64ff2184c017f8237c9fa2554dc06",
+      ".pdf": "6c31667f24fe3bcf799aada31c48db887f296d01ca57a3c8436eceadba68f2c5",
+      "Hinweise": 17,
+      "Seiten": [
+        "cd7496690a04f55e83dd780d8fce33497f15d2487a4a67a5a5180004292676a0",
+        "eaa67ab484329c1cd30b223436a38fbf13a48ddf08096e6fad289164c12c1d03",
+        "f828bbae5e0fc201e1520586fcd1dba2eed5a456bf3950287f22d1cb4a7e4ab7",
+        "a3d6170be0e92257e01f3fa18bd081ced381297907b40073643ac05914548430",
+        "22e490f19e3a30270cd44ea941282cee10b8adcaf3c2dda4c16c5ed3dc75e372",
+        "2f1678c2a7d0e4714724a883eea97cd862da19918b1a690806702e665ecc6ba6"
+      ]
+    },
+    "Mozart_K331_1st-mov_p01": {
+      ".mid": "186a16865316d3f9b74c81ef322ec9b11440ab372ec62a1b6eba5eb7666f4f77",
+      ".musicxml": "cb0a180db8bfb40329d199cdaba6ce5eadbb40fe8ab66d931bd9d83d7ead2544",
+      ".render.musicxml": "cb0a180db8bfb40329d199cdaba6ce5eadbb40fe8ab66d931bd9d83d7ead2544",
+      ".pdf": "5c6ea138e356ac5392d8f2f73c4504bb55ca67ee7ac612359ce7407bdc2911cd",
+      "Hinweise": 0,
+      "Seiten": [
+        "f7792b356bb1e065c213dc6271973654e5d03cbb1eb5f33c7c13e74de4e6c44f",
+        "1a7779db6151a7f4c85ef4f30aa92056b0ede539819540dfb772687ac37c997b"
+      ]
+    },
+    "Schubert_D783_no15_p18_Import": {
+      ".mid": "aadf864fa60730b53f2eaf3b85d45c35fed1d40fd2a8dcdda0c8fe608e75b147",
+      ".musicxml": "ba9722e7cb230b53a74b3a0d68efaa1338bc3bc96153175ca0a606eda1409de8",
+      ".render.musicxml": "86483dc18e6dde68da78f8a09555503fa0bd5feac7eab7c8eca9d25b80f1c372",
+      ".pdf": "80aafdce69fa91c7f550d460c50ec6cb4dae5f4db27d62461e15a2917c84590b",
+      "Hinweise": 0,
+      "Seiten": [
+        "cce70d95fa638301ec4a5c98a46a3a32f5ac8b3398b758e49674c14a8c1b1be2"
+      ]
+    }
+  }
+}

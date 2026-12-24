@@ -2,9 +2,9 @@
 
 Stand 05.12.2026. 189 unterschiedliche Registry-Paketversionen.
 
-Das Inventar erfasst die Lockdateien des [Quellprojekts](../Cargo.lock), von
+Das Inventar erfasst die Lockdateien des [Quellprojekts](https://github.com/Funcry241/EtuSchlopf/blob/a4ed96c401ed2ab133a91806de5996e1332a7bb0/Cargo.lock), von
 [EtuSchlopf Watch](../tools/etuschlopf_watch/Cargo.lock) und des
-[Windows-Launchers](../.github/distribution/Cargo.lock). Die zwei
+[Windows-Launchers](https://github.com/Funcry241/EtuSchlopf/blob/a4ed96c401ed2ab133a91806de5996e1332a7bb0/.github/distribution/Cargo.lock). Die zwei
 [Prüf-Snapshots](license_lock_snapshots) dokumentieren die Auflösungen für
 die Lizenzprüfung von Schemaschlopf und WAV-Sensor.
 

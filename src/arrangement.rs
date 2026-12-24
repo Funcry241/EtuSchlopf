@@ -404,8 +404,10 @@
             });
             let arranged = cached.unwrap_or_else(|| {
                 let mut course_measure = received_courses.map(|courses| {
-                    courses.indexed_measure(measure_text, input)
-                        .expect("Complete received measure custody")
+                    let mut received = courses.indexed_measure(measure_text, input)
+                        .expect("Complete received measure custody");
+                    received.written_values = profile.rhythmic_courses.is_some_and(|s| s.has_written_note_values());
+                    received
                 });
                 let (xml, stats) = arrange_measure(measure_text, profile, rhythm_context,
                     ordinal, course_measure.as_mut());
@@ -663,10 +665,12 @@
             }));
         }
         let bound_source_voices = profile.rhythmic_courses
-            .is_some_and(crate::midi_seed::MidiSeedRhythmicCourses::has_bound_source_voices);
+            .is_some_and(crate::midi_seed::MidiSeedRhythmicCourses::has_fixed_voices);
         let preserve_attacks = profile.rhythmic_courses
             .is_some_and(crate::midi_seed::MidiSeedRhythmicCourses::preserves_attacks);
-        let (hidden, support_stats) = if bound_source_voices || preserve_attacks {
+        let (hidden, support_stats) = if profile.rhythmic_courses
+            .is_some_and(crate::midi_seed::MidiSeedRhythmicCourses::requires_visible_attacks)
+        {
             (BTreeSet::new(), LeftHandSupportStats::default())
         } else {
             select_hidden_notes_for_pianist_profile(&metas, &independent, &compact_chord_members, profile)
@@ -917,7 +921,11 @@
                     && note.start < other.start + other.duration
                     && (other.voice == note.voice || other.midi.is_some_and(|bass| bass >= midi))
             }) { return BTreeSet::new(); }
-            ledger_saving += PianoClef::TrebleG2.ledger_lines(pitch) - PianoClef::BassF4.ledger_lines(pitch);
+            let saved = PianoClef::TrebleG2.ledger_lines(pitch) - PianoClef::BassF4.ledger_lines(pitch);
+            // A tone that reads worse on the lower staff belongs to the upper one.
+            // Lines saved on other tones cannot pay for it.
+            if saved < 0 { return BTreeSet::new(); }
+            ledger_saving += saved;
             if note.chord {
                 if chord_head != Some((note.start, note.duration)) { return BTreeSet::new(); }
             } else {
@@ -2466,7 +2474,15 @@
         // completion if it moves any already existing pitched fragment in musical time
         // or changes its pitch/staff/voice/chord identity. Roll back only the inserted
         // rests for this measure; the preceding note-value/type normalization remains.
-        if !visible_rhythm_rest_insertion_preserves_pitched_timeline(
+        // A trailing forward can consume the gap without moving any pitch.
+        // Validate only the proposed completion, using the original bar length.
+        if !crate::musicxml::measure_fits_input_extent(
+            &out,
+            rhythm_context.divisions,
+            rhythm_context.beats,
+            rhythm_context.beat_type,
+            expected,
+        ) || !visible_rhythm_rest_insertion_preserves_pitched_timeline(
             &normalized,
             &out,
             &rest_insertion_survivors,
@@ -2571,6 +2587,10 @@
                         rhythm_context.expected_duration(),
                         beat_duration,
                     )
+                } else if course_measure.as_deref().is_some_and(|courses|courses.written_values) {
+                    // The decoded seed already spelled and verified the complete
+                    // source interval. Receive it without another note writer.
+                    Vec::new()
                 } else if let Some(parts) = source_bound_metric_note_parts(
                     measure_text, rhythm_context, &raw_notes, &meta_by_raw, idx, course_measure.as_deref(),
                 ) {
@@ -2760,7 +2780,7 @@
         out
     }
     fn is_note_block_visible(note_text: &str) -> bool {
-        !note_text.contains("print-object=\"no\"") && !note_text.contains("print-object='no'")
+        !crate::musicxml::explicitly_hidden_note(note_text)
     }
     fn is_exact_notation_duration(duration: i64, divisions: i64) -> bool {
         matches!(crate::model::metric_rest_notation::scale_notation_duration(duration, divisions, 96),
@@ -3046,6 +3066,9 @@ fn has_plain_pitched_payload(note: &str) -> bool {
     })
 }
 
+#[path = "arrangement/held_half.rs"]
+mod held_half;
+
 fn retains_written_aligned_half(
     measure_text: &str, context: RhythmContext, raw: &[RawNote],
     metas: &BTreeMap<usize, NoteMeta>, idx: usize,
@@ -3054,7 +3077,7 @@ fn retains_written_aligned_half(
     let half = 2 * context.beat_duration();
     let tied = match context.beats {
         3 if host.start == 0 => false,
-        4 if host.start == half => true,
+        4 if host.start == 0 || host.start == half => true,
         _ => return false,
     };
     if context.beat_type != 4 || host.duration != half
@@ -3071,6 +3094,9 @@ fn retains_written_aligned_half(
     }
 
     let Some(halves) = visible_pitched_cohort(raw, metas, host) else { return false; };
+    if tied && host.start == 0 {
+        return held_half::eligible_written_release(measure_text, context, raw, metas, host, &halves);
+    }
     if !halves.values().all(|note| written_tie_flags(note, true) == Some((tied, false))) {
         return false;
     }
@@ -3202,6 +3228,9 @@ fn whole_bar_single_note_is_eligible(
 #[cfg(test)]
 #[path = "../tests/unit/whole_bar_single_note.rs"]
 mod whole_bar_single_note;
+#[cfg(test)]
+#[path = "../tests/unit/held_half.rs"]
+mod held_half_tests;
 
 // Preserve an existing plain value at a half-bar onset; keep the received source custody.
 fn aligned_half_bar_note_is_eligible(

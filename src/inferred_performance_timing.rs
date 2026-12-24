@@ -278,7 +278,11 @@ fn grace_hosts(group: &[&CanonicalSourceEvent], pulse: i64) -> Vec<Option<usize>
         }
         if let Some((host, candidate)) = group.iter().enumerate().skip(index + 1).find(|(_, other)| {
             let delay = ratio(other.pos - note.pos, pulse);
-            (0.10..=0.56).contains(&delay)
+            // A quick grace note can enter nearly together with its main
+            // note. Then its release must separate it from a chord member.
+            let quick = delay > 0.0 && delay < 0.10
+                && 2 * note.len < other.len && ratio(other.len, pulse) >= 0.80;
+            (quick || (0.10..=0.56).contains(&delay))
                 && (1..=2).contains(&other.midi.abs_diff(note.midi))
                 && other.pos + other.len > note.pos + note.len
         }) {
@@ -286,4 +290,28 @@ fn grace_hosts(group: &[&CanonicalSourceEvent], pulse: i64) -> Vec<Option<usize>
         }
     }
     hosts
+}
+
+#[cfg(test)]
+mod grace_host_tests {
+    use super::*;
+
+    #[test]
+    fn a_quick_grace_note_needs_an_early_release() {
+        let hosts = |delay: i64, len: i64, host_len: i64, step: i32| {
+            let note = |source_ordinal, pos, len, midi| CanonicalSourceEvent { source_ordinal, pos, len, midi };
+            let group = [note(4, 0, len, 60 + step), note(5, delay, host_len, 60)];
+            grace_hosts(&group.iter().collect::<Vec<_>>(), 100)
+        };
+        for step in [-2, -1, 1, 2] {
+            assert_eq!(hosts(6, 40, 110, step), [Some(5), None]);
+            assert_eq!(hosts(20, 60, 110, step), [Some(5), None]);
+        }
+        // A second of a chord is released together with its neighbour.
+        assert_eq!(hosts(6, 70, 110, 2), [None, None]);
+        // A short chord and an exact unison attack give no witness.
+        assert_eq!(hosts(6, 20, 60, 2), [None, None]);
+        assert_eq!(hosts(0, 40, 110, 2), [None, None]);
+        assert_eq!(hosts(6, 40, 110, 3), [None, None]);
+    }
 }

@@ -480,7 +480,9 @@ fn observe_joint_capabilities(
         capabilities.staves.insert(staff.clone(), c3_adapter::StaffCapability {
             evidence: "original octave creator's visible anchors and supported clef domain".to_owned(),
             writable, boundaries, entry, fixed_clefs, exit_octave_stop,
-            clef_change_inside_primary_beam: true, clef_change_inside_tie: false,
+            // The final beam writer splits at a clef block. Preserve the
+            // original group's complete set of edges through readback.
+            clef_change_inside_primary_beam: false, clef_change_inside_tie: false,
             octave_change_inside_primary_beam: true, octave_change_inside_tie: false,
             boundary_in_silence: true, boundary_at_hidden_head_only: true,
         });

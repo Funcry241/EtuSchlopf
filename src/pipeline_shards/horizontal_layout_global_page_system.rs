@@ -1,4 +1,3 @@
-include!("renderer_exact_partition_search.rs");
 // Joint global page+system reflow candidate and cutover validation.
 //
 // Candidate construction remains side-effect free. The selected PageCount
@@ -60,6 +59,8 @@ struct GlobalHorizontalPageSystemPlanAudit {
     selected_systems: usize,
     authoritative_singletons: usize,
     selected_singletons: usize,
+    // The seed breaks the accepted limits itself and therefore bounds nothing.
+    seed_exceeds_limits: bool,
     system_break_changes: usize,
     page_break_changes: usize,
     added_system_breaks: usize,
@@ -90,6 +91,13 @@ struct GlobalHorizontalPageSystemPlanAudit {
 
 const FINAL_SELECTED_PLAN_DEMAND_MESSAGE_PREFIX: &str =
     "HorizontalLayoutFinalSelectedPlanDemandBinding:";
+
+// The selector minimises (systems, singletons) in this order over every plan
+// inside the accepted limits. A seed inside these limits is one of its choices,
+// so the selection can never rank behind it. A seed outside is no choice.
+fn seed_bound_holds(seed_exceeds_limits: bool, selected: (usize, usize), seed: (usize, usize)) -> bool {
+    seed_exceeds_limits || selected <= seed
+}
 
 impl GlobalHorizontalPageSystemPlanAudit {
     fn selected_system_load_projection(&self) -> String {
@@ -185,83 +193,6 @@ impl GlobalHorizontalPageSystemPlanAudit {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct JointPageSystemCandidate {
-    page_system_lengths: Vec<Vec<usize>>,
-    page_slot_lengths: Vec<usize>,
-    systems: usize,
-    singletons: usize,
-    forced_over_capacity_singletons: usize,
-    system_count_balance_penalty: u128,
-    page_slot_balance_penalty: u128,
-    slack_square_sum: u128,
-    max_system_load: usize,
-}
-
-impl JointPageSystemCandidate {
-    fn empty() -> Self {
-        Self {
-            page_system_lengths: Vec::new(),
-            page_slot_lengths: Vec::new(),
-            systems: 0,
-            singletons: 0,
-            forced_over_capacity_singletons: 0,
-            system_count_balance_penalty: 0,
-            page_slot_balance_penalty: 0,
-            slack_square_sum: 0,
-            max_system_load: 0,
-        }
-    }
-
-    fn is_better_than(&self, other: &Self) -> bool {
-        (
-            self.systems,
-            self.singletons,
-            self.forced_over_capacity_singletons,
-            self.system_count_balance_penalty,
-            self.page_slot_balance_penalty,
-            self.slack_square_sum,
-            &self.page_slot_lengths,
-            &self.page_system_lengths,
-        ) < (
-            other.systems,
-            other.singletons,
-            other.forced_over_capacity_singletons,
-            other.system_count_balance_penalty,
-            other.page_slot_balance_penalty,
-            other.slack_square_sum,
-            &other.page_slot_lengths,
-            &other.page_system_lengths,
-        )
-    }
-
-    fn pages(&self) -> usize {
-        self.page_slot_lengths.len()
-    }
-
-    fn page_count_preference_candidate(&self) -> PageCountPreferenceCandidate {
-        PageCountPreferenceCandidate {
-            pages: self.pages(),
-            page_slot_lengths: self.page_slot_lengths.clone(),
-            page_system_lengths: self.page_system_lengths.clone(),
-            systems: self.systems,
-            singletons: self.singletons,
-            forced_over_capacity_singletons: self.forced_over_capacity_singletons,
-            system_count_balance_penalty: self.system_count_balance_penalty,
-            page_slot_balance_penalty: self.page_slot_balance_penalty,
-            slack_square_sum: self.slack_square_sum,
-            max_system_load: self.max_system_load,
-        }
-    }
-
-    fn is_preference_better_than(&self, other: &Self, preferred_pages: usize) -> bool {
-        self.page_count_preference_candidate().is_preference_better_than(
-            &other.page_count_preference_candidate(),
-            preferred_pages,
-        )
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
 struct JointPageSystemSegmentPartition {
     system_lengths: Vec<usize>,
     systems: usize,
@@ -300,38 +231,192 @@ impl JointPageSystemSegmentPartition {
     }
 }
 
-fn joint_page_system_segment_partition(
+#[derive(Clone, Copy, Default)]
+struct SegmentSuffix {
+    first_length: usize,
+    systems: usize,
+    singletons: usize,
+    forced_over_capacity_singletons: usize,
+    slack_square_sum: u128,
+    max_system_load: usize,
+}
+
+impl SegmentSuffix {
+    fn rank(self) -> (usize, usize, usize, u128, usize) {
+        (
+            self.systems,
+            self.singletons,
+            self.forced_over_capacity_singletons,
+            self.slack_square_sum,
+            self.first_length,
+        )
+    }
+}
+
+// Physical limits are optional negative evidence. Never compare millispaces
+// with the legacy ranking points. Intervals use zero-based [start,end).
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct LayoutMeasures<'a> {
+    xml: &'a str,
+    facts: HorizontalLayoutFactSnapshot,
+    points: Vec<usize>,
+    physical: Option<&'a ProvenLayout<'a>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ProvenLayout<'a> {
+    xml: &'a str,
+    profile: &'a str,
+    usable_width: u64,
+    usable_height: u64,
+    system_gap: u64,
+    // Only certified bounds valid for every applicable page context.
+    // None means unresolved. Body excludes the first slot's opening block.
+    opening: Vec<Option<u64>>,
+    intervals: std::collections::BTreeMap<(usize, usize), (u64, u64)>,
+}
+
+impl<'a> LayoutMeasures<'a> {
+    fn capture(
+        xml: &'a str,
+        profile: &str,
+        proof: Option<&'a ProvenLayout<'a>>,
+    ) -> anyhow::Result<Self> {
+        let facts = HorizontalLayoutFactSnapshot::capture_final_notation(xml)?;
+        let points = facts
+            .slots
+            .iter()
+            .map(global_reflow_measure_demand)
+            .collect();
+        let physical = proof.filter(|p| {
+            !profile.is_empty()
+                && p.xml == xml
+                && p.profile == profile
+                && p.opening.len() == facts.slots.len()
+                && p.usable_width > 0
+                && p.usable_height > 0
+        });
+        Ok(Self {
+            xml,
+            facts,
+            points,
+            physical,
+        })
+    }
+}
+
+impl ProvenLayout<'_> {
+    fn bounds(&self, start: usize, end: usize) -> Option<(u128, u64)> {
+        let &(body, height) = self.intervals.get(&(start, end))?;
+        let opening = self.opening.get(start).copied().flatten()?;
+        Some((u128::from(body) + u128::from(opening), height))
+    }
+
+    fn allows(&self, start: usize, end: usize) -> bool {
+        self.bounds(start, end)
+            .is_none_or(|(w, h)| w <= u128::from(self.usable_width) && h <= self.usable_height)
+    }
+
+    fn page_fits(&self, mut start: usize, lengths: &[usize]) -> bool {
+        let mut used = 0u128;
+        for (i, &len) in lengths.iter().enumerate() {
+            if !self.allows(start, start + len) {
+                return false;
+            }
+            if i != 0 {
+                used += u128::from(self.system_gap);
+            }
+            used += u128::from(self.bounds(start, start + len).map_or(0, |(_, h)| h));
+            start += len;
+        }
+        used <= u128::from(self.usable_height)
+    }
+}
+
+// Only needed when the best width-only plan is too tall. One suffix
+// per slot is insufficient: keep distinct remaining-height budgets.
+fn height_partition(
+    proof: &ProvenLayout<'_>,
+    offset: usize,
+    demands: &[usize],
+    capacity: usize,
+    max_len: usize,
+) -> Option<JointPageSystemSegmentPartition> {
+    let mut states = vec![std::collections::BTreeMap::new(); demands.len() + 1];
+    states[0].insert(0u64, JointPageSystemSegmentPartition::empty());
+    for start in 0..demands.len() {
+        let prefixes = std::mem::take(&mut states[start]);
+        let mut load = 0usize;
+        for len in 1..=max_len.min(demands.len() - start) {
+            load = load.saturating_add(demands[start + len - 1]);
+            if load > capacity {
+                break;
+            }
+            let a = offset + start;
+            if !proof.allows(a, a + len) {
+                continue;
+            }
+            let height = proof.bounds(a, a + len).map_or(0, |(_, h)| h);
+            for (&used, prefix) in &prefixes {
+                let gap = if start == 0 { 0 } else { proof.system_gap };
+                let Some(next) = used
+                    .checked_add(gap)
+                    .and_then(|u| u.checked_add(height))
+                    .filter(|&u| u <= proof.usable_height)
+                else {
+                    continue;
+                };
+                let mut path = prefix.clone();
+                path.system_lengths.push(len);
+                path.systems += 1;
+                path.singletons += usize::from(len == 1);
+                path.max_system_load = path.max_system_load.max(load);
+                path.slack_square_sum = path
+                    .slack_square_sum
+                    .saturating_add(((capacity - load) as u128).pow(2));
+                let at = &mut states[start + len];
+                if at.get(&next).is_none_or(|prior| path.is_better_than(prior)) {
+                    at.insert(next, path);
+                }
+            }
+        }
+    }
+    states
+        .pop()?
+        .into_values()
+        .reduce(|a, b| if a.is_better_than(&b) { a } else { b })
+}
+
+fn best_segment_partition(
     demands: &[usize],
     capacity: usize,
     max_system_measures: usize,
-) -> anyhow::Result<JointPageSystemSegmentPartition> {
-    if demands.is_empty() || max_system_measures == 0 {
-        anyhow::bail!("GlobalHorizontalPageSystemPlan: ungueltige Segment-Partition");
-    }
-
-    let mut suffix: Vec<Option<JointPageSystemSegmentPartition>> = vec![None; demands.len() + 1];
-    suffix[demands.len()] = Some(JointPageSystemSegmentPartition::empty());
+    admissible: impl Fn(usize, usize) -> bool,
+) -> Option<JointPageSystemSegmentPartition> {
+    let mut suffix = vec![None; demands.len() + 1];
+    suffix[demands.len()] = Some(SegmentSuffix::default());
 
     for start in (0..demands.len()).rev() {
         let max_len = max_system_measures.min(demands.len() - start);
-        let mut best: Option<JointPageSystemSegmentPartition> = None;
+        let mut best: Option<SegmentSuffix> = None;
         let mut load = 0usize;
 
         for len in 1..=max_len {
             load = load.saturating_add(demands[start + len - 1]);
+            // Only the additive legacy load is monotone. The supplied interval
+            // predicate may recover when a closing symbol changes. Never break on it.
             if len > 1 && load > capacity {
+                break;
+            }
+            if !admissible(start, len) {
                 continue;
             }
-            let Some(tail) = suffix[start + len].as_ref() else {
+            let Some(tail) = suffix[start + len] else {
                 continue;
             };
-
             let slack = capacity.saturating_sub(load) as u128;
-            let mut system_lengths = Vec::with_capacity(tail.system_lengths.len() + 1);
-            system_lengths.push(len);
-            system_lengths.extend(tail.system_lengths.iter().copied());
-            let candidate = JointPageSystemSegmentPartition {
-                system_lengths,
+            let candidate = SegmentSuffix {
+                first_length: len,
                 systems: tail.systems + 1,
                 singletons: tail.singletons + usize::from(len == 1),
                 forced_over_capacity_singletons: tail.forced_over_capacity_singletons
@@ -341,20 +426,30 @@ fn joint_page_system_segment_partition(
                     .saturating_add(slack.saturating_mul(slack)),
                 max_system_load: tail.max_system_load.max(load),
             };
-            if best
-                .as_ref()
-                .is_none_or(|current| candidate.is_better_than(current))
-            {
+            // At a fixed start, different candidates have different first lengths.
+            // That number settles the original lexicographic path tie.
+            if best.is_none_or(|current| candidate.rank() < current.rank()) {
                 best = Some(candidate);
             }
         }
         suffix[start] = best;
     }
 
-    suffix[0].clone().ok_or_else(|| {
-        anyhow::anyhow!(
-            "GlobalHorizontalPageSystemPlan: keine zulaessige Systempartition fuer Page-Segment"
-        )
+    let best = suffix[0]?;
+    let mut system_lengths = Vec::with_capacity(best.systems);
+    let mut start = 0;
+    while start < demands.len() {
+        let len = suffix[start]?.first_length;
+        system_lengths.push(len);
+        start += len;
+    }
+    Some(JointPageSystemSegmentPartition {
+        system_lengths,
+        systems: best.systems,
+        singletons: best.singletons,
+        forced_over_capacity_singletons: best.forced_over_capacity_singletons,
+        slack_square_sum: best.slack_square_sum,
+        max_system_load: best.max_system_load,
     })
 }
 
@@ -413,14 +508,16 @@ fn authoritative_page_shape(
 
 
 fn build_global_horizontal_page_system_plan(
-    final_notation_xml: &str,
+    xml: &str,
     authoritative_plan: &HorizontalLayoutPlan,
-    preference_audit: &GlobalHorizontalPageCountPreferenceAudit,
+    preference_audit: &GlobalHorizontalPageCountPreferenceAudit<'_>,
 ) -> anyhow::Result<(
     GlobalHorizontalPageSystemPlan,
     GlobalHorizontalPageSystemPlanAudit,
 )> {
-    let facts = HorizontalLayoutFactSnapshot::capture_final_notation(final_notation_xml)?;
+    let measures = preference_audit.measures;
+    anyhow::ensure!(measures.xml == xml, "Joint plan: stale measure table");
+    let facts = &measures.facts;
     let slots = authoritative_plan.slots.len();
     if slots == 0
         || facts.slots.len() != slots
@@ -455,11 +552,7 @@ fn build_global_horizontal_page_system_plan(
         );
     }
 
-    let demands = facts
-        .slots
-        .iter()
-        .map(global_reflow_measure_demand)
-        .collect::<Vec<_>>();
+    let demands = measures.points.as_slice();
     let authoritative_shape = authoritative_page_shape(authoritative_plan)?;
     let authoritative_systems = authoritative_shape
         .page_system_lengths
@@ -475,6 +568,7 @@ fn build_global_horizontal_page_system_plan(
 
     let GlobalHorizontalAuthoritativePageShape {
         page_starts: authoritative_page_starts,
+        page_system_lengths: authoritative_page_system_lengths,
         min_page_slots: authoritative_min_page_slots,
         max_page_slots: authoritative_max_page_slots,
         min_systems_per_page: authoritative_min_systems_per_page,
@@ -482,6 +576,17 @@ fn build_global_horizontal_page_system_plan(
         max_system_measures: max_authoritative_system_measures,
         ..
     } = authoritative_shape;
+    let seed_exceeds_limits = authoritative_page_starts
+        .iter()
+        .zip(&authoritative_page_system_lengths)
+        .any(|(&start, lengths)| {
+            lengths.len() > preference_audit.vertical_max_systems_per_page
+                || lengths.iter().any(|&len| len > preference_audit.max_system_measures)
+                || global_reflow_system_loads(&demands[start..], lengths)
+                    .iter()
+                    .any(|&load| load > preference_audit.accepted_system_capacity)
+                || measures.physical.is_some_and(|p| !p.page_fits(start, lengths))
+        });
 
     let mut selected_plan = GlobalHorizontalPageSystemPlan {
         starts_new_system: vec![false; slots],
@@ -516,6 +621,10 @@ fn build_global_horizontal_page_system_plan(
                 "GlobalHorizontalPageSystemPlan: Page-Partition ueberschreitet die Slotbindung"
             );
         }
+        anyhow::ensure!(
+            measures.physical.is_none_or(|p| p.page_fits(cursor, system_lengths)),
+            "GlobalHorizontalPageSystemPlan: certified page limits exceeded"
+        );
         let loads =
             global_reflow_system_loads(&demands[cursor..page_end], system_lengths);
         if loads.len() != system_lengths.len() {
@@ -572,8 +681,11 @@ fn build_global_horizontal_page_system_plan(
         || selected.max_system_load > preference_audit.accepted_system_capacity
         || selected.max_systems_per_page() > preference_audit.vertical_max_systems_per_page
         || recomputed_max_system_measures > preference_audit.max_system_measures
-        || selected.systems > authoritative_systems
-        || selected.singletons > authoritative_singletons
+        || !seed_bound_holds(
+            seed_exceeds_limits,
+            (selected.systems, selected.singletons),
+            (authoritative_systems, authoritative_singletons),
+        )
     {
         anyhow::bail!(
             "GlobalHorizontalPageSystemPlan: Preference-Auswahl verletzt harte Capacity/Shape-Invarianten"
@@ -590,6 +702,7 @@ fn build_global_horizontal_page_system_plan(
         selected_systems: selected.systems,
         authoritative_singletons,
         selected_singletons: selected.singletons,
+        seed_exceeds_limits,
         authoritative_min_page_slots,
         authoritative_max_page_slots,
         selected_min_page_slots: selected.min_page_slots(),
@@ -606,7 +719,7 @@ fn build_global_horizontal_page_system_plan(
         max_selected_system_load: recomputed_max_system_load,
         selected_system_load_evidence,
         selected_measure_demand_evidence: HorizontalMeasureDemandEvidence {
-            written: demands,
+            written: demands.to_vec(),
             terminal_rest_reserve: authoritative_plan.terminal_rest_reserve.map(|reserve|
                 global_reflow_measure_demand(&MeasureHorizontalLayoutFacts {
                     note_element_count: reserve.rests,
@@ -698,8 +811,11 @@ fn validate_global_horizontal_page_system_reflow_cutover(
             .feasible_page_counts
             .iter()
             .any(|pages| *pages == 0 || *pages > audit.preferred_pages)
-        || audit.selected_systems > audit.authoritative_systems
-        || audit.selected_singletons > audit.authoritative_singletons
+        || !seed_bound_holds(
+            audit.seed_exceeds_limits,
+            (audit.selected_systems, audit.selected_singletons),
+            (audit.authoritative_systems, audit.authoritative_singletons),
+        )
         || audit.forced_over_capacity_singletons != 0
         || audit.max_selected_system_measures > audit.max_allowed_system_measures
         || audit.max_selected_system_load > audit.accepted_system_capacity
@@ -814,477 +930,11 @@ impl HorizontalLayoutPlan {
     }
 }
 
-fn renderer_clearance_system_has_structural_slack(
-    clearance_edges: &[usize],
-    system_length: usize,
-    max_system_measures: usize,
-) -> bool {
-    if clearance_edges.iter().all(|edges| *edges == 0) || max_system_measures <= 1 {
-        return true;
-    }
-    system_length < max_system_measures
-}
-
-fn renderer_feasibility_constraint_segment_partition(
-    demands: &[usize],
-    clearance_edges: &[usize],
-    global_start_measure: usize,
-    capacity: usize,
-    max_system_measures: usize,
-    no_goods: &std::collections::BTreeSet<(usize, usize)>,
-) -> anyhow::Result<JointPageSystemSegmentPartition> {
-    if demands.is_empty()
-        || demands.len() != clearance_edges.len()
-        || max_system_measures == 0
-        || global_start_measure == 0
-    {
-        anyhow::bail!(
-            "RendererFeasibilityBoundedJointPlanCutover: ungueltige Segment-Basis"
-        );
-    }
-
-    let mut suffix: Vec<Option<JointPageSystemSegmentPartition>> =
-        vec![None; demands.len() + 1];
-    suffix[demands.len()] = Some(JointPageSystemSegmentPartition::empty());
-
-    for start in (0..demands.len()).rev() {
-        let max_len = max_system_measures.min(demands.len() - start);
-        let mut best: Option<JointPageSystemSegmentPartition> = None;
-        let mut load = 0usize;
-
-        for len in 1..=max_len {
-            load = load.saturating_add(demands[start + len - 1]);
-            if len > 1 && load > capacity {
-                continue;
-            }
-            if !renderer_clearance_system_has_structural_slack(
-                &clearance_edges[start..start + len],
-                len,
-                max_system_measures,
-            ) {
-                continue;
-            }
-            let start_measure = global_start_measure.saturating_add(start);
-            let end_measure = start_measure.saturating_add(len).saturating_sub(1);
-            if no_goods.contains(&(start_measure, end_measure)) {
-                continue;
-            }
-            let Some(tail) = suffix[start + len].as_ref() else {
-                continue;
-            };
-            let slack = capacity.saturating_sub(load) as u128;
-            let mut system_lengths = Vec::with_capacity(tail.system_lengths.len() + 1);
-            system_lengths.push(len);
-            system_lengths.extend(tail.system_lengths.iter().copied());
-            let candidate = JointPageSystemSegmentPartition {
-                system_lengths,
-                systems: tail.systems + 1,
-                singletons: tail.singletons + usize::from(len == 1),
-                forced_over_capacity_singletons: tail.forced_over_capacity_singletons
-                    + usize::from(len == 1 && load > capacity),
-                slack_square_sum: tail
-                    .slack_square_sum
-                    .saturating_add(slack.saturating_mul(slack)),
-                max_system_load: tail.max_system_load.max(load),
-            };
-            if best
-                .as_ref()
-                .is_none_or(|current| candidate.is_better_than(current))
-            {
-                best = Some(candidate);
-            }
-        }
-        suffix[start] = best;
-    }
-
-    suffix[0].clone().ok_or_else(|| {
-        anyhow::anyhow!(
-            "RendererFeasibilityBoundedJointPlanCutover: keine zulaessige Segmentpartition"
-        )
-    })
-}
-
-fn build_renderer_feasibility_constraint_candidate(
-    measure_demands: &[usize],
-    measure_clearance_edges: &[usize],
-    selected_pages: usize,
-    system_constraints: (usize, usize),
-    vertical_max_systems_per_page: usize,
-    reference_systems: usize,
-    no_goods: &std::collections::BTreeSet<(usize, usize)>,
-) -> anyhow::Result<JointPageSystemCandidate> {
-    let (accepted_system_capacity, max_system_measures) = system_constraints;
-    if measure_demands.is_empty()
-        || measure_demands.len() != measure_clearance_edges.len()
-        || selected_pages == 0
-        || accepted_system_capacity == 0
-        || max_system_measures == 0
-        || vertical_max_systems_per_page == 0
-        || reference_systems == 0
-    {
-        anyhow::bail!(
-            "RendererFeasibilityBoundedJointPlanCutover: ungueltige Candidate-Basis"
-        );
-    }
-
-    let slots = measure_demands.len();
-    let mut dp: Vec<Vec<Option<JointPageSystemCandidate>>> =
-        vec![vec![None; slots + 1]; selected_pages + 1];
-    dp[0][0] = Some(JointPageSystemCandidate::empty());
-
-    for page_index in 0..selected_pages {
-        for start in 0..=slots {
-            let Some(prefix) = dp[page_index][start].clone() else {
-                continue;
-            };
-            let remaining_pages_after = selected_pages - page_index - 1;
-            let min_end = start.saturating_add(1);
-            let max_end = slots.saturating_sub(remaining_pages_after);
-            if min_end > max_end {
-                continue;
-            }
-            for end in min_end..=max_end {
-                let segment = renderer_feasibility_constraint_segment_partition(
-                    &measure_demands[start..end],
-                    &measure_clearance_edges[start..end],
-                    start + 1,
-                    accepted_system_capacity,
-                    max_system_measures,
-                    no_goods,
-                )?;
-                if segment.systems > vertical_max_systems_per_page {
-                    continue;
-                }
-
-                let mut candidate = prefix.clone();
-                candidate.systems = candidate.systems.saturating_add(segment.systems);
-                candidate.singletons = candidate.singletons.saturating_add(segment.singletons);
-                candidate.forced_over_capacity_singletons = candidate
-                    .forced_over_capacity_singletons
-                    .saturating_add(segment.forced_over_capacity_singletons);
-                let system_delta = segment
-                    .systems
-                    .saturating_mul(selected_pages)
-                    .abs_diff(reference_systems) as u128;
-                candidate.system_count_balance_penalty = candidate
-                    .system_count_balance_penalty
-                    .saturating_add(system_delta.saturating_mul(system_delta));
-                let page_slots = end - start;
-                let slot_delta = page_slots
-                    .saturating_mul(selected_pages)
-                    .abs_diff(slots) as u128;
-                candidate.page_slot_balance_penalty = candidate
-                    .page_slot_balance_penalty
-                    .saturating_add(slot_delta.saturating_mul(slot_delta));
-                candidate.slack_square_sum = candidate
-                    .slack_square_sum
-                    .saturating_add(segment.slack_square_sum);
-                candidate.max_system_load = candidate.max_system_load.max(segment.max_system_load);
-                candidate.page_slot_lengths.push(page_slots);
-                candidate.page_system_lengths.push(segment.system_lengths);
-
-                let replace = dp[page_index + 1][end]
-                    .as_ref()
-                    .is_none_or(|current| candidate.is_better_than(current));
-                if replace {
-                    dp[page_index + 1][end] = Some(candidate);
-                }
-            }
-        }
-    }
-
-    dp[selected_pages][slots].clone().ok_or_else(|| {
-        anyhow::anyhow!(
-            "RendererFeasibilityBoundedJointPlanCutover: keine zulaessige gemeinsame Page/System-Partition"
-        )
-    })
-}
-
-struct RendererFeasibilityFrontierRequest<'a> {
-    measure_demands: &'a HorizontalMeasureDemandEvidence,
-    measure_clearance_edges: &'a [usize],
-    feasible_page_counts: &'a [usize],
-    preferred_pages: usize,
-    accepted_system_capacity: usize,
-    max_system_measures: usize,
-    vertical_max_systems_per_page: usize,
-    reference_systems: usize,
-    no_goods: &'a std::collections::BTreeSet<(usize, usize)>,
-    rejected_partitions: &'a RendererRejectedPartitions,
-}
-
-fn build_renderer_feasibility_frontier_candidate(
-    request: &RendererFeasibilityFrontierRequest<'_>,
-) -> anyhow::Result<JointPageSystemCandidate> {
-    let measure_demands = request.measure_demands;
-    let measure_clearance_edges = request.measure_clearance_edges;
-    let feasible_page_counts = request.feasible_page_counts;
-    let preferred_pages = request.preferred_pages;
-    let accepted_system_capacity = request.accepted_system_capacity;
-    let max_system_measures = request.max_system_measures;
-    let vertical_max_systems_per_page = request.vertical_max_systems_per_page;
-    let reference_systems = request.reference_systems;
-    let no_goods = request.no_goods;
-    if measure_demands.is_empty()
-        || measure_demands.len() != measure_clearance_edges.len()
-        || feasible_page_counts.is_empty()
-        || preferred_pages == 0
-        || accepted_system_capacity == 0
-        || max_system_measures == 0
-        || vertical_max_systems_per_page == 0
-        || reference_systems == 0
-        || feasible_page_counts
-            .windows(2)
-            .any(|pair| pair[0] >= pair[1])
-        || feasible_page_counts
-            .iter()
-            .any(|pages| *pages == 0 || *pages > preferred_pages)
-    {
-        anyhow::bail!(
-            "RendererFeasibilityFrontierCutover: ungueltige gebundene PageCount-Frontier"
-        );
-    }
-
-    let mut best: Option<JointPageSystemCandidate> = None;
-    for pages in feasible_page_counts.iter().copied() {
-        let candidate_result = if request.rejected_partitions.is_empty() {
-            build_renderer_feasibility_constraint_candidate(
-            measure_demands,
-            measure_clearance_edges,
-            pages,
-            (accepted_system_capacity, max_system_measures),
-            vertical_max_systems_per_page,
-            reference_systems,
-            no_goods,
-        )
-        } else { renderer_exact_partition_candidate(request, pages) };
-        let candidate = match candidate_result {
-            Ok(candidate) => candidate,
-            Err(error)
-                if error.to_string()
-                    == "RendererFeasibilityBoundedJointPlanCutover: keine zulaessige gemeinsame Page/System-Partition" =>
-            {
-                continue;
-            }
-            Err(error) => return Err(error),
-        };
-        if best
-            .as_ref()
-            .is_none_or(|current| candidate.is_preference_better_than(current, preferred_pages))
-        {
-            best = Some(candidate);
-        }
-    }
-
-    best.ok_or_else(|| {
-        anyhow::anyhow!(
-            "RendererFeasibilityFrontierCutover: keine zulaessige gemeinsame Page/System-Partition ueber gebundene PageCount-Frontier {:?}",
-            feasible_page_counts
-        )
-    })
-}
-
-#[derive(Debug, Clone)]
-enum RendererFeasibilityOracleOutcome {
-    NotRequired,
-    Confirmed {
-        plan: HorizontalLayoutPlan,
-        rounds: usize,
-        no_goods: std::collections::BTreeSet<(usize, usize)>,
-        source_fingerprint: u64,
-    },
-    Rejected {
-        reason: String,
-    },
-}
-
-fn renderer_feasibility_source_fingerprint(xml: &str) -> u64 {
-    let mut hash = 0xcbf29ce484222325u64;
-    for byte in xml.as_bytes() {
-        hash ^= u64::from(*byte);
-        hash = hash.wrapping_mul(0x100000001b3);
-    }
-    hash
-}
-
-fn select_renderer_feasibility_productive_plan(
-    initial_plan: &HorizontalLayoutPlan,
-    outcome: &RendererFeasibilityOracleOutcome,
-    committed_source_xml: &str,
-) -> anyhow::Result<HorizontalLayoutPlan> {
-    match outcome {
-        RendererFeasibilityOracleOutcome::NotRequired => Ok(initial_plan.clone()),
-        RendererFeasibilityOracleOutcome::Confirmed {
-            plan,
-            source_fingerprint,
-            ..
-        } => {
-            let current_fingerprint =
-                renderer_feasibility_source_fingerprint(committed_source_xml);
-            if current_fingerprint != *source_fingerprint || !plan.provenance_complete() {
-                anyhow::bail!(
-                    "RendererFeasibilityProductiveAdoption: bestaetigter Plan ist nicht mehr exakt an die committed Pre-Layout-Quelle gebunden"
-                );
-            }
-            Ok(plan.clone())
-        }
-        RendererFeasibilityOracleOutcome::Rejected { reason } => {
-            anyhow::bail!(
-                "RendererFeasibilityProductiveAdoption: Renderer-Oracle nicht bestaetigt: {}",
-                reason
-            )
-        }
-    }
-}
-
-fn promote_renderer_feasibility_constraint_candidate(
-    initial_plan: &HorizontalLayoutPlan,
-    candidate: &JointPageSystemCandidate,
-    basis: &GlobalHorizontalPageSystemPlanAudit,
-    no_goods: &std::collections::BTreeSet<(usize, usize)>,
-) -> anyhow::Result<HorizontalLayoutPlan> {
-    let slots = initial_plan.slots.len();
-    let candidate_pages = candidate.pages();
-    if slots == 0
-        || candidate_pages == 0
-        || candidate.page_system_lengths.len() != candidate_pages
-        || !basis.feasible_page_counts.contains(&candidate_pages)
-        || candidate.page_slot_lengths.iter().copied().sum::<usize>() != slots
-        || basis.selected_measure_clearance_edge_evidence.len() != slots
-        || candidate.forced_over_capacity_singletons != 0
-        || candidate.max_system_load > basis.accepted_system_capacity
-        || candidate
-            .page_system_lengths
-            .iter()
-            .map(Vec::len)
-            .max()
-            .unwrap_or(0)
-            > basis.vertical_max_systems_per_page
-        || candidate
-            .page_system_lengths
-            .iter()
-            .flat_map(|systems| systems.iter())
-            .copied()
-            .max()
-            .unwrap_or(0)
-            > basis.max_allowed_system_measures
-    {
-        anyhow::bail!(
-            "RendererFeasibilityBoundedJointPlanCutover: Candidate verletzt gebundene Capacity/Shape-Invarianten"
-        );
-    }
-
-    let mut promoted = initial_plan.clone();
-    for slot in &mut promoted.slots {
-        slot.directives.starts_new_page = false;
-        slot.directives.starts_new_system = false;
-        slot.page_owner = None;
-        slot.system_owner = None;
-    }
-
-    let mut cursor = 0usize;
-    let mut systems = 0usize;
-    let mut singletons = 0usize;
-    let mut max_load = 0usize;
-    for (page_index, system_lengths) in candidate.page_system_lengths.iter().enumerate() {
-        let page_slots = candidate.page_slot_lengths[page_index];
-        if page_slots == 0 || system_lengths.is_empty() {
-            anyhow::bail!(
-                "RendererFeasibilityBoundedJointPlanCutover: Candidate enthaelt leere Page/System-Segmente"
-            );
-        }
-        if page_index > 0 {
-            if cursor >= slots {
-                anyhow::bail!(
-                    "RendererFeasibilityBoundedJointPlanCutover: Page-Start ausserhalb Slotbindung"
-                );
-            }
-            promoted.slots[cursor].directives.starts_new_page = true;
-            promoted.slots[cursor].page_owner =
-                Some(HorizontalLayoutDecisionOwner::RendererFeasibility);
-        }
-        let page_end = cursor.saturating_add(page_slots);
-        if page_end > slots {
-            anyhow::bail!(
-                "RendererFeasibilityBoundedJointPlanCutover: Page-Partition ueberschreitet Slotbindung"
-            );
-        }
-        let mut system_cursor = cursor;
-        for (system_index, length) in system_lengths.iter().copied().enumerate() {
-            if length == 0 || system_cursor.saturating_add(length) > page_end {
-                anyhow::bail!(
-                    "RendererFeasibilityBoundedJointPlanCutover: ungueltige Systempartition"
-                );
-            }
-            let start_measure = system_cursor.saturating_add(1);
-            let end_measure = system_cursor.saturating_add(length);
-            if !renderer_clearance_system_has_structural_slack(
-                &basis.selected_measure_clearance_edge_evidence[start_measure - 1..end_measure],
-                length,
-                basis.max_allowed_system_measures,
-            ) {
-                anyhow::bail!(
-                    "RendererFeasibilityBoundedJointPlanCutover: Candidate-System {}-{} verbraucht trotz finaler Clearance-Kante die maximale Systemlaenge",
-                    start_measure,
-                    end_measure
-                );
-            }
-            if no_goods.contains(&(start_measure, end_measure)) {
-                anyhow::bail!(
-                    "RendererFeasibilityBoundedJointPlanCutover: Candidate wiederholt beobachtetes Renderer-No-Good {}-{}",
-                    start_measure,
-                    end_measure
-                );
-            }
-            let load = basis.selected_measure_demand_evidence[start_measure - 1..end_measure]
-                .iter()
-                .copied()
-                .fold(0usize, usize::saturating_add);
-            if length > 1 && load > basis.accepted_system_capacity {
-                anyhow::bail!(
-                    "RendererFeasibilityBoundedJointPlanCutover: Candidate-Systemlast {} ueberschreitet Capacity {}",
-                    load,
-                    basis.accepted_system_capacity
-                );
-            }
-            if system_index > 0 {
-                promoted.slots[system_cursor].directives.starts_new_system = true;
-                promoted.slots[system_cursor].system_owner =
-                    Some(HorizontalLayoutDecisionOwner::RendererFeasibility);
-            }
-            systems = systems.saturating_add(1);
-            singletons = singletons.saturating_add(usize::from(length == 1));
-            max_load = max_load.max(load);
-            system_cursor = system_cursor.saturating_add(length);
-        }
-        if system_cursor != page_end {
-            anyhow::bail!(
-                "RendererFeasibilityBoundedJointPlanCutover: Systempartition deckt Page nicht exakt ab"
-            );
-        }
-        cursor = page_end;
-    }
-
-    if cursor != slots
-        || systems != candidate.systems
-        || singletons != candidate.singletons
-        || max_load != candidate.max_system_load
-        || !promoted.provenance_complete()
-    {
-        anyhow::bail!(
-            "RendererFeasibilityBoundedJointPlanCutover: promovierter Candidate driftet von gebundener Evidence"
-        );
-    }
-    Ok(promoted)
-}
-
 #[cfg(test)]
 mod horizontal_layout_global_page_system_tests {
     use super::{
-        build_renderer_feasibility_constraint_candidate,
-        build_renderer_feasibility_frontier_candidate,
-        joint_page_system_segment_partition,
-        RendererFeasibilityFrontierRequest, RendererRejectedPartitions, FINAL_SELECTED_PLAN_DEMAND_MESSAGE_PREFIX,
+        best_segment_partition,
+        FINAL_SELECTED_PLAN_DEMAND_MESSAGE_PREFIX,
     };
 
     #[test]
@@ -1297,111 +947,185 @@ mod horizontal_layout_global_page_system_tests {
     }
 
     #[test]
-    fn six_slots_can_form_three_two_slot_systems_without_singleton() {
-        let selected = joint_page_system_segment_partition(&[150; 6], 504, 2)
-            .expect("joint page/system partition");
-        assert_eq!(selected.system_lengths, vec![2, 2, 2]);
-        assert_eq!(selected.singletons, 0);
+    fn a_seed_bounds_the_selection_only_inside_the_accepted_limits() {
+        // Fewer systems outrank fewer single measures, as in the selector.
+        assert!(super::seed_bound_holds(false, (2, 1), (3, 0)));
+        assert!(super::seed_bound_holds(false, (3, 1), (3, 1)));
+        assert!(!super::seed_bound_holds(false, (3, 1), (2, 0)));
+        assert!(!super::seed_bound_holds(false, (3, 1), (3, 0)));
+        assert!(super::seed_bound_holds(true, (3, 1), (2, 0)));
+        // Five measures with room for two each need a third, shorter system.
+        let tight = best_segment_partition(&[140; 5], 360, 3, |_, _| true).expect("partition");
+        assert_eq!((tight.systems, tight.singletons), (3, 1));
     }
 
     #[test]
-    fn renderer_no_good_can_add_one_system_without_singletons() {
-        let no_goods = std::collections::BTreeSet::from([(1usize, 3usize)]);
-        let selected = build_renderer_feasibility_constraint_candidate(
-            &[100; 6],
-            &[0; 6],
-            1,
-            (300, 3),
-            3,
-            2,
-            &no_goods,
-        )
-        .expect("renderer-feasibility candidate");
-        assert_eq!(selected.systems, 3);
-        assert_eq!(selected.singletons, 0);
-        assert_eq!(selected.page_system_lengths, vec![vec![2, 2, 2]]);
+    fn system_length_limits_hold_when_capacity_allows_more() {
+        for (demand, limit, expected) in [(150, 2, vec![2, 2, 2]), (100, 3, vec![3, 3])] {
+            let selected = best_segment_partition(&[demand; 6], 504, limit, |_, _| true)
+                .expect("bounded joint page/system partition");
+            assert_eq!(selected.system_lengths, expected, "limit {limit}");
+            assert_eq!(selected.singletons, 0, "limit {limit}");
+        }
+    }
+
+}
+#[cfg(test)]
+mod measured_page_tests {
+    use super::*;
+    fn page_source(first: usize, next: usize) -> String {
+        format!(r#"<score-partwise version="4.0"><defaults>
+<page-layout><page-width>500</page-width><page-height>600</page-height>
+<page-margins type="both"><left-margin>0</left-margin><right-margin>0</right-margin>
+<top-margin>0</top-margin><bottom-margin>0</bottom-margin></page-margins></page-layout>
+<system-layout><top-system-distance>0</top-system-distance></system-layout>
+<staff-layout number="2"><staff-distance>80</staff-distance></staff-layout></defaults>
+<part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+<part id="P1"><measure number="{first}"><attributes><divisions>2</divisions></attributes>
+<note><pitch><step>C</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>eighth</type><staff>1</staff></note>
+<note><pitch><step>G</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>eighth</type><staff>1</staff></note></measure>
+<measure number="{next}"><note><pitch><step>C</step><octave>4</octave></pitch><duration>2</duration><voice>1</voice><type>quarter</type><staff>1</staff></note></measure></part></score-partwise>"#)
+    }
+
+    // Synthetic input from the geometry owner. The outer XML sets only
+    // the legacy envelope. The bound profile supplies the inner rectangle.
+    fn example(xml: &str, w: u64, h: u64, middle: u64) -> ProvenLayout<'_> {
+        let first = 875 + 625 + 875;
+        let second = 875 + 6000 + 875;
+        ProvenLayout {
+            xml,
+            profile: "probe",
+            usable_width: w,
+            usable_height: h,
+            system_gap: 2000,
+            opening: vec![Some(2000); 2],
+            intervals: std::collections::BTreeMap::from([
+                ((0, 1), (first, 17000)),
+                ((1, 2), (second, 4000 + middle)),
+                ((0, 2), (first + second, 17000)),
+            ]),
+        }
+    }
+
+    fn selected(xml: &str, p: &ProvenLayout<'_>) -> anyhow::Result<(usize, usize)> {
+        let seed = HorizontalLayoutSeedPlan {
+            slots: (0..2)
+                .map(|i| HorizontalLayoutSeedSlot {
+                    starts_new_system: false,
+                    starts_new_page: i == 1,
+                })
+                .collect(),
+            ..HorizontalLayoutSeedPlan::default()
+        };
+        let base = HorizontalLayoutPlanBuilder::from_seed_for_final_notation(&seed, xml)?.close()?;
+        let measures = LayoutMeasures::capture(xml, "probe", Some(p))?;
+        let (_, reflow) = measured_system_reflow(measures, &base)?;
+        let pref = evaluate_global_horizontal_page_count_preference(xml, &base, &reflow)?;
+        let (joint, audit) = build_global_horizontal_page_system_plan(xml, &base, &pref)?;
+        let plan = base.with_global_page_system_reflow(&joint, &audit)?;
+        let (again, check) = build_global_horizontal_page_system_plan(xml, &plan, &pref)?;
+        let readback = plan.with_global_page_system_reflow(&again, &check)?;
+        assert_eq!(plan.compare_decisions(&readback)?.changed_slots, 0);
+        assert!(build_global_horizontal_page_system_plan("<other/>", &plan, &pref).is_err());
+        let shape = authoritative_page_shape(&plan)?;
+        assert_eq!(shape.page_system_lengths.iter().flatten().sum::<usize>(), 2);
+        assert_eq!(audit.forced_over_capacity_singletons, 0);
+        Ok((audit.selected_systems, audit.selected_pages))
     }
 
     #[test]
-    fn renderer_frontier_can_leave_initial_page_count_after_no_goods() {
-        let no_goods = std::collections::BTreeSet::from([
-            (1usize, 2usize),
-            (2usize, 3usize),
-            (3usize, 4usize),
-            (4usize, 5usize),
-            (5usize, 6usize),
-        ]);
-        let selected = build_renderer_feasibility_frontier_candidate(
-            &RendererFeasibilityFrontierRequest {
-                measure_demands: &vec![100; 6].into(),
-                measure_clearance_edges: &[0; 6],
-                feasible_page_counts: &[2, 3],
-                preferred_pages: 3,
-                accepted_system_capacity: 200,
-                max_system_measures: 2,
-                vertical_max_systems_per_page: 2,
-                reference_systems: 3,
-                no_goods: &no_goods,
-                rejected_partitions: &RendererRejectedPartitions::new(),
-            },
-        )
-        .expect("frontier renderer-feasibility candidate");
-        assert_eq!(selected.pages(), 3);
-        assert_eq!(selected.systems, 6);
+    fn exact_width_height_and_page_readback() {
+        for (w, h, d, want) in [
+            (12125, 31250, 9000, (1, 1)),
+            (12124, 31250, 8250, (2, 1)),
+            (12124, 31250, 9000, (2, 2)),
+            (12124, 31999, 9000, (2, 2)),
+            (12124, 32000, 9000, (2, 1)),
+        ] {
+            let xml = page_source(1, 2);
+            let got = selected(&xml, &example(&xml, w, h, d)).unwrap();
+            assert_eq!(got, want);
+            // The input contract requires consecutive one-based slot numbers.
+            // Move the interval within the geometric table independently of XML labels.
+            let mut proof = example(&xml, w, h, d);
+            let allowed = proof.allows(0, 2);
+            proof.opening.insert(0, None);
+            proof.intervals = proof.intervals.into_iter().map(|((a,b),v)| ((a+1,b+1),v)).collect();
+            assert_eq!(proof.allows(1, 3), allowed);
+        }
+    }
+
+    #[test]
+    fn unknown_or_stale_does_not_veto() {
+        let xml = page_source(1, 2);
+        let mut p = example(&xml, 12124, 31250, 9000);
+        p.intervals.remove(&(0, 2));
+        assert_eq!(selected(&xml, &p).unwrap(), (1, 1));
+        let mut p = example(&xml, 12124, 31250, 9000);
+        p.profile = "other";
+        assert_eq!(selected(&xml, &p).unwrap(), (1, 1));
+        p.profile = "probe";
+        p.xml = "<score/>";
+        assert_eq!(selected(&xml, &p).unwrap(), (1, 1));
+    }
+
+    #[test]
+    fn certified_overflow_and_non_monotone_end() {
+        let xml = page_source(1, 2);
+        let mut p = example(&xml, 12124, 31250, 9000);
+        p.intervals.insert((0, 1), (10125, 17000));
+        assert!(selected(&xml, &p).unwrap_err().to_string().contains("No admissible horizontal partition"));
+        // A terminal symbol goes away when the interval grows.
+        p.intervals.insert((0, 2), (10124, 17000));
         assert_eq!(
-            selected.page_system_lengths,
-            vec![vec![1, 1], vec![1, 1], vec![1, 1]]
+            best_segment_partition(&[1, 1], 2, 2, |s, l| p.allows(s, s + l))
+                .unwrap()
+                .system_lengths,
+            vec![2]
         );
+        assert_eq!(selected(&xml, &p).unwrap(), (1, 1));
+        p.opening[0] = None;
+        assert!(p.allows(0, 1));
     }
 
     #[test]
-    fn renderer_frontier_keeps_preference_order_when_multiple_page_counts_remain() {
-        let no_goods = std::collections::BTreeSet::new();
-        let selected = build_renderer_feasibility_frontier_candidate(
-            &RendererFeasibilityFrontierRequest {
-                measure_demands: &vec![100; 6].into(),
-                measure_clearance_edges: &[0; 6],
-                feasible_page_counts: &[2, 3],
-                preferred_pages: 3,
-                accepted_system_capacity: 300,
-                max_system_measures: 3,
-                vertical_max_systems_per_page: 3,
-                reference_systems: 2,
-                no_goods: &no_goods,
-                rejected_partitions: &RendererRejectedPartitions::new(),
-            },
-        )
-        .expect("frontier preference candidate");
-        assert_eq!(selected.pages(), 2);
-        assert_eq!(selected.systems, 2);
-        assert_eq!(selected.singletons, 0);
+    fn tall_winner_does_not_hide_shorter_alternative() {
+        let xml = page_source(1, 2);
+        let mut p = example(&xml, 12124, 32000, 9000);
+        p.intervals.insert((0, 2), (10124, 12000));
+        p.intervals.insert((1, 3), (10124, 18000));
+        p.intervals.insert((2, 3), (4000, 13000));
+        p.opening.push(Some(2000));
+        let candidate = page_count_preference_candidate((&[1, 1, 1], Some(&p)), 1, 2, 2, 2, 2)
+            .unwrap()
+            .unwrap();
+        assert_eq!(candidate.page_system_lengths, vec![vec![2, 1]]);
     }
 
     #[test]
-    fn renderer_clearance_edge_reserves_one_structural_system_slot() {
-        let no_goods = std::collections::BTreeSet::new();
-        let selected = build_renderer_feasibility_constraint_candidate(
-            &[100; 6],
-            &[0, 1, 0, 0, 0, 0],
-            1,
-            (300, 3),
-            3,
-            2,
-            &no_goods,
-        )
-        .expect("clearance-structural-slack candidate");
-        assert_eq!(selected.systems, 3);
-        assert_eq!(selected.page_system_lengths, vec![vec![2, 2, 2]]);
+    fn displaced_slot_does_not_inherit_measurements() {
+        let shifted = page_source(23, 24);
+        assert!(LayoutMeasures::capture(&shifted, "probe", None).is_err());
     }
 
     #[test]
-    fn system_length_bound_is_hard_even_when_four_slots_fit_capacity() {
-        let selected = joint_page_system_segment_partition(&[100; 6], 504, 3)
-            .expect("bounded joint page/system partition");
-        assert!(selected.system_lengths.iter().all(|length| *length <= 3));
+    fn duplicate_label_is_rejected_before_measure_table() {
+        let duplicate = page_source(1, 1);
+        let error = LayoutMeasures::capture(&duplicate, "probe", None).unwrap_err();
+        assert!(error.to_string().contains("Measure-Nummer"));
+    }
+
+    #[test]
+    fn unmeasured_entry_preserves_existing_plan() {
+        let xml = page_source(1, 2);
+        let seed = HorizontalLayoutSeedPlan {
+            slots: (0..2).map(|i| HorizontalLayoutSeedSlot {
+                starts_new_system: false, starts_new_page: i==1,
+            }).collect(), ..HorizontalLayoutSeedPlan::default()
+        };
+        let (_, audit) = build_final_notation_plan(
+            &xml, &seed, FinalNotationPlanEvidenceProjection::RunLocalProbeSilent,
+        ).unwrap();
+        assert_eq!((audit.selected_systems, audit.selected_pages), (1, 1));
     }
 }
-
-include!("renderer_same_system_page_compaction.rs");
-
-include!("renderer_fixed_page_balance.rs");

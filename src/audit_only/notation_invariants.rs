@@ -206,6 +206,9 @@ struct Surface {
 }
 #[derive(Clone, Debug)]
 struct Tone {
+    end_byte: usize,
+    head_hidden: bool,
+    tied_stop: bool,
     place: Place,
     duration: i128,
     pitch: Decimal,
@@ -398,6 +401,11 @@ fn collect_notation(xml: &str) -> Result<Notation, String> {
                                 .filter_map(|n| n.attribute("type"))
                                 .collect();
                             notation.tones.push(Tone {
+                                end_byte: el.range().end,
+                                head_hidden: child_text(el, "notehead") == Some("none"),
+                                tied_stop: ties.contains("continue") || el.children().filter(|n| n.has_tag_name("notations"))
+                                    .flat_map(|n| n.children()).any(|n| n.has_tag_name("tied")
+                                        && matches!(n.attribute("type"), Some("stop" | "continue"))),
                                 place: place(
                                     child_text(el, "staff").unwrap_or("1").to_string(),
                                     onset,
@@ -778,6 +786,10 @@ mod tests;
 /// Printed fragments for the material report; observation carries no source identity.
 #[derive(Debug, Clone)]
 pub(crate) struct PitchedFragment {
+    pub(crate) span: (usize, usize),
+    pub(crate) absolute: (i128, i128),
+    pub(crate) head_visible: bool,
+    pub(crate) continuation: bool,
     pub(crate) part: usize,
     pub(crate) measure: usize,
     pub(crate) onset: (i128, i128),
@@ -798,6 +810,10 @@ pub(crate) fn material_fragments(xml: &str) -> Result<Vec<PitchedFragment>, Stri
         .tones
         .into_iter()
         .map(|tone| PitchedFragment {
+            span: (tone.place.order, tone.end_byte),
+            absolute: ratio(tone.place.at),
+            head_visible: tone.visible && !tone.head_hidden,
+            continuation: tone.tie_stop || tone.tied_stop,
             part: tone.place.part + 1,
             measure: tone.place.measure + 1,
             onset: ratio(tone.place.local),

@@ -98,6 +98,8 @@ Windows-Download. [Lizenzangaben von PyMuPDF](https://pymupdf.readthedocs.io/en/
 Einzelne Werkzeuge nutzen außerdem die separat installierten Pakete
 `fontTools` (MIT) und `pypdf` (BSD-3-Clause).
 
+Im Linux-Lizenzordner entspricht [README.ijg](licenses/pypdfium2-5.14.0/linux-x64-wheel/README.ijg) bytegenau der mitgelieferten Datei `libjpeg_turbo.ijg`. Beide Namen führen zum selben Lizenztext.
+
 ## Basic Pitch
 
 Das optionale Sensormodell stammt aus Spotify Basic Pitch, Copyright 2022
@@ -113,9 +115,21 @@ Wer das Modell separat ausliefert, muss dessen Apache-Lizenz und anwendbare
 Upstream-Hinweise erhalten. Eine eventuelle Spiegelquelle ändert diese Lizenz
 nicht und ersetzt nicht den Identitätsnachweis.
 
-## MuseScore, Eingaben und Ausgaben
+## Schriftzeichen im eigenen Notensatz
 
-EtuSchlopf ruft MuseScore als separates Programm auf. Der optionale Satzfix-Renderer basiert auf MuseScore Studio 4.7.5. Der Patch und der zugehörige C++-Header stehen unter der [GNU General Public License, Version 3](../tools/satzfix_renderer/MuseScore-LICENSE.txt). Die [Renderer-Dokumentation](../tools/satzfix_renderer/README.md) nennt den zugrunde liegenden MuseScore-Commit und die Änderungen. Die Windows-Vorschau enthält den EtuSchlopf-Programmcode und nutzt eine separat installierte MuseScore-Version.
+Das Programm enthält Zeichenumrisse aus zwei Schriften und schreibt sie in
+seine PDF-Dateien.
+
+- Notenzeichen aus **Bravura**, © Steinberg Media Technologies GmbH, unter der
+  [SIL Open Font License 1.1](licenses/Bravura-OFL-1.1.txt). „Bravura“ ist als
+  Schriftname vorbehalten.
+- Textzeichen aus **DejaVu**, auf Grundlage von Bitstream Vera. Es gelten die
+  [Bedingungen für Bitstream Vera und DejaVu](licenses/DejaVu-Lizenz.txt).
+
+## Notensatz, Eingaben und Ausgaben
+
+EtuSchlopf berechnet den Notensatz und schreibt das PDF selbst. Ein fremdes
+Notensatzprogramm ist dafür nicht nötig.
 
 Das Repository enthält den Programmquellbaum und ausgewählte von EtuSchlopf
 erzeugte [Notensatzbeispiele](examples). Die MIT-Lizenz für den Code erteilt
@@ -123,7 +137,9 @@ keine Rechte an eingelesenen Aufnahmen, Aufführungsdaten oder fremden
 Notenausgaben. Bei Veröffentlichung von Ein- oder Ausgaben sind die Rechte an
 den jeweils enthaltenen Werken, Aufnahmen und Ausgaben zu berücksichtigen.
 
-Die [Quellen, Bearbeitungen und Lizenzangaben für Bach, Chopin, Mozart und Schubert](examples/README.md#quellen-und-rechte) stehen bei den Notenbildern.
+Die [Quellen, Bearbeitungen und Lizenzangaben für Bach, Chopin, Mendelssohn, Mozart und Schubert](examples/README.md#quellen-und-rechte) stehen bei den Notenbildern.
+
+Die Eingabe zu Mendelssohns Lied ohne Worte op. 19 Nr. 1 ist eine eigene Abschrift für dieses Projekt und steht unter [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/deed.de). Die Vorlage ist der Druck bei Simrock [1834]: Badische Landesbibliothek Karlsruhe, DonMusDr 2012,1, urn:nbn:de:bsz:31-296415, Public Domain Mark 1.0. Die Eingabe ist exakt gerastert und kein echtes Spiel.
 
 <a name="windows-vorschau-r2097-lizenzen"></a>
 

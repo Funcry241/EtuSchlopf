@@ -118,10 +118,7 @@ pub(super) fn final_gate_evaluated() -> bool {
 
 /// A partial Shadow proof cannot authorize either registered XML product or
 /// the registered PDF output, even when only one side of the pair matches.
-pub(super) fn shadow_renderer_paths_outside_products(input: &Path, output: &Path) -> bool {
-    shadow_paths_outside_registered(REGISTERED_ARTIFACTS.get(), input, output)
-}
-
+#[cfg(test)]
 fn shadow_paths_outside_registered(registered: Option<&RegisteredArtifacts>, input: &Path, output: &Path) -> bool {
     fn resolved(path: &Path) -> Option<PathBuf> {
         fs::canonicalize(path).ok().or_else(|| {

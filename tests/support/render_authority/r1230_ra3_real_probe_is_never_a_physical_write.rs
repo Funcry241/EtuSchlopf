@@ -2,12 +2,9 @@
 #[test]
 fn r1230_ra3_real_probe_is_never_a_physical_write() {
     fn observe_primary_staccato(xml: &str) -> (usize, bool) {
-        let (output, audit, receipt) =
-            apply_single_clear_staccato_render_write_with_placement_readback(xml).unwrap();
-        assert!(matches!(output, std::borrow::Cow::Borrowed(_)));
-        assert_eq!(output.as_ref(), xml);
-        assert!(!audit.written && !audit.render_xml_write && receipt.is_none());
-        (audit.clear_candidate_count, single_clear_staccato_target_persisted_in_final_xml(&output, &audit))
+        let audit = observe_single_clear_staccato(xml);
+        assert!(!audit.written);
+        (audit.clear_candidate_count, single_clear_staccato_target_persisted_in_final_xml(xml, &audit))
     }
 
     fn pair(marked: bool, chord: bool) -> String {

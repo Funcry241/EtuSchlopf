@@ -634,7 +634,7 @@ pub(crate) fn measure_joint_lower_course(
         let part = &xml[node.range()];
         let Some(temporal) = TemporalPart::observe(part) else { continue; };
         let Some(surfaces) = scan_lower_clef_surfaces_with_time(part, Some(&temporal)) else { continue; };
-        let boundaries = beam_boundary::observe(part);
+        let boundaries = beam_boundary::observe_with_time(part, Some(&temporal));
         let pitches = scan_lower_pitches_with_prepared_time(part, None, &boundaries, Some(&temporal));
         let Some(first) = surfaces.first() else { continue; };
         if pitches.iter().any(|pitch| pitch.at < first.at) { continue; }
@@ -674,7 +674,7 @@ pub(crate) fn measure_joint_lower_course(
             || lower_clef_surface_inside_primary_beam_group(&projected) { continue; }
         let Some(projected_time) = TemporalPart::observe(&projected) else { continue; };
         let Some(projected_surfaces) = scan_lower_clef_surfaces_with_time(&projected, Some(&projected_time)) else { continue; };
-        let projected_boundaries = beam_boundary::observe(&projected);
+        let projected_boundaries = beam_boundary::observe_with_time(&projected, Some(&projected_time));
         let projected_pitches = scan_lower_pitches_with_prepared_time(
             &projected, None, &projected_boundaries, Some(&projected_time),
         );
@@ -1201,14 +1201,16 @@ fn solve_readability_course_with_boundaries(
                 let transition = candidates[index];
                 let tie_open_at_transition =
                     temporal.tie_open(transition.start);
-                let beam_open_at_transition =
-                    match temporal.beam_inside(transition.start) {
-                        None => true,
-                        Some(inside) => inside && !boundaries.contains(&transition.start),
-                    };
-                let octave_shift_boundary_transition =
-                    temporal.at(transition.start) == temporal.scope(transition.start);
-                let boundary_closed = (tie_open_at_transition || beam_open_at_transition) && !octave_shift_boundary_transition;
+                // An octave boundary never supplies absent beam evidence.
+                // Preserve the numerical treatment of a known group or tie:
+                // the materialization veto must not turn into a cost for a
+                // different course in the joint register comparison.
+                let boundary_closed = match temporal.beam_inside(transition.start) {
+                    None => true,
+                    Some(inside) => (tie_open_at_transition
+                        || (inside && !boundaries.contains(&transition.start)))
+                        && temporal.at(transition.start) != temporal.scope(transition.start),
+                };
                 for (state, candidate) in &frontier {
                     let mut omitted_state = *state;
                     let mut omitted = candidate.clone();
@@ -2991,6 +2993,41 @@ mod tests {
             .unwrap();
         let tied_start_position = candidate.find("<tie type=\"start\"").unwrap();
         assert!(marker_position < tied_start_position);
+    }
+
+    #[test]
+    fn new_clef_at_octave_boundary_still_needs_positive_beam_evidence() {
+        // The parallel voice ends a beam whose start cannot be located.
+        // The lower clef in the tie must be removed even when the tempting
+        // earlier insertion at the end of the octave shift is unavailable.
+        let other = note("C", 4)
+            .replace("<voice>2</voice>", "<voice>4</voice>")
+            .replace("</note>", "<beam number=\"1\">end</beam></note>");
+        let begin = tied_note("B", 5, "start", false);
+        for label in ["synthetic-left", "relocated-other"] {
+            let mut xml = format!(
+                "<score-partwise><part id=\"P1\"><measure number=\"{label}\">{}{}{}{}{}{}{}{}<backup><duration>72</duration></backup>{other}</measure></part></score-partwise>",
+                clef("F", 4, false),
+                octave_shift("down"),
+                note("C", 3),
+                octave_shift("stop"),
+                begin,
+                clef("G", 2, true),
+                tied_note("B", 5, "stop", false),
+                note("D", 6),
+            );
+            let at = xml.find(&begin).unwrap();
+            let guard = super::ClefGuardTime::new(&xml);
+            assert!(guard.octave_boundary(at));
+            assert!(!guard.permits_beam_insertion(at, &super::beam_boundary::observe(&xml)));
+            assert!(super::lower_clef_surface_inside_open_tie(&xml));
+            let before = raw_note_fragments(&xml);
+            super::apply_rustig_clef_course_to_buffer(&mut xml).0.unwrap();
+            assert_eq!(before, raw_note_fragments(&xml));
+            assert!(!super::lower_clef_surface_inside_open_tie(&xml));
+            assert!(!super::lower_clef_surface_inside_primary_beam_group(&xml));
+            assert_eq!(super::clef_count(&xml), 1);
+        }
     }
 
     #[test]

@@ -60,7 +60,8 @@ fn observe_metric_rest_continuation(
         let ranges = raw_notes.iter().map(|note| (note.start, (span.start + note.start, span.start + note.end)))
             .collect::<BTreeMap<_, _>>();
         let measure_label = partial_beat_measure_number(measure);
-        for (run, plan) in metric_rest_continuation_plans(&infos, inherited_divisions, &boundaries) {
+        let support = metric_beam_support(&infos, &raw_notes);
+        for (run, plan) in metric_rest_continuation_plans(&support, inherited_divisions, &boundaries) {
             let Some(members) = run.iter().map(|note| ranges.get(&note.index).copied())
                 .collect::<Option<Vec<_>>>() else { continue; };
             let voice_binding = match guard.bridge_voice_admission(xml, &members) {

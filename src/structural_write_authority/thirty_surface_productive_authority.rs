@@ -551,6 +551,7 @@ pub fn add_tie_markup_authorized(source: &str, start: bool, stop: bool) -> (Stri
 
 
 
+#[cfg(test)]
 #[derive(Debug)]
 struct PitchedDurationStaccatoCapability {
     source: ExactSourceBinding,
@@ -559,6 +560,7 @@ struct PitchedDurationStaccatoCapability {
     dots: usize,
 }
 
+#[cfg(test)]
 pub fn set_pitched_note_duration_type_add_staccato_authorized(
     source: &str,
     duration: i32,

@@ -143,14 +143,19 @@ mod tests {
 
     #[test]
     fn missing_projection_is_rejected() {
-        assert_eq!(
-            parse_feedback_proof_variant_evidence("no public proof contract"),
-            FeedbackProofVariantEvidence {
-                stable: 0,
-                total: 0,
-                transport_green: false,
-            }
-        );
+        let payload = GREEN.strip_prefix(MINIMAL_PROJECTION_PREFIX).unwrap().strip_suffix('.').unwrap();
+        let fields: Vec<_> = payload.split("; ").collect();
+        assert_eq!(fields.len(), 6);
+        for (missing, field) in fields.iter().enumerate() {
+            let mut remaining = fields.clone();
+            remaining.remove(missing);
+            let text = format!("{MINIMAL_PROJECTION_PREFIX}{}.", remaining.join("; "));
+            assert_eq!(
+                parse_feedback_proof_variant_evidence(&text),
+                FeedbackProofVariantEvidence { stable: 0, total: 0, transport_green: false },
+                "missing {field}"
+            );
+        }
     }
 
     // Capability-continuity tests: the semantic take gate treats negative-test

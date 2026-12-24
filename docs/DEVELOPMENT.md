@@ -2,13 +2,17 @@
 
 <a name="windows-abnahme"></a>
 
+## Quellstand r2272
+
+Der [Prüflauf unter Linux](evidence/r2272/README.md) verwendet 16 Original-MIDIs. Die Hinweise zur portablen EXE beziehen sich auf die frühere Windows-Vorschau.
+
 ## Windows-Prüfnachweis
 
-Die Windows-Prüfung umfasst alle 15 Projekte. Build und Strict-Clippy
+Die Windows-Prüfung von r2128 umfasst alle 15 Projekte. Build und Strict-Clippy
 bestanden. 3.518 Strict-Tests waren erfolgreich und elf waren ignoriert.
 Der Prüfnachweis bindet den Quellstand und belegt die Übereinstimmung mit
 der Notengalerie.
-[Notenbilder](examples/README.md#notenbilder) · [Druckvergleich im Vollkorpus](MATHEMATIK-VOLLKORPUS.md#druckvergleich-im-vollkorpus) ·
+[Notenbilder](examples/README.md#notenbilder) · [Notenbeispiele im Vollkorpus](MATHEMATIK-VOLLKORPUS.md#notenbeispiele) ·
 [Windows-Prüfnachweis](evidence/r2128/README.md)
 
 ## Gegenprobe ohne WAV
@@ -65,7 +69,7 @@ Projektdateien und im Vollkorpus auch `corpus_emergence.result.txt`.
 | --- | --- |
 | `Mein Projekt.musicxml` | musikalischer Master für den weiteren Ablauf |
 | `Mein Projekt.render.musicxml` | für die sichtbare Notation bestimmte Fassung |
-| `Mein Projekt.pdf` | durch einen externen Renderer gesetzte Seiten |
+| `Mein Projekt.pdf` | vom integrierten Rust-Druck gesetzte Seiten |
 | `Mein Projekt.result.txt` | Befunde, Laufbelege und Ergebnisprojektionen |
 
 Nach erfolgreichen Läufen legt der separate Machine-Evidence-Export seine
@@ -87,10 +91,7 @@ Velocity und kennzeichnen die Anschläge als akustisch unbestätigt.
 ## Eine Maschine in Gang setzen
 
 Der Windows-Launcher `run.cmd` verwendet [Rust 1.98.0 mit Clippy und
-rustfmt](../rust-toolchain.toml). Für PDF-Ausgabe braucht er eine externe
-MuseScore-Installation. Die separaten
-[PDF-Diagnosewerkzeuge](../tools/assistant_diagnostics/README.md) verwenden
-Python ab 3.10, pypdfium2 5.14.0 und MuseScore 4.7.4 für ihren Vorabcheck.
+rustfmt](../rust-toolchain.toml). Die PDF-Ausgabe übernimmt der Rust-Druck. Die [Diagnosewerkzeuge](../tools/assistant_diagnostics/README.md) werden separat aufgerufen.
 
 1. Repository klonen und in den Projektordner wechseln.
 2. Rust mit `rustup` bereitstellen und die festgelegte Toolchain verfügbar machen.
@@ -213,10 +214,9 @@ lautet `etuschlopf [OPTIONS] [INPUT]`.
 | `--use-corpus-cache` | Erlaubt im Einzellauf, eine vorhandene `corpus_emergence.result.txt` als rein beobachtenden Cache zu lesen. Standard: ignorieren. |
 | `--out <PFAD>` | Pfad des Ergebnisberichts. Standard: `<Projekt>.result.txt`. |
 | `--musicxml-out <PFAD>` | Pfad der erzeugten Master-MusicXML-Datei. Standard: `<Projekt>.musicxml`; die Renderfassung wird separat abgeleitet. Die Ausgabe ist keine alternative Eingabequelle. |
-| `--pdf-out <PFAD>` | Pfad der PDF-Ausgabe bei verfügbarem Renderer. Standard: `<Projekt>.pdf`. |
+| `--pdf-out <PFAD>` | Pfad der PDF-Ausgabe des Rust-Drucks. Standard: `<Projekt>.pdf`. |
 | `--reference-wav <PFAD>` | Explizite WAV-Referenz für den Einzellauf. Eine nicht erreichbare Datei führt zum Abbruch. Ohne Angabe sucht das Programm nach einer gleichnamigen WAV im Eingabeordner. Fehlt sie, kann der Lauf aus der MIDI allein arbeiten. |
-| `--no-pdf` | Überspringt die PDF-Erzeugung. Standard: PDF-Erzeugung anfordern. |
-| `--renderer-available` | Interne, nur lesende Startabfrage der Download-EXE über die vorhandene MuseScore-Suche. Exit 0: ausführbare Renderer-Datei gefunden; Exit 3: nicht gefunden. Kein Projektlauf und keine PDF-Erzeugung; im normalen Programm-Hilfetext ausgeblendet. |
+| `--no-pdf` | Nur für Einzelprojekte. Der Ordnerlauf braucht einen Drucknachweis. |
 | `--layout-pages <ANZAHL>` | Feste Zielseitenzahl. Ohne Angabe bestimmt das Programm sie anhand der Dichte. |
 | `--no-polish` | Überspringt die Notensatz-Politur; Prüfmodus ohne MusicXML-Ausgabe. Standard: Politur aktiv. |
 | `--lenient-partial-voices` | Unterfüllte Nebenstimmen erzeugen Warnungen statt Blockern. Standard: strenge Behandlung. Dies ist eine fachliche Prüfoption, kein Abschalten der Strict-Build-Gates. |
@@ -234,7 +234,7 @@ Beispielsweise:
 .\target\strict\etuschlopf.exe --help
 .\target\strict\etuschlopf.exe --version
 .\target\strict\etuschlopf.exe --corpus-emergence --corpus-out "Korpusbericht.txt"
-.\target\strict\etuschlopf.exe --all --jobs 4 --no-pdf
+.\target\strict\etuschlopf.exe --all --jobs 4
 ```
 
 Falls das Binary noch fehlt, lässt es sich mit
@@ -262,18 +262,9 @@ Watch nicht aus. Für die Programmhilfe ist er auch deshalb der passende Weg:
 .\run.cmd --take --watch --all
 ```
 
-### Renderer festlegen und separate Diagnosewerkzeuge
+### Eigener PDF-Druck und separate Diagnosewerkzeuge
 
-Der Renderer kann über die Umgebungsvariable `ETUSCHLOPF_PDF_RENDERER`
-ausdrücklich angegeben werden, zum Beispiel in der Windows-Eingabeaufforderung:
-
-```cmd
-set "ETUSCHLOPF_PDF_RENDERER=C:\Program Files\MuseScore 4\bin\MuseScore4.exe"
-.\run.cmd --project "Mein Projekt"
-```
-
-Ohne diese Angabe sucht EtuSchlopf unter anderem in Windows-Registry und
-Standardpfaden sowie im `PATH` nach MuseScore-/mscore-Aufrufen.
+Der Quellstand verwendet seinen eigenen Druck. Im Bericht bindet der PDF-Fingerabdruck die erzeugte Datei an das Projekt. Den Renderer der früheren Windows-Vorschau musst du dafür nicht einrichten.
 
 Zusätzlich enthält das Projekt separat aufrufbare Python-Diagnosewerkzeuge
 für Vorabcheck, Exportvergleich und das Extrahieren von Register-/Schlüssel-

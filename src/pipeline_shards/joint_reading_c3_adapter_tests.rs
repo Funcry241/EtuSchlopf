@@ -516,7 +516,9 @@ fn carried_grace_group_keeps_its_staff_fixed_and_independent_bass_solvable() {
     let xml = score(&[head_attrs(DIV, 4, 4, "F") + &note_xml(&first) + &note_xml(&second) + &body]);
     let groups = [AdapterGroup { kind: AdapterGroupKind::Grace, members: vec![0, 1, 2] }];
     let proposal = propose(&xml, &carried(&xml), &groups, &caps_all(&xml), None).unwrap();
-    assert!(unknown(&proposal, "1").contains("bound grace"));
+    let (fixed, _, upper) = solved(&proposal, "1");
+    assert!(upper.complete && !upper.improved);
+    assert!(fixed.layers.iter().all(|l| l.allowed == [l.incumbent]));
     let (_, anchors, lower) = solved(&proposal, "2");
     let baseline = propose(&no_grace, &carried(&no_grace), &[], &caps_all(&no_grace), None).unwrap();
     let (_, baseline_anchors, baseline_lower) = solved(&baseline, "2");
@@ -925,4 +927,85 @@ fn original_block_fragment_carries_only_exterior_heads_and_refuses_pitched_edits
     let added = post.clone()+&note_xml(&n('D', 4, DIV, 1));
     let added_document = [&xml[..range.start], &added, &xml[range.end..]].concat();
     assert!(owner.continue_render_fragment_exterior(range.start, range.end, &added, &added_document).is_err());
+}
+#[test]
+fn same_key_chains_are_read_by_time_across_backup() {
+    for step in ['C','E','G'] {
+        for d in [DIV, DIV*2] {
+            let tied=|voice,edge|{
+                let mut note=n(step,4,d,1);
+                note.voice=voice;
+                note.tie=Some(edge);
+                note_xml(&note)
+            };
+            let earlier=rest(3*d,1)+&tied(3,"start");
+            let upper=rest(2*d,1)+&tied(1,"start")+&tied(1,"stop");
+            let lower=tied(3,"stop")+&rest(3*d,1);
+            for second in [upper.clone()+&backup(4*d)+&lower,lower.clone()+&backup(4*d)+&upper] {
+                let xml=score(&[head_attrs(d,4,4,"F")+&earlier,second]);
+                let (before,after,metrics)=compare_actual_output(&xml,&xml,"1").unwrap();
+                assert_eq!(before,after);
+                assert_eq!(metrics.visible_heads,4);
+            }
+            let gap=score(&[head_attrs(d,4,4,"F")+&tied(1,"start")+&rest(d,1)+&tied(1,"stop")+&rest(d,1)]);
+            assert!(compare_actual_output(&gap,&gap,"1").is_err());
+            let overlap=score(&[head_attrs(d,4,4,"F")+&tied(1,"start")+&backup(d)+&tied(3,"start")
+                +&tied(3,"stop")+&backup(d)+&tied(1,"stop")+&rest(2*d,1)]);
+            assert!(compare_actual_output(&overlap,&overlap,"1").is_err());
+        }
+    }
+}
+
+#[test]
+fn late_stop_with_unique_prior_state_has_a_complete_search() {
+    let line = shift("down",8,1,None) + &note_xml(&n('C',6,2*DIV,1))
+        + &note_xml(&n('E',4,2*DIV,1)) + &backup(2*DIV)
+        + &shift("stop",8,1,None) + &rest(2*DIV,1);
+    let xml=score(&[head_attrs(DIV,4,4,"F")+&line]);
+    let proposal=propose(&xml,&carried(&xml),&[],&caps_all(&xml),None).unwrap();
+    let (_,_,out)=solved(&proposal,"1");
+    assert!(out.complete);
+    let interrupted=propose(&xml,&carried(&xml),&[],&caps_all(&xml),Some(0)).unwrap();
+    assert!(unknown(&interrupted,"1").contains("resource"));
+}
+
+#[test]
+fn constant_course_needs_full_origins_and_at_most_four_thirds() {
+    let pitches = |count:usize| score(&[head_attrs(DIV,4,4,"F")
+        + &note_xml(&n('E',6,DIV,1)).repeat(count)]);
+    let four=pitches(4);
+    let mut spans=carried(&four).iter().enumerate().map(|(i,h)|(h.span.clone(),i)).collect::<Vec<_>>();
+    assert_eq!(constant_loco(&four,"1",Some(&spans)),Some(4));
+    spans.pop();
+    assert_eq!(constant_loco(&four,"1",Some(&spans)),None);
+    assert_eq!(constant_loco(&pitches(5),"1",None),None);
+    assert_eq!(constant_loco(&pitches(3),"1",None),None);
+    assert_eq!(constant_loco(&four.replace("<step>E","<step>G"),"1",None),None);
+    let changed=four.replace("</measure>", &(clef(1,"F")+"</measure>"));
+    assert_eq!(constant_loco(&changed,"1",None),None);
+}
+
+#[test]
+fn subdivided_pulse_preserves_clef_block_and_separates_new_octave_labels() {
+    for change in [false, true] {
+        let block = if change { clef(2, "G") } else { String::new() };
+        let xml = score(&[head_attrs(DIV, 4, 4, "F") + &note_xml(&n('C', 3, DIV / 2, 2))
+            + &block + &note_xml(&n('E', 4, DIV / 2, 2)) + &note_xml(&n('D', 4, 3 * DIV, 2))]);
+        let proposal = propose(&xml, &carried(&xml), &[], &caps_all(&xml), None).unwrap();
+        let layers = &solved(&proposal, "2").0.layers;
+        assert_eq!(layers[1].incoming[5][0], change);
+        assert_eq!(layers[1].incoming[5][5], !change);
+        assert!(!layers[2].incoming[1][3]);
+        assert!(layers[2].incoming[1][0]);
+    }
+}
+
+#[test]
+fn rest_does_not_require_a_clef_block_between_separate_attacks() {
+    let xml = score(&[head_attrs(4, 4, 4, "F") + &note_xml(&n('C', 3, 1, 2))
+        + &rest(1, 2) + &clef(2, "G") + &note_xml(&n('D', 4, 2, 2))
+        + &note_xml(&n('E', 4, 12, 2))]);
+    let proposal = propose(&xml, &carried(&xml), &[], &caps_all(&xml), None).unwrap();
+    let layers = &solved(&proposal, "2").0.layers;
+    assert!(layers.iter().skip(1).all(|layer| layer.incoming[0][0]));
 }

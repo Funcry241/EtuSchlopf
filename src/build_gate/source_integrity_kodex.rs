@@ -1,5 +1,3 @@
-// r860 KodexDuplicateFullBytePinRetirementAndProofDependencyEssenceClosure: whole-byte identity remains pinned once by identity_gate_trust_anchor; SourceIntegrity retains its unique negative-check contract pin and all semantic owner/coupling checks.
-// r378 Pin-Koordination: Warning-Free Kodex-Clippy-Cleanup aktualisiert ausschliesslich die Byte-Pins der mechanisch bereinigten gemeinsamen SHA256- und RustSourceScan-Primitives; Contract-Fingerprint und Gate-Semantik bleiben unveraendert.
 use super::rust_source_scan_primitives::fnv1a64;
 
 pub(super) struct SourceIntegrityInputs<'a> {

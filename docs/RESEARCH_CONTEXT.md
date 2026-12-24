@@ -19,7 +19,7 @@ mit gemeinsam geschätzten Onsets, Tonhöhen und Notenaktivierungen.
 [tools/wav_pitch_external_sensor_audit](../tools/wav_pitch_external_sensor_audit/)
 verwendet das Basic-Pitch-Modell als unabhängige WAV-Beobachtung. Modellbindung,
 Dekodierung, Freeze und Auswertung werden im
-[Integrationsvertrag](wav_pitch_external_sensor_rust_basic_pitch_managed_tree_residue_recovery_r166.md)
+[Integrationsvertrag](https://github.com/Funcry241/EtuSchlopf/blob/a4ed96c401ed2ab133a91806de5996e1332a7bb0/docs/wav_pitch_external_sensor_rust_basic_pitch_managed_tree_residue_recovery_r166.md)
 beschrieben; die Komponente besitzt eigene Voraussetzungen.
 
 **Grenze:** Dies ist Sensor-/Benchmark-Evidenz, keine übertragene Befugnis zur

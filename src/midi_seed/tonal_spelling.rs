@@ -79,10 +79,10 @@ impl MidiSeedRhythmicCourses {
         // course. In particular, its spelling cannot depend on the result.
         let mut opening =
             seed_opening_tonality(&reference, self.tonal_opening_allowed && declared.is_none());
-        let inferred = opening.inferred_fifths();
-        let spelling_key = if let Some(fifths) = inferred {
-            // Pitch spelling uses the fifths, independent of the mode metadata.
-            Some(MidiKeySignature { fifths: fifths.try_into()?, minor: false })
+        let selected = opening.inferred_key();
+        let inferred = selected.map(|key| key.0);
+        let spelling_key = if let Some((fifths, minor)) = selected {
+            Some(MidiKeySignature { fifths: fifths.try_into()?, minor })
         } else {
             declared
         };
@@ -121,7 +121,7 @@ impl MidiSeedRhythmicCourses {
             ensure!(self.role_geometry_preserved(SeedPitchPlan::base(declared), base)?,
                 "Seed tonal spelling changes a previously admitted presentation or interior role");
         }
-        let chromatic = chromatic_spelling::planned_spellings(self, i32::from(spelling_key.fifths))?;
+        let chromatic = chromatic_spelling::planned_spellings(self, spelling_key)?;
         ensure!(chromatic.targets.keys().all(|source| !diatonic.contains_key(source)),
             "Seed chromatic and diatonic spelling conflict at an original source");
         let proposed = SeedPitchPlan { chromatic: Some(&chromatic.targets), ..base };
@@ -144,6 +144,8 @@ impl MidiSeedRhythmicCourses {
             (original != target).then_some((source.source_ordinal, (original, target)))
         }).collect::<BTreeMap<_, _>>();
 
+        ensure!(changes.values().all(|&(old, new)| spelling_midi(old).is_some()
+            && spelling_midi(old) == spelling_midi(new)), "Seed spelling changed a sounding pitch");
         let mut xml = String::with_capacity(reference.len());
         let mut cursor = 0;
         if let Some(span) = open_fifths {
@@ -212,18 +214,32 @@ impl MidiSeedRhythmicCourses {
         }
     }
 
+    fn replay_geometry(&self, spelling:SeedPitchPlan<'_>)
+        -> Result<(Vec<interior_rest_role::PlannedRole>,BTreeMap<usize,usize>)> {
+        let baseline=interior_rest_role::admitted_presentation(self,spelling,&mut String::new())?;
+        if baseline.1==self.presentation_voices {return Ok(baseline)}
+        // Recreate the unexpanded presentation and require the very same
+        // notes, rests, slots and labels after the allocation is run again.
+        let mut input=self.clone();
+        input.presentation_voices.clear();
+        input.planned=self.planned.iter().enumerate().filter(|(i,row)|
+            !(row.independent && row.source.is_none() && row.source_voice.is_none()
+                && self.presentation_voices.contains_key(i))).map(|(_,r)|r.clone()).collect();
+        let (mut roles,mut labels)=interior_rest_role::admitted_presentation(&input,spelling,&mut String::new())?;
+        if super::independent_lines::complete(&mut input,&mut labels,&mut roles).is_some()
+            && input.planned==self.planned && labels==self.presentation_voices {
+            return Ok((roles,labels))
+        }
+        Ok(baseline)
+    }
+
     fn role_geometry_preserved(
         &self,
         reference: SeedPitchPlan<'_>,
         proposed: SeedPitchPlan<'_>,
     ) -> Result<bool> {
-        let (before, reference_voices) =
-            interior_rest_role::admitted_presentation(self, reference, &mut String::new())?;
-        let (after, final_voices) = interior_rest_role::admitted_presentation(
-            self,
-            proposed,
-            &mut String::new(),
-        )?;
+        let (before, reference_voices) = self.replay_geometry(reference)?;
+        let (after, final_voices) = self.replay_geometry(proposed)?;
         Ok(reference_voices == self.presentation_voices && final_voices == reference_voices
             && before.len() == after.len()
                 && before.iter().zip(&after).all(|(original, final_role)| {
@@ -265,7 +281,7 @@ impl SeedDiatonicSpellings {
     }
 }
 
-fn spelling_midi((step, alter, octave): (&str, i32, i32)) -> Option<i32> {
+pub(super) fn spelling_midi((step, alter, octave): (&str, i32, i32)) -> Option<i32> {
     octave
         .checked_add(1)?
         .checked_mul(12)?

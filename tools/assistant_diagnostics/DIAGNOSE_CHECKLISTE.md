@@ -1,17 +1,14 @@
 # Vor dem langen Diagnose-Build
 
-1. Akzeptierte Basis r1463 und isolierte Scratch-Kopie festhalten. Vorabcheck
-   auf genau dieser Kopie ausführen; Manifestfehler zuerst bewusst auflösen.
-   Das Hilfsskript schreibt keine neuen Hashes und erteilt keine Take-Zulassung.
-2. Den tatsächlichen Renderer-Aufruf verwenden. Bei einem Wrapper zusätzlich
-   die wirkliche MuseScore-Binärdatei benennen. PDF- und SVG-Smoke müssen mit
-   Exit 0 ohne Force gelingen. Danach bleibt der eigentliche Geometrie-Readback
-   zu qualifizieren; ein erfolgreiches PDF allein reicht dafür nicht.
+1. Angenommene Basis und isolierte Scratch-Kopie festhalten. Manifestfehler
+   zuerst bewusst auflösen.
+2. Die geprüfte Szene und das erzeugte PDF anhand der Projektbelege vergleichen.
+   Ein erfolgreich geschriebener Dateikopf allein reicht nicht.
 3. Vor dem Build alle gewünschten Felder und frühen Ausgänge festlegen.
    Diagnosen nur in der Scratch-Kopie; nicht gleichzeitig einen Reparatur-
    Selektor verändern. Source-/Manifest-Fingerprints zum Diagnosebefund sichern.
 4. Erst die billigen Prüfungen, dann Build, dann der tatsächlich benötigte
-   Etüdenlauf. Kein langer Lauf ohne funktionierenden Renderer. Ein kleiner
+   Etüdenlauf. Ein kleiner
    Einzeltest darf einen später erforderlichen Gesamtlauf nicht ersetzen.
 
 ## Pro Gruppe mindestens erfassen

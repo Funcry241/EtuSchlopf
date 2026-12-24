@@ -64,11 +64,11 @@ fn joint_replacement_uses_original_writers_and_coupled_origin_commit() {
     let origins = crate::registernotation::reader_policy::prepare_joint_origins(&plan,&[],&before,&before)
         .unwrap().validate_documents(&prepared.post,&prepared.post).unwrap();
     origins.commit_with(|| {
-        let (master_post,receipts)=prepared.materialize()?;
+        let (master_post,receipts)=prepared.clone().materialize()?;
         assert!(receipts.coverage_diagnostic(&before,&master_post).is_none());
         let mut next=master.clone();
         next.adopt_materialized_document(master_post,receipts,"SyntheticC3PrivateMaster");
-        let (render_post,receipts)=prepared.materialize()?;
+        let (render_post,receipts)=prepared.clone().materialize()?;
         let mut render_receipts=master_state_identity::RenderTransitionReceipts::new();
         render_receipts.append_original_owner_chain(receipts)?;
         let root=render.require_state_root("SyntheticC3CoupledCommit");

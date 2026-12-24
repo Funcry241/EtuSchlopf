@@ -1,8 +1,12 @@
 # EtuSchlopf
 
 EtuSchlopf erzeugt aus MIDI mit optionaler WAV derselben Einspielung ein PDF,
-MusicXML und einen Laufbericht. Bei bestätigter nativer Ausgabe liefert es
-auch die editierbare MuseScore-Druckquelle.
+MusicXML und einen Laufbericht. Den Notensatz und das PDF berechnet das
+Programm selbst.
+
+EtuSchlopf ist ein Experiment und sagt kein Ergebnis zu. Nicht jede MIDI-Datei
+oder Aufnahme ergibt eine Partitur, und eine fertige Partitur kann Fehler
+enthalten.
 
 [Erster Start mit der Windows-EXE](.github/README.md#dein-erstes-stück) ·
 [Notenbilder](docs/examples/README.md#notenbilder) ·
@@ -10,23 +14,17 @@ auch die editierbare MuseScore-Druckquelle.
 
 ## Stand der Notenausgabe
 
-Die Galerie zeigt 15 Partituren mit 57 PDF-Seiten aus dem
-Windows-Vollkorpuslauf. Die portable Windows-Vorschau verarbeitet MIDI mit
-oder ohne WAV.
+**r2272 setzt und druckt die Noten selbst.** Die [Prüfläufe unter Windows und Linux](docs/evidence/r2272/README.md) ergaben für 16 Stücke dieselben 86 PDF-Seiten. Auch die MusicXML-Dateien stimmen bytegenau überein. Für diesen Druck brauchst du kein MuseScore. Die [portable Windows-Vorschau r2128](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2128-windows-preview) verwendet weiterhin MuseScore.
 
-[Galerie](docs/examples/README.md#notenbilder) ·
-[Windows-Abnahme der Galerie](docs/evidence/r2128/README.md) ·
-[Windows-x64-Vorschau](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2128-windows-preview) ·
-[Prüfnachweis zur Windows-EXE](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2128-windows-preview/Windows-Pruefnachweis-r2128.json)
+[16 Partituren mit Druckquellen](docs/examples/README.md#notenbilder) · [Klickzeit bei kleinen Spielungenauigkeiten](docs/MATHEMATIK.md#klickzeit)
 
-[![Schubert, Deutscher Tanz in As-Dur](docs/images/schubert-d783-no15-p18-r2127-seite1.png)](docs/examples/schubert-d783-no15-p18-r2127.pdf)
+[![Schubert, Deutscher Tanz in As-Dur](docs/images/schubert-d783-no15-p18-r2272-seite1.png)](docs/examples/schubert-d783-no15-p18-r2272.pdf)
 
 <a name="dein-erstes-stück"></a>
 
 ## Aus dem Quellcode starten
 
-Installiere [Rust 1.98.0 mit Clippy und rustfmt](rust-toolchain.toml) und
-[MuseScore](https://musescore.org/de/download) für den PDF-Export. Lege
+Installiere [Rust 1.98.0 mit Clippy und rustfmt](rust-toolchain.toml). Lege
 `Mein Projekt.mid` im Projektordner ab. Eine gleichnamige WAV derselben
 Einspielung ist optional. Ohne WAV nutzt EtuSchlopf die MIDI-Zeitdaten.
 Scheitert die Ableitung, meldet der Lauf die Ursache.
@@ -37,6 +35,8 @@ Scheitert die Ableitung, meldet der Lauf die Ursache.
 | Alle Stücke im Ordner verarbeiten | `.\run.cmd --all` |
 | Den Korpuslauf im Browser verfolgen | `.\run.cmd --watch --all` |
 | Einen passenden Take einspielen und den Korpus prüfen | `.\run.cmd --take --all` |
+
+Für den Ordnerlauf bitte eindeutige Projektnamen ohne doppelte Eingabeendung verwenden. Eine WAV ohne zugehörige MIDI-Datei bleibt unberührt. Der Ordnerlauf braucht den PDF-Nachweis. `--no-pdf` ist für den Einzelaufruf vorgesehen. Bei `--all` ignoriert der Launcher diese Option, die direkt gestartete Programmdatei lehnt die Kombination ab.
 
 Watch zeigt den Fortschritt für jedes Stück und verlinkt die fertigen PDFs.
 
@@ -53,9 +53,8 @@ Notenpaare in `Noten/`.
 
 | Datei oder Ordner | Inhalt |
 | --- | --- |
-| `Noten/` | Pro Stück das PDF zum Ansehen und die zugehörige Druckquelle (`.mscx` oder `.musicxml`) zum Bearbeiten |
-| `Mein Projekt.pdf` | Druckfertige Partitur |
-| `Mein Projekt.mscx` | Editierbare Druckquelle bei bestätigter nativer Ausgabe mit MuseScore 4.7.5 |
+| `Noten/` | Pro Stück das PDF zum Ansehen und die MusicXML zum Bearbeiten |
+| `Mein Projekt.pdf` | Gesetzte Partitur als PDF |
 | `Mein Projekt.render.musicxml` | Für den Notensatz aufbereitete MusicXML-Fassung |
 | `Mein Projekt.musicxml` | Musikalischer Master für die Analyse. Zum Ansehen dient das PDF. |
 | `Mein Projekt.result.txt` | Laufbericht und Prüfbefunde |

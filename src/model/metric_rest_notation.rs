@@ -43,6 +43,17 @@ pub(crate) struct RestSpanConsolidationDecision {
     pub(crate) parts: Vec<i64>,
 }
 
+/// A complete compound pulse is one dotted quarter. The caller must
+/// establish the meter and normalized divisions on this exact measure.
+pub(crate) fn complete_compound_pulse(f: RestSpanConsolidationFacts) -> bool {
+    f.source_fragment_count >= 2 && !f.has_chord_anchor_dependency
+        && f.beat_duration == 144 && f.duration == f.beat_duration
+        && f.expected_measure_duration > f.beat_duration
+        && f.expected_measure_duration % f.beat_duration == 0
+        && f.start >= 0 && f.start % f.beat_duration == 0
+        && f.start.checked_add(f.duration).is_some_and(|end|end <= f.expected_measure_duration)
+}
+
 pub(crate) fn decide_rest_span_consolidation(
     facts: RestSpanConsolidationFacts,
     projection: RestSpanConsolidationProjection,
@@ -343,5 +354,25 @@ mod tests {
             .parts,
             vec![192]
         );
+    }
+}
+
+#[cfg(test)]
+mod compound_pulse_tests {
+    use super::*;
+    #[test]
+    fn only_a_whole_unencumbered_pulse_can_replace_fragments(){
+        for n in [2,3,4] {
+            let f=RestSpanConsolidationFacts{start:(n-1)*144,duration:144,
+                expected_measure_duration:n*144,beat_duration:144,source_fragment_count:2,
+                has_chord_anchor_dependency:false,all_source_fragments_short:false};
+            assert!(complete_compound_pulse(f));
+            for bad in [RestSpanConsolidationFacts{start:1,..f},RestSpanConsolidationFacts{duration:96,..f},
+                RestSpanConsolidationFacts{source_fragment_count:1,..f},
+                RestSpanConsolidationFacts{has_chord_anchor_dependency:true,..f},
+                RestSpanConsolidationFacts{start:n*144,..f}]{
+                assert!(!complete_compound_pulse(bad));
+            }
+        }
     }
 }

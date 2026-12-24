@@ -528,16 +528,7 @@ impl CompactedReport {
 
     #[cfg(test)]
     pub fn finalize(self) -> Result<FinalizedReport> {
-        self.finalize_for_pdf_request(true)
-    }
-
-    #[cfg(test)]
-    pub fn finalize_for_pdf_request(self, pdf_requested: bool) -> Result<FinalizedReport> {
-        self.finalize_for_renderer_outcome(if pdf_requested {
-            RendererOutcomeExpectation::Observed
-        } else {
-            RendererOutcomeExpectation::NotRequested
-        })
+        self.finalize_for_renderer_outcome(RendererOutcomeExpectation::Observed)
     }
 
     pub fn finalize_for_renderer_outcome(self, expected: RendererOutcomeExpectation) -> Result<FinalizedReport> {
@@ -793,39 +784,6 @@ mod tests {
     }
 
     #[test]
-    fn no_pdf_finalization_requires_explicit_not_requested_outcome() {
-        let report = valid_report().replace(
-            REQUIRED_SILENT_VOICE_RENDERER_OUTCOME,
-            super::NOT_REQUESTED_SILENT_VOICE_RENDERER_OUTCOME,
-        );
-        assert!(DraftReport::new(report.clone()).compact(ToOwned::to_owned)
-            .finalize_for_pdf_request(false).is_ok());
-        assert!(DraftReport::new(report).compact(ToOwned::to_owned)
-            .finalize_for_pdf_request(true).is_err());
-        assert!(DraftReport::new(valid_report()).compact(ToOwned::to_owned)
-            .finalize_for_pdf_request(false).is_err());
-    }
-
-    #[test]
-    fn renderer_outcome_absence_duplicates_and_conflicting_modes_are_rejected() {
-        let base = valid_report().replace(REQUIRED_SILENT_VOICE_RENDERER_OUTCOME, "");
-        for marker in ["", REQUIRED_SILENT_VOICE_RENDERER_OUTCOME,
-            super::NOT_REQUESTED_SILENT_VOICE_RENDERER_OUTCOME] {
-            let report = format!("{base}{marker}{marker}");
-            for requested in [false, true] {
-                assert!(DraftReport::new(report.clone()).compact(ToOwned::to_owned)
-                    .finalize_for_pdf_request(requested).is_err());
-            }
-        }
-        let conflicting = format!("{}{outcome}", valid_report(),
-            outcome = super::NOT_REQUESTED_SILENT_VOICE_RENDERER_OUTCOME);
-        for requested in [false, true] {
-            assert!(DraftReport::new(conflicting.clone()).compact(ToOwned::to_owned)
-                .finalize_for_pdf_request(requested).is_err());
-        }
-    }
-
-    #[test]
     fn blocked_pdf_report_uses_bound_blocker_outcome_and_remains_readable() {
         let blocked = valid_report().replace(REQUIRED_SILENT_VOICE_RENDERER_OUTCOME,
             super::BLOCKED_SILENT_VOICE_RENDERER_OUTCOME) + "\nErgebnis: BLOCKIERT\nBlocker: 1\n";
@@ -853,9 +811,12 @@ mod tests {
                 let report=format!("{base}{marker}");
                 assert_eq!(DraftReport::new(report).compact(ToOwned::to_owned)
                     .finalize_for_renderer_outcome(*expected).is_ok(),i==j);
-                let duplicate=format!("{base}{marker}{marker}");
-                assert!(DraftReport::new(duplicate).compact(ToOwned::to_owned)
-                    .finalize_for_renderer_outcome(*expected).is_err());
+                for second in markers {
+                    let pair = format!("{base}{marker}{second}");
+                    assert!(DraftReport::new(pair).compact(ToOwned::to_owned)
+                        .finalize_for_renderer_outcome(*expected).is_err(),
+                        "{expected:?} accepted two outcomes: {marker:?}, {second:?}");
+                }
             }
             assert!(DraftReport::new(base.clone()).compact(ToOwned::to_owned)
                 .finalize_for_renderer_outcome(*expected).is_err());

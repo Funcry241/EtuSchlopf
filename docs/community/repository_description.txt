@@ -1,1 +1,1 @@
-EtuSchlopf erstellt Klaviernoten aus MIDI mit optionaler passender WAV. PDF, MusicXML, nachvollziehbare Laufberichte und bei belegter nativer Ausgabe eine editierbare MuseScore-Partitur. Experimentelles, privat gepflegtes Rust-Projekt.
+Experimentelles Rust-Projekt für Klavierfassungen aus WAV und MIDI: MusicXML, PDF und nachvollziehbare Laufbelege. Privat gepflegt.

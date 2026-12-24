@@ -223,6 +223,22 @@ pub(crate) fn verify_render_respelling_note(before: &str, after: &str) -> anyhow
     Ok(())
 }
 
+fn actual_secondary_edge(
+    level: u8,
+    event: usize,
+    members: usize,
+    state: &str,
+    primary: Option<&str>,
+) -> bool {
+    level == 2
+        && members >= 2
+        && match (state, primary) {
+            ("forward hook", Some("begin")) => event == 0,
+            ("backward hook", Some("end")) => event == members - 1,
+            _ => false,
+        }
+}
+
 fn actual_beam_written_states(
     note: roxmltree::Node<'_, '_>,
 ) -> anyhow::Result<std::collections::BTreeMap<u8, String>> {
@@ -431,6 +447,17 @@ impl ActualCanonicalBeamCapture {
                         }
                         "continue" | "end" => {
                             anyhow::ensure!(open.is_some(), "Unowned actual beam continuation")
+                        }
+                        "forward hook" | "backward hook" => {
+                            // A hook owns its written mark but never joins two note occurrences.
+                            // The primary decision was checked against the actual note at level 1.
+                            anyhow::ensure!(
+                                open.is_none() && actual_secondary_edge(
+                                    level, *event, ranges.len(), state,
+                                    written[*event].get(&1).map(String::as_str),
+                                ),
+                                "Invalid actual secondary edge hook"
+                            );
                         }
                         _ => anyhow::bail!("Unsupported actual beam decision"),
                     }
@@ -1239,3 +1266,34 @@ fn capture_actual_chord_beam_attachments(
 #[cfg(test)]
 #[path = "../../tests/unit/actual_beam_owner_capture.rs"]
 pub(crate) mod actual_beam_owner_capture_tests;
+
+#[cfg(test)]
+mod actual_secondary_edge_tests {
+    use super::actual_secondary_edge as edge;
+
+    #[test]
+    fn only_a_matching_inward_secondary_hook_at_a_connected_primary_edge_is_valid() {
+        for size in 2..=8 {
+            assert!(edge(2, 0, size, "forward hook", Some("begin")));
+            assert!(edge(2, size - 1, size, "backward hook", Some("end")));
+            for level in 1..=4 {
+                for i in 0..size {
+                    for mark in ["forward hook", "backward hook"] {
+                        assert!(!edge(level, i, size, mark, None));
+                        assert!(!edge(level, i, size, mark, Some("continue")));
+                        assert_eq!(
+                            edge(level, i, size, mark, Some("begin")),
+                            level == 2 && mark == "forward hook" && i == 0
+                        );
+                        assert_eq!(
+                            edge(level, i, size, mark, Some("end")),
+                            level == 2 && mark == "backward hook" && i + 1 == size
+                        );
+                    }
+                }
+            }
+        }
+        assert!(!edge(2, 0, 1, "forward hook", Some("begin")));
+        assert!(!edge(2, 0, 1, "backward hook", Some("end")));
+    }
+}

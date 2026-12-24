@@ -287,6 +287,7 @@ mod tests {
         FinalPdfSourceOccurrenceContinuation::from_original_transport(
             xml,
             FinalChordTransactionLocalOutputAlphaReceipt {
+                rest_advances: None,
                 rest_bridge_extension_course: None,
                 phrase_origin: Default::default(),
                 canonical_semantic_fingerprint_fnv64: 0,

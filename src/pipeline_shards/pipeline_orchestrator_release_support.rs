@@ -128,8 +128,7 @@ impl CommittedMasterExport {
 }
 
 struct CommittedPdfSourceAndRendererOracleOutcome {
-    h3_print_proof: Option<render::H3PrintProof>,
-    mixed_print: Option<render::h3_mixed_release::MixedReleasePrint>,
+    sheet: Option<etuschlopf::satz_druck::zulassung::Sheet>,
     committed_master_export: CommittedMasterExport,
     render_xml_selected_for_pdf: bool,
     pdf_source_label: &'static str,
@@ -141,9 +140,6 @@ struct CommittedPdfSourceAndRendererOracleOutcome {
     final_pdf_source_commit: Option<render::final_pdf_source_commit::FinalPdfSourceCommit>,
     final_pdf_chord_structural_plan: structural_write_authority::CanonicalFinalChordStructuralPlan,
     final_pdf_pruned_omissions: std::collections::BTreeSet<structural_write_authority::RenderPrunedFinalChordOmissionKey>,
-    renderer_feasibility_oracle_outcome: RendererFeasibilityOracleOutcome,
-    fixed_page_balance_evidence: Option<RendererFixedPageBalanceEvidence>,
-    page_ceiling_evidence: Option<RendererPageCeilingEvidence>,
     render_write_pdf_source_adoption_truth_gate_audit:
         RenderWritePdfSourceAdoptionTruthGateAudit,
     render_write_pdf_source_adoption_truth_gate_blocks_release: bool,
@@ -196,8 +192,7 @@ fn run_render_pdf_source_selection_stage(
         committed_pdf_source_and_renderer_oracle,
     } = inputs;
     let CommittedPdfSourceAndRendererOracleOutcome {
-        h3_print_proof,
-        mixed_print,
+        sheet,
         committed_master_export,
         render_xml_selected_for_pdf,
         pdf_source_label,
@@ -209,9 +204,6 @@ fn run_render_pdf_source_selection_stage(
         mut final_pdf_source_commit,
         final_pdf_chord_structural_plan,
         final_pdf_pruned_omissions,
-        renderer_feasibility_oracle_outcome,
-        fixed_page_balance_evidence,
-        page_ceiling_evidence,
         render_write_pdf_source_adoption_truth_gate_audit,
         render_write_pdf_source_adoption_truth_gate_blocks_release,
         authorized_writer_entry_boundary_audit,
@@ -221,29 +213,12 @@ fn run_render_pdf_source_selection_stage(
     } else {
         source.musicxml_out.as_path()
     };
-    let master_has_written_roles = pdf_render_requested
-        && !render_xml_selected_for_pdf
-        && master_state.selected_interior_roles().is_ok_and(|roles| roles.has_written_roles());
     let committed_voice_plan = final_pdf_source_commit
         .as_ref()
         .and_then(|commit| commit.committed_voice_plan().cloned());
 
-    // Final-notation horizontal-layout planning cutover. The committed-source
-    // initial plan was built exactly once in the Metric/FinalNotation owner,
-    // before the renderer-feasibility oracle. Reuse that typed plan token here
-    // instead of recomputing the same Joint-Planner evidence in the release owner.
     let selected_final_notation_xml_before_layout = committed_source_xml;
-    let initial_final_horizontal_layout_plan = committed_initial_horizontal_layout_plan;
-    if let Some(evidence) = &fixed_page_balance_evidence {
-        anyhow::ensure!(evidence.source_fingerprint == renderer_feasibility_source_fingerprint(&selected_final_notation_xml_before_layout),
-            "PageBalance: final adoption lost immutable source binding");
-    }
-
-    let final_horizontal_layout_plan = select_renderer_feasibility_productive_plan(
-        &initial_final_horizontal_layout_plan,
-        &renderer_feasibility_oracle_outcome,
-        &selected_final_notation_xml_before_layout,
-    )?;
+    let final_horizontal_layout_plan = committed_initial_horizontal_layout_plan;
     if !final_horizontal_layout_plan.provenance_complete() {
         anyhow::bail!(
             "FinalNotationHorizontalLayoutPlanningCutover: finaler Horizontal-Layout-Plan besitzt unvollstaendige Decision-Provenienz"
@@ -296,13 +271,17 @@ fn run_render_pdf_source_selection_stage(
         final_master_layout_receipt,
         "ReleasedMaster/FinalLayoutPhrase",
     );
-    let mut phrase_preview = render::PhraseSvgPreview::default();
     if render_state.document().is_some() {
-        let intents = crate::audit_only::phrase_boundary_evidence::pending_visual_notation_intents();
+        let mut intents = crate::audit_only::phrase_boundary_evidence::pending_visual_notation_intents();
+        // Keep original slurs. A late editorial addition cannot enter a sealed
+        // score. Its pending status is observable in both modes.
+        if sheet.is_some() {
+            eprintln!("SourcePlanEditorial: pending={} added_after_seal=0",intents.len());
+            intents.clear();
+        }
         if let Some(commit) = final_pdf_source_commit.as_ref() {
             commit.adopt_layout_and_phrase_course(
-                render_state, &final_horizontal_layout_materialization, &intents,
-                (pdf_render_requested && render_xml_selected_for_pdf).then_some(&mut phrase_preview),
+                render_state, &final_horizontal_layout_materialization, &intents, None,
             )?;
         } else {
             structural_write_authority::adopt_final_layout_phrase_projection(
@@ -311,13 +290,15 @@ fn run_render_pdf_source_selection_stage(
         }
     }
 
-    if pdf_render_requested && render_xml_selected_for_pdf {
-        let placed = rest_svg_placement::adopt(
-            render_state, &mut phrase_preview,
+    if pdf_render_requested {
+        let laid_out = if render_xml_selected_for_pdf {
+            render_state.require_document("Adopted final rest positions")
+        } else {
+            master_state.document()
+        };
+        rest_svg_placement::require_layout_rest_identity(
+            &selected_final_notation_xml_before_layout, laid_out,
         )?;
-        if placed > 0 {
-            console_progress(format!("Pausenhöhen im gemeinsamen Render bestätigt: {placed}"));
-        }
     }
 
     crate::registernotation::reader_policy::observe_master_adoption(master_state);
@@ -354,7 +335,7 @@ fn run_render_pdf_source_selection_stage(
     master_state.witness_released_artifact(&released_master_artifact);
 
     // After the single final materialization, freeze the sovereign Master state
-    // and the persisted render notation before MuseScore.
+    // and the persisted render notation before publication.
     let final_notation_layout_snapshots = FinalNotationLayoutSnapshotSet::capture(
         master_state.clone(),
         render_state.document().map(str::to_owned),
@@ -435,72 +416,38 @@ fn run_render_pdf_source_selection_stage(
         );
     }
 
-    if pdf_render_requested {
-        let svg_source = &selected_final_notation_xml_before_renderer;
-        let observe_native_binding = |roles: &crate::arrangement::InteriorRoleEpoch, route| {
-            match roles.native_rest_binding_report(svg_source, route) {
+    if let Some(ref proof)=sheet {
+        let master=released_master_artifact.as_str();
+        proof.verify_xml(master,&selected_final_notation_xml_before_renderer)?;
+        if pdf_render_requested && !render_xml_selected_for_pdf {
+            let commit = final_pdf_source_commit.as_ref().context("Masterlayout: Schlussbeleg fehlt")?;
+            anyhow::ensure!(master == selected_final_notation_xml_before_renderer,
+                "Masterlayout: unterschiedliche Ausgabedateien");
+            final_pdf_source_commit = Some(render::direct_sheet_after_layout(pdf_source_path,
+                commit, &selected_final_notation_xml_before_layout, master_state.document(), master)?);
+            eprintln!("DirectMasterLayout: verified before={} after={}",
+                crate::sha256::hex(selected_final_notation_xml_before_layout.as_bytes()),
+                crate::sha256::hex(master.as_bytes()));
+        }
+        eprintln!("SourcePlanBound: scene_sha256={} master_sha256={} render_sha256={} pdf={pdf_render_requested} after_owner_writes=0",
+            crate::sha256::hex(proof.prepared().snapshot()),crate::sha256::hex(master.as_bytes()),
+            crate::sha256::hex(selected_final_notation_xml_before_renderer.as_bytes()));
+    }
+    let mut pdf_actual_pages: Option<usize> = None;
+    let (silent_voice_coverage_projection_message, engraving_collision_diagnostic) = if pdf_render_requested {
+        let sheet=sheet.context("Satzdruck: keine bestätigte Szene")?;
+        let observe_binding = |roles: &crate::arrangement::InteriorRoleEpoch, route| {
+            match roles.native_rest_binding_report(&selected_final_notation_xml_before_renderer, route) {
                 Ok(report) if !report.is_empty() => eprint!("{report}"),
                 Ok(_) => {}
                 Err(reason) => eprintln!("NativeInteriorRestBinding: route={route}; binding=open; reason={reason:#}; projection_only=true"),
             }
         };
-        let automatic_rests = if render_xml_selected_for_pdf {
-            let root = render_state.require_state_root("FinalAutomaticRestClearance");
-            if let Ok(Some(roles)) = render_state.interior_roles_for_root(&root) {
-                observe_native_binding(roles, "render");
-            }
-            render_state.interior_reads_for_root(&root)
-        } else if master_has_written_roles {
-            if let Ok(roles) = master_state.selected_interior_roles() {
-                observe_native_binding(&roles, "master");
-            }
-            rest_svg_placement::continued_master_rest_reads(master_state, svg_source)
-        } else {
-            Ok(Default::default())
-        };
-        // Only already approved r2034 bindings reach this observation.
-        match automatic_rests.and_then(|rests| {
-            rest_svg_placement::observe_automatic(svg_source, &rests, &mut phrase_preview)
-        }) {
-            Ok(0) => {}
-            Ok(checked) => console_progress(format!(
-                "Automatische Pausen im finalen Render bestätigt: {checked}"
-            )),
-            Err(error) => console_progress(format!(
-                "Pausenfreiheit im Schlussrender für r2034-Bindung offen: {error}"
-            )),
-        }
-    }
-
-    let mut pdf_actual_pages: Option<usize> = None;
-    let (silent_voice_coverage_projection_message, engraving_collision_diagnostic) = if pdf_render_requested {
         if render_xml_selected_for_pdf {
-            console_artifact_line(
-                ConsoleArtifactLine::PostRenderXml,
-                format!("PDF-Quelle ist Post-Render-XML: {pdf_source_label}"),
-            );
-            let artifact_progress_started = Instant::now();
-            console_artifact_progress(
-                ConsoleArtifactLine::PostRenderXml,
-                "Post-Render-XML PDF-Quelle",
-                1,
-                1,
-                artifact_progress_started,
-            );
-        } else {
-            console_artifact_line(
-                ConsoleArtifactLine::MasterMusicXml,
-                format!("PDF-Quelle ist Master-MusicXML: {pdf_source_label}"),
-            );
-            let artifact_progress_started = Instant::now();
-            console_artifact_progress(
-                ConsoleArtifactLine::MasterMusicXml,
-                "Master-PDF-Quelle",
-                1,
-                1,
-                artifact_progress_started,
-            );
-        }
+            let root = render_state.require_state_root("FinalRestBinding");
+            if let Ok(Some(roles)) = render_state.interior_roles_for_root(&root) { observe_binding(roles, "render"); }
+        } else if let Ok(roles) = master_state.selected_interior_roles() { observe_binding(&roles, "master"); }
+        console_artifact_line(ConsoleArtifactLine::PostRenderXml, "PDF-Quelle ist der bestätigte frühe Satzplan");
         console_artifact_line(
             ConsoleArtifactLine::Pdf,
             format!(
@@ -520,96 +467,15 @@ fn run_render_pdf_source_selection_stage(
         let final_pdf_source_commit = final_pdf_source_commit.as_ref().with_context(|| {
             "FinalNotationLayoutSnapshotClosure requires the existing final PDF-source commit before rendering"
         })?;
-        let h3_active = h3_print_proof.is_some();
-        let mixed_stage = if let Some(print) = mixed_print {
-            let source_matches = print.xml == selected_final_notation_xml_before_renderer;
-            let consumer_matches = print.stage.matches_preview(&phrase_preview);
-            let spacing_matches = print.stage.matches_page_spacing(
-                page_ceiling_evidence.as_ref().and_then(|e| e.native_spacing.as_ref()),
-            );
-            anyhow::ensure!(
-                source_matches && consumer_matches && spacing_matches,
-                "H3: Schlussquelle oder Druckweg weicht vom bestätigten E051-Schattenlauf ab (Quelle {source_matches}, Renderer {consumer_matches}, Seitenabstand {spacing_matches})"
-            );
-            Some(print.stage)
-        } else {
-            None
-        };
-        let render = render::with_h3_release_proof(h3_print_proof, || {
-            render_pdf_if_possible(
-                pdf_source_path,
-                &source.pdf_out,
-                final_pdf_source_commit,
-                phrase_preview.slur_paint_plan(),
-                Some((source, &phrase_preview)),
-                page_ceiling_evidence.as_ref().and_then(|evidence| evidence.native_spacing.as_ref()),
-                mixed_stage,
-            )
+        let render = publish_verified_sheet(pdf_source_path, &source.pdf_out, final_pdf_source_commit, sheet)?;
+        pdf_actual_pages = Some(render.pages);
+        PROJECT_OUTPUT_FILES.with_borrow_mut(|output| {
+            if let Some(output) = output {
+                output.pdf_written = true;
+            }
         });
-        anyhow::ensure!(
-            !h3_active
-                || matches!(render.status, RenderStatus::Written),
-            "H3: der gebundene Druck konnte nicht freigegeben werden: {}", render.message,
-        );
-        anyhow::ensure!(
-            phrase_preview.slur_paint_plan().is_none() || matches!(render.status, RenderStatus::Written),
-            "PhraseSlurPaint: renderer did not finish the bound PDF export"
-        );
-        anyhow::ensure!(phrase_preview.matches_pdf(&render, pdf_source_path, &source.pdf_out),
-            "PhraseSlurClearance: final PDF renderer differs from the geometric preview");
-        match render.status {
-            RenderStatus::Written | RenderStatus::WrittenButNonZeroExit => {
-                pdf_actual_pages = count_pdf_pages(&source.pdf_out);
-                PROJECT_OUTPUT_FILES.with_borrow_mut(|output| {
-                    if let Some(output) = output {
-                        output.pdf_written = pdf_actual_pages.is_some();
-                    }
-                });
-            }
-            RenderStatus::NoRenderer | RenderStatus::RendererFailed => {}
-        };
-        if let Some(evidence) = &fixed_page_balance_evidence {
-            anyhow::ensure!(render.probe_identity.as_ref().is_some_and(|actual| evidence.consumer.same_consumer_for_bound_paths(
-                actual, &evidence.shadow_input, &evidence.shadow_output, pdf_source_path, &source.pdf_out)),
-                "PageBalance: final consumer changed after geometric confirmation");
-            let final_geometry = crate::audit_only::renderer_system_break_readback::page_clearance_observation(
-                &selected_final_notation_xml_before_renderer, &source.pdf_out)?;
-            anyhow::ensure!(final_geometry.systems.iter().map(|s|s.page).collect::<Vec<_>>() == evidence.selected_system_pages && fixed_page_balance_final_gain(&evidence.before, &final_geometry, evidence.pair),
-                "PageBalance: geometric gain not retained by final consumed representation");
-            eprintln!("ETUSCHLOPF: RendererFixedPageBalance: Phase=final_confirmed | SameBoundConsumer=true | PhysicalGainRetained=true");
-        }
-        if let Some(evidence) = &page_ceiling_evidence {
-            anyhow::ensure!(matches!(render.status, RenderStatus::Written)
-                && render.probe_identity.as_ref().is_some_and(|actual| evidence.consumer.same_consumer_for_bound_paths(
-                    actual, &evidence.shadow_input, &evidence.shadow_output, pdf_source_path, &source.pdf_out)),
-                "PageCeiling: final rendering environment differs from the confirmed trial");
-            if evidence.native_spacing.is_some() {
-                // The native publisher checks the marked and unmarked staged PDF
-                // together before exposing either artifact.
-                anyhow::ensure!(pdf_actual_pages == Some(evidence.pages), "PageCeiling: native page count changed");
-            } else {
-                let physical = crate::audit_only::renderer_system_break_readback::page_compaction_clearance(
-                    &selected_final_notation_xml_before_renderer, &source.pdf_out)?;
-                anyhow::ensure!(physical.geometry.gaps.len() == evidence.pages && physical.has_reserve()
-                    && same_ordered_page_compaction_systems(&evidence.before, &physical.geometry),
-                    "PageCeiling: the final PDF does not confirm the measured reserve or ordered systems");
-                console_progress(format!(
-                    "RendererPageCeilingFinal: Pages {} -> {} | BetweenSystemsSp {:?} | BetweenStavesSp {:.3}",
-                    evidence.before.gaps.len(), evidence.pages,
-                    physical.min_inter_system_spatium, physical.min_intra_system_spatium,
-                ));
-            }
-        }
-        let engraving_collision_readback =
-            (std::env::var("ETUSCHLOPF_ENGRAVING_COLLISION_AUDIT").as_deref() == Ok("1")).then(|| {
-                render::engraving_collision_readback::observe(
-                    &selected_final_notation_xml_before_renderer,
-                    pdf_source_path,
-                    &source.pdf_out,
-                    &render,
-                    phrase_preview.slur_paint_plan().is_some(),
-                )
-            });
+        let engraving_collision_readback = (std::env::var("ETUSCHLOPF_ENGRAVING_COLLISION_AUDIT").as_deref()==Ok("1")).then(||
+            "EngravingCollisionReadback: unavailable=external_preview_retired authority=none\n".to_string());
         (Some(render.message), engraving_collision_readback)
     } else {
         (None, None)
@@ -791,17 +657,16 @@ fn run_post_render_audit_assembly_stage(
         strict_visible_rest_arithmetic_materializer_candidate_blocks
             && strict_visible_rest_visible_lane_candidate_blocks
             && best.final_result.summary.blockers > 0;
-    let voice_fiber_behind_bars_decision_ledger_no_music_mutation =
-        build_voice_fiber_behind_bars_decision_ledger_no_music_mutation(
-            &best.final_result,
-            best.layout_xml(),
-            pdf_actual_pages,
-        );
-    let _ =
-        apply_voice_fiber_behind_bars_decision_ledger_to_report(
-            &mut best.final_result,
-            &voice_fiber_behind_bars_decision_ledger_no_music_mutation,
-        );
+    if let Some(pages) = pdf_actual_pages {
+        console_progress(format!("PDF-Ausgabe · Seitenzahl {pages}"));
+    }
+    // Only the released score has passed both immutable voice readbacks.
+    if let Some(plan) = best.midi_seed_stats.rhythmic_courses.voice_plan_v() {
+        let score=parse_musicxml(&final_export_xml)?;
+        crate::rules::source_hands::assess(&score, plan, &mut best.final_result);
+    }
+    refresh_report_summary(&mut best.final_result);
+    log_han03_diagnostics(&best.final_result);
     Ok(PostRenderAuditAssemblyStageOutcome {
         best,
         final_export_xml,

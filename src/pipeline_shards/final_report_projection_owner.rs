@@ -207,6 +207,7 @@ fn append_u1a_diatonic_comparison(
     let final_release_blocked = release_blocker_count > 0;
 
     let mut report_preamble = write_text_report(
+        &source.input_label,
         &best.final_result,
         &report_options,
         source.bound_wav(),
@@ -335,6 +336,11 @@ fn append_u1a_diatonic_comparison(
     // The compact report now retains only the current result preamble. Every later
     // projection is forced through the exact-heading section ledger; retired historical
     // sections cannot recreate release gates by being absent from the standard report.
+    // The audit and the existing U0 report share the same final byte bindings.
+    let path_master = best.master_state.original_respelling_input(best.layout_xml())
+        .spelling_master_occurrences(best.layout_xml());
+    let path_render = render_musicxml_artifact_for_audit.as_deref()
+        .and_then(u0_final_render_fragment_snapshot);
     text.project_owned_section(
         "material_conservation",
         crate::audit_only::material_conservation::SECTION,
@@ -394,7 +400,7 @@ fn append_u1a_diatonic_comparison(
                 attacks: &attack_rows,
                 origins: &origin_rows,
             };
-            crate::audit_only::material_conservation::append_material_conservation(
+            let documents = crate::audit_only::material_conservation::append_material_conservation(
                 out, &population, best.layout_xml(),
                 render_musicxml_artifact_for_audit.as_deref(),
             );
@@ -406,6 +412,31 @@ fn append_u1a_diatonic_comparison(
             }).collect::<Vec<_>>();
             crate::audit_only::material_coincidence::append_coincidences(
                 out, &population, &absolute_positions,
+            );
+            let time = &best.midi_seed_stats.notation_time;
+            let expected = source_rows.iter().map(|row| {
+                let source = time.source_event(row.ordinal).ok()?;
+                if (source.pos, source.len, source.midi) != (row.raw_onset, row.raw_duration, row.pitch) {
+                    return None;
+                }
+                time.exact_midi_written_interval(row.ordinal)
+            }).collect::<Vec<_>>();
+            let render_ids = path_render.as_ref().and_then(|rows| {
+                let ids = best.material_lineage.attacks.iter().filter(|a| a.exists)
+                    .map(|a| (a.source_event_id.0, a.attack_id.0))
+                    .collect::<std::collections::BTreeMap<_, _>>();
+                let mut spans = Vec::new();
+                for (&(source, attack), items) in rows {
+                    if ids.get(&source) != Some(&attack) { return None; }
+                    spans.extend(items.iter().map(|item| (source, item.span.clone())));
+                }
+                Some(spans)
+            });
+            crate::audit_only::attack_path::append(out, &population, &documents,
+                &crate::audit_only::attack_path::Evidence {
+                    expected: &expected, positions: &absolute_positions,
+                    master: path_master.as_deref().ok(), render: render_ids.as_deref(),
+                },
             );
         },
     )?;
@@ -1908,8 +1939,7 @@ fn append_u1a_diatonic_comparison(
             let master = best.layout_xml();
             let sha = crate::sha256::hex(master.as_bytes());
             let _ = writeln!(out, "U0Artifact\tmaster\t{sha}");
-            let master_origins = best.master_state.original_respelling_input(master);
-            match master_origins.spelling_master_occurrences(master) {
+            match path_master {
                 Ok(occurrences) => {
                     let _ = writeln!(out, "U0Stage\tfinal_master\tobserved\t{sha}\t{}", occurrences.len());
                     let notes = parse_atomic_notes(master).into_iter()
@@ -1936,7 +1966,7 @@ fn append_u1a_diatonic_comparison(
             if let Some(render) = render_musicxml_artifact_for_audit.as_deref() {
                 let sha = crate::sha256::hex(render.as_bytes());
                 let _ = writeln!(out, "U0Artifact\trender\t{sha}");
-                let final_layout_fragments = u0_final_render_fragment_snapshot(render);
+                let final_layout_fragments = path_render;
                 if let Some(fragments) = &final_layout_fragments {
                     let count = fragments.values().map(Vec::len).sum::<usize>();
                     let _ = writeln!(out, "U0Stage\tfinal_render\tobserved\t{sha}\t{count}");

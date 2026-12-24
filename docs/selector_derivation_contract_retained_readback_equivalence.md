@@ -37,3 +37,7 @@ Der Versuch beginnt und endet mit denselben XML-Bytes. Er wertet Tonbestand, Pau
 ## Nachweis
 
 Die synthetischen Staccato-Vergleiche decken positive Rücklesung, Akkordgrenze, fehlende Markierung, mehrdeutige Positionen und die Begrenzung der Anzahl ab. Für Cross-Staff werden vollständige Berichtszeile und Zustandswerte verglichen. Vorhandene Notenbilder und archivierte MusicXML-Dateien dienen dem separaten Ergebnisvergleich. Die ursprünglichen Auswahlbedingungen ergeben sich aus den bereits zugelassenen Quellpfaden.
+
+## Geplanter Rückbau der Staccato-Schreibgrenze
+
+Die Kandidatensuche und ihre Reihenfolge bleiben unverändert. Der bisherige Adapter liefert immer None. Die Beobachtung muss für null, einen und mehrere Kandidaten Zähler, Zielfelder und die Rücklesung aus demselben XML erhalten. Auch eine bereits vorhandene Markierung ist kein eigener Schreibvorgang. Alle Schreibkennzeichen bleiben falsch und es entsteht kein Übernahmebeleg. Bei fehlender Quelle bleibt der Ausgangszustand erhalten.

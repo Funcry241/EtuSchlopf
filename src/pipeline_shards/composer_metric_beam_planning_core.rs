@@ -1,5 +1,34 @@
 // Pure metric-beam grouping and plan construction. Productive writer/audit ownership stays in the caller shard.
 
+// Two short attacks in each of two other voices can interlock with
+// a pair of eighths. There are only two outer beam lanes on a staff.
+// Decide for flags at the original metric owner before emitting any group.
+// Voice names, pitches and the number of unrelated candidates do not rank.
+fn interlocking_eighth_pair(
+    run: &[&PartialBeatNoteInfo],
+    notes: &[PartialBeatNoteInfo],
+    boundaries: &[i64],
+) -> bool {
+    let [a, b] = run else { return false; };
+    if a.note_type != "eighth" || b.note_type != "eighth"
+        || a.duration != b.duration || a.start.checked_add(a.duration) != Some(b.start)
+    {
+        return false;
+    }
+    let same = |n: &PartialBeatNoteInfo| n.staff == a.staff && n.voice != a.voice
+        && partial_beat_is_beam_candidate(n);
+    let mut voices = BTreeSet::new();
+    for x in notes.iter().filter(|n| same(n) && n.start == a.start) {
+        let Some(next) = x.start.checked_add(x.duration) else { continue; };
+        if next < b.start && !crosses_metric_beam_clef_boundary(boundaries, a.start, next)
+            && notes.iter().any(|n| same(n) && n.voice == x.voice && n.start == next)
+        {
+            voices.insert(&x.voice);
+        }
+    }
+    voices.len() >= 2
+}
+
 fn add_beat_scoped_beam_groups(
     note_infos: &[PartialBeatNoteInfo],
     beat_unit: i64,
@@ -49,6 +78,14 @@ fn add_beat_scoped_beam_groups(
         let mut selected_in_group = BTreeSet::new();
         for run in runs {
             if run.len() >= 2 && beat_group_stays_inside_one_beat(&run, beat_unit) {
+                if !separate && interlocking_eighth_pair(&run, note_infos, boundaries) {
+                    for info in run {
+                        selected_in_group.insert(info.index);
+                        explicit_negative_notes.insert(info.index);
+                        stats.actual_beam_emissions.push(ActualBeamEmission::negative(info.index));
+                    }
+                    continue;
+                }
                 let fresh = run.iter().filter(|info| !used_notes.contains(&info.index)).count();
                 if let Some(emission) = partial_beat_extend_states_with_actual_capture(&run, states_by_note) {
                     stats.actual_beam_emissions.push(emission);
@@ -144,8 +181,38 @@ fn beat_group_stays_inside_one_beat(group: &[&PartialBeatNoteInfo], beat_unit: i
     group.iter().all(|info| info.start.div_euclid(beat_unit) == beat && info.start + info.duration <= beat_end)
 }
 
+// If the other cursor already carries the complementary short-long
+// figure, its second note fills the entire proposed rest and ends at
+// the last attack. Keep that continuous group, flag the broken figure.
+fn complementary_beam_gap(notes:&[PartialBeatNoteInfo],a:&PartialBeatNoteInfo,b:&PartialBeatNoteInfo)->bool{
+    let Some(end)=a.start.checked_add(a.duration) else{return false};
+    if a.voice!=b.voice || a.staff!=b.staff || a.cursor_run.is_none() || a.cursor_run!=b.cursor_run
+        || a.duration<=b.duration || b.duration<=0 || b.start.checked_sub(end)!=Some(b.duration)
+        || !partial_beat_is_beam_candidate(a) || !partial_beat_is_beam_candidate(b) {return false}
+    let Some(mid)=a.start.checked_add(b.duration) else{return false};
+    let other=|n:&PartialBeatNoteInfo| n.staff==a.staff && n.voice!=a.voice
+        && n.cursor_run.is_some() && n.cursor_run!=a.cursor_run && partial_beat_is_beam_candidate(n);
+    notes.iter().any(|x|other(x) && x.start==a.start && x.duration==b.duration &&
+        notes.iter().any(|y|other(y) && x.voice==y.voice && x.cursor_run==y.cursor_run
+            && x.index<y.index && y.start==mid && y.duration==a.duration
+            && y.start.checked_add(y.duration)==Some(b.start)))
+}
+
 fn visible_rests_cover_gap(note_infos: &[PartialBeatNoteInfo], left: &PartialBeatNoteInfo, right: &PartialBeatNoteInfo) -> bool {
-    let mut cursor = left.start + left.duration;
+    rest_gap_coverage(note_infos, left, right, true)
+}
+
+fn rest_gap_coverage(note_infos: &[PartialBeatNoteInfo], left: &PartialBeatNoteInfo, right: &PartialBeatNoteInfo, direct: bool) -> bool {
+    // A rest on another XML traversal cannot bridge the current run.
+    // A concurrently struck note in that same lane also contradicts silence.
+    if direct && (left.cursor_run.is_none() || left.cursor_run!=right.cursor_run || left.index>=right.index)
+        || left.staff!=right.staff || left.voice!=right.voice {return false}
+    if complementary_beam_gap(note_infos,left,right){return false}
+    let Some(mut cursor)=left.start.checked_add(left.duration) else{return false};
+    if note_infos.iter().any(|n|n.staff==left.staff && n.voice==left.voice && !n.is_rest
+        && n.duration>0 && n.start<right.start && n.start.saturating_add(n.duration)>cursor
+        && n.index!=left.index && n.index!=right.index){return false}
+    let mut previous=left.index;
     let mut rests = note_infos
         .iter()
         .filter(|info| {
@@ -161,10 +228,13 @@ fn visible_rests_cover_gap(note_infos: &[PartialBeatNoteInfo], left: &PartialBea
         .collect::<Vec<_>>();
     rests.sort_by_key(|info| (info.start, info.index));
     for rest in rests {
-        if rest.start != cursor {
+        if rest.start != cursor || direct && (rest.cursor_run!=left.cursor_run
+            || rest.index<=previous || rest.index>=right.index) {
             return false;
         }
-        cursor = rest.start + rest.duration;
+        previous=rest.index;
+        let Some(end)=rest.start.checked_add(rest.duration) else{return false};
+        cursor=end;
         if cursor > right.start {
             return false;
         }
@@ -486,7 +556,9 @@ fn metric_rest_connection_is_covered(
     right: &PartialBeatNoteInfo,
 ) -> bool {
     let end = left.start + left.duration;
-    end == right.start || (end < right.start && visible_rests_cover_gap(infos, left, right))
+    // The projected bridge has a separate frozen-voice guard. Its rest
+    // carriers may be serialized in a different traversal of this lane.
+    end == right.start || (end < right.start && rest_gap_coverage(infos, left, right, false))
 }
 
 fn choose_structural_rest_bridge_candidate_groups(
@@ -653,6 +725,40 @@ mod structural_lower_rest_bridge_decision_scope_tests {
     }
 
     #[test]
+    fn only_a_complete_counterfigure_blocks_an_optional_bridge(){
+        for shift in [0,192] {
+            let mut rows=[event(0,shift,48,"eighth",false),event(1,shift+48,24,"16th",true),
+                event(2,shift+72,24,"16th",false),event(3,shift,24,"16th",false),
+                event(4,shift+24,48,"eighth",false)];
+            for n in &mut rows[3..]{n.voice="peer".into();n.cursor_run=Some(1);}
+            let bridge=|r:&[PartialBeatNoteInfo]|super::visible_rests_cover_gap(r,&r[0],&r[2]);
+            assert!(!bridge(&rows));
+            assert!(bridge(&rows[..4]));
+            rows[4].staff="other".into();
+            assert!(bridge(&rows));
+            rows[4].staff=rows[0].staff.clone();
+            rows[4].duration-=1;
+            assert!(bridge(&rows));
+        }
+    }
+
+    #[test]
+    fn beam_gap_needs_the_same_unoccupied_cursor_run(){
+        let mut rows=[event(0,0,24,"16th",false),event(1,24,48,"eighth",true),
+            event(2,72,24,"16th",false),event(3,36,12,"32nd",false)];
+        let valid=|r:&[PartialBeatNoteInfo]|super::visible_rests_cover_gap(r,&r[0],&r[2]);
+        assert!(valid(&rows[..3]));
+        assert!(!valid(&rows));
+        rows[3].voice="other".into();
+        assert!(valid(&rows));
+        rows[1].cursor_run=Some(1);
+        assert!(!valid(&rows));
+        rows[1].cursor_run=Some(0);
+        rows[2].index=1;
+        assert!(!valid(&rows));
+    }
+
+    #[test]
     fn rest_bridge_selector_exposes_sounding_anchors_not_rest_carriers() {
         let infos = vec![
             event(0, 0, 24, "16th", false),
@@ -740,5 +846,35 @@ mod structural_lower_rest_bridge_decision_scope_tests {
             .values()
             .flatten()
             .all(|(level, _)| *level == 1));
+    }
+}
+
+#[cfg(test)]
+mod interlocking_beam_tests {
+    use super::*;
+    fn note(voice:&str,start:i64,duration:i64)->PartialBeatNoteInfo{
+        PartialBeatNoteInfo {index:0,cursor_run:None,start,duration,staff:"upper".into(),voice:voice.into(),
+            note_type:if duration==2{"eighth"}else{"16th"}.into(),
+            is_rest:false,is_chord:false,is_hidden:false,existing_beams:0}
+    }
+    #[test]
+    fn flags_only_for_independent_interlocking_voices() {
+        for offset in [0,16,52] {
+            let pair=[note("A",offset,2),note("A",offset+2,2)];
+            let run=[&pair[0],&pair[1]];
+            let mut events=vec![note("B",offset,1),note("B",offset+1,1),note("C",offset,1),note("C",offset+1,1)];
+            assert!(interlocking_eighth_pair(&run,&events,&[]));
+            events.reverse();
+            assert!(interlocking_eighth_pair(&run,&events,&[]));
+            assert!(!interlocking_eighth_pair(&run,&events,&[offset+1]));
+            events[0].is_hidden=true;
+            assert!(!interlocking_eighth_pair(&run,&events,&[]));
+            events[0].is_hidden=false;
+            events[0].staff="lower".into();
+            assert!(!interlocking_eighth_pair(&run,&events,&[]));
+            events[0]=note("B",offset+1,1);
+            events[1]=note("B",offset,1);
+            assert!(!interlocking_eighth_pair(&run,&events,&[]));
+        }
     }
 }

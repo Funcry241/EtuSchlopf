@@ -32,6 +32,19 @@ fn staff_profiles_check_unselected_and_missing_cells_before_filtering() {
             staff(2, 2, 65.0),
         ],
     };
+    let mut clearance = PageCompactionClearance {
+        geometry: readback.geometry.clone(),
+        min_inter_system_spatium: None,
+        min_intra_system_spatium: 1.0,
+    };
+    assert!(clearance.has_reserve());
+    clearance.min_inter_system_spatium = Some(0.99);
+    assert!(!clearance.has_reserve());
+    let g = &clearance.geometry;
+    for s in &g.systems {
+        assert!(g.page_top[s.page] <= s.ink_top && s.ink_bottom <= g.page_bottom[s.page]);
+        assert!(g.gaps[s.page].is_empty() && g.glyphs[s.page].is_empty());
+    }
     let profiles = readback.staff_profiles_for(0, 1).unwrap();
     assert_eq!(profiles.len(), 1);
     assert_eq!(profiles[0].start, 1);
@@ -331,4 +344,13 @@ fn complete_synthetic_true_type_supplies_bounds_and_advance_without_defaults() {
     assert_eq!(parsed[&1].advance, 0.65);
     bytes.truncate(227);
     assert!(clearance_true_type(&bytes, &map).is_err());
+}
+
+#[test]
+fn invalid_pdf_cannot_supply_staff_or_page_evidence() {
+    let bad = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+    let xml = "<score-partwise><part id='P1'><measure number='synthetic'/></part></score-partwise>";
+    assert!(page_compaction_staff_profiles(xml, &bad).is_err());
+    assert!(page_compaction_clearance(xml, &bad).is_err());
+    assert!(page_compaction_clearance_with_native_labels(xml, &bad, &bad, &BTreeMap::new()).is_err());
 }

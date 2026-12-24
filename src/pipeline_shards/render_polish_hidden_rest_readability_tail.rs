@@ -18,6 +18,26 @@ fn build_retention_first_p2_split_occurrence_receipt(
         ));
     }
 
+    // A matching count or signature cannot distinguish swapped removals.
+    // Re-read the exact ranges in the source document, independently of
+    // both fragment readers. No pitched anchor or visible member qualifies.
+    if !removed_ranges.is_empty() {
+        let document = roxmltree::Document::parse(source_xml)?;
+        let confirmed = document.descendants()
+            .filter(|node| node.has_tag_name("note")
+                && node.parent().is_some_and(|parent| parent.has_tag_name("measure"))
+                && node.attribute("print-object") == Some("no")
+                && node.children().any(|child| child.has_tag_name("chord"))
+                && node.children().any(|child| child.has_tag_name("pitch")))
+            .filter(|node| removed_ranges.contains(&(node.range().start, node.range().end)))
+            .count();
+        if confirmed != removed_ranges.len() {
+            return Err(anyhow!(
+                "RetentionFirstP2SplitOccurrenceContinuation: removal lacks an explicitly hidden pitched chord member"
+            ));
+        }
+    }
+
     let mut next_raw_by_scope = std::collections::BTreeMap::<usize, usize>::new();
     let mut next_pitched_by_scope = std::collections::BTreeMap::<usize, usize>::new();
     let mut consumed_removed_ranges = std::collections::BTreeSet::<(usize, usize)>::new();
@@ -32,9 +52,9 @@ fn build_retention_first_p2_split_occurrence_receipt(
 
         let source_range = (note.note_start, note.note_end);
         if removed_ranges.contains(&source_range) {
-            if note.pitch.is_none() || !consumed_removed_ranges.insert(source_range) {
+            if note.visible || !note.is_chord || note.pitch.is_none() || !consumed_removed_ranges.insert(source_range) {
                 return Err(anyhow!(
-                    "RetentionFirstP2SplitOccurrenceContinuation: prune receipt removed a non-pitched or duplicate occurrence"
+                    "RetentionFirstP2SplitOccurrenceContinuation: prune receipt removed an unsupported or duplicate occurrence"
                 ));
             }
             continue;
@@ -2543,6 +2563,15 @@ fn apply_behind_bars_rule_check_lower_staff_rest_compaction(
     max_actions: usize,
 ) -> anyhow::Result<PreparedRestTieActions> {
     let metric_by_scope = render_scope_metric_expected_and_beat_map(xml);
+    // Keep the metric partition of an active line. A leading chain
+    // in the only sounding lane remains eligible for consolidation.
+    let (events, valid) = collect_render_xml_note_events(xml);
+    let mut attacks = BTreeMap::<_, BTreeMap<_, i32>>::new();
+    for note in events.iter().filter(|n| n.midi.is_some() && !n.is_hidden) {
+        let voices = attacks.entry((note.scope, note.staff.as_str())).or_default();
+        let onset = voices.entry(note.voice.as_str()).or_insert(note.onset);
+        *onset = (*onset).min(note.onset);
+    }
     let spans = collect_visible_rest_spans_for_repair(xml);
     let mut by_scope_voice: BTreeMap<(usize, String, String), Vec<RenderXmlRestFragmentSpan>> = BTreeMap::new();
     for span in spans.into_iter().filter(|span| span.staff.trim() == "2") {
@@ -2590,6 +2619,13 @@ fn apply_behind_bars_rule_check_lower_staff_rest_compaction(
             break;
         }
         let Some(first) = chain.first() else { continue; };
+        if !valid || attacks.get(&(first.scope, first.staff.as_str())).is_some_and(|voices| {
+            voices.get(first.voice.as_str()).is_some_and(|&attack| {
+                voices.len() > 1 || attack <= first.onset
+            })
+        }) {
+            continue;
+        }
         let total_duration: i32 = chain.iter().map(|span| span.duration.max(0)).sum();
         let Some((expected, beat_unit)) = metric_by_scope.get(&first.scope).copied() else {
             continue;
@@ -2669,8 +2705,8 @@ fn apply_behind_bars_rule_check_lower_staff_rest_compaction(
         duration_promotions.extend(local_promotions);
         actions.push(BehindBarsRuleCheckRestAndTieAction {
             action_kind: "lower_staff_visible_rest_chain_compaction".to_string(),
-            old_rest_count: chain.len(),
-            new_rest_count: new_parts.len(),
+            #[cfg(test)] old_rest_count: chain.len(),
+            #[cfg(test)] new_rest_count: new_parts.len(),
             verdict: "adopted_if_rest_delta_adoption_gate_holds".to_string(),
         });
     }
@@ -2764,6 +2800,7 @@ fn render_measure_metric_entries(
         Some((measure_start, measure_end, scope_number, (expected, beat_unit)))
     })
 }
+#[cfg(test)]
 fn format_visible_lane_gaps(gaps: &[(i32, i32, &'static str)], limit: usize) -> String {
     if gaps.is_empty() {
         return "-".to_string();
@@ -2779,6 +2816,7 @@ fn format_visible_lane_gaps(gaps: &[(i32, i32, &'static str)], limit: usize) -> 
     parts.join(",")
 }
 
+#[cfg(test)]
 fn strict_staff_gap_parts(
     gaps: &[(i32, i32, &'static str)],
     expected: i32,
@@ -3118,6 +3156,46 @@ mod canonical_measure_rest_single_owner_architecture_tests {
 #[cfg(test)]
 mod retention_first_p2_split_receipt_tests {
     use super::*;
+
+    #[test]
+    fn pruning_uses_the_note_attribute_and_checks_exact_source_ranges() {
+        let tone = |step: &str, attributes: &str, chord: &str, tail: &str| format!(
+            "<note{attributes}>{chord}<pitch><step>{step}</step><octave>4</octave></pitch><duration>4</duration><voice>1</voice><type>quarter</type><staff>1</staff>{tail}</note>"
+        );
+        let anchor = tone("C", "", "", "");
+        for child in ["", "<lyric print-object=\"no\"><text>la</text></lyric>", "<!-- print-object=\"no\" -->"] {
+            let kept = tone("E", "", "<chord/>", child);
+            for attr in [" print-object=\"no\"", " print-object = 'no'", " print-object=\"n&#111;\""] {
+                let hidden = tone("G", attr, "<chord/>", "");
+                for label in [1, 23, 401] {
+                    let group = format!("{anchor}{kept}{hidden}");
+                    for count in [1, 2] {
+                        let body = group.repeat(count);
+                        let xml = format!("<score-partwise><part id='P1'><measure number=\"{label}\">{body}</measure></part></score-partwise>");
+                        let notes = parse_atomic_notes(&xml);
+                        assert_eq!(notes.len(), 3 * count);
+                        let range = |index: usize| (notes[index].note_start, notes[index].note_end);
+                        let (out, stats, _) = prune_safe_hidden_inner_chord_tones_for_render(&xml);
+                        let ranges = (0..count).map(|i| range(3 * i + 2)).collect::<Vec<_>>();
+                        assert_eq!(stats.removed_source_note_ranges, ranges);
+                        assert_eq!(out, xml.replace(&hidden, ""));
+                        let rows = build_retention_first_p2_split_occurrence_receipt(&xml, &ranges).unwrap();
+                        assert!(validate_retention_first_p2_split_occurrence_receipt(&out, &rows).is_ok());
+                        assert!(rows.iter().all(|row| row.scope == label));
+                        for i in 0..count {
+                            let j = 3 * i;
+                            assert!(notes[j].visible && notes[j + 1].visible && !notes[j + 2].visible);
+                            for kept in [j, j + 1] {
+                                let mut swapped = ranges.clone();
+                                swapped[i] = range(kept);
+                                assert!(build_retention_first_p2_split_occurrence_receipt(&xml, &swapped).is_err());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn prune_receipt_preserves_surviving_occurrence_order_across_visibility_only_drift() {

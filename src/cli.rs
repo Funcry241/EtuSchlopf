@@ -38,7 +38,7 @@ pub struct Cli {
     #[arg(long)]
     pub musicxml_out: Option<PathBuf>,
 
-    /// Schreibt die PDF-Ausgabe, sofern ein MuseScore-/mscore-Renderer gefunden wird. Ohne Angabe automatisch: <Projekt>.pdf
+    /// PDF aus der geprüften Rust-Szene. Standard ist <Projekt>.pdf.
     #[arg(long)]
     pub pdf_out: Option<PathBuf>,
 
@@ -51,13 +51,9 @@ pub struct Cli {
     pub internal_expect_no_wav: bool,
 
 
-    /// PDF-Erzeugung überspringen.
-    #[arg(long)]
+    /// PDF-Erzeugung im Einzelaufruf überspringen. Der Ordnerlauf erfordert den Drucknachweis.
+    #[arg(long, conflicts_with = "all")]
     pub no_pdf: bool,
-
-    /// Internal distribution startup query; exits before project preparation.
-    #[arg(long, hide = true)]
-    pub renderer_available: bool,
 
     /// Private distribution workspace for intermediate renderer evidence.
     #[arg(long, hide = true)]

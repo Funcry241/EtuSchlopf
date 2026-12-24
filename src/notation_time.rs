@@ -5,7 +5,7 @@ mod inferred_performance_timing;
 mod free_performance_timing;
 
 use crate::midi::{DecodedMidiSource, MidiKeySignature, decode_standard_midi_bytes};
-use crate::midi::source_time::{MetricMeasure, MetricTimeline, SourceTimeDomain, supported_notation_meter};
+use crate::midi::source_time::{MeterChange, MetricMeasure, MetricTimeline, SourceTimeDomain, supported_notation_meter};
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -47,7 +47,7 @@ pub(crate) struct NotationTimePlan {
 enum TimingAuthority {
     ExactMidi,
     PerformanceAnchors,
-    PerformanceNotes,
+    PerformanceNotes(BTreeSet<usize>),
     InferredPerformance,
     AudioAlignedPerformance,
     UnconfirmedMidiPerformance(Vec<(usize, u8)>),
@@ -201,6 +201,50 @@ fn ordered_source_events(
         .ok_or_else(|| anyhow!("Quellordinalitaet ist nicht vollstaendig"))
 }
 
+/// The written reading of a click performance as its own exact source. The
+/// decoded original stays bound to the project and is not changed. From here
+/// on the reading takes the same route as notes entered at these places.
+fn written_on_click(source: &DecodedMidiSource, events: &[NotationEvent]) -> Result<DecodedMidiSource> {
+    let mut written = source.clone();
+    let ppq = source.source_ppq;
+    let tick = |units: i64| -> Result<u64> {
+        let scaled = units.checked_mul(ppq).context("Klickzeit ueberlaeuft")?;
+        ensure!(scaled % 96 == 0, "Klickzeit liegt nicht auf MIDI-Ticks");
+        Ok(u64::try_from(scaled / 96)?)
+    };
+    for entry in &mut written.source_event_causal_ledger.entries {
+        let event = events.get(entry.source_ordinal)
+            .filter(|event| event.source_ordinal == entry.source_ordinal)
+            .context("Klickzeit ohne Quellnote")?;
+        entry.note_on.tick = tick(event.pos)?;
+        entry.note_off.tick = tick(event.pos.checked_add(event.len).context("Notenende")?)?;
+    }
+    let &[(beats, beat_type)] = source.time_signatures.as_slice() else {
+        bail!("Klickzeit ohne eindeutige Taktart");
+    };
+    let meter = MeterChange { tick: 0, beats, beat_type };
+    let domain = SourceTimeDomain::from_raw_boundaries(ppq,
+        written.source_event_causal_ledger.entries.iter()
+            .flat_map(|entry| [entry.note_on.tick, entry.note_off.tick]), &[meter])?;
+    let mut extent = 0;
+    let mut notes = BTreeMap::new();
+    for entry in &mut written.source_event_causal_ledger.entries {
+        let start = domain.position(entry.note_on.tick)?;
+        let end = domain.position(entry.note_off.tick)?;
+        entry.canonical.pos = start;
+        entry.canonical.len = end - start;
+        extent = extent.max(end);
+        notes.insert(entry.source_ordinal, entry.canonical);
+    }
+    for note in &mut written.notes {
+        *note = *notes.get(&note.source_ordinal).context("Klickzeit ohne Quellnote")?;
+    }
+    written.source_event_causal_ledger.canonical_divisions = domain.divisions;
+    written.time_domain = domain;
+    written.metric_timeline = MetricTimeline::from_midi(domain, &[meter], extent)?;
+    Ok(written)
+}
+
 /// One immutable source and notation plan shared by the seed workers within the project run.
 #[derive(Debug)]
 pub(crate) struct PreparedPerformanceTiming {
@@ -262,6 +306,14 @@ impl PreparedPerformanceTiming {
         if decoded.opening_key_signature.is_none() {
             decoded.opening_key_signature = inferred.key;
         }
+        if inferred.read_on_click {
+            let written = written_on_click(&decoded, &inferred.events)?;
+            let plan = NotationTimePlan::from_source(&written)?;
+            ensure!(plan.events == inferred.events, "Klickzeit und Notenplan weichen voneinander ab");
+            eprintln!("ETUSCHLOPF: MIDI-Zeit eindeutig am Klick gelesen: {} Töne, Taktart {}/{}",
+                plan.events.len(), inferred.beats, inferred.beat_type);
+            return Ok(Self { path: path.to_path_buf(), decoded: written, plan: plan.into() });
+        }
         validate_performance_meter(inferred.beats, inferred.beat_type, inferred.pickup)?;
         let originals = ordered_source_events(&decoded)?;
         let extent = inferred.events.iter().map(|note| note.pos + note.len).max().unwrap_or(0);
@@ -309,6 +361,49 @@ impl NotationTimePlan {
         })
     }
 
+    /// Only the note map parsed together with its MIDI tick, channel, key and
+    /// ordinal can license a non-notated event. Velocity is evidence for the
+    /// timing analysis, never an instruction to drop a key.
+    pub(crate) fn declared_playback(&self, id: usize) -> bool {
+        matches!(&self.timing_authority, TimingAuthority::PerformanceNotes(ids) if ids.contains(&id))
+            && self.events.get(id).is_some_and(|e| {
+                e.source_ordinal == id && e.kind == NotationEventKind::PlaybackOnly
+                    && e.pos == 0 && e.len == 0
+            })
+    }
+
+    pub(crate) fn include_undocumented_attacks(
+        self: &mut std::sync::Arc<Self>, source: &DecodedMidiSource,
+    ) -> Result<()> {
+        ensure!(self.events.len() == source.notes.len(), "Unvollstaendige Notationszeitkarte");
+        if !self.events.iter().any(|e| e.kind == NotationEventKind::PlaybackOnly
+            && !self.declared_playback(e.source_ordinal)) {
+            return Ok(());
+        }
+        ensure!(source.timing_markers.is_empty() && (self.uses_unconfirmed_midi_performance()
+            || self.uses_wav_alignment()), "Wiedergabe ohne gebundene Quellangabe");
+        let all = free_performance_timing::with_all_attacks(source, &self.events)
+            .context("Leise Anschlaege lassen sich nicht vollstaendig zuordnen")?;
+        validate_performance_meter(all.beats, all.beat_type, all.pickup)?;
+        let mut extent = 0;
+        for (i, event) in all.events.iter().enumerate() {
+            ensure!(event.source_ordinal == i && event.kind != NotationEventKind::PlaybackOnly,
+                "Unbelegter Anschlag {i} im zweiten Zeitplan");
+            extent = extent.max(event.pos.checked_add(event.len).context("Notenende")?);
+        }
+        ensure!(all.events.len() == self.events.len(), "Unvollstaendige zweite Zeitkarte");
+        let metric = MetricTimeline::from_written_meter(all.beats, all.beat_type, all.pickup, extent)?;
+        let next = std::sync::Arc::make_mut(self);
+        next.metric = metric;
+        next.open_durations = all.open_durations;
+        next.events = all.events;
+        // The prior WAV check did not establish the new rhythm. Report it as
+        // unconfirmed and let the seed record the retained quiet attacks.
+        next.timing_authority = TimingAuthority::UnconfirmedMidiPerformance(
+            Vec::new());
+        Ok(())
+    }
+
     pub(crate) fn uses_wav_alignment(&self) -> bool {
         self.timing_authority == TimingAuthority::AudioAlignedPerformance
     }
@@ -329,7 +424,7 @@ impl NotationTimePlan {
     pub(crate) fn binds_written_intervals(&self) -> bool {
         matches!(
             self.timing_authority,
-            TimingAuthority::PerformanceNotes
+            TimingAuthority::PerformanceNotes(_)
                 | TimingAuthority::AudioAlignedPerformance
                 | TimingAuthority::UnconfirmedMidiPerformance(_)
         )
@@ -366,6 +461,10 @@ impl NotationTimePlan {
         self.events[id].len = length;
         self.open_durations.remove(&id);
         Ok(())
+    }
+
+    pub(crate) fn is_inferred_performance(&self) -> bool {
+        self.timing_authority == TimingAuthority::InferredPerformance
     }
 
     pub(crate) fn preserves_attacks(&self) -> bool {
@@ -441,7 +540,7 @@ impl NotationTimePlan {
             );
             let meter = (segment.beats, segment.beat_type);
             if prior != Some(meter) {
-                changes.push(crate::midi::source_time::MeterChange {
+                changes.push(MeterChange {
                     tick: u64::try_from(
                         grid(segment.start, d)
                             .ok_or_else(|| anyhow!("Taktgrenze nicht notierbar"))?,
@@ -689,14 +788,16 @@ impl NotationTimePlan {
                 events[ordinal].as_mut().expect("bound grace").pos = host_pos;
             }
         }
-        let events = events.into_iter().flatten().collect();
+        let events = events.into_iter().flatten().collect::<Vec<_>>();
+        let playback = events.iter().filter(|e| e.kind == NotationEventKind::PlaybackOnly)
+            .map(|e| e.source_ordinal).collect();
         Ok(Self {
             source_domain: source.time_domain,
             metric: MetricTimeline::from_written_meter(beats, beat_type, pickup, extent)?,
             committed_written_metric: None,
             events,
             source_events: originals,
-            timing_authority: TimingAuthority::PerformanceNotes,
+            timing_authority: TimingAuthority::PerformanceNotes(playback),
             open_durations: BTreeSet::new(),
         })
     }

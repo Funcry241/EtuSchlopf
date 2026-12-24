@@ -220,10 +220,34 @@ fn authorize_measure_line(
             )
         })
         .collect::<std::result::Result<Vec<_>, _>>()?;
-    // The exact runtime emission validates all source fragments and cursor
-    // intervals independently. This decision adds measure coverage only to
-    // the complete, positively separated presentation proved above.
+    // A V lane is not necessarily a melodic line. Even when its register
+    // is open, a complete metric ledger with independently bound pitches
+    // and an interior silence must retain its visible rests. This evidence
+    // says nothing about which voice belongs above the other.
     let register = separated_line_register(input, &members, &sounding)
+        .or_else(|| {
+            let plan = input.exact_voices.as_ref()?;
+            let places = plan.read(plan.fingerprint()).ok()?;
+            let start = input.planned[*sounding.first()?].interval.start;
+            let end = input.planned[*sounding.last()?].interval.end;
+            let inside = rests.iter().any(|&i| {
+                let t = &input.planned[i].interval;
+                start < t.start && t.end < end
+            });
+            let bound = sounding.iter().all(|&i| {
+                let row = &input.planned[i];
+                row.source.and_then(|id| places.get(&id)).is_some_and(|place|
+                    place.staff == staff && place.voice == voice && row.pitch == Some(place.pitch)
+                    && place.parts.contains(&row.interval))
+            });
+            // A local, open-register group cannot vouch for a key held
+            // beyond the group. The existing cross-measure proof retains
+            // sole custody of such fragments, including their beam changes.
+            let closed = members.iter().all(|(slot, interval)| {
+                !sounding.contains(slot) || (bar.start <= interval.start && interval.end <= bar.end)
+            });
+            (inside && bound && closed).then_some(Ordering::Equal)
+        })
         .ok_or(NoProof::IndependentLine)?;
     Ok(PlannedLocalVoiceRest {
         sounding,
@@ -323,6 +347,15 @@ pub(super) fn plan(
                 .iter()
                 .any(|&slot| input.planned[slot].source.is_none())
             {
+                continue;
+            }
+            // The complete rhythmic ledger is retained. Only the exact
+            // pre-rest plan may attest to a separate, isolated stem.
+            if let Some(plan) = &input.exact_voices
+                && slots.iter().filter_map(|&i| input.planned[i].source).any(|s| plan.isolated_edges(s))
+            {
+                let _ = writeln!(report,
+                    "LocalVoiceRestGroup: measure_ordinal={ordinal}; staff={staff}; written_voice={voice}; outcome=isolated_edges");
                 continue;
             }
             match authorize_measure_line(

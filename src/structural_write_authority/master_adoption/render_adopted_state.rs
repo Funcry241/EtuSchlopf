@@ -72,8 +72,10 @@ pub(crate) enum RenderSinkKind {
     BehindBarsRestTieAudit,
     LowerStaffVisibleRhythmTrial,
     SecondaryReanchoredRestTrial,
+#[cfg(test)]
     StrictStaffReleaseTrial,
     StrictVisibleRestArithmeticTrial,
+#[cfg(test)]
     ExternalNotationFeedbackAudit,
     FragmentedRestChainTrial,
     LowerClefSurfaceMaterialization,

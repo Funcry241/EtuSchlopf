@@ -248,17 +248,20 @@ fn materialize_like_canonical(
 fn collect_measure_ranges(source_xml: &str) -> Result<Vec<(usize, usize)>> {
     let mut ranges = Vec::new();
     let mut pos = 0usize;
-    while let Some(relative) = source_xml[pos..].find("<measure") {
+    while let Some(relative) = crate::musicxml::layout_marker(&source_xml[pos..], |s| s.starts_with("<measure"))? {
         let start = pos + relative;
-        if !is_measure_tag(source_xml, start) {
+        if !is_measure_tag(source_xml, start) && !source_xml[start..].starts_with("<measure/>") {
             pos = start + "<measure".len();
             continue;
         }
-        let Some(open_end_relative) = source_xml[start..].find('>') else {
+        let Some(open_end_relative) = crate::musicxml::layout_open_end(&source_xml[start..]) else {
             bail!("horizontal-layout measure opening tag is not closed");
         };
         let content_start = start + open_end_relative + 1;
-        let Some(close_relative) = source_xml[content_start..].find("</measure>") else {
+        if source_xml[start..content_start].ends_with("/>") {
+            bail!("horizontal-layout requires an explicit measure closing tag");
+        }
+        let Some(close_relative) = crate::musicxml::layout_marker(&source_xml[content_start..], |s| s.starts_with("</measure>"))? else {
             bail!("horizontal-layout measure is not closed");
         };
         let end = content_start + close_relative + "</measure>".len();
@@ -278,7 +281,7 @@ fn rewrite_measure(
     if !measure.starts_with("<measure") {
         bail!("horizontal-layout materializer received a non-measure fragment");
     }
-    let Some(open_end) = measure.find('>') else {
+    let Some(open_end) = crate::musicxml::layout_open_end(measure) else {
         bail!("horizontal-layout measure opening tag is not closed");
     };
     let opening_tag = &measure[..=open_end];
@@ -397,7 +400,10 @@ fn simple_tag_text(fragment: &str, tag: &str) -> Option<String> {
 }
 
 fn rewrite_width_exact(opening_tag: &str, wanted: Option<&str>) -> String {
-    let without = remove_attribute(opening_tag, "width");
+    let mut without = opening_tag.to_owned();
+    if let Some((range, _)) = crate::musicxml::layout_attribute(opening_tag, "width") {
+        without.replace_range(range, "");
+    }
     let Some(width) = wanted else {
         return without;
     };
@@ -413,48 +419,27 @@ fn rewrite_width_exact(opening_tag: &str, wanted: Option<&str>) -> String {
     out
 }
 
-fn remove_attribute(tag: &str, attribute: &str) -> String {
-    for quote in ['"', '\''] {
-        let needle = format!("{attribute}={quote}");
-        if let Some(value_marker) = tag.find(&needle) {
-            let value_start = value_marker + needle.len();
-            if let Some(value_end_relative) = tag[value_start..].find(quote) {
-                let value_end = value_start + value_end_relative + 1;
-                let mut remove_start = value_marker;
-                while remove_start > 0
-                    && tag
-                        .as_bytes()
-                        .get(remove_start - 1)
-                        .is_some_and(|byte| byte.is_ascii_whitespace())
-                {
-                    remove_start -= 1;
-                }
-                let mut out = String::with_capacity(tag.len());
-                out.push_str(&tag[..remove_start]);
-                out.push_str(&tag[value_end..]);
-                return out;
-            }
+fn remove_print_breaks(tag: &str) -> String {
+    let mut clean = tag.to_owned();
+    for key in ["new-system", "new-page"] {
+        if let Some((range, _)) = crate::musicxml::layout_attribute(&clean, key) {
+            clean.replace_range(range, "");
         }
     }
-    tag.to_string()
+    clean
 }
 
 fn strip_horizontal_break_attributes(body: &str) -> Result<String> {
     let mut out = String::with_capacity(body.len());
     let mut pos = 0usize;
 
-    while let Some(relative) = body[pos..].find("<print") {
-        let start = pos + relative;
+    while let Some(range) = crate::musicxml::next_print_tag(&body[pos..])? {
+        let start = pos + range.start;
         let prefix = &body[pos..start];
-        let Some(tag_end_relative) = body[start..].find('>') else {
-            bail!("horizontal-layout print opening tag is not closed");
-        };
-        let tag_end = start + tag_end_relative + 1;
+        let tag_end = pos + range.end;
         let tag = &body[start..tag_end];
-        let had_horizontal =
-            contains_attribute(tag, "new-system") || contains_attribute(tag, "new-page");
-        let mut clean_tag = remove_attribute(tag, "new-system");
-        clean_tag = remove_attribute(&clean_tag, "new-page");
+        let clean_tag = remove_print_breaks(tag);
+        let had_horizontal = clean_tag.len() != tag.len();
 
         if tag.trim_end().ends_with("/>") {
             if had_horizontal && print_tag_has_no_semantic_attributes(&clean_tag) {
@@ -470,7 +455,7 @@ fn strip_horizontal_break_attributes(body: &str) -> Result<String> {
             continue;
         }
 
-        let Some(close_relative) = body[tag_end..].find("</print>") else {
+        let Some(close_relative) = crate::musicxml::layout_marker(&body[tag_end..], |s| s.starts_with("</print>"))? else {
             bail!("horizontal-layout print block is not closed");
         };
         let close_end = tag_end + close_relative + "</print>".len();
@@ -496,13 +481,9 @@ fn strip_horizontal_break_attributes(body: &str) -> Result<String> {
     Ok(out)
 }
 
-fn contains_attribute(tag: &str, attribute: &str) -> bool {
-    tag.contains(&format!("{attribute}=\"")) || tag.contains(&format!("{attribute}='"))
-}
-
 fn print_tag_has_no_semantic_attributes(tag: &str) -> bool {
-    let trimmed = tag.trim();
-    trimmed == "<print>" || trimmed == "<print/>" || trimmed == "<print />"
+    tag.strip_prefix("<print")
+        .is_some_and(|tail| matches!(tail.trim_ascii_start(), ">" | "/>"))
 }
 
 fn apply_break_to_leading_print_or_insert(
@@ -514,27 +495,21 @@ fn apply_break_to_leading_print_or_insert(
         .char_indices()
         .find_map(|(index, ch)| (!ch.is_whitespace()).then_some(index));
     if let Some(start) = non_whitespace
-        && body[start..].starts_with("<print")
+        && crate::musicxml::is_print_start(&body[start..])
     {
-        let Some(tag_end_relative) = body[start..].find('>') else {
+        let Some(tag_end_relative) = crate::musicxml::layout_open_end(&body[start..]) else {
             bail!("leading print opening tag is not closed");
         };
         let tag_end = start + tag_end_relative + 1;
         let tag = &body[start..tag_end];
-        let mut rewritten_tag = remove_attribute(tag, "new-system");
-        rewritten_tag = remove_attribute(&rewritten_tag, "new-page");
-        let Some(insert_at) = rewritten_tag.find('>') else {
+        let mut rewritten_tag = remove_print_breaks(tag);
+        let Some(insert_at) = rewritten_tag.rfind('>') else {
             bail!("leading print tag cannot receive horizontal break");
         };
-        let self_closing = rewritten_tag[..insert_at].trim_end().ends_with('/');
+        let before_close = &rewritten_tag[..insert_at];
+        let actual_insert = before_close.strip_suffix('/').unwrap_or(before_close)
+            .trim_ascii_end().len();
         let attribute_text = format!(" {attribute}=\"{value}\"");
-        let actual_insert = if self_closing {
-            rewritten_tag[..insert_at]
-                .rfind('/')
-                .unwrap_or(insert_at)
-        } else {
-            insert_at
-        };
         rewritten_tag.insert_str(actual_insert, &attribute_text);
 
         let mut out = String::with_capacity(body.len() + attribute_text.len());
@@ -585,6 +560,29 @@ mod tests {
         HorizontalLayoutMaterializationDirective,
         HorizontalSystemBreakMaterialization,
     };
+
+    #[test]
+    fn width_replacement_preserves_quoted_measure_text() {
+        let tag = r#"<measure text='width="12"' width = '900'>"#;
+        let expected = r#"<measure text='width="12"' width="901">"#;
+        assert_eq!(super::rewrite_width_exact(tag, Some("901")), expected);
+        assert_eq!(super::rewrite_width_exact(expected, Some("901")), expected);
+    }
+
+    #[test]
+    fn print_cleanup_preserves_comments_and_page_labels() {
+        let body = r#"<!-- <print new-page='yes'/> --><print page-number='1 > 0' new-page = 'yes'/>"#;
+        let expected = r#"<!-- <print new-page='yes'/> --><print page-number='1 > 0'/>"#;
+        assert_eq!(super::strip_horizontal_break_attributes(body).unwrap(), expected);
+    }
+
+    #[test]
+    fn ranges_skip_commented_closing_tags_and_reject_short_measures() {
+        let xml = r#"<measure><!-- </measure> --><note/></measure>"#;
+        assert_eq!(super::collect_measure_ranges(xml).unwrap(), [(0, xml.len())]);
+        let short = r#"<measure/><measure></measure>"#;
+        assert!(super::collect_measure_ranges(short).is_err());
+    }
 
     #[test]
     fn one_transaction_materializes_width_system_and_page() {

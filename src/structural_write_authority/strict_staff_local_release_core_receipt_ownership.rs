@@ -2,6 +2,7 @@
 // Included in the pipeline lexical namespace to retain private selection facts.
 // The complete preparation and mutation implementations live here; no forwarding facade.
 
+#[cfg(test)]
 fn apply_strict_staff_local_release_completeness_materialization_with_receipts(
     xml: &str,
     max_actions: usize,
@@ -197,8 +198,8 @@ fn apply_strict_staff_local_release_completeness_materialization_with_receipts(
                 overlaps_other_staff_pitched_evidence,
                 action: BehindBarsRuleCheckRestAndTieAction {
                     action_kind: "strict_staff_local_release_overlay_rest_materialization".to_string(),
-                    old_rest_count: 0,
-                    new_rest_count: rest_count,
+                    #[cfg(test)] old_rest_count: 0,
+                    #[cfg(test)] new_rest_count: rest_count,
                     verdict: "adopted_if_rest_delta_adoption_gate_holds".to_string(),
                 },
             });
@@ -246,6 +247,7 @@ fn apply_strict_staff_local_release_completeness_materialization_with_receipts(
     (out, actions, candidates_seen, gap_trace, receipts)
 }
 
+#[cfg(test)]
 fn build_strict_staff_local_release_completeness_with_transient_wav_gate_trial_prepared(
     xml: &str,
     source_label: &str,

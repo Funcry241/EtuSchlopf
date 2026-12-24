@@ -1,15 +1,5 @@
 // Writer-free visible-pitch observation and duplicate-suppression planning.
 
-type StrictStaffDuplicateSamePitchCandidate = (
-    usize,
-    String,
-    String,
-    i32,
-    i32,
-    i32,
-    Vec<RenderXmlTimelineFragmentSpan>,
-);
-
 #[derive(Debug, Clone)]
 struct StrictStaffVisiblePitchObservation {
     span: RenderXmlTimelineFragmentSpan,
@@ -25,6 +15,7 @@ struct StrictStaffVisiblePitchMeasureObservation {
 #[derive(Debug, Clone, Copy)]
 enum StrictStaffSamePitchGrouping {
     StaffAcrossVoices,
+#[cfg(test)]
     ExactVoice,
 }
 
@@ -67,24 +58,13 @@ fn collect_strict_staff_visible_pitch_observations(
     measures
 }
 
-fn hide_visible_duplicate_note_fragment(fragment: &str) -> String {
-    if fragment.contains("print-object=\"no\"") {
-        return fragment.to_string();
-    }
-    if fragment.starts_with("<note>") || fragment.starts_with("      <note>") {
-        fragment.replacen("<note>", "<note print-object=\"no\" print-spacing=\"no\">", 1)
-    } else {
-        fragment.replacen("<note", "<note print-object=\"no\" print-spacing=\"no\"", 1)
-    }
-}
-
 fn plan_strict_staff_duplicate_same_pitch_suppression(
     xml: &str,
-    max_actions: usize,
+    _max_actions: usize,
     grouping: StrictStaffSamePitchGrouping,
-    action_kind: &'static str,
+    _action_kind: &'static str,
 ) -> StrictStaffSamePitchSuppressionPlan {
-    let mut candidates: Vec<StrictStaffDuplicateSamePitchCandidate> = Vec::new();
+    let mut candidates_seen = 0;
     for measure in collect_strict_staff_visible_pitch_observations(xml) {
         let mut by_note: BTreeMap<
             (String, String, i32, i32, i32),
@@ -94,6 +74,7 @@ fn plan_strict_staff_duplicate_same_pitch_suppression(
             let span = observation.span;
             let grouping_voice = match grouping {
                 StrictStaffSamePitchGrouping::StaffAcrossVoices => String::new(),
+#[cfg(test)]
                 StrictStaffSamePitchGrouping::ExactVoice => span.voice.clone(),
             };
             by_note
@@ -107,7 +88,7 @@ fn plan_strict_staff_duplicate_same_pitch_suppression(
                 .or_default()
                 .push(span);
         }
-        for ((staff, voice, onset, duration, midi), mut group) in by_note {
+        for group in by_note.into_values() {
             if group.len() < 2 {
                 continue;
             }
@@ -121,74 +102,35 @@ fn plan_strict_staff_duplicate_same_pitch_suppression(
             if has_distinct_opposed_stems {
                 continue;
             }
-            group.sort_by_key(|span| {
-                (
-                    if span.is_chord { 1 } else { 0 },
-                    span.voice.clone(),
-                    span.start,
-                )
-            });
-            candidates.push((
-                measure.scope,
-                staff,
-                voice,
-                onset,
-                duration,
-                midi,
-                group,
-            ));
+            candidates_seen += 1;
         }
     }
 
-    let candidates_seen = candidates.len();
-    candidates.sort_by_key(
-        |(scope, staff, voice, onset, _duration, midi, _group)| {
-            (
-                *scope,
-                staff.clone(),
-                voice.clone(),
-                *onset,
-                *midi,
-            )
-        },
-    );
-
-    let mut replacements = Vec::new();
-    let mut actions = Vec::new();
-    let mut occupied = Vec::<(usize, usize)>::new();
-    for (_, _, _, _, _, _, group) in candidates {
-        if actions.len() >= max_actions {
-            break;
-        }
-        let mut hidden_count = 0_usize;
-        for span in group.iter().skip(1) {
-            if occupied.iter().any(|(used_start, used_end)| {
-                span.start < *used_end && span.end > *used_start
-            }) {
-                continue;
-            }
-            occupied.push((span.start, span.end));
-            replacements.push((
-                span.start,
-                span.end,
-                hide_visible_duplicate_note_fragment(&span.fragment),
-            ));
-            hidden_count += 1;
-        }
-        if hidden_count > 0 {
-            actions.push(BehindBarsRuleCheckRestAndTieAction {
-                action_kind: action_kind.to_string(),
-                old_rest_count: group.len(),
-                new_rest_count: group.len().saturating_sub(hidden_count),
-                verdict: "adopted_if_dedup_sounding_invariant_holds".to_string(),
-            });
-        }
-    }
-    replacements.sort_by_key(|left| std::cmp::Reverse(left.0));
-
+    // These fragments carry no evidence of a shared source identity. Count
+    // coincidences for both observers but never suppress a head by geometry.
     StrictStaffSamePitchSuppressionPlan {
         candidates_seen,
-        replacements,
-        actions,
+        ..StrictStaffSamePitchSuppressionPlan::default()
+    }
+}
+
+#[cfg(test)]
+mod preserved_pitch_multiplicity_tests {
+    use super::*;
+
+    #[test]
+    fn same_pitch_and_duration_do_not_identify_a_source() {
+        for partner in ["<chord/>", ""] {
+            let back = if partner.is_empty() { "<backup><duration>24</duration></backup>" } else { "" };
+            let pitch = "<pitch><step>D</step><octave>4</octave></pitch><duration>24</duration><voice>1</voice><type>16th</type><stem>up</stem><staff>1</staff>";
+            for ordinal in [2, 17, 103] {
+                let xml = format!(r#"<score-partwise><part id="P1"><measure number="{ordinal}"><attributes><divisions>96</divisions></attributes><note>{pitch}</note>{back}<note>{partner}{pitch}</note></measure></part></score-partwise>"#);
+                for grouping in [StrictStaffSamePitchGrouping::ExactVoice, StrictStaffSamePitchGrouping::StaffAcrossVoices] {
+                    let plan = plan_strict_staff_duplicate_same_pitch_suppression(&xml, 8, grouping, "probe");
+                    assert_eq!(plan.candidates_seen, 1);
+                    assert!(plan.replacements.is_empty() && plan.actions.is_empty());
+                }
+            }
+        }
     }
 }

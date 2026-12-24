@@ -1004,6 +1004,7 @@ pub(crate) struct RendererPrimaryBeamGeometryReadback {
 
 impl RendererPrimaryBeamGeometryReadback {
     /// Physical direction of the uniquely bound stem at a chord's first pitched ordinal.
+#[cfg(test)]
     pub(crate) fn stem_direction(
         &self,
         measure: usize,
@@ -1419,20 +1420,6 @@ fn pdf_readback_child_text(node: roxmltree::Node<'_, '_>, tag: &str) -> Option<S
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .map(ToOwned::to_owned)
-}
-
-/// Page-ordered PDF drawing operands for the native staff-brace observation.
-pub(super) fn decoded_pdf_page_contents(bytes: &[u8]) -> Option<Vec<Vec<u8>>> {
-    let objects = parse_pdf_objects(bytes).ok()?;
-    page_ids_in_order(&objects)
-        .ok()?
-        .into_iter()
-        .map(|id| {
-            let page = objects.get(&id)?;
-            let content = parse_single_ref_after(page.dictionary_text(), "/Contents")?;
-            objects.get(&content)?.decoded_stream(&objects).ok()?
-        })
-        .collect()
 }
 
 pub(super) fn extract_pdf_vector_geometry(
@@ -3466,8 +3453,7 @@ fn synthetic_geometry_score(bodies: &[&str]) -> String {
 }
 
 
-include!("renderer_page_clearance.rs");
+
 
 #[cfg(test)]
-#[path = "renderer_pdf_source_anchor_audit.rs"]
-pub(crate) mod pdf_source_anchor_audit;
+include!("renderer_page_clearance.rs");
