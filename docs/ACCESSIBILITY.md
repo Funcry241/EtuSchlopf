@@ -1,8 +1,6 @@
 # Barrierefreiheit
 
-EtuSchlopf ist ein experimentelles, privat gepflegtes Projekt. Ziel ist, Hürden
-bei Bedienung und Ergebniszugang sichtbar zu machen und im Rahmen der verfügbaren
-Zeit zu verringern. Eine vollständige Barrierefreiheit oder Konformität mit einem
+Eine vollständige Barrierefreiheit oder Konformität mit einem
 Barrierefreiheitsstandard wird derzeit nicht zugesagt.
 
 ## Vorhandene Zugänge
@@ -47,3 +45,19 @@ Beschreibe betroffene Oberfläche, Version, Betriebssystem, Browser und bei Beda
 Hilfstechnologie, die konkrete Aufgabe sowie erwartetes und beobachtetes
 Verhalten. Eine Diagnose oder andere persönliche Gesundheitsangaben sind nicht
 nötig. Es gibt keine garantierte Bearbeitungsfrist.
+
+<a name="fermate"></a>
+
+<details>
+<summary>Ein Rhythmus zum Mitnehmen</summary>
+
+Sprich „Ap-fel, Tee“ und klopfe die Silben mit. Auf den ersten Schlag kommen „Ap-fel“, auf den zweiten kommt „Tee“. Schon hast du zwei Achtel und eine Viertel gespielt.
+
+</details>
+
+<details>
+<summary>Ein Takt in der Handfläche</summary>
+
+Die Maus tippt dreimal gleichmäßig in die eigene Handfläche, beim ersten Mal etwas fester. Dann beginnt sie wieder von vorn. So lässt sich ein Dreiertakt auch mit geschlossenen Augen und ohne Ton entdecken.
+
+</details>

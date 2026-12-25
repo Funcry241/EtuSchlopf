@@ -1,6 +1,6 @@
 # Zu EtuSchlopf beitragen
 
-EtuSchlopf ist ein experimentelles, privat gepflegtes Projekt. Beiträge und
+Beiträge und
 Fehlerberichte sind willkommen; eine Übernahme oder Bearbeitungsfrist ist nicht
 zugesagt. Die Projektsprache ist Deutsch. Es gibt keine garantierten
 Antwortzeiten, Fehlerbehebungen oder Unterstützung älterer Versionen.
@@ -81,3 +81,19 @@ so tun, als sei er bereits ein angenommener Take.
 
 Die Veröffentlichung von GitHub-spezifischen Vorlagen ist im
 [Veröffentlichungsablauf](community/GITHUB_PUBLISHING.md) beschrieben.
+
+<a name="fermate"></a>
+
+<details>
+<summary>Für vier Hände</summary>
+
+Klopfe einen kurzen Rhythmus auf die linke Tischkante. Wer rechts sitzt, übernimmt ihn und hängt einen Schlag an. Die Maus ist inzwischen bei sieben Schlägen. Der Dachs hätte mit einem kürzeren Motiv angefangen.
+
+</details>
+
+<details>
+<summary>Die Stimme aus dem Nebenzimmer</summary>
+
+Der Dachs summt „Bruder Jakob“. Nach der ersten Zeile fängt die Maus von vorn an, während der Dachs weitersingt. Wer noch mitmachen will, wartet an derselben Stelle auf seinen Einsatz.
+
+</details>
