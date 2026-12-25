@@ -1,0 +1,74 @@
+name: EtuSchlopf r2272 veröffentlichen
+on:
+  pull_request:
+    types: [opened]
+    branches: [main]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  release:
+    if: github.repository == 'Funcry241/EtuSchlopf' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'satzmaus/r2272-publish'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: Funcry241/EtuSchlopf
+      TAG: v0.10.1839-r2272
+      TARGET: ba7be6ac842fb639ebc6c63ec1f439e1ce59fa32
+    steps:
+      - name: Geprüftes Windows-Paket und Bau-Commit abgleichen
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/$GH_REPO/git/commits/$TARGET --jq .tree.sha)" = 0ab7083ba0a7ff24c72870c0552dd1a5c4578511
+          test "$(gh api repos/$GH_REPO/actions/runs/51666554570 --jq .conclusion)" = success
+          mkdir assets
+          cd assets
+          gh api repos/$GH_REPO/actions/artifacts/17802541059/zip > EtuSchlopf-Windows-x64-r2272.zip
+          echo '4f6608d45c310e44d8e52df02127eacebcba5fe9b447133160556e35287c1e3a  EtuSchlopf-Windows-x64-r2272.zip' | sha256sum -c -
+          unzip -q EtuSchlopf-Windows-x64-r2272.zip
+          sha256sum -c SHA256SUMS.txt
+          echo '3d9b64e3920fc66a1c86da3e07b8bebe8d54a80b831e00d46eaedcd6bfcba396  EtuSchlopf-Windows-x64-r2272.exe' | sha256sum -c -
+          jq -e '.commit=="8ac2839410f4fc9b227bf944b4df83d820da85ad" and (.results|length)==16 and .pages==86' Pruefung.json
+          mv Pruefung.json Windows-Pruefnachweis-r2272.json
+          sha256sum *.exe *.zip *.json > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Release als Entwurf anlegen und geprüfte Dateien veröffentlichen
+        run: |
+          set -euo pipefail
+          cat > notes.md <<'END'
+          **Aus einer MIDI-Datei direkt zum Klaviernotenblatt.** EtuSchlopf r2272 läuft portabel unter Windows x64 und schreibt PDF und MusicXML ohne MuseScore.
+
+          ### Ausprobieren
+
+          1. Lade die [EXE](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2272/EtuSchlopf-Windows-x64-r2272.exe) oder das [ZIP mit Lizenzen und Prüfbericht](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2272/EtuSchlopf-Windows-x64-r2272.zip) herunter. Entpacke das ZIP, falls du es gewählt hast.
+          2. Ziehe eine MIDI-Datei auf die EXE. Eine gleichnamige WAV derselben Einspielung ist optional.
+          3. Öffne neben der MIDI den Ordner `EtuSchlopf-Ergebnisse`. Jeder Lauf erhält einen eigenen Unterordner.
+
+          ### Was sich geändert hat
+
+          EtuSchlopf setzt jetzt selbst die Noten und druckt sie als PDF. Überarbeitet wurden unter anderem die Verteilung der Stimmen, Schlüsselwechsel, Oktavlinien, Balken und Pausen. Bei gleichmäßigem Spiel kann das Programm kleine zeitliche Abweichungen erkennen. Mehrdeutiges Spiel kann es weiterhin ablehnen.
+
+          [16 Notenbeispiele mit 86 Seiten](https://github.com/Funcry241/EtuSchlopf/blob/v0.10.1839-r2272/docs/examples/README.md#notenbilder) · [Prüflauf der EXE](https://github.com/Funcry241/EtuSchlopf/actions/runs/51666554570)
+
+          Der Windows-Test verwendete 16 MIDI-Dateien ohne WAV. Alle 16 PDFs und 32 MusicXML-Dateien stimmen bytegenau mit der Referenz überein. Musikalische Fehler bleiben möglich. Hinweise mit Stück, Takt und Stimme helfen beim Nachprüfen.
+          END
+          gh release create "$TAG" --target "$TARGET" --draft --title 'EtuSchlopf r2272 · Portabler PDF-Druck für Windows x64' --notes-file notes.md assets/*
+          id=$(gh api repos/$GH_REPO/releases --jq '.[] | select(.tag_name=="v0.10.1839-r2272" and .draft) | .id')
+          gh api repos/$GH_REPO/releases/$id > draft.json
+          python - <<'PY'
+          import json,hashlib,pathlib,os
+          d=json.load(open('draft.json'))
+          assert d['draft'] and d['tag_name']==os.environ['TAG'] and d['target_commitish']==os.environ['TARGET']
+          assert {a['name']:a['digest'] for a in d['assets'] if a['state']=='uploaded'}=={p.name:'sha256:'+hashlib.sha256(p.read_bytes()).hexdigest() for p in pathlib.Path('assets').iterdir()}
+          PY
+          gh api -X PATCH repos/$GH_REPO/releases/$id -F draft=false -f make_latest=true --jq .html_url
+      - name: Öffentliche Downloads prüfen
+        run: |
+          set -euo pipefail
+          mkdir check
+          for f in assets/*; do
+            curl -fsSL --retry 4 --retry-all-errors "https://github.com/$GH_REPO/releases/download/$TAG/${f##*/}" -o "check/${f##*/}"
+            cmp "$f" "check/${f##*/}"
+          done
+          cd check && sha256sum -c SHA256SUMS.txt
