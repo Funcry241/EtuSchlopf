@@ -16,6 +16,8 @@ mod frame;
 mod ink;
 #[path="satz_z3_rests.rs"]
 mod rests;
+#[path = "satz_z3_haltebogen.rs"]
+mod haltebogen;
 #[path = "satz_z3_links.rs"]
 mod links;
 #[path="satz_z3_oktavtext.rs"] mod oktavtext;
@@ -110,6 +112,7 @@ struct World<'a> {
     heavy: Set<Id>,
     whole_chords: Set<Id>,
     stems: Map<Id, (Point, Point)>,
+    ties: Set<Id>,
 }
 fn grace_crossing(slash: &Path, stem: &Path) -> bool {
     let [Command::Move(foot), Command::Line(tip)] = stem.commands.as_slice() else {
@@ -605,6 +608,7 @@ pub fn inspect_carrier(
         heavy: frame::styles(p, l)?,
         whole_chords,
         stems: Map::new(),
+        ties: p.links.iter().filter(|l| l.kind == LinkKind::Tie).map(|l| l.id).collect(),
     };
     for e in &p.events {
         require(
@@ -1128,7 +1132,7 @@ impl World<'_> {
                 {
                     gap_sp.min(0.15)
                 } else {
-                    gap_sp
+                    self.tie_gap(a, b).unwrap_or(gap_sp)
                 };
                 if !a.parts.iter().any(|u| {
                     b.parts.iter().any(|v| {

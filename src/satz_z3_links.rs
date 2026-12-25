@@ -1,5 +1,5 @@
 use super::*;
-fn stroke(g: &Link, commands: Vec<Command>, width: f64) -> Path {
+pub(super) fn stroke(g: &Link, commands: Vec<Command>, width: f64) -> Path {
     Path {
         owners: g.events.clone(),
         link: Some(g.id),
@@ -139,6 +139,30 @@ impl World<'_> {
                         } else {
                             &[&[false, true]]
                         };
+                        if g.kind == LinkKind::Tie {
+                            let span = haltebogen::Span {
+                                sys: i,
+                                // Der Anker steht am linken Kopfrand, nicht in der Mitte.
+                                x: [
+                                    if incoming { left } else { self.head_mid(first) },
+                                    if outgoing { right } else { self.head_mid(last) },
+                                ],
+                                y: if incoming || outgoing {
+                                    // Am Zeilenwechsel zählt nur der Kopf dieser Zeile.
+                                    let (id, sys) = if incoming { (b, b.system) } else { (a, a.system) };
+                                    [mid + (id.point.y - self.layout.systems[sys].staff_mid_y[lane]); 2]
+                                } else {
+                                    [a.point.y, b.point.y]
+                                },
+                                incoming,
+                                outgoing,
+                            };
+                            let below = self.tie_below(from, to);
+                            if let Some(arc) = self.close_tie(g, &span, below)? {
+                                self.marks.push(arc);
+                                continue;
+                            }
+                        }
                         let mut best = None;
                         let mut clean = false;
                         // Preserve the usual attachments on either side before
@@ -255,7 +279,7 @@ impl World<'_> {
     }
     /// Im selben System schlägt zur selben Zeit eine andere Stimme an, deren
     /// Köpfe alle höher liegen.
-    fn under_other_voice(&self, tied: &Event) -> bool {
+    pub(super) fn under_other_voice(&self, tied: &Event) -> bool {
         let top = self.bodies[&tied.id].top;
         let mut others = self
             .events

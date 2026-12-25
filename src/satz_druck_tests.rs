@@ -85,3 +85,43 @@ fn held_head_and_unequal_silence_block_fusion() -> Outcome<()> {
     assert!(!z2::silent_group(p.events.iter(), &ids, &p.events[a]));
     Ok(())
 }
+/// Beide Spitzen stehen am Kopf, gegenüber dem Hals und auf gleicher Höhe.
+#[test]
+fn tie_tips_meet_both_heads_opposite_the_stem() -> Outcome<()> {
+    for (dir, way) in [("down", -1.), ("up", 1.)] {
+        let mut i = tests::input();
+        for xml in [&mut i.master_xml, &mut i.print_xml] {
+            *xml = xml.replace(
+                "<type>quarter</type><staff>1",
+                &format!("<type>quarter</type><stem>{dir}</stem><staff>1"),
+            );
+        }
+        let p = z1::plan(&i)?;
+        let tie = p.links.iter().find(|l| l.kind == LinkKind::Tie).unwrap();
+        let q = prepare(&i, &p)?;
+        let scene = q.scene();
+        let anchors = [0, 1].map(|k| {
+            scene.layout.anchors.iter().find(|a| a.event == tie.events[k]).unwrap()
+        });
+        assert_eq!(anchors[0].system, anchors[1].system);
+        let arcs = scene.pages[0]
+            .paths
+            .iter()
+            .filter(|v| v.link == Some(tie.id))
+            .collect::<Vec<_>>();
+        let [arc] = arcs[..] else { panic!("{} Bögen", arcs.len()) };
+        let [Command::Move(a), Command::Cubic(b, _, z)] = arc.commands[..] else {
+            panic!("keine Kurve")
+        };
+        assert_eq!(a.y, z.y);
+        for (tip, anchor) in [(a, anchors[0]), (z, anchors[1])] {
+            // Der Anker steht am linken Kopfrand, der Kopf ist 1,18 breit.
+            let side = (tip.x - anchor.point.x - 0.59).abs() - 0.59;
+            let rise = way * (tip.y - anchor.point.y);
+            assert!(rise > 0. && side.max(0.).hypot((rise - 0.5).max(0.)) < 0.45);
+        }
+        assert!(way * (b.y - a.y) > 0.);
+        assert!(q.audit().failures.is_empty());
+    }
+    Ok(())
+}
