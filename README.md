@@ -14,7 +14,9 @@ enthalten.
 
 ## Stand der Notenausgabe
 
-**r2272 setzt und druckt die Noten selbst.** Die [Prüfläufe unter Windows und Linux](docs/evidence/r2272/README.md) ergaben für 16 Stücke dieselben 86 PDF-Seiten. Auch die MusicXML-Dateien stimmen bytegenau überein. Für diesen Druck brauchst du kein MuseScore. Die [portable Windows-Vorschau r2128](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2128-windows-preview) verwendet weiterhin MuseScore.
+**r2272 setzt und druckt die Noten selbst.** Die [Prüfläufe unter Windows und Linux](docs/evidence/r2272/README.md) ergaben für 16 Stücke dieselben 86 PDF-Seiten. Auch die MusicXML-Dateien stimmen bytegenau überein. Für diesen Druck brauchst du kein MuseScore. Die [portable Windows-Version r2272](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2272) enthält denselben eigenen PDF-Druck.
+
+[Windows x64 · EXE](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2272/EtuSchlopf-Windows-x64-r2272.exe) · [ZIP mit Lizenzen und Prüfbericht](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2272/EtuSchlopf-Windows-x64-r2272.zip)
 
 [16 Partituren mit Druckquellen](docs/examples/README.md#notenbilder) · [Klickzeit bei kleinen Spielungenauigkeiten](docs/MATHEMATIK.md#klickzeit)
 

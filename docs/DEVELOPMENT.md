@@ -4,30 +4,17 @@
 
 ## Quellstand r2272
 
-Der [Prüflauf unter Linux](evidence/r2272/README.md) verwendet 16 Original-MIDIs. Die Hinweise zur portablen EXE beziehen sich auf die frühere Windows-Vorschau.
+Die [Prüfläufe unter Windows und Linux](evidence/r2272/README.md) umfassen 16 Original-MIDIs. [Notenbilder](examples/README.md#notenbilder) · [Notenbeispiele im Vollkorpus](MATHEMATIK-VOLLKORPUS.md#notenbeispiele)
 
 ## Windows-Prüfnachweis
 
-Die Windows-Prüfung von r2128 umfasst alle 15 Projekte. Build und Strict-Clippy
-bestanden. 3.518 Strict-Tests waren erfolgreich und elf waren ignoriert.
-Der Prüfnachweis bindet den Quellstand und belegt die Übereinstimmung mit
-der Notengalerie.
-[Notenbilder](examples/README.md#notenbilder) · [Notenbeispiele im Vollkorpus](MATHEMATIK-VOLLKORPUS.md#notenbeispiele) ·
-[Windows-Prüfnachweis](evidence/r2128/README.md)
+Die portable EXE r2272 erzeugte im Windows-Lauf aus den 16 MIDI-Dateien ohne WAV dieselben 16 PDFs mit 86 Seiten und 32 MusicXML-Dateien wie die Referenz. Geprüft wurden auch die Startoptionen, Pfade mit Leerzeichen und Umlauten sowie wiederholte Aufrufe. Die optionale WAV-Verarbeitung war kein Teil dieses Vergleichs.
 
-## Gegenprobe ohne WAV
-
-Die Windows-EXE **r2128** ist für Chopin p01, Chopin p02 und Mozart p01 mit
-**MIDI ohne WAV** und mit MIDI und WAV geprüft. In beiden Eingabearten stimmen
-die Master- und Render-MusicXML mit dem angenommenen Vollkorpuslauf überein.
-Bei Chopin p02 stimmt auch das Druckbild bei 144 dpi pixelgenau.
-[Prüfnachweis zur Windows-EXE](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2128-windows-preview/Windows-Pruefnachweis-r2128.json)
+[Prüfnachweis zur Windows-EXE](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2272/Windows-Pruefnachweis-r2272.json) · [Früherer Windows-Prüfstand r2128](evidence/r2128/README.md)
 
 ## Portabler Windows-Download
 
-Die portable Windows-EXE **r2128** verarbeitet MIDI mit oder ohne WAV. Für PDFs
-nutzt sie eine lokale MuseScore-Installation.
-[Windows-Download](../.github/README.md#dein-erstes-stück) · [Prüfnachweis des Downloadpakets r2128](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2128-windows-preview/Windows-Pruefnachweis-r2128.json) · [Notenbilder](examples/README.md#notenbilder)
+[Windows x64 · EXE](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2272/EtuSchlopf-Windows-x64-r2272.exe) · [ZIP mit Lizenzen und Prüfbericht](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2272/EtuSchlopf-Windows-x64-r2272.zip) · [Bedienung](../.github/README.md#dein-erstes-stück) · [Paketbau](../.github/distribution/RELEASE.md)
 
 Nach Angabe des Projektinhabers entsteht der Code vollständig mit KI-Assistenten.
 Zielsetzung, Gegenprüfung und Abnahme liegen beim Menschen.

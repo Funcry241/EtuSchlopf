@@ -7,7 +7,7 @@
 - Die Klickzeit erkennt kleine gemeinsame Zeitversätze. Mehrdeutige Einspielungen können weiterhin abgewiesen werden.
 - Ein Ordnerlauf meldet Erfolg nur mit vollständigen Projektberichten. Werktitel und Projektname bleiben getrennt.
 
-[Windows- und Linux-Prüfung und bekannte Grenzen](docs/evidence/r2272/README.md) · [Portable Windows-Vorschau r2128](.github/README.md#dein-erstes-stück)
+[Windows- und Linux-Prüfung und bekannte Grenzen](docs/evidence/r2272/README.md) · [Portable Windows-Version r2272](.github/README.md#dein-erstes-stück)
 
 Die [GitHub-Änderungshistorie](https://github.com/Funcry241/EtuSchlopf/commits/main/) zeigt die Änderungen des Projekts.
 

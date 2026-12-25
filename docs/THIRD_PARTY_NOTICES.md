@@ -146,7 +146,13 @@ Die Eingabe zu Mendelssohns Lied ohne Worte op. 19 Nr. 1 ist eine eigene Abschri
 <a name="windows-vorschau-r2115-lizenzen"></a>
 <a name="windows-vorschau-r2128-lizenzen"></a>
 
-### Lizenzhinweise zur Windows-Vorschau r2128
+<a name="windows-r2272-lizenzen"></a>
+
+### Lizenzhinweise zur Windows-Version r2272
+
+Das [Lizenzarchiv](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2272/Lizenzen.zip) enthält die Hinweise und Lizenztexte des ausgelieferten Pakets. Die Abhängigkeiten stehen in den Lockdateien der [Engine](../Cargo.lock) und des [Starters](../portable/Starter/Cargo.lock). Der PDF-Druck läuft im Programm selbst.
+
+### Historische Windows-Vorschau r2128
 
 Das [Rust-Lizenzinventar](license_inventory.md) erfasst die
 Paketversionen aus den Lockdateien der
