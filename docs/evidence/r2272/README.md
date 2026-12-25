@@ -8,7 +8,7 @@ Der Windows-Lauf hat r2272 auf Basis von r2270 angenommen. Alle 16 Projekte wurd
 
 Die SHA-256-Werte der 16 Windows-PDFs im Export stimmen mit den Linux-PDFs überein. Alle 16 Master- und 16 Render-MusicXML-Dateien stimmen im direkten Bytevergleich überein. Die Galerie zeigt pro Stück die für den Druck verwendete XML-Datei.
 
-Angenommenes Quellpaket (SHA-256) `fef1d976b2a6b9732a297937e625195fb3b456fd6826e15eacf36fb08c59a320`. Die portable Vorschau r2128 hat einen eigenen Prüfstand.
+Angenommenes Quellpaket (SHA-256) `fef1d976b2a6b9732a297937e625195fb3b456fd6826e15eacf36fb08c59a320`. Die [portable Windows-EXE r2272](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2272) wurde zusätzlich [in GitHub Actions](https://github.com/Funcry241/EtuSchlopf/actions/runs/51666554570) ohne WAV geprüft. Alle 16 PDFs und 32 MusicXML-Dateien stimmen mit der Referenz überein. [Prüfbericht](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2272/Windows-Pruefnachweis-r2272.json) · [SHA-256](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2272/SHA256SUMS.txt)
 
 ## Linux
 

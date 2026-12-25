@@ -1,41 +1,10 @@
 # Windows-Download
 
-Die Windows-Vorschau r2128 enthält die x64-EXE, das Startbeispiel, den
-Prüfnachweis und die SHA-256-Prüfsummen. Eine MIDI-Datei genügt. Die EXE
-übernimmt eine gleichnamige WAV derselben Einspielung, wenn sie im selben
-Ordner liegt. Für PDFs verwendet sie eine lokale MuseScore-Installation.
-[Windows-Vorschau r2128](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2128-windows-preview) ·
-[Erster Start](../README.md#dein-erstes-stück)
+[Windows-Version r2272](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2272) · [EXE](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2272/EtuSchlopf-Windows-x64-r2272.exe) · [ZIP mit Lizenzen und Prüfbericht](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2272/EtuSchlopf-Windows-x64-r2272.zip) · [Erster Start](../README.md#dein-erstes-stück)
 
-## Windows-Paket vorbereiten
+Die portable EXE enthält den Rust-Druck und alle nötigen Laufzeitdaten. Der [geprüfte Bau](https://github.com/Funcry241/EtuSchlopf/actions/runs/51666554570) verwendet die Engine aus dem Quellstand 1c66fda51cbe45eccc651942bc28d67b6c962619 und den [Starter](../../portable/Starter/src/main.rs). Der [Prüfbericht](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2272/Windows-Pruefnachweis-r2272.json) nennt die Prüfsummen für alle 16 Stücke und den Bau-Commit.
 
-Der [Windows-Workflow](../workflows/windows-download.yml) baut den aktuellen
-Paketkandidaten auf Anforderung. In GitHub Actions wird
-**Windows-Paket vorbereiten** für den zu prüfenden Git-Stand gestartet. Als
-Eingabe dient die SHA-256 der anhand des Windows-Exports geprüften
-[`accepted-release.json`](../../docs/evidence/r2128/accepted-release.json).
-
-Der Workflow prüft die Windows-Quittung, 45 Galeriedateien und die Prüfsumme
-der öffentlichen Build-Eingaben. Auf `windows-2025` baut Cargo die Engine
-direkt aus diesem Git-Stand mit Rust 1.98.0 für `x86_64-pc-windows-msvc`.
-[Windows-Abnahme und Prüfsummen](../../docs/evidence/r2128/README.md)
-
-Die Startproben verwenden die paketierte EXE für Chopin p01, Chopin p02
-und Mozart p01, jeweils mit WAV und mit MIDI allein. Sie vergleichen
-zwölf Master- und Render-MusicXML-Dateien mit dem angenommenen Lauf.
-Für Chopin p02 prüfen sie außerdem die Pausenpositionen in der MSCX und
-das Druckbild nach erneutem Öffnen. MuseScore Studio 4.7.5 rendert
-die 57 Seiten der Galerie zum Vergleich erneut.
-
-Nach erfolgreicher Prüfung stehen EXE, Startbeispiel, Prüfnachweis und
-Prüfsummenliste als Actions-Artefakt bereit. Der öffentliche Release und
-der Wechsel der Downloadlinks sind eigene Schritte.
-
-## Startbeispiel
-
-Das Startpaket enthält MIDI und WAV aus dem öffentlichen
-Beispiel und ein PDF, das die geprüfte EXE erzeugt hat.
-[Skript für das Startbeispiel](start-example.ps1)
+Die Skripte in diesem Ordner und der Workflow `windows-download.yml` dokumentieren die frühere Vorschau r2128. Für r2272 gilt die [Bauanleitung](../../portable/README.md).
 
 <a name="fermate"></a>
 
