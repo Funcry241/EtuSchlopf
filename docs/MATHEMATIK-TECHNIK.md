@@ -209,7 +209,7 @@ Rundungen beim Rechnen mit Gleitkommazahlen gleicht das Programm danach nach au�
 
 Die folgenden Vorarbeiten beschreiben frühere Verfahren. Die abschließende Verschiebung ganzer Pausenreihen in r2281 verwendet den [Rechteckvergleich](#pause-r2281). Die Pausenlage des eigenen Notensatzes steht in [Kapitel 6.21](MATHEMATIK.md#kapitel-6-21).
 
-Für eine kurze Basspause seien $y_-$ und $y_+$ die Höhen der benachbarten Notenköpfe. Gehören beide Töne zur selben Stimme, schließen unmittelbar an die Pause an und liegen innerhalb der Rundungstoleranz auf gleicher Höhe, gilt für die Zielhöhe $y_*=(y_-+y_+)/2$. Unter den zulässigen Lagen erhält diejenige mit dem kleinsten Abstand zu $y_*$ Vorrang. Bei gleicher Entfernung zählt die kleinere Verschiebung von der Ausgangslage.
+Für eine kurze Basspause seien $y_-$ und $y_+$ die Höhen der benachbarten Notenköpfe. Gehören beide Töne zur selben Stimme, schließen unmittelbar an die Pause an und liegen innerhalb der Rundungstoleranz auf gleicher Höhe, gilt für die Zielhöhe $y_{\star}=(y_-+y_+)/2$. Unter den zulässigen Lagen erhält diejenige mit dem kleinsten Abstand zu $y_{\star}$ Vorrang. Bei gleicher Entfernung zählt die kleinere Verschiebung von der Ausgangslage.
 
 ### Konservative Abstandsmessung
 
