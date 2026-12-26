@@ -10,7 +10,7 @@ enthalten.
 
 [Erster Start mit der Windows-EXE](.github/README.md#dein-erstes-stück) ·
 [Notenbilder](docs/examples/README.md#notenbilder) ·
-[Mathematik-Seite](docs/MATHEMATIK.md)
+[Warum bleibt die Pause bei Chopin stehen?](docs/MATHEMATIK-VOLLKORPUS.md#lesen-r2281) · [Mathematik](docs/MATHEMATIK.md)
 
 ## Stand der Notenausgabe
 

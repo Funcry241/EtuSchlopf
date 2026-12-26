@@ -4,7 +4,7 @@
 
 **EtuSchlopf macht Klaviernoten aus MIDI.** Das Programm verarbeitet MIDI mit oder ohne passende WAV und erzeugt PDF und MusicXML.
 
-[Mathematik-Seite](../docs/MATHEMATIK.md)
+[Warum bleibt die Pause bei Chopin stehen?](../docs/MATHEMATIK-VOLLKORPUS.md#lesen-r2281) · [Mathematik](../docs/MATHEMATIK.md)
 
 **Windows x64 · r2281** · [EXE herunterladen](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2281/EtuSchlopf-Windows-x64-r2281.exe) · [ZIP mit Lizenzen und Prüfbericht](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2281/EtuSchlopf-Windows-x64-r2281.zip)
 

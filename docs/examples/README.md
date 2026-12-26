@@ -21,7 +21,7 @@ Die 16 Partituren mit 86 Seiten stammen aus einem Linux-Lauf mit MIDI allein. Di
 
 [Prüfergebnis](../evidence/r2281/README.md) · [Prüfsummen](../evidence/r2281/score-sha256.txt) · [Quellen und Rechte](#quellen-und-rechte)
 
-[Schubert und Chopin im direkten Vergleich mit r2005](../community/Clavio-r2281.md)
+[Messwerte je Partitur](../MATHEMATIK-VOLLKORPUS.md#messung-r2281) · [Schubert und Chopin im direkten Vergleich mit r2005](../community/Clavio-r2281.md)
 
 | Werk | Seiten | Partitur | Druckquelle | Vorschau |
 | --- | ---: | --- | --- | --- |
