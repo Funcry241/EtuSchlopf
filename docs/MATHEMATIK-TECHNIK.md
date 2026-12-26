@@ -129,29 +129,29 @@ Der [Galerienachweis](evidence/r2281/README.md) nennt die gewählte Druckquelle 
 
 Die SchlopfKopfFormel beschreibt die Auswahlregel für einen Korrekturvorschlag. Am Beispiel eines Notenhalses sind drei Fragen zu beantworten.
 
-1. **Warum soll gerade dieser Hals anders stehen?** Die Regel $r$ legt fest, welche musikalischen Merkmale und Beziehungen sie in einem Zustand $s$ benötigt. Aus diesen Merkmalen $\pi_r(s)$ ergibt sich die Entscheidung $D_r$. Bildet $\psi$ zwei gleichartige Situationen samt ihren Beziehungen aufeinander ab, muss auch die Entscheidung auf die entsprechenden Zeichen übergehen.
+**1 · Warum soll gerade dieser Hals anders stehen?** Die Regel $r$ legt fest, welche musikalischen Merkmale und Beziehungen sie in einem Zustand $s$ benötigt. Aus diesen Merkmalen $\pi_r(s)$ ergibt sich die Entscheidung $D_r$. Bildet $\psi$ zwei gleichartige Situationen samt ihren Beziehungen aufeinander ab, muss auch die Entscheidung auf die entsprechenden Zeichen übergehen.
 
-   ```math
-   D_r(s)=d_r\bigl(\pi_r(s)\bigr),\qquad D_r(t)=\psi_*\bigl(D_r(s)\bigr).
-   ```
+```math
+D_r(s)=d_r\bigl(\pi_r(s)\bigr),\qquad D_r(t)=\psi_*\bigl(D_r(s)\bigr).
+```
 
-2. **Woran erkennt man die Korrektur?** Die Ausgangsfassung $x_0$ und der Vorschlag $x$ müssen dieselben betroffenen Noten, Hälse und Anschlüsse eindeutig zuordnen. Für einen prüfbaren Befund $k$ bedeutet $\sigma_x(k)=0$ erfüllt und $\sigma_x(k)>0$ verletzt. Unter den Zielbefunden $Z$ muss mindestens eine zuvor falsche Halsrichtung nachweislich behoben sein. Für jeden betroffenen harten Befund $k\in H$ ist einzeln zu zeigen, dass er sich nicht verschlechtert.
+**2 · Woran erkennt man die Korrektur?** Die Ausgangsfassung $x_0$ und der Vorschlag $x$ müssen dieselben betroffenen Noten, Hälse und Anschlüsse eindeutig zuordnen. Für einen prüfbaren Befund $k$ bedeutet $\sigma_x(k)=0$ erfüllt und $\sigma_x(k)>0$ verletzt. Unter den Zielbefunden $Z$ muss mindestens eine zuvor falsche Halsrichtung nachweislich behoben sein. Für jeden betroffenen harten Befund $k\in H$ ist einzeln zu zeigen, dass er sich nicht verschlechtert.
 
-   ```math
-   \bigl(\forall k\in H:\ \mathrm{Nichtverschlechterung}(k;x_0,x)\bigr)
-   \land\bigl(\exists k\in Z:\ \sigma_{x_0}(k)>0\land\sigma_x(k)=0\bigr).
-   ```
+```math
+\bigl(\forall k\in H:\ \mathrm{Nichtverschlechterung}(k;x_0,x)\bigr)
+\land\bigl(\exists k\in Z:\ \sigma_{x_0}(k)>0\land\sigma_x(k)=0\bigr).
+```
 
-   Eine Verringerung von positiver Schwere auf eine kleinere positive Schwere zählt als Minderung. Ein unklarer Ausgangsbefund zählt nicht als belegte Korrektur. Hälse mit gemeinsamem Balken, Anschluss oder möglicher gegenseitiger Wirkung müssen gemeinsam beurteilt werden.
+Eine Verringerung von positiver Schwere auf eine kleinere positive Schwere zählt als Minderung. Ein unklarer Ausgangsbefund zählt nicht als belegte Korrektur. Hälse mit gemeinsamem Balken, Anschluss oder möglicher gegenseitiger Wirkung müssen gemeinsam beurteilt werden.
 
-3. **Kommt die Korrektur im Druck an?** Für die gewählte Fassung müssen die Auswahl, die Bindung der betroffenen Zeichen und das tatsächliche Druckbild übereinstimmen.
+**3 · Kommt die Korrektur im Druck an?** Für die gewählte Fassung müssen die Auswahl, die Bindung der betroffenen Zeichen und das tatsächliche Druckbild übereinstimmen.
 
-   ```math
-   \mathrm{Freigabe}_r(x_0,x)=
-   \mathrm{Wahl}_r(x_0,x)\land\mathrm{Beleg}(x_0,x)\land\mathrm{Render}(x_0,x).
-   ```
+```math
+\mathrm{Freigabe}_r(x_0,x)=
+\mathrm{Wahl}_r(x_0,x)\land\mathrm{Beleg}(x_0,x)\land\mathrm{Render}(x_0,x).
+```
 
-   Erfüllen mehrere Vorschläge die Bedingungen, zählt zuerst die Menge der beseitigten Zielbefunde, bei gleicher Menge und gleicher zulässiger Abwägung dann die Zahl geänderter Notationseinheiten. Ein unaufgelöster Gleichstand lässt die Ausgangsfassung bestehen. Für dieselbe musikalische Situation und dasselbe Druckprofil ist ein Fixpunkt gefordert, also $T_r(T_r(x_0))=T_r(x_0)$. [Halsrichtung und Anschluss](MATHEMATIK.md#kapitel-6-18) · [Zeichenbindung](MATHEMATIK.md#kapitel-2-1)
+Erfüllen mehrere Vorschläge die Bedingungen, zählt zuerst die Menge der beseitigten Zielbefunde, bei gleicher Menge und gleicher zulässiger Abwägung dann die Zahl geänderter Notationseinheiten. Ein unaufgelöster Gleichstand lässt die Ausgangsfassung bestehen. Für dieselbe musikalische Situation und dasselbe Druckprofil ist ein Fixpunkt gefordert, also $T_r(T_r(x_0))=T_r(x_0)$. [Halsrichtung und Anschluss](MATHEMATIK.md#kapitel-6-18) · [Zeichenbindung](MATHEMATIK.md#kapitel-2-1)
 
 <a name="abstandserhalt"></a>
 
