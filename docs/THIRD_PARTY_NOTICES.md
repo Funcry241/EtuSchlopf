@@ -150,6 +150,8 @@ Die Eingabe zu Mendelssohns Lied ohne Worte op. 19 Nr. 1 ist eine eigene Abschri
 
 ### Lizenzhinweise zum portablen Bau r2281
 
+[Lizenzarchiv der Windows-Version](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2281/Lizenzen.zip)
+
 Der [Starter](../portable/Starter/Cargo.toml) und die Engine verwenden die hier dokumentierten Lizenzen. Der Paketbau legt die Lizenztexte der verwendeten Komponenten in der EXE und in einem separaten Archiv ab. Die MIDI-Eingaben der Druckprüfung gehören nicht zur Distribution.
 
 <a name="windows-r2272-lizenzen"></a>

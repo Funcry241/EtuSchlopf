@@ -1,8 +1,5 @@
 name: Portable Windows x64
 on:
-  push:
-    branches: [main]
-    paths: [ZIP_KIND.txt]
   workflow_dispatch:
     inputs:
       check_corpus:
@@ -14,7 +11,7 @@ permissions:
   contents: read
 jobs:
   portable:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.before == '8020be63f252e61b8da0bdf5e9647c1e7aa60b1c')
+    if: github.ref == 'refs/heads/main'
     runs-on: windows-2025
     timeout-minutes: 65
     env:
@@ -40,7 +37,7 @@ jobs:
           if ($LASTEXITCODE) {throw 'Toolchain unavailable'}
           python -B portable/build.py
       - name: Create temporary public key for the private MIDI inputs
-        if: github.event_name == 'push' || inputs.check_corpus
+        if: inputs.check_corpus
         id: key
         shell: pwsh
         run: |
@@ -50,24 +47,24 @@ jobs:
           "key=$pub" >> $env:GITHUB_OUTPUT
           $pub | Set-Content public-key.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: github.event_name == 'push' || inputs.check_corpus
+        if: inputs.check_corpus
         with:
           name: key-${{ steps.key.outputs.key }}
           path: public-key.txt
           retention-days: 1
       - name: Receive and verify the 16 inputs
-        if: github.event_name == 'push' || inputs.check_corpus
+        if: inputs.check_corpus
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: ./portable/inputs.ps1
       - name: Check standalone print and exact output hashes
-        if: github.event_name == 'push' || inputs.check_corpus
+        if: inputs.check_corpus
         shell: pwsh
         run: python -B portable/check.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: EtuSchlopf-${{ env.ETU_REV }}-Windows-x64-${{ (github.event_name == 'push' || inputs.check_corpus) && 'checked' || 'build' }}
+          name: EtuSchlopf-${{ env.ETU_REV }}-Windows-x64-${{ inputs.check_corpus && 'checked' || 'build' }}
           path: dist/
           retention-days: 7
           if-no-files-found: error
