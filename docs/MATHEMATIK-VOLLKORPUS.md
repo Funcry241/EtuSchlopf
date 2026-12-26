@@ -131,7 +131,7 @@ Die passenden Akkordpartner müssen auf dasselbe geschriebene Ende führen. Wird
 Dauert ein Ton von $a$ bis $b$, können mehrere geschriebene Noten zu diesem einen Anschlag gehören. Für ihre Anfänge $s_k$ und Enden $e_k$ gilt
 
 ```math
-s_1=a,\qquad e_m=b,\qquad s_k<e_k,\qquad e_k=s_{k+1}\quad(1\le k<m).
+s_1=a,\qquad e_m=b,\qquad s_k\lt e_k,\qquad e_k=s_{k+1}\quad(1\le k\lt m).
 ```
 
 Der erste Kopf trägt den Anschlag. Jeder folgende Kopf bewahrt seine Tonhöhe und schließt mit einem Haltebogen an. Für eine Taktgrenze $b$ zwischen Einsatz $t$ und Ende $e$ ergibt sich
@@ -213,15 +213,15 @@ Die größte zulässige Spannweite dieses Modells beträgt eine Oktave. Sind bei
 Beim lexikografischen Vergleich gibt der erste unterschiedliche Eintrag den Ausschlag. Der allgemeine Schlüssel enthält schwere Konflikte $B,C,H$, Warnungen und Hinweise $W,I$, absteigend geordneten Notenerhalt $R$ sowie die Zahl verschobener Noten $M$.
 
 ```math
-K=(B,C,H,W,I,\operatorname{rev}(R),M).
+K=(B,C,H,W,I,\mathrm{rev}(R),M).
 ```
 
 Harmonikvarianten können sich in mehreren Merkmalen unterscheiden. Für ihre Kostenvektoren $z$ dominiert eine Variante $a$ eine Variante $b$, wenn alle Kriterien mindestens gleich gut und wenigstens eines besser ausfallen.
 
 ```math
 a\prec b\;\Longleftrightarrow\;
-\left(\forall k\colon z_k(a)\le z_k(b)\right)
-\land\left(\exists k\colon z_k(a)<z_k(b)\right).
+(\forall k\colon z_k(a)\le z_k(b))
+\land (\exists k\colon z_k(a)\lt z_k(b)).
 ```
 
 Auf der Pareto-Front liegen die Varianten, die von keiner anderen dominiert werden. Bei gegensätzlichen musikalischen Vorzügen kann es mehrere geben.
@@ -335,7 +335,7 @@ Eine musikalische Änderung erfordert außerdem den Bezug auf ihre konkreten Que
 Für eine Menge $\mathcal F$ lesbarer Seitenpläne vergleicht der Entwurf die Zahl der Seiten, übermäßige Dehnung $D$ und Unausgewogenheit $U$ der Füllung.
 
 ```math
-x^\star\in\underset{x\in\mathcal F}{\operatorname{argmin}_{\mathrm{lex}}}
+x^\star\in\underset{x\in\mathcal F}{\mathrm{argmin}_{\mathrm{lex}}}
  \bigl(N_{\mathrm{Seiten}}(x),D(x),U(x)\bigr).
 ```
 
