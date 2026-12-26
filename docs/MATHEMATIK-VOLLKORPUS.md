@@ -7,6 +7,66 @@ Diese Seite erklärt die Verfahren an der veröffentlichten Galerie. Den eigenen
 
 Die [neue Galerie](examples/README.md#notenbilder) zeigt den Stand r2281. Bei gleicher Tonhöhe, gleichem Einsatz und gleicher Dauer kann sich die gedruckte Stimmenzuordnung unterscheiden. Am [Beispiel von Chopin](community/Clavio-r2281.md) lassen sich Melodie und Begleitung getrennt verfolgen. Bei Schubert stehen die sieben nur zur Wiedergabe markierten Anschläge außerhalb der 323 notierten Einsätze. [Prüfbedingungen und Grenzen](evidence/r2281/README.md)
 
+<a name="lesen-r2281"></a>
+
+### Chopin · Warum bleibt diese Pause stehen?
+
+[Notenblatt p02](examples/chopin-op10-no3-p02-r2281.pdf) · [Druckquelle](examples/chopin-op10-no3-p02-r2281.render.musicxml) · [Frühere und heutige Fassung](community/Clavio-r2281.md)
+
+![Chopin, sechster voller Takt im Vergleich](images/Chopin-Melodie-r2005-r2280.png)
+
+Das Bild vergleicht r2005 mit r2280. Der Druck von r2281 ist an dieser Stelle und auf allen übrigen Seiten bytegleich mit r2280. Die Bildquelle und die Lizenz der Einspielung stehen im [Vergleich](community/Clavio-r2281.md).
+
+Der sechste volle Takt ist wegen des Auftakts das siebte Taktelement der Datei. Im oberen System enthalten Stimme 1 und Stimme 3 jeweils acht Sechzehntel mit entgegengesetzten Halsrichtungen. Mit 96 Einheiten pro Viertel füllt jede Stimme für sich den ganzen 2/4-Takt aus. Es gilt $8\cdot24=192$.
+
+Unten in Stimme 2 läuft die Zeit anders. Die Zahlen beginnen am linken Taktstrich bei null.
+
+| Vorgang in der Druckquelle | Beginn | Ende |
+| --- | ---: | ---: |
+| Zeitvorschub durch `forward` | 0 | 24 |
+| Achtel | 24 | 72 |
+| Sechzehntel | 72 | 96 |
+| Sechzehntelpause | 96 | 120 |
+| Punktierte Achtel | 120 | 192 |
+
+Die Pause beginnt genau auf Schlag zwei. Die nächste Note folgt eine Sechzehntel später. Schon **vor** der Pause hat diese Stimme zwei Töne gespielt. Deshalb darf die [Regel für führende Pausen](MATHEMATIK-TECHNIK.md#druck-r2281) hier nicht greifen. Ob ein Pianist den Einsatz auch ohne Pause lesen könnte, ist eine andere Frage.
+
+### Schubert · Drei Vorschläge und ein voller Takt
+
+[Notenblatt](examples/schubert-d783-no15-p18-r2281.pdf) · [Druckquelle](examples/schubert-d783-no15-p18-r2281.render.musicxml)
+
+Im vierten vollen Takt stehen in der Oberstimme drei Vorschläge vor dem Des. In der Druckquelle haben diese drei Noten ein `grace`-Element und keine eigene metrische Dauer. Die halbe Note und die folgende Viertel belegen zusammen $192+96=288$ Einheiten. Das füllt den 3/4-Takt. Die Vorschläge kosten beim Spielen Zeit, auch wenn sie in dieser Summe nicht mitzählen.
+
+<a name="messung-r2281"></a>
+
+### Was hat der Druck bei den 16 Stücken geändert?
+
+Die letzten drei Spalten lesen die Zähler `Einsatzpausen`, `Pausenlage` und `Kopfversatz` aus den Linux-Druckberichten von r2281. Gezählt werden weggelassene Pausenzeichen, verschobene Pausenzeichen und nachträglich zusammengerückte Anschläge. Die letzte Zahl gibt also **keine Zahl verbleibender Fehler** an.
+
+| Partitur | Seiten | Weggelassen | Verschoben | Zusammengerückt |
+| --- | ---: | ---: | ---: | ---: |
+| [Bach BWV 847](examples/bwv847-fuge-r2281.pdf) | 4 | 0 | 3 | 0 |
+| [Chopin p01](examples/chopin-op10-no3-p01-r2281.pdf) | 2 | 3 | 0 | 0 |
+| [Chopin p02](examples/chopin-op10-no3-p02-r2281.pdf) | 2 | 6 | 0 | 1 |
+| [Mozart p01](examples/mozart-k331-p01-r2281.pdf) | 2 | 2 | 4 | 0 |
+| [Schubert p18](examples/schubert-d783-no15-p18-r2281.pdf) | 1 | 0 | 0 | 0 |
+| [Etüde Nr. 1](examples/etude-1-r2281.pdf) | 3 | 0 | 1 | 0 |
+| [Etüde Nr. 2](examples/etude-2-r2281.pdf) | 5 | 0 | 1 | 1 |
+| [Etüde Nr. 3](examples/etude-3-r2281.pdf) | 4 | 0 | 1 | 0 |
+| [Etüde Nr. 4](examples/etude-4-r2281.pdf) | 6 | 0 | 3 | 1 |
+| [Etüde Nr. 5](examples/etude-5-r2281.pdf) | 8 | 0 | 5 | 0 |
+| [Etüde Nr. 6](examples/etude-6-r2281.pdf) | 8 | 0 | 4 | 0 |
+| [Etüde Nr. 7](examples/etude-7-r2281.pdf) | 13 | 3 | 5 | 0 |
+| [Etüde Nr. 8](examples/etude-8-r2281.pdf) | 8 | 0 | 7 | 0 |
+| [Etüde Nr. 9](examples/etude-9-r2281.pdf) | 7 | 1 | 7 | 0 |
+| [Etüde Nr. 10](examples/etude-10-r2281.pdf) | 7 | 0 | 1 | 0 |
+| [Mendelssohn op. 19 Nr. 1](examples/mendelssohn-op19-no1-r2281.pdf) | 6 | 0 | 2 | 0 |
+| **Gesamt** | **86** | **15** | **44** | **3** |
+
+Die drei Schritte ändern die Zeichnung. Ihre Zähler lassen sich nicht durch bloßes Zählen der MusicXML-Pausen rekonstruieren. [Formeln und Quellcode](MATHEMATIK-TECHNIK.md#druck-r2281) · [Prüfung unter Windows und Linux](evidence/r2281/README.md)
+
+### Frühere Messungen
+
 Die nachfolgenden Detailmessungen und ihre verlinkten Notenbeispiele bleiben beim jeweils untersuchten Stand.
 
 <a name="klickprobe"></a>
@@ -21,6 +81,8 @@ Die Galerie zeigt zu jeder Partitur das PDF und seine Druckquelle. [Notengalerie
 <a name="eröffnungstempo-und-ausführungsaudit-im-vollkorpus-r2115"></a>
 
 ## Notenbeispiele
+
+Die folgende Tabelle verweist auf die ältere Galerie r2272. Die [aktuellen Beispiele](#lesen-r2281) stehen oben.
 
 | Stück | Was im Notenbild steht | Musikalische Erklärung |
 | --- | --- | --- |

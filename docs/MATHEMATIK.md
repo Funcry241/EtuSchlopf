@@ -5,6 +5,8 @@ Dauer aus Einsätzen, Artikulation und gleichzeitig laufenden Stimmen ab.
 Daraus entstehen Stimmen, Tonschreibung, Schlüssel und Pausen, und am Ende
 berechnet ein eigener Notensatz den Platz jedes Zeichens auf der Seite.
 
+[Am Notenbild nachrechnen](MATHEMATIK-VOLLKORPUS.md#lesen-r2281) · [Drei geometrische Entscheidungen](MATHEMATIK-TECHNIK.md#druck-r2281) · [Messwerte für alle 16 Stücke](MATHEMATIK-VOLLKORPUS.md#messung-r2281)
+
 ### Eine Melodie über einer laufenden Figur
 
 In [Chopins Etüde, p02](examples/chopin-op10-no3-p02-r2281.pdf) stehen im sechsten vollen Takt acht Töne über der Begleitung. Welcher Ton gehört zur fortlaufenden Linie? [Regel S](Regel_S_r2274.md) berücksichtigt auch einen gehaltenen Ton und die Anschlüsse der Figur. Beginnt eine zweite Figur auf einem gehaltenen Basston, kann [Regel D](Regel_D_r2275.md) beide Aufgaben durch zwei Hälse an einem Kopf zeigen.
@@ -68,6 +70,7 @@ Aus 4,05 gespielten Vierteln allein lässt sich dagegen nicht schließen, ob jem
 - [8 Stimmfortsetzungen prüfen](#kapitel-8)
 - [9 Korpusprüfung und Grenzen](#kapitel-9)
   - [9.1 Vergleich der eigenen Etüden](#kapitel-9-1)
+  - [9.2 Aussagekraft der Druckprüfung](#kapitel-9-2)
 - [10 Nächste mathematische Vorhaben](#kapitel-10)
   - [10.1 Notendauern freier Einspielungen](#kapitel-10-1)
   - [10.2 Stimme und Hand über eine Passage](#kapitel-10-2)
@@ -262,7 +265,7 @@ Die passenden Partner mit eigenem Folgeeinsatz müssen sich über das geschriebe
 
 #### 3.2a Ende am Folgeeinsatz derselben Linie
 
-Der direkte MIDI-Pfad leitet den Ausgangsnotenwert $d_0(i)$ aus der Tastendauer und dem örtlichen Puls ab. Die folgende Verkürzungsregel ist ein Modell mit synthetischen Proben. Darin liefert ein belegter Folgeeinsatz $j$ derselben Linie einen früheren Endpunkt im Notenraster. Die musikalische Bindung stützt sich auf Quellanschläge, Tonhöhen und Tastenloslasszeiten. Halsgruppen, Darstellungsrollen und MusicXML-Stimmnummern liegen außerhalb dieser Entscheidung. [Direkte MIDI-Dauerableitung](../src/inferred_performance_timing.rs) · [Pfadwahl](../src/pipeline_shards/pipeline_orchestrator_project_setup_stages.rs#L396-L426)
+Der direkte MIDI-Pfad leitet den Ausgangsnotenwert $d_0(i)$ aus der Tastendauer und dem örtlichen Puls ab. Die folgende Verkürzungsregel ist ein Modell mit synthetischen Proben. Darin liefert ein belegter Folgeeinsatz $j$ derselben Linie einen früheren Endpunkt im Notenraster. Die musikalische Bindung stützt sich auf Quellanschläge, Tonhöhen und Tastenloslasszeiten. Halsgruppen, Darstellungsrollen und MusicXML-Stimmnummern liegen außerhalb dieser Entscheidung. [Direkte MIDI-Dauerableitung](../src/inferred_performance_timing.rs) · [Pfadwahl](../src/pipeline_shards/pipeline_orchestrator_project_setup_stages.rs#L324-L354)
 
 **A1 · Bindung des Folgeeinsatzes.** $F_+(w)$ und $F_-(w)$ sind die besten Kosten vollständiger zulässiger Pläne mit beziehungsweise ohne die Kante $i\to j$ beim Kostenprofil $w$. $W$ enthält die vorab festgelegten Variationen der Kostengewichte, einschließlich der Kosten für ein eigenes Tonende. Die Kante ist unabhängig zu binden und muss in jedem Profil den strikten Abstand einhalten.
 
@@ -347,6 +350,12 @@ er auf. Der Audit liest die ausgegebene Partitur.
 <a name="kapitel-3-5"></a>
 
 ### 3.5 Einzelnote oder Haltebogen
+
+**Warum druckt EtuSchlopf Haltebögen, aber keine Phrasierungsbögen?** Ein Haltebogen kann zwei geschriebene Teile eines einzigen Tons verbinden. Die gemeinsame Dauer lässt sich nachrechnen. Bei einer Phrase fehlt diese eindeutige Zuordnung.
+
+Man spiele acht aufeinanderfolgende Töne gleichmäßig legato. Zu denselben acht Einsatz- und Loslasszeiten passen ein langer Phrasierungsbogen und zwei Bögen über jeweils vier Töne. Jede Funktion, die nur diese Zeiten erhält, bekommt in beiden Fällen dieselbe Eingabe. Sie liefert also dieselbe Antwort und liegt bei mindestens einer der beiden Vorlagen falsch. Eine musikalische Vermutung bleibt möglich. Die ursprüngliche Schreibweise ist aus den Tastenzeiten allein nicht eindeutig bestimmbar.
+
+**Wo teilt das Programm einen gehaltenen Ton?**
 
 Eine Dauer lässt sich oft mit einer einzigen Note oder mit zwei gebundenen Noten schreiben. EtuSchlopf entscheidet das aus dem Takt. Jede Position $x$ im Takt erhält eine Stufe $\ell(x)$.
 
@@ -854,6 +863,8 @@ Sei $V$ die Vereinigung der sichtbaren Pausenintervalle, die diese Pflicht in de
 
 Ein MusicXML-Forward bewegt den Cursor und trägt null zur sichtbaren Deckung bei. Die technische Stimmnummer darf wechseln, wenn die ursprünglichen Vorkommen und ihr metrischer Verlauf eindeutig gebunden sind. [Mathematische Definition](selector_derivation_contract_bound_local_side_line_rest_retention.md) · [Fortführung im Programm](selector_derivation_contract_bound_local_side_line_rest_custody.md)
 
+**Was bleibt auf dem Papier sichtbar?** Die Deckung im geschriebenen Plan und die Sichtbarkeit im fertigen PDF sind zwei verschiedene Prüfungen. Bei einer führenden Pause kann eine eigenständig zählbare Balkengruppe der anderen Zeile den Einsatz kenntlich machen. Eine Pause mitten in der Stimme fällt nicht unter diese Regel. [Gegenbeispiel bei Chopin](MATHEMATIK-VOLLKORPUS.md#lesen-r2281) · [Zeitbeleg aus der anderen Zeile](MATHEMATIK-TECHNIK.md#druck-r2281)
+
 <a name="kapitel-6-21"></a>
 
 <a name="pausenlage-auf-der-eigenen-notenzeile"></a>
@@ -872,9 +883,13 @@ Gewählt wird die erste Lage, in der die Pause samt Punktierung zu allen Zeichen
 
 Zu welcher Stimme eine Pause gehört, ist vorher entschieden. [Stimm- und Einsatzbindung](selector_derivation_contract_native_rest_voice_onset_binding.md) · [Abstandsregel auf der eigenen Zeile](selector_derivation_contract_native_own_staff_rest_contour.md) · [Erhalt gebundener Pausen](#kapitel-6-20)
 
+Nach dem Seitenumbruch prüft der Setzer noch einmal, ob eine Reihe kurzer Pausen gemeinsam nach innen rücken kann. Die Balken und Bögen stehen zu diesem Zeitpunkt bereits fest. [Abstände auf der fertigen Seite](MATHEMATIK-TECHNIK.md#pause-r2281)
+
 <a name="kapitel-6-22"></a>
 
 ### 6.22 Waagerechte Abstände
+
+[Wie weit darf ein einzelner Kopf an einen Akkord heranrücken?](MATHEMATIK-TECHNIK.md#kopf-r2281)
 
 Alle Zeichen mit gleichem Einsatz bilden eine Zeitspalte. Sie ragt um $l_i$ nach links und um $r_i$ nach rechts über ihre gemeinsame Achse $x_i$ hinaus. Vorzeichen und Schlüssel zählen zum linken Überstand, Punkte und Fähnchen zum rechten. Zwischen benachbarten Spalten gelten der Mindestabstand $\delta_i$ und der gewünschte Abstand $\omega_i$.
 
@@ -1012,7 +1027,17 @@ Unter der [Fermate](#fermate) steht ein Notenrätsel.
 
 ### 9.1 Vergleich der eigenen Etüden
 
-Die Galerie enthält die zehn eigenen Etüden mit 49 Seiten. [Notenbilder](examples/README.md#notenbilder)
+Die zehn Etüden belegen in r2281 zusammen **69 Seiten**. Die sechs weiteren Partituren belegen 17 Seiten. Die beiden Einspielungen der Chopin-Etüde zählen dabei einzeln. [Seitenzahlen und Druckeingriffe je Stück](MATHEMATIK-VOLLKORPUS.md#messung-r2281)
+
+<a name="kapitel-9-2"></a>
+
+### 9.2 Was lässt sich aus einem erfolgreichen Druck schließen?
+
+Der Windows-Starter hat für alle 16 Eingaben dieselben PDF- und MusicXML-Dateien erzeugt wie der Referenzlauf. Das belegt die Wiederholbarkeit für diese Eingaben. Ob eine Stimme musikalisch richtig geführt ist, lässt sich an zwei identischen Dateien allein nicht entscheiden.
+
+Bei Schubert werden 323 von 330 Anschlägen für die Notation übernommen. Die übrigen sieben sind im Import ausdrücklich nur für die Wiedergabe markiert. Diese Trennung beruht auf einer Angabe der Quelle. Sie ließe sich aus den Anschlagzeiten allein nicht begründen.
+
+Bei 15 Partituren bleibt ein zusätzlicher Vergleich mit einer unabhängigen Herleitung des Quellplans offen. Für die Druckprüfung ist jeweils die tatsächlich verwendete Fassung maßgeblich. [Druckquellen und Grenzen](evidence/r2281/README.md)
 
 <a name="kapitel-10"></a>
 <a name="nächste-mathematische-vorhaben"></a>

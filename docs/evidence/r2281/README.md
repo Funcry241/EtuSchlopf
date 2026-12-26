@@ -8,6 +8,8 @@ Alle 16 Original-MIDIs liefen ohne WAV durch den eigenen Rust-Druck. Die 16 PDFs
 
 3.381 Rust-Tests bestanden, drei ignoriert. Clippy für Bibliothek und Programme ohne Warnungen. Installation und Rücknahme des Take-Pakets wurden in einer Kopie von r2280 geprüft.
 
+[Seiten, Pausen und Kopfpositionen je Stück](../../MATHEMATIK-VOLLKORPUS.md#messung-r2281) · [Drei Entscheidungen im fertigen Notenbild](../../MATHEMATIK-TECHNIK.md#druck-r2281)
+
 ## Was die Prüfungen aussagen
 
 - **Quellanschläge** · Von 13.695 MIDI-Anschlägen sind 13.688 für die Notation übernommen. Bei Schubert p18 sind sieben von 330 Anschlägen in der Import-MIDI ausdrücklich nur für die Wiedergabe vorgesehen. Genau diese sieben sind in der ursprünglichen Zuordnung als zusätzliche Spielereignisse markiert. Alle 323 vorgesehenen Anschläge sind in beiden XML-Fassungen enthalten.

@@ -8,11 +8,61 @@ Wie erkennt man einen sinnvollen Schlüsselwechsel? Wann darf eine Pause näher 
 
 Nach einer gescheiterten exakten Zeitzuordnung prüft die Klickzeit bei einheitlicher Taktart das Sechzehntel- und das Achtelraster. Die Einsatzphasen sind die Reste der Tickpositionen modulo Rasterweite. Der kürzeste Bogen, der sie enthält, ist das Gegenstück zur größten freien Lücke. Die Lage zu den Zählzeiten und die Abweichung jedes Einsatzes werden zusätzlich geprüft.
 
-Für n unabhängige, gleichverteilte Phasen und einen vorgegebenen Bogenanteil s ist die Wahrscheinlichkeit einer solchen Bündelung höchstens n · s^(n−1). Jeder der n möglichen Bogenanfänge verlangt, dass die übrigen n−1 Phasen in seinen Bogen fallen. Für die beiden Raster prüft der Code 2 · n · s^(n−1) ≤ 10⁻⁶.
+Im kontinuierlichen Modell mit $n$ unabhängigen, gleichverteilten Phasen und einem vorgegebenen Bogenanteil $s$ ist die Wahrscheinlichkeit einer solchen Bündelung höchstens $n s^{n-1}$. Jeder der n möglichen Bogenanfänge verlangt, dass die übrigen n−1 Phasen in seinen Bogen fallen. Für die beiden Raster prüft der Code $2 n s^{n-1} \le 10^{-6}$. Dabei zählt $n$ die verschiedenen Einsatzzeitpunkte. Mehrere Töne eines zeitgleichen Akkords ergeben nur einen Zeitpunkt.
+
+**Beispiel.** Liegen acht Einsatzzeitpunkte innerhalb eines Zehntels der Rasterperiode, ergibt sich für diesen Grenzwert $2 \cdot 8 \cdot 0{,}1^7 = 0{,}0000016$. Das überschreitet die Schwelle. Bei neun Zeitpunkten und demselben Anteil sind es $0{,}00000018$. Damit ist diese eine Hürde genommen. Die weiteren Zeitprüfungen bleiben nötig. Die Rechnung beschreibt ein kontinuierliches Zufallsmodell. Auf einem diskreten Tickraster sind selbst exakt gleiche Phasen möglich.
 
 Für die Dauerprüfung sei Q die Anzahl Ticks pro Viertel. Pro Sechzehntel von Q/4 Ticks liegen bei ganzzahliger Rasterweite höchstens drei Tickpositionen im Toleranzbereich von ±1 Tick. Für N Haltedauern prüft der Code (12/Q)^N ≤ 10⁻⁶. Zusätzlich muss jede Dauer höchstens einen Tick von einem positiven Vielfachen der Sechzehntel entfernt sein. Eine einzige Abweichung verwirft den gemeinsamen Dauerbeleg. Das Zufallsmodell setzt unabhängige gleichverteilte Phasen voraus. Mehrere Stimmen können ihre Tasten gemeinsam loslassen. Die Schranke ist daher keine Fehlerwahrscheinlichkeit für reale Aufführungen.
 
-Quellstellen in [free_performance_timing.rs](../src/free_performance_timing.rs) sind click_onsets, exact_holds und click_performance. Die zwei Prüfungen verwenden dieselbe Schranke MAX_CHANCE_GRID.
+[Einsatzphasen](../src/free_performance_timing.rs#L1899-L1924) · [Dauerbeleg](../src/free_performance_timing.rs#L2030-L2044) · [Metrum und Eingaben](../src/free_performance_timing.rs#L2046-L2067). Die zwei Prüfungen verwenden dieselbe Schranke MAX_CHANCE_GRID.
+<a name="druck-r2281"></a>
+
+## Drei Entscheidungen auf der fertigen Seite · r2281
+
+[Messwerte je Stück](MATHEMATIK-VOLLKORPUS.md#messung-r2281) · [Reihenfolge im Programm](../src/satz_einsatzpause.rs#L249-L272)
+
+### 1 · Wann lässt sich ein Einsatz ohne Pause zählen?
+
+Eine Stimme beginnt mit einer Pause von $a$ bis $b$. Die erste Note folgt unmittelbar bei $b$. Eine andere Stimme derselben Zeile setzt in der Spalte $a$ ein und klingt über $b$ hinaus. Reicht das, um die Pause im PDF wegzulassen? Der lange Ton allein sagt noch nicht, wo $b$ liegt.
+
+Die [Prüfung der Gegenstimme](../src/satz_einsatzpause.rs#L44-L149) sucht in der anderen Notenzeile eine lückenlose Folge ab Taktbeginn. Für benachbarte Ereignisse mit Einsatz $t_i$ und Dauer $d_i$ gilt
+
+$$
+d_i>0,\qquad t_{i+1}=t_i+d_i.
+$$
+
+Die Folge darf bis einschließlich des Zielanschlags weder Pausen noch eine MusicXML-Zeitmodifikation enthalten. Die Anschläge bei $a$ und $b$ müssen im selben Klaviersystem genau unter oder über den zugehörigen Ankern stehen. Das ganze Teilstück von $a$ bis einschließlich $b$ muss in einer Balkengruppe unmittelbar aufeinanderfolgen.
+
+Die Zeitrechnung allein genügt also nicht. Überlappt ein Kopf eines anderen Zeitpunkts waagerecht die Zielspalte, bleibt die Pause. Beginnt auf derselben Zeile gleichzeitig eine weitere mindestens ebenso lange Pause, bleibt sie ebenfalls. Das Programm schützt außerdem angehängte Zeichen und gemeinsam verwendete Konturen. Eine zweite Pause darf die erste nie begründen. [Gegenproben](../src/satz_einsatzpause.rs#L379-L485)
+
+<a name="pause-r2281"></a>
+
+### 2 · Wann darf eine Pausenreihe nach innen?
+
+Für einfache Achtel- und Sechzehntelpausen am äußeren Rand prüft der Setzer nach der musikalischen Zuordnung eine Verschiebung um einen Linienabstand zur Mitte. Für zwei umschließende Rechtecke $A,B$ mit horizontalen Grenzen $l,r$ und vertikalen Grenzen $t,b$ verwendet er
+
+$$
+g(A,B)=\max(l_A-r_B,\ l_B-r_A,\ t_A-b_B,\ t_B-b_A).
+$$
+
+Das ist die größte Lücke entlang einer der beiden Achsen. Ein diagonaler Abstand von je 0,4 genügt deshalb nicht, obwohl die euklidische Entfernung der Ecken größer als 0,5 ist.
+
+Im Normalfall verlangt der [Abstandstest](../src/satz_pausenlage.rs#L6-L16) mehr als einen halben Linienabstand. Genau ein halber reicht gegenüber der Kontur einer angebundenen Fortsetzung mit eindeutigem Eigentümer. Die Rechentoleranz beträgt $10^{-8}$. Die eigenen Notenlinien dürfen das Pausenzeichen kreuzen. Ist ein Ziel innerhalb der Gruppe blockiert, bleibt die Gruppe stehen. Die abschließende Prüfung vergleicht auch die geplanten Ziele untereinander. [Auswahl und Verschiebung](../src/satz_pausenlage.rs#L157-L235)
+
+<a name="kopf-r2281"></a>
+
+### 3 · Wie weit darf ein Kopf nach rechts?
+
+Eine einzelne Achtelnote steht links neben einem gleichzeitig angeschlagenen, gebalkten Akkord einer anderen Stimme. Ihre Tonhöhe liegt zwischen zwei Akkordtönen. Nur wenn auch die [weiteren Bedingungen](../src/satz_z3_kopfversatz.rs#L224-L287) erfüllt sind, wandern Kopf, abwärts gerichteter Hals und Fähnchen gemeinsam auf den feststehenden Akkord zu. Beim Vergleich zweier waagerechter Konturstreifen seien $p$ der verlangte Abstand und $d$ die vertikale Lücke. Für $0\le d<p$ bleibt waagerecht mindestens
+
+$$
+h=\sqrt{p^2-d^2}
+$$
+
+frei. Ist $d\ge p$, schränkt dieses Streifenpaar die Bewegung nicht ein. Bei $p=0{,}5$ und $d=0{,}3$ fehlen waagerecht noch $0{,}4$. Der erste Kontakt auf dem Weg begrenzt die Verschiebung. Ein freier Platz hinter einem Hindernis ist damit ausgeschlossen.
+
+Die [Suche](../src/satz_z3_kopfversatz.rs#L139-L213) prüft Halsverlängerungen in Schritten von 0,125 Linienabständen bis zur Längengrenze 5. Der horizontale Gewinn muss mindestens 0,25 betragen und bei einer Verlängerung größer als deren Hälfte sein. Das sind Setzregeln. Der Satz des Pythagoras begründet nur die Abstandsrechnung. [Konturvergleich](../src/satz_z3_kopfversatz.rs#L19-L42)
+
 ## Verfahren im Quellcode
 
 | Musikalische Frage | Größen, die darüber entscheiden | Umsetzung |
@@ -50,7 +100,7 @@ Beim Vergleich zweier Phrasen zählen die Reihenfolge der Einsatzgruppen und ihr
 
 ## 6.15 Metrum und Seitensatz in den Notenbeispielen
 
-**Mozart, Sonate KV 331.** Über dem ersten System steht im 6/8-Takt die punktierte Viertel mit der Angabe „ca. 43“. Der Metronomschlag umfasst drei Achtel. Für einen Takt ergeben sich zwei solche Schläge. [Mozarts Notenbild](examples/mozart-k331-p01-r2272.pdf)
+**Mozart, Sonate KV 331.** Über dem ersten System steht im 6/8-Takt die punktierte Viertel mit der Angabe „ca. 43“. Der Metronomschlag umfasst drei Achtel. Für einen Takt ergeben sich zwei solche Schläge. [Mozarts Notenbild](examples/mozart-k331-p01-r2281.pdf)
 
 **Messung r2272 · Schubert, Deutscher Tanz D 783 Nr. 15.** Die Partitur steht auf einer Seite mit sechs Klaviersystemen. Im Abstandsnachweis beträgt die kleinste gemessene Reserve 4,418 Notenlinienabstände zwischen aufeinanderfolgenden Systemen und 2,147 zwischen den Notenzeilen der beiden Hände. [Schuberts Notenbild](examples/schubert-d783-no15-p18-r2272.pdf) · [Abstandsnachweis](https://github.com/Funcry241/EtuSchlopf/blob/074046df10ff480c31b79bede2eab86890762f52/docs/MATHEMATIK-VOLLKORPUS.md#notenbeispiele) · [Planung der Seitenaufteilung](MATHEMATIK.md#kapitel-2-2)
 
@@ -157,7 +207,7 @@ Rundungen beim Rechnen mit Gleitkommazahlen gleicht das Programm danach nach au�
 
 ## Geometrische Vorarbeiten zur Pausenlage
 
-Die folgenden Messungen beziehen sich auf den veröffentlichten Quellstand und seine Galerie. Die Pausenlage des eigenen Notensatzes steht in [Kapitel 6.21](MATHEMATIK.md#kapitel-6-21).
+Die folgenden Vorarbeiten beschreiben frühere Verfahren. Die abschließende Verschiebung ganzer Pausenreihen in r2281 verwendet den [Rechteckvergleich](#pause-r2281). Die Pausenlage des eigenen Notensatzes steht in [Kapitel 6.21](MATHEMATIK.md#kapitel-6-21).
 
 Für eine kurze Basspause seien $y_-$ und $y_+$ die Höhen der benachbarten Notenköpfe. Gehören beide Töne zur selben Stimme, schließen unmittelbar an die Pause an und liegen innerhalb der Rundungstoleranz auf gleicher Höhe, gilt für die Zielhöhe $y_*=(y_-+y_+)/2$. Unter den zulässigen Lagen erhält diejenige mit dem kleinsten Abstand zu $y_*$ Vorrang. Bei gleicher Entfernung zählt die kleinere Verschiebung von der Ausgangslage.
 
