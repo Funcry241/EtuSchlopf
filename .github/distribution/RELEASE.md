@@ -1,5 +1,9 @@
 # Windows-Download
 
+[Windows-Version r2281](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2281) · [Bauanleitung](../../portable/README.md)
+
+## Archiv r2272
+
 [Windows-Version r2272](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2272) · [EXE](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2272/EtuSchlopf-Windows-x64-r2272.exe) · [ZIP mit Lizenzen und Prüfbericht](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2272/EtuSchlopf-Windows-x64-r2272.zip) · [Erster Start](../README.md#dein-erstes-stück)
 
 Die portable EXE enthält den Rust-Druck und alle nötigen Laufzeitdaten. Der [geprüfte Bau](https://github.com/Funcry241/EtuSchlopf/actions/runs/51666554570) verwendet die Engine aus dem Quellstand 1c66fda51cbe45eccc651942bc28d67b6c962619 und den [Starter](../../portable/Starter/src/main.rs). Der [Prüfbericht](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2272/Windows-Pruefnachweis-r2272.json) nennt die Prüfsummen für alle 16 Stücke und den Bau-Commit.

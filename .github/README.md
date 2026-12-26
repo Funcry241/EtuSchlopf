@@ -6,16 +6,16 @@
 
 [Mathematik-Seite](../docs/MATHEMATIK.md)
 
-**Windows x64 · r2272** · [EXE herunterladen](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2272/EtuSchlopf-Windows-x64-r2272.exe) · [ZIP mit Lizenzen und Prüfbericht](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2272/EtuSchlopf-Windows-x64-r2272.zip)
+**Windows x64 · r2281** · [EXE herunterladen](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2281/EtuSchlopf-Windows-x64-r2281.exe) · [ZIP mit Lizenzen und Prüfbericht](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2281/EtuSchlopf-Windows-x64-r2281.zip)
 
 ## Dein erstes Stück
 
-1. Lade die [portable Windows-EXE](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2272/EtuSchlopf-Windows-x64-r2272.exe) oder das [vollständige ZIP](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2272/EtuSchlopf-Windows-x64-r2272.zip) herunter. Entpacke das ZIP, falls du es gewählt hast. Du brauchst weder eine Installation noch MuseScore.
+1. Lade die [portable Windows-EXE](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2281/EtuSchlopf-Windows-x64-r2281.exe) oder das [vollständige ZIP](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2281/EtuSchlopf-Windows-x64-r2281.zip) herunter. Entpacke das ZIP, falls du es gewählt hast. Du brauchst weder eine Installation noch MuseScore.
 2. Lege eine `.mid`- oder `.midi`-Datei in einen beschreibbaren Ordner. Eine gleichnamige WAV derselben Einspielung ist optional.
 3. Ziehe die MIDI-Datei auf die EXE. Alternativ kannst du die EXE starten und den Pfad eingeben.
 4. Öffne neben deiner MIDI den Ordner `EtuSchlopf-Ergebnisse`. Jeder Lauf erhält einen eigenen Unterordner mit PDF zum Lesen, MusicXML zum Bearbeiten und einem Bericht. Die Originaldateien bleiben erhalten.
 
-[Version und Prüfsummen](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2272) · [Druckprüfung mit 16 Stücken](../docs/evidence/r2272/README.md) · [Aus dem Quellcode starten](../README.md#aus-dem-quellcode-starten)
+[Version und Prüfsummen](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2281) · [Druckprüfung mit 16 Stücken](../docs/evidence/r2281/README.md) · [Aus dem Quellcode starten](../README.md#aus-dem-quellcode-starten)
 
 > **English.** Drag a MIDI file onto the portable Windows x64 executable. It writes PDF and MusicXML without MuseScore. A matching WAV is optional. Issues in English are welcome.
 
@@ -50,7 +50,7 @@ Nenne im Fehlerbericht die Version, die Meldung und bei einem Notationsfehler di
 
 ## Lizenz
 
-Der Code steht unter der [MIT-Lizenz](../LICENSE). Für Fremdkomponenten und Musikdateien gelten die jeweils ausgewiesenen Rechte. [Fremdlizenzen](../docs/THIRD_PARTY_NOTICES.md) · [Lizenzen der Windows-EXE](../docs/THIRD_PARTY_NOTICES.md#windows-r2272-lizenzen) · [Musikquellen und Namensnennung](../docs/examples/README.md#quellen-und-rechte)
+Der Code steht unter der [MIT-Lizenz](../LICENSE). Für Fremdkomponenten und Musikdateien gelten die jeweils ausgewiesenen Rechte. [Fremdlizenzen](../docs/THIRD_PARTY_NOTICES.md) · [Lizenzen der Windows-EXE](../docs/THIRD_PARTY_NOTICES.md#windows-r2281-lizenzen) · [Musikquellen und Namensnennung](../docs/examples/README.md#quellen-und-rechte)
 
 <a name="fermate"></a>
 

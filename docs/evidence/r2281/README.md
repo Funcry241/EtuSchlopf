@@ -21,7 +21,11 @@ Der lokale Windows-Lauf hat r2281 angenommen. Alle 16 Projekte wurden erfolgreic
 
 Alle 16 PDFs mit 86 Seiten und 32 MusicXML-Dateien stimmen bytegenau mit dem Linux-Lauf von r2281 und dem Windows-Lauf von r2280 überein.
 
-Die gesonderte Prüfung der portablen Windows-EXE steht noch aus.
+## Portable Windows-EXE
+
+Der [Windows-Lauf](https://github.com/Funcry241/EtuSchlopf/actions/runs/51967033876) baute die EXE aus [f9aa77f](https://github.com/Funcry241/EtuSchlopf/commit/f9aa77fe888ecef7b28c1a15781a27bb8c272348). Die EXE verarbeitete alle 16 Original-MIDIs ohne WAV. Der Test verglich je Stück das PDF, beide MusicXML-Dateien und den Druckbeleg mit der Referenz. Alle 48 Notendateien stimmen bytegenau überein. Außerdem geprüft wurden Hilfe, Versionsangabe, ungültige Eingaben, Umlaute, reine XML-Ausgabe und der Schutz älterer Ergebnisse bei erneutem Start.
+
+[Windows-Prüfnachweis](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2281/Windows-Pruefnachweis-r2281.json) · [Prüfsummen](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2281/SHA256SUMS.txt) · [Release](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2281)
 
 ## Grenzen
 

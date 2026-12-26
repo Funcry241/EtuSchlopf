@@ -22,7 +22,7 @@ Die portable EXE r2272 erzeugte im Windows-Lauf aus den 16 MIDI-Dateien ohne WAV
 
 ## Portabler Windows-Download
 
-[Windows x64 · EXE](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2272/EtuSchlopf-Windows-x64-r2272.exe) · [ZIP mit Lizenzen und Prüfbericht](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2272/EtuSchlopf-Windows-x64-r2272.zip) · [Bedienung](../.github/README.md#dein-erstes-stück) · [Paketbau](../portable/README.md)
+[Windows x64 · EXE](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2281/EtuSchlopf-Windows-x64-r2281.exe) · [ZIP mit Lizenzen und Prüfbericht](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2281/EtuSchlopf-Windows-x64-r2281.zip) · [Bedienung](../.github/README.md#dein-erstes-stück) · [Paketbau](../portable/README.md)
 
 Nach Angabe des Projektinhabers entsteht der Code vollständig mit KI-Assistenten.
 Zielsetzung, Gegenprüfung und Abnahme liegen beim Menschen.
