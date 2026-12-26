@@ -48,7 +48,7 @@ fn cubic(ps: [Point; 4], r: f64, depth: u8, out: &mut Vec<Bounds>) {
     cubic([a, u, s, mid], r, depth - 1, out);
     cubic([mid, t, w, d], r, depth - 1, out);
 }
-pub(super) fn translate(path: &mut Path, anchor: Point) -> Outcome<()> {
+pub(crate) fn translate(path: &mut Path, anchor: Point) -> Outcome<()> {
     let shift = |p: &mut Point| -> Outcome<()> {
         p.x += anchor.x;
         p.y += anchor.y;

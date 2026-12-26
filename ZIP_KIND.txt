@@ -1,6 +1,6 @@
 kind=EtuSchlopfTake
 version=0.10.1839
-revision=r2272
-name=NotenbildAbschluss
-parent_revision=r2270
+revision=r2281
+name=Pruefdiagnose
+parent_revision=r2280
 change_class=GovernedChange

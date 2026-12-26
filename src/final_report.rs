@@ -395,14 +395,6 @@ impl CompactedReport {
         )
     }
 
-    pub fn project_bundle(
-        &mut self,
-        producer_name: &'static str,
-        expected: &[ProjectionIdentity],
-        producer: impl FnOnce(&mut String),
-    ) -> Result<()> {
-        self.project_declared(producer_name, expected, producer)
-    }
 
     fn project_declared(
         &mut self,
@@ -588,7 +580,7 @@ fn render_validated_report(
 #[cfg(test)]
 mod tests {
     use super::{
-        DraftReport, ProjectionIdentity, ReportDocument, ReportFragmentOrigin,
+        DraftReport, ReportDocument, ReportFragmentOrigin,
         REQUIRED_FINAL_REPORT_SECTIONS, REQUIRED_SILENT_VOICE_RENDERER_OUTCOME,
     };
 
@@ -724,42 +716,7 @@ mod tests {
         assert!(error.to_string().contains("0 Treffer statt exakt eines"));
     }
 
-    #[test]
-    fn projection_bundle_rejects_undeclared_extra_section() {
-        let mut report = DraftReport::new(valid_report()).compact(ToOwned::to_owned);
-        let error = report
-            .project_bundle(
-                "declared_bundle",
-                &[ProjectionIdentity::Section("EXPECTED-SECTION")],
-                |out| {
-                    out.push_str(&section("EXPECTED-SECTION", "Status: expected."));
-                    out.push_str(&section("UNDECLARED-SECTION", "Status: forbidden."));
-                },
-            )
-            .expect_err("undeclared section must fail");
-        assert!(error.to_string().contains("nicht deklarierte Sektion"));
-    }
 
-    #[test]
-    fn projection_bundle_rejects_partial_existing_state() {
-        let mut source = valid_report();
-        source.push_str(&section("BUNDLE-A", "Status: already present."));
-        let mut report = DraftReport::new(source).compact(ToOwned::to_owned);
-        let error = report
-            .project_bundle(
-                "partial_bundle",
-                &[
-                    ProjectionIdentity::Section("BUNDLE-A"),
-                    ProjectionIdentity::Section("BUNDLE-B"),
-                ],
-                |out| {
-                    out.push_str(&section("BUNDLE-A", "Status: generated."));
-                    out.push_str(&section("BUNDLE-B", "Status: generated."));
-                },
-            )
-            .expect_err("partial bundle state must fail");
-        assert!(error.to_string().contains("unvollstaendigen Vertragszustand"));
-    }
 
     #[test]
     fn finalization_accepts_each_required_contract_exactly_once() {

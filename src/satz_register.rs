@@ -7,6 +7,8 @@ pub(super) mod halsrichtung;
 pub(super) mod hals_teilen;
 #[path="satz_pausen.rs"]
 pub(super) mod pausen;
+#[path="satz_regel_d.rs"]
+pub(super) mod regel_d;
 #[path="satz_regel_e.rs"]
 pub(super) mod regel_e;
 #[path="satz_regel_m.rs"]

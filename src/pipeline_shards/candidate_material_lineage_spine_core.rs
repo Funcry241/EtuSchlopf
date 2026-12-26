@@ -3363,7 +3363,21 @@ fn freeze_final_sounding_material(
                 &frozen_serialized_voice_plan, &source_voice_gaps, &mut written_only_probe,
             );
             eprint!("{}", &written_only_probe[proof_start..]);
-            joint.unwrap_or((frozen_channels, frozen_serialized_voice_plan))
+            let (frozen_channels, frozen_serialized_voice_plan) =
+                joint.unwrap_or((frozen_channels, frozen_serialized_voice_plan));
+            // Zerreißt die neue Verteilung eine geschriebene Gruppe, bleiben die
+            // Stimmen des ersten Plans, sofern er sie vollständig belegt.
+            let written = frozen_serialized_voice_plan
+                .check_written_groups(final_chord_structural_plan, &lane_plan.actual_source_beam_binding)
+                .err()
+                .and_then(|torn| {
+                    let written = crate::structural_write_authority::FrozenSerializationVoiceChannelPlan::
+                        from_written_voices(final_chord_structural_plan, &frozen_voice_attacks);
+                    eprintln!("WrittenVoiceBinding: cause={torn} bound={:?}",
+                        written.as_ref().map(|(channels, _)| channels.channel_count()));
+                    written.ok()
+                });
+            written.unwrap_or((frozen_channels, frozen_serialized_voice_plan))
         };
     let mut observed_canonical = final_chord_structural_plan.clone();
     observed_canonical.observe_primary_beam_tie_trials(

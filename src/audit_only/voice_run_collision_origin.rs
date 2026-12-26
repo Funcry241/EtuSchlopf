@@ -12,10 +12,8 @@
 use super::voice_run_integrity::{
     measure_event_trace, voice_timeline_collisions, VoiceTimelineCollision,
 };
-use std::collections::hash_map::DefaultHasher;
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
-use std::hash::{Hash, Hasher};
 use std::path::Path;
 use std::sync::Mutex;
 use std::thread::ThreadId;
@@ -52,6 +50,7 @@ struct AdoptedProjection {
 }
 
 #[derive(Debug, Default)]
+#[allow(dead_code)]
 struct OriginLedger {
     writer_origins: HashMap<u64, String>,
     introducers: BTreeMap<VoiceTimelineCollision, Introducer>,
@@ -91,70 +90,8 @@ fn with_ledger(allow_single_foreign: bool, apply: impl FnOnce(&mut OriginLedger)
     }
 }
 
-fn state_key(xml: &str) -> u64 {
-    let mut hasher = DefaultHasher::new();
-    xml.hash(&mut hasher);
-    hasher.finish()
-}
 
-pub(crate) fn start() {
-    let thread = std::thread::current().id();
-    if let Ok(mut ledgers) = LEDGERS.lock() {
-        ledgers.retain(|(owner, _)| *owner != thread);
-        ledgers.push((thread, OriginLedger::default()));
-    }
-}
 
-/// A registered writer batch turned `before_xml` into `after_xml`. On the
-/// owning thread, or a worker with one unambiguous session, the collision class
-/// is evaluated after a collision-free reported state and only for backup-bearing
-/// output. The first introducing batch includes both affected measure traces.
-pub(crate) fn observe_writer_transition(origin: &str, before_xml: &str, after_xml: &str) {
-    let key = state_key(after_xml);
-    let mut inspect_transition = false;
-    with_ledger(true, |ledger| {
-        inspect_transition = ledger.saw_collision_free_report;
-        ledger
-            .writer_origins
-            .entry(key)
-            .or_insert_with(|| origin.to_string());
-    });
-    if !inspect_transition || !after_xml.contains("<backup") {
-        return;
-    }
-    let Some(after) = voice_timeline_collisions(after_xml) else {
-        return;
-    };
-    let before = if after.is_empty() {
-        Vec::new()
-    } else {
-        voice_timeline_collisions(before_xml).unwrap_or_default()
-    };
-    with_ledger(true, |ledger| {
-        ledger.writer_transitions += 1;
-        let transition = ledger.writer_transitions;
-        for collision in after {
-            if before.contains(&collision) || ledger.introducers.contains_key(&collision) {
-                continue;
-            }
-            let measure_before =
-                measure_event_trace(before_xml, collision.part_ordinal, &collision.measure)
-                    .unwrap_or_else(|| "unreadable".to_string());
-            let measure_after =
-                measure_event_trace(after_xml, collision.part_ordinal, &collision.measure)
-                    .unwrap_or_else(|| "unreadable".to_string());
-            ledger.introducers.insert(
-                collision,
-                Introducer {
-                    transition,
-                    writer_origin: origin.to_string(),
-                    measure_before,
-                    measure_after,
-                },
-            );
-        }
-    });
-}
 
 /// Direct readback of the FinalChord projector, including its read-only probes.
 /// Introducing outputs remain provisional until the FinalNotation caller reports
@@ -213,31 +150,6 @@ pub(crate) fn observe_final_chord_adoption(boundary: &str, before_xml: &str, pro
     });
 }
 
-/// A state the pipeline reported as adopted or as a stage checkpoint.
-pub(crate) fn observe_reported_state(label: &str, xml: &str) {
-    let key = state_key(xml);
-    let collisions = voice_timeline_collisions(xml);
-    with_ledger(true, |ledger| {
-        ledger.observations += 1;
-        let observation = ledger.observations;
-        let Some(collisions) = collisions else {
-            ledger.unparsed_observations += 1;
-            return;
-        };
-        ledger.saw_collision_free_report |= collisions.is_empty();
-        let writer_origin = ledger.writer_origins.get(&key).cloned();
-        for collision in collisions {
-            ledger
-                .first_sightings
-                .entry(collision)
-                .or_insert_with(|| FirstSighting {
-                    observation,
-                    label: label.to_string(),
-                    writer_origin: writer_origin.clone(),
-                });
-        }
-    });
-}
 
 pub(crate) fn append_report_section(out: &mut String, master: Option<&Path>) {
     let Some(master) = master else {
@@ -334,48 +246,9 @@ pub(crate) fn append_report_section(out: &mut String, master: Option<&Path>) {
 
 #[cfg(test)]
 mod tests {
-    use super::{append_report_section, ledger_index, observe_reported_state, observe_writer_transition, start, with_ledger, OriginLedger};
+    use super::{ledger_index, OriginLedger};
 
-    fn score(body: &str) -> String {
-        let number = 2;
-        format!(
-            "<score-partwise><part id=\"P1\"><measure number=\"{number}\"><attributes><divisions>4</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>{body}</measure></part></score-partwise>"
-        )
-    }
 
-    #[test]
-    fn first_sighting_and_writer_origin_are_recorded() {
-        start();
-        let clean = score(
-            "<note><pitch><step>E</step><octave>5</octave></pitch><duration>16</duration><voice>1</voice><staff>1</staff></note><backup><duration>16</duration></backup><note><pitch><step>C</step><octave>3</octave></pitch><duration>16</duration><voice>2</voice><staff>2</staff></note>",
-        );
-        let colliding = score(
-            "<note><pitch><step>E</step><octave>5</octave></pitch><duration>4</duration><voice>1</voice><staff>1</staff></note><note><pitch><step>F</step><octave>4</octave></pitch><duration>4</duration><voice>2</voice><staff>2</staff></note><note><pitch><step>E</step><octave>5</octave></pitch><duration>8</duration><voice>1</voice><staff>1</staff></note><backup><duration>16</duration></backup><note><pitch><step>C</step><octave>3</octave></pitch><duration>16</duration><voice>2</voice><staff>2</staff></note>",
-        );
-        observe_writer_transition("before_clean", &clean, &format!("{colliding}\n"));
-        with_ledger(false, |ledger| {
-            assert_eq!(ledger.writer_transitions, 0);
-            assert!(ledger.introducers.is_empty());
-        });
-        observe_reported_state("first", &clean);
-        observe_writer_transition("without_backup", &clean, &score(""));
-        with_ledger(false, |ledger| assert_eq!(ledger.writer_transitions, 0));
-        observe_writer_transition("writer.rs:7", &clean, &colliding);
-        observe_reported_state("second", &colliding);
-        observe_reported_state("third", &colliding);
-        let dir = std::env::temp_dir().join(format!("etuschlopf_vrco_{}", std::process::id()));
-        std::fs::create_dir_all(&dir).expect("dir");
-        let master = dir.join("master.musicxml");
-        std::fs::write(&master, &colliding).expect("master");
-        let mut out = String::new();
-        append_report_section(&mut out, Some(&master));
-        std::fs::remove_dir_all(&dir).expect("cleanup");
-        assert!(out.contains("ReportedStates 3"));
-        assert!(out.contains("FinalMasterCollisions 1; FinalCollisionsTraced 1"));
-        assert!(out.contains("InFinalMaster ja; FirstReportedState 2; FirstSeenAt second; WriterOrigin writer.rs:7."));
-        assert!(out.contains("CollisionsWithIntroducer 1"));
-        assert!(out.contains("Transition 1; WriterOrigin writer.rs:7; MeasureBefore ["));
-    }
 
     #[test]
     fn foreign_thread_requires_one_session_and_owner_takes_precedence() {
@@ -394,66 +267,8 @@ mod tests {
         assert_eq!(ledger_index(&ledgers, second_owner, true), Some(1));
     }
 
-    fn projection_fixture() -> (String, String) {
-        let head = "<note><pitch><step>E</step><octave>5</octave></pitch><duration>4</duration><voice>1</voice><staff>1</staff></note>";
-        let tail = "<note><pitch><step>E</step><octave>5</octave></pitch><duration>8</duration><voice>1</voice><staff>1</staff></note><backup><duration>16</duration></backup><note><pitch><step>C</step><octave>3</octave></pitch><duration>16</duration><voice>2</voice><staff>2</staff></note>";
-        let body = |voice| format!("{head}<note><pitch><step>F</step><octave>4</octave></pitch><duration>4</duration><voice>{voice}</voice><staff>2</staff></note>{tail}");
-        (score(&body(1)), score(&body(2)))
-    }
 
-    #[test]
-    fn projector_probe_requires_exact_continuation_and_successful_adoption() {
-        start();
-        let (before, after) = projection_fixture();
-        super::observe_final_chord_projection(&before, &after);
-        with_ledger(false, |ledger| {
-            assert_eq!(ledger.projector_transitions, 1);
-            assert_eq!(ledger.pending_projections.len(), 1);
-            assert!(ledger.introducers.is_empty());
-            assert!(ledger.adopted_projections.is_empty());
-        });
-        super::observe_final_chord_adoption("FinalNotationReceiptChainCommitted", &before, &format!("{after}\n"), &after);
-        super::observe_final_chord_adoption("FinalNotationReceiptChainCommitted", &after, &after, &after);
-        with_ledger(false, |ledger| assert!(ledger.adopted_projections.is_empty()));
-        super::observe_final_chord_adoption("FinalNotationReceiptChainCommitted", &before, &after, &after);
-        with_ledger(false, |ledger| {
-            assert_eq!(ledger.introducers.len(), 1);
-            assert!(ledger.pending_projections.is_empty());
-            assert_eq!(ledger.adopted_projections.len(), 1);
-            let proof = &ledger.adopted_projections[0];
-            assert!(proof.survives);
-            assert!(proof.introduction.measure_before.contains("/1/F4"));
-            assert!(proof.introduction.measure_after.contains("/2/F4"));
-            assert_eq!(proof.checkpoint_trace, proof.introduction.measure_after);
-        });
-    }
 
-    #[test]
-    fn committed_checkpoint_records_disappeared_collision_without_introducer() {
-        start();
-        let (before, after) = projection_fixture();
-        super::observe_final_chord_projection(&before, &after);
-        super::observe_final_chord_adoption("ReleasedMasterFinalExportReceiptChainCommitted", &before, &after, &before);
-        with_ledger(false, |ledger| {
-            assert!(ledger.introducers.is_empty());
-            assert_eq!(ledger.adopted_projections.len(), 1);
-            assert!(!ledger.adopted_projections[0].survives);
-            assert_eq!(ledger.adopted_projections[0].boundary, "ReleasedMasterFinalExportReceiptChainCommitted");
-        });
-    }
 
-    #[test]
-    fn projector_cannot_attribute_unreadable_input_or_existing_collision() {
-        start();
-        let (before, after) = projection_fixture();
-        super::observe_final_chord_projection("unreadable", &after);
-        super::observe_final_chord_projection(&after, &format!("{after}\n"));
-        super::observe_final_chord_projection(&before, &format!("{before}\n"));
-        with_ledger(false, |ledger| {
-            assert_eq!(ledger.projector_transitions, 2);
-            assert!(ledger.pending_projections.is_empty());
-            assert!(ledger.introducers.is_empty());
-        });
-    }
 
 }

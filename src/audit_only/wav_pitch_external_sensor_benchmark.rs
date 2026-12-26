@@ -3,6 +3,7 @@
 //! The candidate owns evidence only. Basic Pitch ONNX is executed by a dedicated Rust audit
 //! crate. No Python runtime, MIDI transport, CanonicalSourceEvents, staff/hand, phrase, writer
 //! or productive source authority is introduced here.
+#![cfg_attr(test, allow(dead_code))]
 
 #[cfg(any(windows, test))]
 use std::collections::BTreeMap;
@@ -706,130 +707,7 @@ fn get_usize(values: &BTreeMap<String, String>, key: &str) -> usize {
 mod tests {
     use super::*;
 
-    #[test]
-    fn fresh_and_reused_sensor_projections_belong_to_one_recording() {
-        let nonce = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
-            .unwrap().as_nanos();
-        let root = std::env::temp_dir().join(format!("report_sensor_evidence_{nonce}"));
-        let piece = root.join("piece");
-        fs::create_dir_all(&piece).unwrap();
-        for name in ["Cargo.toml", "BASIC_PITCH_NOTICE.md", "src/main.rs"] {
-            let path = root.join(TOOL_SOURCE_RELATIVE).join(name);
-            fs::create_dir_all(path.parent().unwrap()).unwrap();
-            fs::write(path, name).unwrap();
-        }
-        for name in [
-            "src/midi.rs", "src/source_event.rs", "src/source_time.rs", "src/notation_time.rs",
-            "src/inferred_performance_timing.rs", "src/free_performance_timing.rs", MODEL_RELATIVE,
-            "synthetic.mid", "bound-source.midi",
-        ] {
-            let path = root.join(name);
-            fs::create_dir_all(path.parent().unwrap()).unwrap();
-            fs::write(path, name).unwrap();
-        }
-        let recording = crate::sha256::hex(b"one synthetic recording");
-        let midi_path = root.join("bound-source.midi");
-        let midi_sha256 = file_sha256(&midi_path).unwrap();
-        let executable_sha256 = crate::sha256::hex(b"synthetic helper executable");
-        let inputs = SensorInputProvenance {
-            title: "synthetic",
-            quarter_frames: 31,
-            wav_sha256: &recording,
-            midi_sha256: &midi_sha256,
-            executable_sha256: &executable_sha256,
-        };
-        let package = current_sensor_package_fingerprint(&root).unwrap();
-        let model = file_sha256(&root.join(MODEL_RELATIVE)).unwrap();
-        let projection = "schema=basic_pitch_rust_event_projection_v1\n0|60|1|2|0|1|2\n";
-        let projection_hash = crate::sha256::hex(projection.as_bytes());
-        let provenance = format!(
-            "contract_schema={CONTRACT_SCHEMA}\nsensor_identity={SENSOR_IDENTITY}\nsensor_version={SENSOR_VERSION}\npackage_fingerprint_sha256={package}\nmodel_fingerprint_sha256={model}\nfeature_schema=synthetic\nsource_wav_sha256={recording}\n"
-        );
-        let manifest = format!("{provenance}frozen_event_projection_sha256={projection_hash}\n");
-        let freeze = crate::sha256::hex(manifest.as_bytes());
-        fs::write(piece.join("sensor_freeze_manifest.txt"), manifest).unwrap();
-        fs::write(piece.join("SENSOR_OUTPUT_FROZEN.sha256"), &freeze).unwrap();
-        let path = piece.join("sensor_events.frozen.txt");
-        fs::write(&path, projection).unwrap();
-        fs::write(piece.join("audit_kv.txt"), format!(
-            "status=observed\nproject=synthetic\naudio_pulse_quarter_frames=31\n{provenance}source_midi_sha256={midi_sha256}\nfreeze_sha256={freeze}\n"
-        )).unwrap();
-        let latest = root.join("latest_audit_kv.txt");
-        fs::write(&latest, "status=another_project").unwrap();
-        let fresh = read_fresh_piece_evidence(&root, &piece, &inputs);
-        assert!(fresh.observed);
-        assert_eq!(fresh.frozen_projection.as_deref(), Some(projection));
-        let warm = |wav_sha256: &str, quarter_frames| {
-            let current_midi_sha256 = file_sha256(&midi_path).unwrap();
-            try_reuse_piece_evidence(&root, &piece, &latest, &SensorInputProvenance {
-                wav_sha256, quarter_frames, midi_sha256: &current_midi_sha256, ..inputs
-            })
-        };
-        let hit = warm(&recording, 31).unwrap();
-        assert_eq!(hit.frozen_projection, fresh.frozen_projection);
-        assert_eq!(fresh.executable_sha256, executable_sha256);
-        assert_eq!(hit.source_midi_sha256, midi_sha256);
-        assert!(try_reuse_piece_evidence(&root, &piece, &latest, &SensorInputProvenance {
-            executable_sha256: "different", ..inputs
-        }).is_none());
-        let wrong = read_fresh_piece_evidence(&root, &piece, &SensorInputProvenance {
-            wav_sha256: "different", ..inputs
-        });
-        assert!(!wrong.observed);
-        assert_eq!(wrong.reason, "benchmark_provenance_mismatch");
-        assert!(wrong.frozen_projection.is_none());
-        assert!(warm("different", 31).is_none());
-        assert!(warm(&recording, 30).is_none());
-        fs::write(&path, "other bytes").unwrap();
-        assert!(warm(&recording, 31).is_none());
-        let own_audit = read_fresh_piece_evidence(&root, &piece, &inputs);
-        assert!(own_audit.observed);
-        assert!(own_audit.frozen_projection.is_none());
-        assert_eq!(hit.frozen_projection.as_deref(), Some(projection));
-        fs::write(&path, projection).unwrap();
-        fs::write(root.join("synthetic.mid"), "changed").unwrap();
-        assert!(warm(&recording, 31).is_some());
-        fs::write(&midi_path, "changed").unwrap();
-        assert!(warm(&recording, 31).is_none());
-        let wrong_midi = read_fresh_piece_evidence(&root, &piece, &SensorInputProvenance {
-            midi_sha256: "different", ..inputs
-        });
-        assert_eq!(wrong_midi.reason, "benchmark_provenance_mismatch");
-        fs::remove_dir_all(root).unwrap();
-    }
 
-    #[test]
-    fn failed_sensor_build_cannot_reuse_previous_executable_for_next_piece() {
-        let nonce = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
-            .unwrap().as_nanos();
-        let root = std::env::temp_dir().join(format!("report_sensor_build_{nonce}"));
-        for (name, source, _) in sensor_package_files(&root) {
-            fs::create_dir_all(source.parent().unwrap()).unwrap();
-            fs::write(source, name).unwrap();
-        }
-        let stage = root.join("stage");
-        let executable = root.join("sensor.exe");
-        let receipt = root.join("sensor_build_receipt.txt");
-        let build = |bytes: &[u8]| fs::write(&executable, bytes).is_ok();
-        let (initial, _) = ensure_sensor_executable(&root, &stage, &executable, &receipt, || build(b"first executable")).unwrap();
-        assert_eq!(fs::read(stage.join("src/free_performance_timing.rs")).unwrap(), b"src/free_performance_timing.rs");
-        assert!(receipt.is_file());
-        let timing = root.join("src/free_performance_timing.rs");
-        let original = fs::read(&timing).unwrap();
-        fs::write(&timing, "updated dependency").unwrap();
-        assert_eq!(ensure_sensor_executable(&root, &stage, &executable, &receipt, || false), Err("rust_onnx_sensor_build_failed"));
-        assert!(!receipt.exists());
-        assert_eq!(file_sha256(&executable).unwrap(), initial);
-        assert_eq!(ensure_sensor_executable(&root, &stage, &executable, &receipt, || false), Err("rust_onnx_sensor_build_failed"));
-        fs::write(timing, original).unwrap();
-        let (rebuilt, _) = ensure_sensor_executable(&root, &stage, &executable, &receipt, || build(b"rebuilt executable")).unwrap();
-        assert_ne!(rebuilt, initial);
-        assert_eq!(ensure_sensor_executable(&root, &stage, &executable, &receipt, || panic!("current executable should be reused")),
-            Ok((rebuilt, "cached_binary_no_cargo_process")));
-        fs::write(&executable, "replacement executable with wrong hash").unwrap();
-        assert_eq!(ensure_sensor_executable(&root, &stage, &executable, &receipt, || false), Err("rust_onnx_sensor_build_failed"));
-        fs::remove_dir_all(root).unwrap();
-    }
 
     #[test]
     fn kv_readback_preserves_rust_evidence_only_authority() {

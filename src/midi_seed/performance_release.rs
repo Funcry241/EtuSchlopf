@@ -3,7 +3,7 @@
 //! the result on the source before spelling chords and emitting any XML.
 use super::{
     BTreeMap, BTreeSet, MetricTimeline, MidiSeedNote, NotationTimePlan, PlannedSeedOccurrence,
-    SeedPrimaryCourse, WrittenHoldProposal, bound_duration, linie_ueber_figur,
+    SeedPrimaryCourse, WrittenHoldProposal, bound_duration, linie_im_schlag, linie_ueber_figur,
 };
 use anyhow::{Context, Result, ensure};
 
@@ -116,17 +116,25 @@ pub(super) fn reconcile_inferred_seed_intervals(
     // Regel L liest die unverkürzten Dauern des Zeitplans. Der Hauptcursor hat
     // gehaltene Töne an dieser Stelle schon am nächsten Einsatz abgeschnitten.
     let mut klaenge = Vec::with_capacity(sources.len());
+    // Eine Taste klingt nicht über ihren nächsten Anschlag hinaus, auch wenn dieser
+    // als Vorschlag ohne eigene Dauer notiert ist.
+    let mut tasten = BTreeMap::<i32, BTreeSet<i64>>::new();
+    for n in sources.iter() {
+        tasten.entry(n.midi).or_default().insert(n.pos);
+    }
     for n in sources.iter().filter(|n| n.len > 0) {
+        let end = n.pos + time.event(n.source_ordinal)?.len;
+        let wieder = tasten[&n.midi].range(n.pos + 1..).next();
         klaenge.push(linie_ueber_figur::Klang {
             id: n.source_ordinal,
             system: n.staff,
             on: n.pos,
-            end: n.pos + time.event(n.source_ordinal)?.len,
+            end: wieder.map_or(end, |&t| end.min(t)),
             pitch: n.midi,
             fest: holds.get(&n.source_ordinal).is_some_and(|h| h.confirmed),
         });
     }
-    let linien = linie_ueber_figur::erkenne(&klaenge);
+    let mut linien = linie_ueber_figur::erkenne(&klaenge);
     for note in &mut primary {
         let id = note.source_ordinal;
         if let Some(&ende) = linien.enden.get(&id)
@@ -136,7 +144,34 @@ pub(super) fn reconcile_inferred_seed_intervals(
             resolved.events[id].len = note.len;
         }
     }
-    for &(staff, at) in &linien.einsaetze {
+    for n in &mut klaenge {
+        n.end = linien.enden.get(&n.id).copied().unwrap_or(n.end);
+    }
+    let kurz = primary
+        .iter()
+        .map(|n| (n.source_ordinal, n.pos + n.len))
+        .collect();
+    linie_im_schlag::ergaenze(&mut linien, &klaenge, &kurz, |t| {
+        let bar = metric.measure(metric.ordinal_at(t)?)?;
+        let puls = crate::midi::source_time::notation_pulse_duration(
+            metric.divisions,
+            i64::from(bar.beats),
+            i64::from(bar.beat_type),
+        );
+        let start = t - (t - bar.start) % puls;
+        Some(start..(start + puls).min(bar.end))
+    });
+    for note in &mut primary {
+        let id = note.source_ordinal;
+        if let Some(&ende) = linien.dauern.get(&id) {
+            let first = metric.ordinal_at(note.pos).context("Linienbeginn")?;
+            let last = metric.ordinal_at(ende - 1).context("Linienende")?;
+            spans.push((note.staff, first..=last));
+            note.len = ende - note.pos;
+            resolved.events[id].len = note.len;
+        }
+    }
+    for &(staff, at) in linien.einsaetze.union(&linien.schlaege) {
         sections.insert((
             metric.ordinal_at(at).context("Linie außerhalb des Takts")?,
             staff,

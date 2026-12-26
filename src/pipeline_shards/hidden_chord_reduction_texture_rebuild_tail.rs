@@ -1814,11 +1814,6 @@ fn run_consensus_gesture_probe(
             stats.han02_repair_details = accepted_han02_repair_details;
         }
         previous_best = Some(std::mem::replace(best, candidate));
-        crate::audit_only::destructive_edit_attribution::observe_selected_state(best.layout_xml());
-        crate::audit_only::destructive_edit_attribution::observe_lineage_checkpoint(
-            "HiddenChordSelectionExact",
-            best.layout_xml(),
-        );
     }
     if let Some(prev) = previous_best {
         let _ = prev;

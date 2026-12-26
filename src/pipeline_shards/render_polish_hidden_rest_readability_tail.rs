@@ -218,14 +218,6 @@ fn build_render_xml_pruned_pdf_trial(
         trial.render_visible_pitched
     ));
     if safe_for_render_pdf {
-        crate::audit_only::destructive_edit_attribution::observe_selected_state_successor(
-            master_xml,
-            &render_xml,
-        );
-        crate::audit_only::destructive_edit_attribution::observe_lineage_checkpoint(
-            "InitialRenderPrunedPdfCandidateBeforeWrite",
-            &render_xml,
-        );
         let split_occurrences = build_retention_first_p2_split_occurrence_receipt(
             master_xml,
             &prune_stats.removed_source_note_ranges,
@@ -597,10 +589,6 @@ fn build_render_xml_hidden_rest_forward_collapse_trial(
         trial.export_semantics_ok = published;
         trial.written = published;
         if published {
-            crate::audit_only::destructive_edit_attribution::observe_selected_state_successor(
-                xml,
-                &collapsed_xml,
-            );
         }
     } else {
         render_state.decline_transition(render_root, render_receipts);

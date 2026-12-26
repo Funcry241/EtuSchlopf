@@ -845,10 +845,6 @@ fn stage_final_rest_vertical_placement_candidate(
         audit.anchors_accepted = targets.len();
         audit.candidate_music_mutation = false;
         audit.verdict = "final_clef_bound_rest_placement_candidate_accepted".to_string();
-        crate::audit_only::destructive_edit_attribution::observe_lineage_checkpoint(
-            "FinalRestPlacementSelected",
-            &candidate_xml,
-        );
         finalize_final_rest_vertical_placement_render_write_audit(&mut audit);
         (candidate_xml, audit, receipts)
     } else {
@@ -1788,10 +1784,6 @@ pub(super) fn materialize_silent_voice_visible_measure_coverage_for_pdf_source(
     crate::audit_only::c3_diagnostics::guard_checkpoint("FinalPdfSource/Entry",&source_xml);
     // Master remains audit context; Render preparation is bound to sovereign continuation bytes.
     let master_xml = final_beam_master_path(input_musicxml).and_then(|path| load_xml_text(&path));
-    crate::audit_only::destructive_edit_attribution::observe_lineage_checkpoint(
-        "FinalPdfMaterializerEntrySource",
-        &source_xml,
-    );
 
     // Preserve the original relation for structural FinalNotation writers.
     // The single final clef-course projection and rest-glyph owner consume
@@ -1933,15 +1925,7 @@ pub(super) fn materialize_silent_voice_visible_measure_coverage_for_pdf_source(
         plan_final_pdf_source_same_lane_strict_interior(
             &chord_host_candidate, frozen_serialized_voice_plan,
         );
-    crate::audit_only::destructive_edit_attribution::observe_lineage_checkpoint(
-        "FinalPdfBeforeSameLaneSplit",
-        &chord_host_candidate,
-    );
     let mut final_candidate = chord_host_candidate.clone();
-    crate::audit_only::destructive_edit_attribution::observe_lineage_checkpoint(
-        "FinalPdfSameLaneInput",
-        &final_candidate,
-    );
     let mut same_lane_strict_interior_split_accepted = false;
 
     same_lane_strict_interior_edits.sort_unstable_by_key(|edit| edit.0);
@@ -1984,18 +1968,10 @@ pub(super) fn materialize_silent_voice_visible_measure_coverage_for_pdf_source(
                 == before_observation.note_count.saturating_add(added_rests);
         if split_green {
             receipts.append(splice_trial);
-            crate::audit_only::destructive_edit_attribution::observe_exact_state_successor(
-                &final_candidate,
-                &candidate,
-            );
             final_candidate = candidate;
             same_lane_strict_interior_split_accepted = true;
         } else { splice_trial.discard_unadopted(RenderDiscardReason::LosingCandidate); }
     }
-    crate::audit_only::destructive_edit_attribution::observe_lineage_checkpoint(
-        "FinalPdfAfterSameLaneSplit",
-        &final_candidate,
-    );
     // v0.10.1773/r912: The orphan-chord host normalizer is an intentional
     // structural canonicalization. A raw Render source may contain <forward>
     // followed by receipt-bound orphan <chord/> members; replacing that carrier
@@ -2173,11 +2149,6 @@ pub(super) fn materialize_silent_voice_visible_measure_coverage_for_pdf_source(
             Some(render_pruned_final_chord_omissions),
         );
     final_candidate = rest_bound_candidate;
-    if rest_audit.candidate_accepted {
-        crate::audit_only::destructive_edit_attribution::observe_selected_final_artifact_state(
-            input_musicxml, &final_candidate,
-        );
-    }
 
     // E057 receives only current, canonically bound encoding exchanges. Its
     // original receipt remains in this trial until the existing source sink commits.
@@ -2286,10 +2257,6 @@ pub(super) fn materialize_silent_voice_visible_measure_coverage_for_pdf_source(
 
     }
 
-    crate::audit_only::destructive_edit_attribution::observe_lineage_checkpoint(
-        "FinalPdfPrecommit",
-        &final_candidate,
-    );
     let canonical_precommit_observation =
         observe_final_notation_readback(&final_candidate);
     let write_requested = silent_audit.candidate_accepted
@@ -2334,10 +2301,6 @@ pub(super) fn materialize_silent_voice_visible_measure_coverage_for_pdf_source(
     let mut committed_ledger_clef_markers = 0usize;
     let mut committed_occurrence_continuation = None;
     if commit_outcome != FinalNotationCommitOutcome::Rejected { let committed_xml = witnessed_post.to_string();
-            crate::audit_only::destructive_edit_attribution::observe_lineage_checkpoint(
-                "FinalPdfCommittedReadback",
-                &committed_xml,
-            );
             committed_ledger_clef_markers = committed_xml.matches("etuschlopf-ledger-bound-clef-readback").count();
             let committed_occurrence_transport = match candidate_occurrence_continuation.as_ref() {
                 Ok(candidate_continuation) => crate::structural_write_authority::

@@ -10,6 +10,9 @@ pub use custody::*;
 mod groups;
 pub(crate) use groups::beam_rests;
 pub use groups::{BeamGroup, beam_owners};
+#[path = "satz_z1_doppelhals.rs"]
+mod doppelhals;
+pub(crate) use doppelhals::{Opening, opening};
 #[path = "satz_z1_marks.rs"]
 mod marks;
 #[path = "structural_write_authority/satz_z1_origin.rs"]

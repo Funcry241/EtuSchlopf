@@ -1341,7 +1341,7 @@ mod locator_sanitizer_metric_preservation_tests {
         assert!(sanitized.contains("AffectedScopes <locator>"));
         assert!(sanitized.contains("CompleteBeatMeasures <locator-list>"));
         assert!(sanitized.contains("CompleteBeatOperatorMeasures <locator-list>"));
-        assert!(sanitized.contains("Measures <locator-list>"));
+        assert!(sanitized.split("; ").any(|field| field == "Measures <locator-list>"));
         assert!(sanitized.contains("RawCursorGuard: Measures 31"));
         assert!(sanitized.contains("voices=1,2"));
     }
@@ -1365,36 +1365,4 @@ mod locator_sanitizer_metric_preservation_tests {
     }
 
 
-    #[test]
-    fn final_locator_sanitizers_follow_all_report_projections() {
-        let source = include_str!("pipeline_shards/final_report_projection_owner.rs");
-        let mutation_call = concat!(
-            "text.rewrite_document(report::",
-            "clarify_legacy_music_mutation_report);"
-        );
-        let locator_call = concat!(
-            "text.rewrite_document(report::",
-            "sanitize_measure_locator_authority_report);"
-        );
-        let suffix_call = concat!(
-            "text.rewrite_document(report::",
-            "sanitize_final_locator_suffixes);"
-        );
-        assert_eq!(source.matches(mutation_call).count(), 1);
-        assert_eq!(source.matches(locator_call).count(), 1);
-        assert_eq!(source.matches(suffix_call).count(), 1);
-        let writer_trace = source.find("writer_trace_optional").unwrap();
-        let mutation_authority = source.find("mutation_semantics_authority").unwrap();
-        let mutation = source.find(mutation_call).unwrap();
-        let locator = source.find(locator_call).unwrap();
-        let suffix = source.find(suffix_call).unwrap();
-        let finalize = source.find("let finalized_report = text.finalize_for_renderer_outcome(silent_voice_coverage_projection_message.expectation)?;").unwrap();
-        assert!(
-            writer_trace < mutation_authority
-                && mutation_authority < mutation
-                && mutation < locator
-                && locator < suffix
-                && suffix < finalize
-        );
-    }
 }

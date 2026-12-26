@@ -59,7 +59,8 @@ pub struct Binding {
 /// heads darf mehrere Quell-IDs enthalten, wenn die vorhandenen Belege das erlauben.
 #[derive(Clone, Debug)]
 pub struct Plan {
-    /// Rule T only. Guest ID -> (host ID, original voice, printed voice).
+    /// Rule T: guest ID -> (host ID, original voice, printed voice). Then the
+    /// exchanged voices of rule X and the double stems of rule D.
     pub shared_stems: SharedStems,
     pub source: Vec<Source>,
     pub bindings: Vec<Binding>,
@@ -287,6 +288,8 @@ pub struct SharedStems(
     pub(crate) std::collections::BTreeMap<Id, (Id, String, String)>,
     /// Voice before and after an exchange of first chords (rule X).
     pub(crate) std::collections::BTreeMap<Id, (String, String)>,
+    /// Held heads which also open the figure above them (rule D).
+    pub(crate) std::collections::BTreeSet<Id>,
 );
 
 impl Plan {

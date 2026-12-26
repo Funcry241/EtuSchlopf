@@ -275,6 +275,14 @@ impl PreparedPerformanceTiming {
         decoded: DecodedMidiSource,
         plan: NotationTimePlan,
     ) -> Self {
+        if plan.is_inferred_performance() {
+            let upbeat = plan.metric.measure(0)
+                .is_some_and(|first| first.end == inferred_performance_timing::SUBDIVISION);
+            eprintln!("ETUSCHLOPF: MIDI-Zeit an der laufenden Unterteilung gelesen: {} Töne. Gesetzt, nicht belegt: {}{}",
+                plan.events.len(),
+                if decoded.time_signatures.is_empty() { "Taktart 2/4" } else { "Taktlage zur ersten Eins" },
+                if upbeat { ", Auftakt als Sechzehntel" } else { "" });
+        }
         Self { path: path.to_path_buf(), decoded, plan: plan.into() }
     }
 

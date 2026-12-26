@@ -83,6 +83,13 @@ pub(super) fn check(m: &Model<'_>, l: &Layout, ends: &[(Id, usize, f64)]) -> Out
         if printed_before {
             continue;
         }
+        // Z2 lets the tempo mark of the opening bar pass above the next
+        // barlines. It ends inside its system, whose first bar it opens.
+        let right = if i == 0 && matches!(e.kind, EventKind::Tempo(_)) {
+            right.max(sys.bounds.right)
+        } else {
+            right
+        };
         let start = a.point.x + ink.bounds.left;
         let stop = a.point.x + ink.bounds.right;
         if start <= left || stop >= right || start - left < m.s.gap_sp || right - stop < m.s.gap_sp

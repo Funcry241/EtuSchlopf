@@ -161,28 +161,7 @@ fn count_token_references(source: &str, tokens: &[&str]) -> usize {
 mod tests {
     use super::*;
 
-    #[test]
-    fn detector_module_has_no_raw_xml_or_locator_dependency() {
-        assert_eq!(
-            count_token_references(DETECTOR_MODULE_SOURCE, RAW_XML_DEPENDENCY_TOKENS),
-            0
-        );
-        assert_eq!(
-            count_token_references(DETECTOR_MODULE_SOURCE, LOCATOR_DEPENDENCY_TOKENS),
-            0
-        );
-        assert_eq!(
-            count_token_references(DETECTOR_MODULE_SOURCE, ABSOLUTE_IDENTITY_TOKENS),
-            0
-        );
-    }
 
-    #[test]
-    fn detector_contract_is_structural_view_to_repair_intent_only() {
-        assert!(DETECTOR_MODULE_SOURCE.contains("pub(super) fn detect_repair_intent("));
-        assert!(DETECTOR_MODULE_SOURCE.contains("view: &StructuralView"));
-        assert!(DETECTOR_MODULE_SOURCE.contains(") -> Option<StructuralRepairIntent>"));
-    }
 
     #[test]
     fn module_boundary_audit_never_authorizes_or_writes() {

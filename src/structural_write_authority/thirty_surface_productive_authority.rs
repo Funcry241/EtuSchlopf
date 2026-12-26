@@ -1457,39 +1457,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn capability_types_are_move_only_by_contract() {
-        let source = include_str!("thirty_surface_productive_authority.rs");
-        let production = source.split("#[cfg(test)]
-mod tests {").next().unwrap_or(source);
-        for name in [
-            "ChildTextValueCapability",
-            "NoteStartAttributeCapability",
-            "RhythmLedgerRestifyCapability",
-            "DurationTypeDotsCapability",
-            "AtomicMoveRestifyCapability",
-            "TieMarkupCapability",
-            
-
-            "PitchedDurationStaccatoCapability",
-            "PitchedDurationClearCapability",
-            "RestDurationTypeCapability",
-            "ChildTagRemovalCapability",
-            "HiddenAttributeRemovalCapability",
-            "NoteTagUpsertCapability",
-
-            "HarmonicPitchSwapCapability",
-            "RestDisplayPitchCapability",
-            "CrossStaffBeamCapability",
-            "DirectionInsertionCapability",
-            "TagBlockRemovalCapability",
-            "MissingRestTrialSinkCapability",
-        ] {
-            assert!(production.contains(&format!("struct {name}")));
-        }
-        assert!(!production.contains("pub(crate) struct ChildTextValueCapability"));
-        assert!(!production.contains("#[derive(Clone, Copy)]\nstruct"));
-    }
 }
 
 

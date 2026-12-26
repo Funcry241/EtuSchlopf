@@ -366,16 +366,11 @@ fn apply_editorial_voice_integrate_variant(xml: &str, target: &EditorialVoiceDec
     let mut lineage_receipts = master_state_identity::OwnerReceipts::default();
     lineage_receipts.push_exact(scalar_batch_receipt);
     let mut out = integrated.expect("source-bound editorial voice integration authorization");
-    let authority_out = out.clone();
     rest_ranges.sort_by_key(|a| std::cmp::Reverse(a.0));
     for (start, end) in rest_ranges {
         let (_hidden, hide_receipt) = hide_note_print_object_range(&mut out, start, end);
         lineage_receipts.push_exact(hide_receipt);
     }
-    crate::audit_only::destructive_edit_attribution::observe_exact_state_successor(
-        &authority_out,
-        &out,
-    );
     PatchedXml {
         xml: out,
         lineage_receipts,
@@ -1165,10 +1160,6 @@ fn run_editorial_voice_decision_pass(best: &mut SolverCandidate, options: &Check
                             local_fragment
                         ));
                     }
-                    crate::audit_only::destructive_edit_attribution::observe_selected_state_successor(
-                        best.layout_xml(),
-                        candidate.layout_xml(),
-                    );
                     best.final_result = candidate.final_result;
                     // Field adoption transports document and lineage together.
                     best.master_state = candidate.master_state;

@@ -452,7 +452,7 @@ pub(crate) fn seed_opening_tonality(xml: &str, profile_allowed: bool) -> SeedOpe
         decision: scorewide_tonal_key_signature_decision_with_bass(
             xml,
             &notes,
-            scorewide_terminal_bass_pitch_class,
+            scorewide_terminal_pitches,
             profile_allowed,
         ),
         diatonic_emission: false,
@@ -3162,13 +3162,13 @@ fn scorewide_tonal_key_signature_decision(
     xml: &str,
     notes: &[AtomicNote],
 ) -> ScorewideTonalKeySignatureDecision {
-    scorewide_tonal_key_signature_decision_with_bass(xml, notes, scorewide_final_bass_pitch_class, true)
+    scorewide_tonal_key_signature_decision_with_bass(xml, notes, |notes| scorewide_final_bass_pitch_class(notes).into_iter().collect(), true)
 }
 
 fn scorewide_tonal_key_signature_decision_with_bass(
     xml: &str,
     notes: &[AtomicNote],
-    final_bass: fn(&[&AtomicNote]) -> Option<i32>,
+    closing_pitches: fn(&[&AtomicNote]) -> Vec<i32>,
     profile_allowed: bool,
 ) -> ScorewideTonalKeySignatureDecision {
     let opening_measure = tonal_evidence_measure_numbers_audit(xml).first().copied();
@@ -3178,7 +3178,8 @@ fn scorewide_tonal_key_signature_decision_with_bass(
         .iter()
         .filter(|note| note.visible && note.pitch.is_some())
         .collect::<Vec<_>>();
-    let final_bass_pc = final_bass(&visible);
+    let closing = closing_pitches(&visible);
+    let final_bass_pc = closing.iter().min().map(|midi| midi.rem_euclid(12));
     let open_cost = scorewide_signature_accidental_cost(&visible, 0);
     let best_cost = (-5..=6)
         .map(|fifths| scorewide_signature_accidental_cost(&visible, fifths))
@@ -3253,9 +3254,12 @@ fn scorewide_tonal_key_signature_decision_with_bass(
         saving_green && near_best_green
     };
 
-    let selected = if global_profile_value.tonic == final_tonic
-        && qualifies(global_profile_value)
-    {
+    // A played bass can be released before the upper notes of its last chord.
+    // The remaining notes still name the tonic when they hold it and nothing
+    // outside its triad.
+    let closes = global_profile_value.tonic == final_tonic
+        || closing_within_tonic_triad(&closing, global_profile_value);
+    let selected = if closes && qualifies(global_profile_value) {
         Some(global_profile_value)
     } else {
         TONAL_EVIDENCE_PROFILES
@@ -3302,7 +3306,9 @@ fn scorewide_tonal_key_signature_decision_with_bass(
             .saturating_mul(100)
             .saturating_div(open_cost) as i32
     };
-    let reason = if candidate == global_profile_value {
+    let reason = if candidate == global_profile_value && candidate.tonic != final_tonic {
+        "global_profile_closing_tonic_triad_and_notation_cost_agree"
+    } else if candidate == global_profile_value {
         "global_profile_final_bass_and_notation_cost_agree"
     } else {
         "minor_tonic_final_bass_with_dominant_area_saturation_and_notation_cost_agree"
@@ -3320,6 +3326,14 @@ fn scorewide_tonal_key_signature_decision_with_bass(
         saving_percent: saving_display,
         reason,
     }
+}
+
+/// The closing notes hold the tonic and no pitch class outside its triad.
+fn closing_within_tonic_triad(closing: &[i32], profile: TonalEvidenceProfile) -> bool {
+    let third = if profile.minor { 3 } else { 4 };
+    let degree = |midi: &i32| (midi - profile.tonic).rem_euclid(12);
+    closing.iter().any(|midi| degree(midi) == 0)
+        && closing.iter().all(|midi| [0, third, 7].contains(&degree(midi)))
 }
 
 fn scorewide_final_bass_pitch_class(notes: &[&AtomicNote]) -> Option<i32> {
@@ -3341,21 +3355,22 @@ fn scorewide_final_bass_pitch_class(notes: &[&AtomicNote]) -> Option<i32> {
         .map(|pitch| pitch.midi.rem_euclid(12))
 }
 
-fn scorewide_terminal_bass_pitch_class(notes: &[&AtomicNote]) -> Option<i32> {
+fn scorewide_terminal_pitches(notes: &[&AtomicNote]) -> Vec<i32> {
     let release = |note: &AtomicNote| {
         if note.duration <= 0 {
             return None;
         }
         Some((note.measure.parse::<usize>().ok()?, note.start.checked_add(note.duration)?))
     };
-    let (closing_measure, closing_time) = notes.iter().copied().filter_map(release).max()?;
+    let Some((closing_measure, closing_time)) = notes.iter().copied().filter_map(release).max() else {
+        return Vec::new();
+    };
     notes.iter().copied()
         .filter(|note| release(note).is_some_and(|(measure, end)|
             measure == closing_measure && note.start < closing_time && closing_time <= end))
         .filter_map(|note| note.pitch.as_ref())
         .map(|pitch| pitch.midi)
-        .min()
-        .map(|midi| midi.rem_euclid(12))
+        .collect()
 }
 
 fn major_signature_saves(fifths: i32, open: usize, target: usize) -> bool {
@@ -4029,6 +4044,26 @@ mod tonal_segmentation_evidence_tests {
     use super::*;
 
     #[test]
+    fn closing_notes_name_the_tonic_without_its_bass() {
+        let key = |tonic, minor| *TONAL_EVIDENCE_PROFILES.iter()
+            .find(|profile| profile.tonic == tonic && profile.minor == minor).unwrap();
+        for tonic in 0..12 {
+            for (minor, third) in [(false, 4), (true, 3)] {
+                let profile = key(tonic, minor);
+                let base = 48 + tonic;
+                // Third or fifth lowest, the tonic above it.
+                assert!(closing_within_tonic_triad(&[base + third, base + 12], profile));
+                assert!(closing_within_tonic_triad(&[base + 7, base + 12], profile));
+                // No tonic, a foreign note, the other mode, nothing at all.
+                assert!(!closing_within_tonic_triad(&[base + third, base + 7], profile));
+                assert!(!closing_within_tonic_triad(&[base + 5, base + 9, base + 12], profile));
+                assert!(!closing_within_tonic_triad(&[base, base + 7 - third], profile));
+                assert!(!closing_within_tonic_triad(&[], profile));
+            }
+        }
+    }
+
+    #[test]
     fn profiles_cover_twelve_major_and_twelve_minor_tonics() {
         let major_tonics = TONAL_EVIDENCE_PROFILES
             .iter()
@@ -4241,8 +4276,6 @@ fn observe_project_result(path: PathBuf, text: &str) -> CorpusProjectObservation
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .map(str::to_string);
-    let feedback_candidate_occurrences =
-        parse_feedback_noninterference_summary_value(text, "CandidateOccurrences").unwrap_or(0);
     CorpusProjectObservation {
         project,
         report_path: path,
@@ -4258,14 +4291,6 @@ fn observe_project_result(path: PathBuf, text: &str) -> CorpusProjectObservation
             || text.contains("finaler Validator B0 W0 H0 K0"),
         outputs_complete: None,
         execution_outcome_observed: None,
-        feedback_candidate_occurrences,
-        feedback_transport_green: parse_feedback_noninterference_variants_ratio(text)
-            .is_some_and(|(stable, total)| total > 0 && stable == total),
-        feedback_proof_green: parse_feedback_noninterference_summary_bool(text, "ProofGreen"),
-        feedback_origin_can_select: parse_feedback_noninterference_summary_bool(
-            text,
-            "OriginCanSelectCandidate",
-        ),
         tonal_boundaries_checked: parse_tonal_segmentation_summary_value(text, "BoundariesChecked")
             .unwrap_or(0),
     }
@@ -4273,34 +4298,9 @@ fn observe_project_result(path: PathBuf, text: &str) -> CorpusProjectObservation
 
 
 
-fn feedback_noninterference_summary_line(text: &str) -> Option<&str> {
-    text.lines()
-        .find(|line| line.contains("Kurz: FeedbackOriginNonInterferencePipelineProof:"))
-}
 
-fn parse_feedback_noninterference_summary_value(text: &str, label: &str) -> Option<usize> {
-    let line = feedback_noninterference_summary_line(text)?;
-    let marker = format!("{label} ");
-    let tail = line.split_once(&marker)?.1;
-    let digits = tail.chars().take_while(|ch| ch.is_ascii_digit()).collect::<String>();
-    digits.parse::<usize>().ok()
-}
 
-fn parse_feedback_noninterference_variants_ratio(text: &str) -> Option<(usize, usize)> {
-    let evidence = crate::feedback_proof_transport::parse_feedback_proof_variant_evidence(text);
-    evidence.transport_green.then_some((evidence.stable, evidence.total))
-}
 
-fn parse_feedback_noninterference_summary_bool(text: &str, label: &str) -> bool {
-    let Some(line) = feedback_noninterference_summary_line(text) else {
-        return false;
-    };
-    let marker = format!("{label} ");
-    let Some(tail) = line.split_once(&marker).map(|parts| parts.1) else {
-        return false;
-    };
-    tail.starts_with("ja")
-}
 
 fn parse_tonal_segmentation_summary_value(text: &str, label: &str) -> Option<usize> {
     let line = text.lines().find(|line| line.contains("Kurz: TonalSegmentationEvidenceAudit:"))?;

@@ -461,7 +461,6 @@ fn run_corpus_driven_hand_rhythm_primary_repair(
         candidates.extend(rejected);
         let Some(accepted) = round_best else { break; };
         let previous_best = std::mem::replace(best, accepted);
-        crate::audit_only::destructive_edit_attribution::observe_selected_state(best.layout_xml());
         candidates.push_previous(previous_best);
     }
 
@@ -511,9 +510,6 @@ fn run_corpus_driven_hand_rhythm_primary_repair(
             candidates.extend(rejected);
             let Some(accepted) = round_best else { break; };
             let previous_best = std::mem::replace(best, accepted);
-            crate::audit_only::destructive_edit_attribution::observe_selected_state(
-                best.layout_xml(),
-            );
             candidates.push_previous(previous_best);
         }
     }
@@ -663,10 +659,6 @@ fn apply_corpus_voice_overfull_crop(xml: &str, issues: &[&Issue]) -> PatchedXml 
     // Notenwerte, Pausen und Typ/Dot-Notation wieder zusammenpassen.
     let normalized_result = normalize_visible_rhythm_musicxml(&out);
     let normalized = normalized_result.xml;
-    crate::audit_only::destructive_edit_attribution::observe_exact_state_successor(
-        &out,
-        &normalized,
-    );
     // Lineage: EXACT #25 (crop) -> BLOCK #52 (visible-rhythm normalization).
     let mut lineage_receipts = master_state_identity::OwnerReceipts::default();
     lineage_receipts.push_exact(crop_receipt);
@@ -742,7 +734,6 @@ fn run_atomic_critical_repair(
         candidates.extend(round_rejected);
         let Some(accepted_candidate) = round_best else { break; };
         let previous_best = std::mem::replace(best, accepted_candidate);
-        crate::audit_only::destructive_edit_attribution::observe_selected_state(best.layout_xml());
         candidates.push_previous(previous_best);
     }
     Ok(())
@@ -1367,10 +1358,6 @@ fn build_atomic_candidate(
             "VisibleRhythm BLOCK #52 receipt missing for a changed document"
         ),
     }
-    crate::audit_only::destructive_edit_attribution::observe_exact_state_successor(
-        &xml,
-        &normalized.xml,
-    );
     detail.enter(3);
     let checked_score = parse_musicxml(&normalized.xml)
         .with_context(|| format!("SafeAtomicRepair-Patch {patch_name} konnte nicht geprüft werden"))?;
@@ -1598,7 +1585,6 @@ fn run_warning_elimination_repair(
         candidates.entries.extend(round_rejected);
         let Some(accepted_candidate) = round_best else { break; };
         let previous_best = std::mem::replace(best, accepted_candidate);
-        crate::audit_only::destructive_edit_attribution::observe_selected_state(best.layout_xml());
         candidates.push_previous(previous_best);
     }
     Ok(())
@@ -1882,7 +1868,6 @@ fn run_final_critical_takt_repair(
         candidates.extend(round_rejected);
         let Some(accepted_candidate) = round_best else { break; };
         let previous_best = std::mem::replace(best, accepted_candidate);
-        crate::audit_only::destructive_edit_attribution::observe_selected_state(best.layout_xml());
         candidates.push_previous(previous_best);
     }
     Ok(())
@@ -1947,7 +1932,6 @@ fn run_final_playability_cleaner(
         candidates.extend(round_rejected);
         let Some(accepted_candidate) = round_best else { break; };
         let previous_best = std::mem::replace(best, accepted_candidate);
-        crate::audit_only::destructive_edit_attribution::observe_selected_state(best.layout_xml());
         candidates.push_previous(previous_best);
     }
     Ok(())
@@ -2017,7 +2001,6 @@ fn run_final_playability_polish(
         candidates.extend(round_rejected);
         let Some(accepted_candidate) = round_best else { break; };
         let previous_best = std::mem::replace(best, accepted_candidate);
-        crate::audit_only::destructive_edit_attribution::observe_selected_state(best.layout_xml());
         candidates.push_previous(previous_best);
     }
     Ok(())
@@ -2087,7 +2070,6 @@ fn run_global_hand_trajectory_solver(
         candidates.extend(round_rejected);
         let Some(accepted_candidate) = round_best else { break; };
         let previous_best = std::mem::replace(best, accepted_candidate);
-        crate::audit_only::destructive_edit_attribution::observe_selected_state(best.layout_xml());
         candidates.push_previous(previous_best);
     }
     Ok(())

@@ -14,13 +14,15 @@ enthalten.
 
 ## Stand der Notenausgabe
 
-**r2272 setzt und druckt die Noten selbst.** Die [Prüfläufe unter Windows und Linux](docs/evidence/r2272/README.md) ergaben für 16 Stücke dieselben 86 PDF-Seiten. Auch die MusicXML-Dateien stimmen bytegenau überein. Für diesen Druck brauchst du kein MuseScore. Die [portable Windows-Version r2272](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2272) enthält denselben eigenen PDF-Druck.
+**r2281** · EtuSchlopf setzt und druckt die Noten selbst. Für den PDF-Druck brauchst du kein MuseScore. Die [16 Partituren](docs/examples/README.md#notenbilder) zeigen 86 Seiten aus dem Linux-Lauf. [Prüfung und Grenzen](docs/evidence/r2281/README.md) · [Schubert und Chopin im Vergleich](docs/community/Clavio-r2281.md)
+
+[Portable Windows-Version r2272](https://github.com/Funcry241/EtuSchlopf/releases/tag/v0.10.1839-r2272)
 
 [Windows x64 · EXE](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2272/EtuSchlopf-Windows-x64-r2272.exe) · [ZIP mit Lizenzen und Prüfbericht](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2272/EtuSchlopf-Windows-x64-r2272.zip)
 
 [16 Partituren mit Druckquellen](docs/examples/README.md#notenbilder) · [Klickzeit bei kleinen Spielungenauigkeiten](docs/MATHEMATIK.md#klickzeit)
 
-[![Schubert, Deutscher Tanz in As-Dur](docs/images/schubert-d783-no15-p18-r2272-seite1.png)](docs/examples/schubert-d783-no15-p18-r2272.pdf)
+[![Schubert, Deutscher Tanz in As-Dur](docs/images/schubert-d783-no15-p18-r2281-seite1.png)](docs/examples/schubert-d783-no15-p18-r2281.pdf)
 
 <a name="dein-erstes-stück"></a>
 

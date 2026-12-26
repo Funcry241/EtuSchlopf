@@ -4,7 +4,7 @@
 
 Die portable EXE enthält den Rust-Druck und alle nötigen Laufzeitdaten. Der [geprüfte Bau](https://github.com/Funcry241/EtuSchlopf/actions/runs/51666554570) verwendet die Engine aus dem Quellstand 1c66fda51cbe45eccc651942bc28d67b6c962619 und den [Starter](../../portable/Starter/src/main.rs). Der [Prüfbericht](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2272/Windows-Pruefnachweis-r2272.json) nennt die Prüfsummen für alle 16 Stücke und den Bau-Commit.
 
-Die Skripte in diesem Ordner und der Workflow `windows-download.yml` dokumentieren die frühere Vorschau r2128. Für r2272 gilt die [Bauanleitung](../../portable/README.md).
+Die Skripte in diesem Ordner dokumentieren die frühere Vorschau r2128. Für den aktuellen Workflow gilt die [Bauanleitung](../../portable/README.md).
 
 <a name="fermate"></a>
 

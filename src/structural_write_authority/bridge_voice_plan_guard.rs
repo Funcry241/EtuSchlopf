@@ -29,6 +29,8 @@ pub(super) struct BoundBridgeVoiceGuard {
     // while the metric owner can bind their complete extension evidence. `None` offers every
     // such group once; `Some` keeps only groups whose evidence was bound.
     provisional: Option<BTreeSet<Vec<(usize, usize)>>>,
+    // Notes that carry a bound rest. A beam connection may not rewrite them.
+    rest_carriers: BTreeSet<(usize, usize)>,
 }
 
 impl CanonicalFinalChordStructuralPlan {
@@ -38,6 +40,22 @@ impl CanonicalFinalChordStructuralPlan {
             BridgeVoiceAdmission::SplitLane => Some(false),
             BridgeVoiceAdmission::Unbound => None,
         }
+    }
+
+    /// `notes` are the notes of bound local rests, `flanks` the sources beside
+    /// a written interior rest. Both keep their beams while the rest is bound.
+    pub(crate) fn protect_rest_carriers(
+        &mut self, notes: BTreeSet<(usize, usize)>, flanks: &BTreeSet<usize>,
+    ) {
+        if let Some(guard) = self.bridge_voice_guard.as_mut() {
+            guard.rest_carriers = notes;
+            guard.rest_carriers.extend(guard.bindings.iter()
+                .filter(|(_, (source, _, _))| flanks.contains(source)).map(|(&range, _)| range));
+        }
+    }
+
+    pub(crate) fn carries_bound_rest(&self, start: usize, end: usize) -> bool {
+        self.bridge_voice_guard.as_ref().is_some_and(|guard| guard.rest_carriers.contains(&(start, end)))
     }
 
     /// A split group may be written only as a provisional E050 extension whose
@@ -165,7 +183,7 @@ impl BoundBridgeVoiceGuard {
                 heads.insert(key, relation);
             }
         }
-        Ok(Self { context, post_projection: false, input: input.to_owned(), heads, labels: labels.clone(), bindings: BTreeMap::new(), provisional: None })
+        Ok(Self { context, post_projection: false, input: input.to_owned(), heads, labels: labels.clone(), bindings: BTreeMap::new(), provisional: None, rest_carriers: BTreeSet::new() })
     }
 
     fn admission(&self, input: &str, members: &[(usize, usize)]) -> BridgeVoiceAdmission {
@@ -217,7 +235,7 @@ impl BoundBridgeVoiceGuard {
                 let range = node.range();
                 ((range.start, range.end), Some(["fixture-lane".to_owned()].into_iter().collect()))
             }).collect();
-        Self { context: BTreeMap::new(), post_projection: false, input: input.to_owned(), heads, labels: BTreeMap::new(), bindings: BTreeMap::new(), provisional: None }
+        Self { context: BTreeMap::new(), post_projection: false, input: input.to_owned(), heads, labels: BTreeMap::new(), bindings: BTreeMap::new(), provisional: None, rest_carriers: BTreeSet::new() }
     }
 }
 

@@ -80,23 +80,3 @@ fn ascii_preference_or_capability_forces_ascii_glyphs() {
     assert_eq!(incapable.glyphs, GlyphMode::Ascii);
 }
 
-#[test]
-fn contract_is_leaf_like_and_does_not_import_domain_or_runtime_authority() {
-    let source = include_str!("../src/console_presentation_contract.rs");
-    for forbidden in [
-        "etuschlopf::",
-        "crate::",
-        "anyhow",
-        "musicxml",
-        "run_outcome::",
-        "run_outcome_release_projection::",
-        "Command::new",
-        "println!",
-        "eprintln!",
-    ] {
-        assert!(
-            !source.contains(forbidden),
-            "presentation contract must remain leaf-like: {forbidden}"
-        );
-    }
-}

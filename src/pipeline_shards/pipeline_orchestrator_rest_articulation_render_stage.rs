@@ -133,6 +133,14 @@ fn run_rest_and_articulation_render_stage(
                 &beam_variant_a_source_xml, frozen_serialized_voice_plan, render_pruned_final_chord_omissions,
             ).context("Bridge voice-plan binding to current Render input")?;
             voice_guard.bind_rest_bridge_main_state(render_state);
+            if let Ok(Some(roles)) = render_state.interior_roles_for_root(&root) {
+                voice_guard.protect_rest_carriers(
+                    roles.local_voice_rest_inputs(&beam_variant_a_source_xml).flatten()
+                        .filter(|(_, source)| source.is_some())
+                        .map(|(bytes, _)| (bytes.start, bytes.end)).collect(),
+                    &roles.pitched_role_groups().flatten().map(|(source, _, _)| source).collect(),
+                );
+            }
             let ((beam_variant_a_after_xml, audit), receipt, extension) = realize_metric_rest_continuation(
             &beam_variant_a_source_xml,
             "finale Render-MusicXML nach Artikulations-/Staccato-Readback vor ExternalNotationFeedbackBeamVariantA",

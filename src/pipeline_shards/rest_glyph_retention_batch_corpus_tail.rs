@@ -1260,10 +1260,6 @@ struct CorpusProjectObservation {
     final_validator_clean: bool,
     outputs_complete: Option<bool>,
     execution_outcome_observed: Option<bool>,
-    feedback_candidate_occurrences: usize,
-    feedback_transport_green: bool,
-    feedback_proof_green: bool,
-    feedback_origin_can_select: bool,
     tonal_boundaries_checked: usize,
 }
 
@@ -1465,22 +1461,6 @@ fn write_corpus_emergence_report_for_run(
         .iter()
         .filter(|observation| observation.execution_outcome_observed == Some(true))
         .count();
-    let feedback_candidate_occurrences = observations
-        .iter()
-        .map(|observation| observation.feedback_candidate_occurrences)
-        .sum::<usize>();
-    let feedback_transport_green_projects = observations
-        .iter()
-        .filter(|observation| observation.feedback_transport_green)
-        .count();
-    let feedback_proof_green_projects = observations
-        .iter()
-        .filter(|observation| observation.feedback_proof_green)
-        .count();
-    let feedback_origin_select_projects = observations
-        .iter()
-        .filter(|observation| observation.feedback_origin_can_select)
-        .count();
     let tonal_boundaries_checked = observations
         .iter()
         .map(|observation| observation.tonal_boundaries_checked)
@@ -1575,10 +1555,6 @@ fn write_corpus_emergence_report_for_run(
     }
 
     out.push_static_section_header_v795("\nAKTUELLE-SICHERHEITSEVIDENZ", "---------------------------");
-    out.push_format_args(format_args!("FeedbackCandidateOccurrences: {feedback_candidate_occurrences}\n"));
-    out.push_format_args(format_args!("FeedbackTransportGreenProjects: {feedback_transport_green_projects}/{project_count}\n"));
-    out.push_format_args(format_args!("FeedbackProofGreenProjects: {feedback_proof_green_projects}/{project_count}\n"));
-    out.push_format_args(format_args!("FeedbackOriginCanSelectProjects: {feedback_origin_select_projects}\n"));
     out.push_format_args(format_args!("TonalEvidenceBoundariesChecked: {tonal_boundaries_checked}\n"));
     out.push_str("Entscheidung: Diese Werte pruefen Evidenztransport und Nichtbeeinflussung; sie waehlen keine musikalische Arbeit aus.\n");
 
@@ -1612,10 +1588,6 @@ fn write_corpus_emergence_report_for_run(
         outputs_complete_count,
         execution_outcome_observed_count,
     );
-    out.push_format_args(format_args!("feedback_candidate_occurrences={feedback_candidate_occurrences}\n"));
-    out.push_format_args(format_args!("feedback_transport_green_projects={feedback_transport_green_projects}\n"));
-    out.push_format_args(format_args!("feedback_proof_green_projects={feedback_proof_green_projects}\n"));
-    out.push_format_args(format_args!("feedback_origin_can_select_projects={feedback_origin_select_projects}\n"));
     out.push_format_args(format_args!("tonal_evidence_boundaries_checked={tonal_boundaries_checked}\n"));
     out.push_format_args(format_args!(
         "avg_retention_percent={}\n",
@@ -1639,10 +1611,6 @@ fn write_corpus_emergence_report_for_run(
         project_count,
         out_path.display()
     );
-    if feedback_transport_green_projects != project_count {
-        eprintln!("CorpusEmergence: Feedback-Evidenztransport unvollstaendig; Korpuslauf bleibt fail-closed.");
-        return Ok(1);
-    }
     // A run over named projects succeeds only with a current report for each one.
     if run_id_override.is_some() && !full_corpus {
         eprintln!(

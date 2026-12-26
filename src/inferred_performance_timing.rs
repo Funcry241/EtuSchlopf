@@ -4,7 +4,7 @@ use crate::source_event::CanonicalSourceEvent;
 use anyhow::{Result, ensure};
 use std::collections::BTreeSet;
 
-const SUBDIVISION: i64 = 24;
+pub(super) const SUBDIVISION: i64 = 24;
 
 pub(super) struct InferredTiming {
     pub(super) pickup: i64,
@@ -48,7 +48,14 @@ pub(super) fn infer(notes: &[CanonicalSourceEvent]) -> Result<InferredTiming> {
         if let Some(previous) = last_cluster_start
             && ratio(start - previous, pulse) < 0.52
         {
-            groups.last_mut().expect("prior cluster creates a group").extend(cluster);
+            let group = groups.last_mut().expect("prior cluster creates a group");
+            let approach = approach_start(group, &cluster, pulse);
+            let next = group.split_off(approach);
+            if next.is_empty() {
+                group.extend(cluster);
+            } else {
+                groups.push(next.into_iter().chain(cluster).collect());
+            }
         } else {
             groups.push(cluster);
         }
@@ -57,7 +64,8 @@ pub(super) fn infer(notes: &[CanonicalSourceEvent]) -> Result<InferredTiming> {
     ensure!(groups.len() >= 32, "Zu wenige getrennte Einsatzgruppen");
     let gaps = groups.windows(2).map(|pair| pair[1][0].pos - pair[0][0].pos).collect::<Vec<_>>();
     let stable = gaps.iter().filter(|&&gap| (0.68..=1.62).contains(&ratio(gap, pulse))).count();
-    ensure!(stable * 100 >= gaps.len() * 94, "Kein durchgehendes binäres Performanceraster");
+    let steady = stable * 100 >= gaps.len() * 94;
+    ensure!(steady || follows_local_pulse(&gaps), "Kein durchgehendes binäres Performanceraster");
 
     // A repeating bass accent supplies the quarter phase. A quarter pulse
     // alone does not prove a bar period: this narrow model writes 2/4.
@@ -73,14 +81,21 @@ pub(super) fn infer(notes: &[CanonicalSourceEvent]) -> Result<InferredTiming> {
     ensure!(pitch_mean(phases[1]) - pitch_mean(phases[0]) >= 4.0,
         "Bassakzente stützen keine eindeutige Viertelphase");
 
-    let opening = groups[0].len() == 1 && groups[1].len() > 1 && phases[0] == 1
-        && ratio(gaps[0], pulse) >= 1.35;
-    ensure!(opening || phases[0] == 0, "Beginn des Performancerasters ist mehrdeutig");
-    let pickup = if opening { 2 * SUBDIVISION } else { 0 };
+    // A changing tempo cannot carry the count by itself. A lost or doubled
+    // subdivision would move the bass accent in every later part.
+    ensure!(steady || accent_keeps_its_place(&groups, phases[0]),
+        "Bassakzente wechseln bei schwankendem Tempo ihre Viertelphase");
+
+    let upbeat = groups[0].len() == 1 && groups[1].len() > 1 && phases[0] == 1;
+    let opening = upbeat && ratio(gaps[0], pulse) >= 1.35;
+    ensure!(upbeat || phases[0] == 0, "Beginn des Performancerasters ist mehrdeutig");
+    // Convention: an upbeat that is not audibly longer than its neighbours
+    // is written as one subdivision.
+    let pickup = if opening { 2 * SUBDIVISION } else if upbeat { SUBDIVISION } else { 0 };
     let mut events = Vec::with_capacity(notes.len());
     let mut attacks = BTreeSet::new();
     for (index, group) in groups.iter().enumerate() {
-        let pos = index as i64 * SUBDIVISION + if index > 0 { pickup / 2 } else { 0 };
+        let pos = index as i64 * SUBDIVISION + if opening && index > 0 { SUBDIVISION } else { 0 };
         let mut neighbours = gaps[index.saturating_sub(4)..(index + 4).min(gaps.len())]
             .iter().copied().filter(|gap| (0.72..=1.55).contains(&ratio(*gap, pulse)))
             .collect::<Vec<_>>();
@@ -124,6 +139,52 @@ pub(super) fn infer(notes: &[CanonicalSourceEvent]) -> Result<InferredTiming> {
     }
     events.sort_by_key(|event| event.source_ordinal);
     Ok(InferredTiming { pickup, events })
+}
+
+// Every gap is compared with the median of its own neighbourhood, so a
+// ritardando does not look like a missing subdivision.
+fn follows_local_pulse(gaps: &[i64]) -> bool {
+    let stable = (0..gaps.len()).filter(|&index| {
+        let mut near = gaps[index.saturating_sub(4)..(index + 5).min(gaps.len())].to_vec();
+        (0.68..=1.62).contains(&ratio(gaps[index], median(&mut near)))
+    }).count();
+    stable * 100 >= gaps.len() * 94
+}
+
+fn accent_keeps_its_place(groups: &[Vec<&CanonicalSourceEvent>], accent: usize) -> bool {
+    const PARTS: usize = 3;
+    (0..PARTS).all(|part| {
+        let mut bass = [(0_i64, 0_i64); 4];
+        for index in (part * groups.len() / PARTS).max(1)..(part + 1) * groups.len() / PARTS {
+            let lowest = groups[index].iter().map(|note| note.midi).min().expect("nonempty group");
+            bass[index % 4].0 += i64::from(lowest);
+            bass[index % 4].1 += 1;
+        }
+        // Means are compared without division; every phase occurs in each part.
+        (0..4).all(|phase| phase == accent
+            || bass[accent].0 * bass[phase].1 < bass[phase].0 * bass[accent].1)
+    })
+}
+
+// A short approach belongs to its main note. When the chained clusters span
+// a whole subdivision, the approach opens the next group instead of joining
+// two written places.
+fn approach_start(
+    group: &[&CanonicalSourceEvent], cluster: &[&CanonicalSourceEvent], pulse: i64,
+) -> usize {
+    // Another attack together with the main note proves a place of its own.
+    // A single main note can still be the end of a longer ornament.
+    if cluster.len() < 2 || ratio(cluster[0].pos - group[0].pos, pulse) < 0.52 {
+        return group.len();
+    }
+    let joined: Vec<_> = group.iter().chain(cluster).copied().collect();
+    let approaches: Vec<_> = grace_hosts(&joined, pulse).into_iter().take(group.len())
+        .map(|host| host.is_some_and(|id| cluster.iter().any(|note| note.source_ordinal == id)))
+        .collect();
+    let start = approaches.iter().rposition(|&approach| !approach).map_or(0, |last| last + 1);
+    // Something must remain at the earlier place, and nothing there may already
+    // lead to the same main note: that is one ornament over one written place.
+    if start > 0 && !approaches[..start].contains(&true) { start } else { group.len() }
 }
 
 // A metrically aligned outer line can outlast the played release. Require
@@ -282,7 +343,7 @@ fn grace_hosts(group: &[&CanonicalSourceEvent], pulse: i64) -> Vec<Option<usize>
             // note. Then its release must separate it from a chord member.
             let quick = delay > 0.0 && delay < 0.10
                 && 2 * note.len < other.len && ratio(other.len, pulse) >= 0.80;
-            (quick || (0.10..=0.56).contains(&delay))
+            (quick && !released_with_chord(group, note, other, pulse) || (0.10..=0.56).contains(&delay))
                 && (1..=2).contains(&other.midi.abs_diff(note.midi))
                 && other.pos + other.len > note.pos + note.len
         }) {
@@ -290,6 +351,19 @@ fn grace_hosts(group: &[&CanonicalSourceEvent], pulse: i64) -> Vec<Option<usize>
         }
     }
     hosts
+}
+
+// An early release separates a quick approach from its main note only when it
+// is not the common release of the chord sounding at the same place.
+fn released_with_chord(
+    group: &[&CanonicalSourceEvent], note: &CanonicalSourceEvent, host: &CanonicalSourceEvent,
+    pulse: i64,
+) -> bool {
+    group.iter().any(|member| {
+        member.source_ordinal != note.source_ordinal && member.source_ordinal != host.source_ordinal
+            && ratio((member.pos - note.pos).abs(), pulse) < 0.10
+            && ratio(member.pos + member.len - note.pos - note.len, pulse) < 0.10
+    })
 }
 
 #[cfg(test)]
@@ -313,5 +387,79 @@ mod grace_host_tests {
         assert_eq!(hosts(6, 20, 60, 2), [None, None]);
         assert_eq!(hosts(0, 40, 110, 2), [None, None]);
         assert_eq!(hosts(6, 40, 110, 3), [None, None]);
+    }
+
+    #[test]
+    fn a_common_chord_release_is_no_grace_note() {
+        let note = |source_ordinal, pos, len, midi| CanonicalSourceEvent { source_ordinal, pos, len, midi };
+        let hosts = |chord_len: i64| {
+            let group = [note(1, 0, chord_len, 70), note(2, 1, 40, 62), note(3, 7, 110, 60)];
+            grace_hosts(&group.iter().collect::<Vec<_>>(), 100)
+        };
+        assert_eq!(hosts(42), [None, None, None]);
+        assert_eq!(hosts(110), [None, Some(3), None]);
+    }
+}
+
+#[cfg(test)]
+mod changing_tempo_tests {
+    use super::*;
+
+    fn note(source_ordinal: usize, pos: i64, len: i64, midi: i32) -> CanonicalSourceEvent {
+        CanonicalSourceEvent { source_ordinal, pos, len, midi }
+    }
+
+    // One accompaniment figure per quarter with the bass on its first place.
+    fn figure(gaps: &[i64]) -> Vec<CanonicalSourceEvent> {
+        let mut pos = 0;
+        let mut notes = Vec::new();
+        for place in 0..=gaps.len() {
+            let gap = gaps.get(place).copied().unwrap_or(100);
+            for midi in [if place % 4 == 0 { 40 } else { 56 + (place % 4) as i32 }, 76] {
+                notes.push(note(notes.len(), pos, gap * 8 / 10, midi));
+            }
+            pos += gap;
+        }
+        notes
+    }
+
+    fn places(notes: &[CanonicalSourceEvent]) -> Result<Vec<i64>> {
+        Ok(infer(notes)?.events.iter().step_by(2).map(|event| event.pos / SUBDIVISION).collect())
+    }
+
+    #[test]
+    fn a_slower_passage_keeps_the_count() {
+        // 16 of 95 gaps leave the common band, but follow their neighbours.
+        let mut gaps = vec![100; 95];
+        gaps[40..56].fill(170);
+        let steady = gaps.iter().filter(|&&gap| gap == 100).count() * 100 / gaps.len();
+        assert!(steady < 94);
+        assert_eq!(places(&figure(&gaps)).unwrap(), (0..96).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn a_missing_place_is_not_taken_for_a_slower_tempo() {
+        let mut gaps = vec![100; 95];
+        gaps[60..76].fill(170);
+        let mut notes = figure(&gaps);
+        // Without one attack the bass changes its place in the later part.
+        notes.drain(2 * 45..2 * 46);
+        for (ordinal, note) in notes.iter_mut().enumerate() {
+            note.source_ordinal = ordinal;
+        }
+        assert!(infer(&notes).is_err());
+    }
+
+    #[test]
+    fn an_approach_opens_the_place_of_its_main_note() {
+        let group = [note(0, 0, 30, 64), note(1, 2, 110, 54), note(2, 39, 19, 70)];
+        let group: Vec<_> = group.iter().collect();
+        let main = [note(3, 79, 150, 68), note(4, 82, 160, 58)];
+        let main: Vec<_> = main.iter().collect();
+        assert_eq!(approach_start(&group, &main, 100), 2);
+        // The end of one ornament and a short approach stay where they were.
+        assert_eq!(approach_start(&group, &main[..1], 100), 3);
+        let near = [note(3, 50, 150, 68), note(4, 51, 160, 58)];
+        assert_eq!(approach_start(&group, &near.iter().collect::<Vec<_>>(), 100), 3);
     }
 }

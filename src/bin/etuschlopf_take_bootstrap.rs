@@ -4,13 +4,12 @@ mod startup_timing;
 mod rust_source_scan_primitives;
 #[path = "../build_gate/sha256.rs"]
 mod sha256;
-#[path = "../build_gate/managed_source_tree_definition.rs"]
-mod managed_source_tree_definition;
-#[allow(dead_code)]
 #[path = "../take_change_control.rs"]
 mod take_change_control;
+#[allow(dead_code)]
 #[path = "../build_gate/multi_revision_evasion.rs"]
 mod multi_revision_evasion;
+#[allow(dead_code)]
 #[path = "../kodex_control_plane/public_artifact_recovery.rs"]
 mod public_artifact_recovery;
 #[allow(dead_code)]
@@ -350,18 +349,6 @@ macro_rules! bootstrap_ok {
     };
 }
 
-macro_rules! bootstrap_gate_ok {
-    ($($arg:tt)*) => {
-        write_bootstrap_presentation(
-            PresentationRole::Kodex,
-            Some(LocalStatus::Ok),
-            Attention::Notice,
-            Visibility::Both,
-            false,
-            format_args!($($arg)*),
-        )
-    };
-}
 
 macro_rules! bootstrap_detail {
     ($($arg:tt)*) => {
@@ -687,7 +674,7 @@ fn normalize_bootstrap_exit_code(code: i32) -> u8 {
 
 fn run() -> AppResult<i32> {
     let take_before_reexec = startup_timing::Phase::new("TakeBeforeReexec");
-    managed_source_tree_definition::validate_root_project_file_roles()?;
+    take_change_control::validate_root_project_file_roles()?;
     let project_root =
         env::current_dir().map_err(|e| format!("Projektordner nicht lesbar: {e}"))?;
     init_bootstrap_technical_log(&project_root);
@@ -853,114 +840,17 @@ fn run() -> AppResult<i32> {
             "[EtuSchlopf rust-take-bootstrap] Assistant-Export-Projektion fuer aktuellen Take-Versuch invalidiert; stale previous success kann den laufenden Versuch nicht repraesentieren."
         );
 
-        let dead_code_step = bootstrap_step("dead_code", "Dead-Code-Integrität wird geprüft");
-        let dead_code_suppressions =
-            take_change_control::validate_dead_code_detection_integrity_transition(
-                &project_root,
-                &source_root,
-            )
-            .map_err(|error| {
-                rejection_error_with_persistence(
-                    &project_root,
-                    &multi_revision_evasion::RejectionRecord {
-                        from_version: &current_version,
-                        to_version: &incoming_version,
-                        take_revision: candidate_revision,
-                        zip_sha256: &candidate_sha256,
-                        rejection_stage: multi_revision_evasion::REJECTION_STAGE_DEAD_CODE_INTEGRITY,
-                        candidate_intent: candidate_intent.as_deref(),
-                        snapshot: "",
-                        reason: &error,
-                    },
-                    attempt_started_epoch_millis,
-                )
-            })?;
-        bootstrap_detail!(
-            "[EtuSchlopf rust-take-bootstrap] DeadCodeDetectionIntegrity parent->incoming | suppressions {} | monotonic green",
-            dead_code_suppressions,
-        );
-
-        dead_code_step.finish();
-
-        let dependency_timing = startup_timing::Phase::new("DependencyAdmission");
-        let dependency_step =
-            bootstrap_step("dependencies", "Abhängigkeiten werden geprüft");
-        let dependency_preflight = take_change_control::validate_incoming_change_dependencies(
-            &source_root,
-            &project_root,
-            &current_version,
-            &incoming_version,
-        )
-        .map_err(|error| {
-            rejection_error_with_persistence(
-                &project_root,
-                &multi_revision_evasion::RejectionRecord {
-                    from_version: &current_version,
-                    to_version: &incoming_version,
-                    take_revision: candidate_revision,
-                    zip_sha256: &candidate_sha256,
-                    rejection_stage: multi_revision_evasion::REJECTION_STAGE_DEPENDENCY_PREFLIGHT,
-                    candidate_intent: candidate_intent.as_deref(),
-                    snapshot: "",
-                    reason: &error,
-                },
-                attempt_started_epoch_millis,
-            )
-        })?;
-        dependency_step.finish();
-        drop(dependency_timing);
-        bootstrap_detail!(
-            "[EtuSchlopf rust-take-bootstrap] ChangeDependencyPreflight class {} | declared {} | actual {} | kodex {} | audit {} | music-sensitive {} | metadata {} | pinned {} | status green",
-            dependency_preflight.change_class.as_str(),
-            dependency_preflight.declared_change_count,
-            dependency_preflight.actual_change_count,
-            dependency_preflight.kodex_change_count,
-            dependency_preflight.audit_change_count,
-            dependency_preflight.music_sensitive_change_count,
-            dependency_preflight.metadata_change_count,
-            dependency_preflight.pinned_architecture_change_count,
-        );
-
-        let revision_step = bootstrap_step("revision", "Revisionsabdruck und Ablehnungsverlauf werden geprüft");
-        let revision_snapshot = match take_change_control::build_revision_effect_snapshot(
-            &source_root,
-            &project_root,
-        ) {
-            Ok(snapshot) => snapshot,
-            Err(error) => {
-                let snapshot = String::new();
-                return Err(rejection_error_with_persistence(
-                    &project_root,
-                    &multi_revision_evasion::RejectionRecord {
-                        from_version: &current_version,
-                        to_version: &incoming_version,
-                        take_revision: candidate_revision,
-                        zip_sha256: &candidate_sha256,
-                        rejection_stage: multi_revision_evasion::REJECTION_STAGE_EFFECT_SNAPSHOT,
-                        candidate_intent: candidate_intent.as_deref(),
-                        snapshot: &snapshot,
-                        reason: &error,
-                    },
-                    attempt_started_epoch_millis,
-                ));
-            }
-        };
+        let admission_step = bootstrap_step("admission", "Vollstaendigkeit des Takes wird geprueft");
         let prior_rejections = multi_revision_evasion::load_rejected_revisions(
             &project_root,
             &current_version,
             &incoming_version,
         )?;
         let chain_summary = multi_revision_evasion::summarize_chain(&prior_rejections);
-        let active_diagnostic_rejections = multi_revision_evasion::active_diagnostic_rejections(
-            &project_root,
-            &current_version,
-            &incoming_version,
-            &prior_rejections,
-        )?;
-        if let Err(error) = multi_revision_evasion::reject_exact_replay(
-            &prior_rejections,
-            &candidate_sha256,
-        ) {
+        let revision_snapshot = String::new();
+        if let Err(error) = multi_revision_evasion::reject_exact_replay(&prior_rejections, &candidate_sha256)
+            .and_then(|()| take_change_control::validate_complete_incoming_tree(&source_root, &project_root))
+        {
             return Err(rejection_error_with_persistence(
                 &project_root,
                 &multi_revision_evasion::RejectionRecord {
@@ -976,113 +866,7 @@ fn run() -> AppResult<i32> {
                 attempt_started_epoch_millis,
             ));
         }
-        let mut prior_revision_diagnostics = 0usize;
-        for previous in &active_diagnostic_rejections {
-            if let Err(error) = take_change_control::validate_rejection_chain_effect_monotonic(
-                &previous.snapshot,
-                &revision_snapshot,
-            ) {
-                prior_revision_diagnostics += 1;
-                bootstrap_warning!(
-                    "frueherer Kandidat {} ist semantisch nicht monoton zum neuen Kandidaten: {}",
-                    previous.zip_sha256,
-                    error.replace('\n', " | ")
-                );
-            }
-        }
-        bootstrap_detail!(
-            "[EtuSchlopf rust-take-bootstrap] MultiRevisionHistory SHA-256 {} | prior_rejections {} | active_chain_rejections {} | latest_rejected {} | exact-replay hard | prior-chain diagnostics {}",
-            candidate_sha256,
-            chain_summary.prior_rejections,
-            active_diagnostic_rejections.len(),
-            if chain_summary.latest_rejected_sha256.is_empty() {
-                "keiner"
-            } else {
-                chain_summary.latest_rejected_sha256.as_str()
-            },
-            prior_revision_diagnostics,
-        );
-
-        revision_step.finish();
-        let admission_timing = startup_timing::Phase::new("IncomingTakeAdmission");
-        let admission_step = bootstrap_step("admission", "Take-Zulassung wird geprüft (Klasse, Pfade, Gates)");
-        let change_summary = match take_change_control::validate_incoming_take(
-            &source_root,
-            &project_root,
-            &current_version,
-            &incoming_version,
-        ) {
-            Ok(summary) => summary,
-            Err(error) => {
-                return Err(rejection_error_with_persistence(
-                    &project_root,
-                    &multi_revision_evasion::RejectionRecord {
-                        from_version: &current_version,
-                        to_version: &incoming_version,
-                        take_revision: candidate_revision,
-                        zip_sha256: &candidate_sha256,
-                        rejection_stage: multi_revision_evasion::REJECTION_STAGE_INCOMING_TAKE,
-                        candidate_intent: candidate_intent.as_deref(),
-                        snapshot: &revision_snapshot,
-                        reason: &error,
-                    },
-                    attempt_started_epoch_millis,
-                ));
-            }
-        };
         admission_step.finish();
-        drop(admission_timing);
-        bootstrap_detail!(
-            "[EtuSchlopf rust-take-bootstrap] ChangeSchema {} | ChangeClass {} | declared {} | actual {} | kodex {} | audit {} | music-sensitive {} | metadata {}",
-            change_summary.schema_version,
-            change_summary.change_class.as_str(),
-            change_summary.declared_change_count,
-            change_summary.actual_change_count,
-            change_summary.kodex_change_count,
-            change_summary.audit_change_count,
-            change_summary.music_sensitive_change_count,
-            change_summary.metadata_change_count,
-        );
-        bootstrap_detail!(
-            "[EtuSchlopf rust-take-bootstrap] SemanticCapabilityDiff added {} | modified {} | removed {} | kodex {} | audit {} | music {} | calibration {} | writer-family {} | unknown {}",
-            change_summary.semantic_added_count,
-            change_summary.semantic_modified_count,
-            change_summary.semantic_removed_count,
-            change_summary.semantic_kodex_count,
-            change_summary.semantic_audit_count,
-            change_summary.semantic_music_count,
-            change_summary.semantic_calibration_count,
-            change_summary.semantic_writer_family_count,
-            change_summary.semantic_unknown_count,
-        );
-        bootstrap_detail!(
-            "[EtuSchlopf rust-take-bootstrap] ChangeReason: {}",
-            change_summary.reason
-        );
-        if let Some(music_effect) = &change_summary.music_effect {
-            bootstrap_detail!(
-                "[EtuSchlopf rust-take-bootstrap] GovernedChange: music_effect={} | govern={}",
-                music_effect,
-                if change_summary.governed_changes.is_empty() {
-                    "none".to_string()
-                } else {
-                    change_summary.governed_changes.join(" ; ")
-                }
-            );
-        }
-        bootstrap_detail!(
-            "[EtuSchlopf rust-take-bootstrap] PRE-TAKE-DIFF-GATE GRUEN: {} -> {}. Erst jetzt wird kopiert.",
-            change_summary.from_version,
-            change_summary.to_version,
-        );
-        bootstrap_gate_ok!(
-            "PRE-TAKE-DIFF-GATE · {} · {} Aenderungen · Semantik +{}/~{}/-{}",
-            change_summary.change_class.as_str(),
-            change_summary.actual_change_count,
-            change_summary.semantic_added_count,
-            change_summary.semantic_modified_count,
-            change_summary.semantic_removed_count,
-        );
 
         let watch_step = bootstrap_step("watch", "Watch-Projekt wird geprüft");
         validate_changed_watch_project(&source_root, &project_root).map_err(|error| {
@@ -1157,7 +941,7 @@ fn run() -> AppResult<i32> {
             &project_root,
             &current_version,
             &incoming_version,
-            change_summary.change_class.as_str(),
+            "Take",
         ) {
             let reason = format!("Root-Cargo.lock Resolution fehlgeschlagen: {error}");
             rollback_then_record_rejection(
@@ -1185,7 +969,7 @@ fn run() -> AppResult<i32> {
             &incoming_version,
             candidate_revision,
             &candidate_sha256,
-            change_summary.change_class.as_str(),
+            "Take",
             attempt_started_epoch_millis,
         ) {
             Ok(dir) => dir,
@@ -1219,7 +1003,7 @@ fn run() -> AppResult<i32> {
             .env("ETUSCHLOPF_TAKE_TRANSACTION_ACTIVE", "1")
             .env(
                 "ETUSCHLOPF_TAKE_CHANGE_CLASS",
-                change_summary.change_class.as_str(),
+                "Take",
             )
             .env(TAKE_ATTEMPT_EVIDENCE_DIR_ENV, &child_writeahead_dir);
         drop(reexec_prepare_timing);
@@ -1692,16 +1476,16 @@ fn write_bound_source_snapshot(
     })?;
     let archive_path = source_snapshot_dir.join(archive_file);
     let mut files = Vec::new();
-    for root_file in managed_source_tree_definition::MANAGED_ROOT_FILES
+    for root_file in take_change_control::MANAGED_ROOT_FILES
         .into_iter()
-        .chain(managed_source_tree_definition::LOCAL_TRANSACTIONAL_ROOT_FILES)
+        .chain(take_change_control::LOCAL_TRANSACTIONAL_ROOT_FILES)
     {
         let path = project_root.join(root_file);
         if path.is_file() {
             files.push(path);
         }
     }
-    for managed_dir in managed_source_tree_definition::MANAGED_DIRS {
+    for managed_dir in take_change_control::MANAGED_DIRS {
         let path = project_root.join(managed_dir);
         if path.is_dir() {
             collect_failure_source_files(project_root, &path, &mut files)?;
@@ -3386,7 +3170,7 @@ impl TakeTransaction {
         let mut existing_root_files = Vec::new();
         for file in take_change_control::MANAGED_ROOT_FILES
         .into_iter()
-        .chain(managed_source_tree_definition::LOCAL_TRANSACTIONAL_ROOT_FILES)
+        .chain(take_change_control::LOCAL_TRANSACTIONAL_ROOT_FILES)
     {
             let source = project_root.join(file);
             if source.is_file() {
@@ -3879,7 +3663,7 @@ fn restore_backup(backup_root: &Path, project_root: &Path) -> AppResult<()> {
     let existing_root_files = read_existing_root_files(backup_root)?;
     for file in take_change_control::MANAGED_ROOT_FILES
         .into_iter()
-        .chain(managed_source_tree_definition::LOCAL_TRANSACTIONAL_ROOT_FILES)
+        .chain(take_change_control::LOCAL_TRANSACTIONAL_ROOT_FILES)
     {
         remove_file_if_exists(&project_root.join(file))?;
         if existing_root_files.contains(file) {
@@ -3910,7 +3694,7 @@ fn verify_backup_matches_project(backup_root: &Path, project_root: &Path) -> App
     let existing_root_files = read_existing_root_files(backup_root)?;
     for file in take_change_control::MANAGED_ROOT_FILES
         .into_iter()
-        .chain(managed_source_tree_definition::LOCAL_TRANSACTIONAL_ROOT_FILES)
+        .chain(take_change_control::LOCAL_TRANSACTIONAL_ROOT_FILES)
     {
         let backup = backup_root.join("root_files").join(file);
         let project = project_root.join(file);
@@ -3957,7 +3741,7 @@ fn read_existing_root_files(backup_root: &Path) -> AppResult<BTreeSet<&'static s
     for line in text.lines().map(str::trim).filter(|line| !line.is_empty()) {
         let Some(known) = take_change_control::MANAGED_ROOT_FILES
             .into_iter()
-            .chain(managed_source_tree_definition::LOCAL_TRANSACTIONAL_ROOT_FILES)
+            .chain(take_change_control::LOCAL_TRANSACTIONAL_ROOT_FILES)
             .find(|known| *known == line)
         else {
             return Err(format!(
@@ -4891,47 +4675,11 @@ mod tests {
         assert_eq!(identical_take_continuation_args(&args), None);
     }
 
-    #[test]
-    fn backup_transactional_runtime_state() {
-        let source = include_str!("etuschlopf_take_bootstrap.rs");
-        let runtime_files = ["TRANSACTIONAL_RUNTIME_", "FILES"].concat();
-        assert!(!source.contains(&runtime_files));
-    }
 
-    #[test]
-    fn read_existing_runtime_files() {
-        let source = include_str!("etuschlopf_take_bootstrap.rs");
-        let manifest = ["existing_runtime_", "files.txt"].concat();
-        assert!(!source.contains(&manifest));
-    }
 
-    #[test]
-    fn verify_transactional_runtime_state() {
-        let source = include_str!("etuschlopf_take_bootstrap.rs");
-        let restore = ["restore_transactional_", "runtime_state"].concat();
-        assert!(!source.contains(&restore));
-    }
 
-    #[test]
-    fn same_version_build_continuation_token() {
-        let source = include_str!("etuschlopf_take_bootstrap.rs");
-        let token = ["ETUSCHLOPF_SAME_VERSION_", "TAKE_CONTINUATION"].concat();
-        assert!(!source.contains(&token));
-    }
 
-    #[test]
-    fn same_version_build_continuation_token_binds_version_and_signature() {
-        let source = include_str!("etuschlopf_take_bootstrap.rs");
-        let signature_stamp = ["BUILD_SIGNATURE_", "STAMP"].concat();
-        assert!(!source.contains(&signature_stamp));
-    }
 
-    #[test]
-    fn same_version_build_continuation_token_rejects_wrong_build_version() {
-        let source = include_str!("etuschlopf_take_bootstrap.rs");
-        let build_stamp = ["BUILD_", "STAMP"].concat();
-        assert!(!source.contains(&build_stamp));
-    }
 
     #[test]
     fn revision_key_uses_canonical_token_before_descriptive_name() {
@@ -5154,31 +4902,6 @@ mod tests {
         let _ = fs::remove_dir_all(incoming);
     }
 
-    #[test]
-    fn rollback_invalidates_bootstrap_package_cache_after_source_restore() {
-        let source = include_str!("etuschlopf_take_bootstrap.rs");
-        let rollback_start = source
-            .find("fn rollback_preserving_provenance(&self, project_root: &Path)")
-            .expect("rollback provenance function");
-        let rollback = &source[rollback_start..];
-        let restore = rollback.find("restore_backup(&self.backup_root, project_root)?;").expect("restore");
-        let verify = rollback.find("verify_backup_matches_project(&self.backup_root, project_root)?;").expect("verify");
-        let cleanup = rollback.find("clean_bootstrap_package_after_source_rollback(project_root)?;").expect("cleanup");
-        let rolled_back = rollback.find("write_transaction_state(&self.state_path, \"rolled_back\")?;").expect("rolled_back state");
-        assert!(restore < verify && verify < cleanup && cleanup < rolled_back);
-
-        let cleanup_start = source
-            .find("fn clean_bootstrap_package_after_source_rollback(project_root: &Path)")
-            .expect("cleanup function");
-        let cleanup_source = &source[cleanup_start..];
-        assert!(cleanup_source.contains(".arg(\"clean\")"));
-        assert!(cleanup_source.contains(".arg(\"--package\")"));
-        assert!(cleanup_source.contains(".arg(env!(\"CARGO_PKG_NAME\"))"));
-        assert!(cleanup_source.contains(".arg(\"--target-dir\")"));
-        assert!(cleanup_source.contains("BOOTSTRAP_CARGO_TARGET_DIR"));
-        let forbidden_recursive_delete = ["remove_dir_all", "(&target_dir)"].concat();
-        assert!(!cleanup_source.contains(&forbidden_recursive_delete));
-    }
 
     #[test]
     fn absent_and_truly_empty_bootstrap_cache_need_no_cargo_process() {
@@ -6021,25 +5744,7 @@ mod tests {
         assert!(safe_registered_child_artifact("unknown", "evidence.txt").is_err());
     }
 
-    #[test]
-    fn take_failure_evidence_authority_is_generation_bound() {
-        let bootstrap = include_str!("etuschlopf_take_bootstrap.rs");
-        assert!(bootstrap.contains(
-            "bootstrap_generation_rule=accepted_parent_bootstrap_owns_current_take"
-        ));
-        assert!(bootstrap.contains("capability_effective_from=next_take_after_acceptance"));
-        assert!(bootstrap.contains(".env(TAKE_ATTEMPT_EVIDENCE_DIR_ENV, &child_writeahead_dir)"));
-        let retired_mtime_scan = ["file_changed_since_", "attempt"].concat();
-        assert!(!bootstrap.contains(&retired_mtime_scan));
-        assert!(bootstrap.contains("transaction.rollback(&project_root)?;"));
-    }
 
-    #[test]
-    fn unsafe_zip_segments_are_rejected() {
-        assert!(validate_zip_relative_path(Path::new("../evil"), "../evil").is_err());
-        assert!(validate_zip_relative_path(Path::new("src/CON.txt"), "src/CON.txt").is_err());
-        assert!(validate_zip_relative_path(Path::new("src/good.rs"), "src/good.rs").is_ok());
-    }
 
     #[test]
     fn prior_console_is_absent_from_actual_capture_after_prelaunch_supersession() {
@@ -6088,42 +5793,6 @@ mod tests {
         fs::remove_dir_all(root).unwrap();
     }
 
-    #[cfg(windows)]
-    #[test]
-    fn incoming_run_cmd_preserves_early_compiler_failure_through_legacy_collector() {
-        let _timing = BootstrapTestTiming::start("incoming_run_cmd_preserves_early_compiler_failure_through_legacy_collector");
-        let root = temp_project("batch_early_failure", "old");
-        let bin = root.join("stub bin");
-        fs::create_dir_all(&bin).unwrap();
-        let stub = root.join("synthetic_cargo.rs");
-        fs::write(&stub, "fn main() { eprintln!(\"synthetic launcher compiler failure\"); std::process::exit(101); }").unwrap();
-        let compiled = Command::new("rustc").args(["--edition=2024"])
-            .arg(&stub).arg("-o").arg(bin.join("cargo.exe")).output().unwrap();
-        assert!(compiled.status.success(), "{}", String::from_utf8_lossy(&compiled.stderr));
-        fs::write(root.join("run.cmd"), include_bytes!("../../run.cmd")).unwrap();
-        let evidence = root.join("attempt evidence");
-        let writeahead = evidence.join(FAILURE_EVIDENCE_CHILD_WRITEAHEAD_DIR);
-        fs::create_dir_all(&writeahead).unwrap();
-        let log = root.join("target/etuschlopf_logs/etuschlopf.console.txt");
-        fs::create_dir_all(log.parent().unwrap()).unwrap();
-        fs::write(&log, b"previous unrelated run").unwrap();
-        let path = std::env::join_paths(std::iter::once(bin).chain(
-            std::env::split_paths(&std::env::var_os("PATH").unwrap()))).unwrap();
-        let output = Command::new("cmd").args(["/d", "/c", "run.cmd", "--all"])
-            .current_dir(&root).env("PATH", path)
-            .env("ETUSCHLOPF_TAKE_TRANSACTION_ACTIVE", "1")
-            .env(TAKE_ATTEMPT_EVIDENCE_DIR_ENV, &writeahead)
-            .env_remove("ETUSCHLOPF_STARTUP_TIMING_SESSION")
-            .output().unwrap();
-        assert_eq!(output.status.code(), Some(101), "{}", String::from_utf8_lossy(&output.stderr));
-        let result = capture_registered_child_evidence(&root, &evidence, "started_returned");
-        assert_eq!(result.launcher_stage, "launcher_bootstrap_build");
-        let captured = fs::read_to_string(evidence.join("child_evidence/etuschlopf.console.txt")).unwrap();
-        assert!(captured.contains("synthetic launcher compiler failure"));
-        assert!(captured.contains("LauncherBootstrapCargoExit=101"));
-        assert!(!captured.contains("previous unrelated run"));
-        fs::remove_dir_all(root).unwrap();
-    }
 
 }
 

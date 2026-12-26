@@ -82,7 +82,55 @@ pub(super) fn retain(
             retained.push(rest.range.start);
         }
     }
+    retained.extend(entries(xml, notes, &channel));
     starts.extend(retained);
+}
+
+/// A line which enters inside the first beat of a bar shows the short rest
+/// before it, as it does inside the bar. While no other line of the staff
+/// begins with it, that rest is the only witness of the entry. The print
+/// plan decides later, on the complete derivation, whether it stays visible.
+fn entries(xml: &str, notes: &[Note], channel: impl Fn(&str) -> Option<usize>) -> Vec<usize> {
+    let part = |n: &Note| xml.get(n.range.clone()).unwrap_or_default();
+    let shown = |n: &Note| n.duration > 0 && visible(part(n));
+    // The rests are split at the beats. A value below a quarter which opens
+    // the bar therefore stays inside the first beat.
+    let short = |n: &Note| {
+        ["eighth", "16th", "32nd", "64th"]
+            .iter()
+            .any(|t| part(n).contains(&format!("<type>{t}</type>")))
+    };
+    notes
+        .windows(2)
+        .filter(|w| {
+            let (rest, head) = (&w[0], &w[1]);
+            let lane = channel(head.voice.trim());
+            rest.rest_like
+                && rest.onset == 0
+                && short(rest)
+                && !head.rest_like
+                && !rest.chord_member
+                && !head.chord_member
+                && shown(rest)
+                && shown(head)
+                && lane.is_some()
+                && rest.staff == head.staff
+                && rest.voice == head.voice
+                && rest.duration == head.onset
+                && xml
+                    .get(rest.range.end..head.range.start)
+                    .is_some_and(|s| !s.contains("<backup") && !s.contains("<forward"))
+                && !notes.iter().any(|o| {
+                    shown(o)
+                        && o.pitch_midi.is_some()
+                        && o.staff == head.staff
+                        && o.onset == head.onset
+                        && channel(o.voice.trim()) != lane
+                        && !o.tie_stop
+                })
+        })
+        .map(|w| w[0].range.start)
+        .collect()
 }
 
 fn joined(left: Option<&str>, right: Option<&str>) -> bool {
@@ -238,5 +286,35 @@ mod tests {
     fn union_accepts_touching_but_not_overlapping_shortcuts() {
         assert!(covered(1, 7, [(3, 9), (0, 3), (2, 3)].into_iter()));
         assert!(!covered(1, 7, [(4, 9), (0, 3), (1, 3)].into_iter()));
+    }
+    #[test]
+    fn only_an_unwitnessed_entry_inside_the_first_beat_keeps_its_rest() {
+        // A rest, its entry, and a held note of another line.
+        let found = |kind: &str, gap: &str, change: &dyn Fn(&mut [Note])| {
+            let rest = format!("<note><rest/><type>{kind}</type></note>");
+            let head = "<note><pitch/></note>";
+            let xml = format!("{rest}{gap}{head}{head}");
+            let mut notes = sample(1, 1);
+            notes.truncate(3);
+            let at = rest.len() + gap.len();
+            let ranges = [0..rest.len(), at..at + head.len(), at + head.len()..xml.len()];
+            for (n, range) in notes.iter_mut().zip(ranges) {
+                (n.range, n.chord_member, n.duration) = (range, false, 1);
+            }
+            (notes[0].rest_like, notes[0].pitch_midi) = (true, None);
+            (notes[1].onset, notes[1].rest_like, notes[1].pitch_midi) = (1, false, Some(60));
+            (notes[2].onset, notes[2].rest_like, notes[2].pitch_midi) = (0, false, Some(48));
+            notes[2].voice = "2".into();
+            change(&mut notes);
+            entries(&xml, &notes, |v| v.parse().ok())
+        };
+        let keep: &dyn Fn(&mut [Note]) = &|_| ();
+        assert_eq!(found("16th", "", keep), [0]);
+        assert!(found("quarter", "", keep).is_empty());
+        assert!(found("16th", "<backup/>", keep).is_empty());
+        assert!(found("16th", "", &|n| n[1].voice = "2".into()).is_empty());
+        // Another line attacks together with the entry. A tied note does not.
+        assert!(found("16th", "", &|n| n[2].onset = 1).is_empty());
+        assert_eq!(found("16th", "", &|n| (n[2].onset, n[2].tie_stop) = (1, true)), [0]);
     }
 }

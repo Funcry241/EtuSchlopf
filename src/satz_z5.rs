@@ -266,6 +266,36 @@ impl Model<'_> {
         })
     }
 }
+/// The first bar is shorter than the meter printed in it.
+fn opens_with_upbeat(p: &Plan) -> bool {
+    let Some(bar) = p.measures.first() else {
+        return false;
+    };
+    let meter = p.events.iter().filter(|e| e.bar == bar.id).find_map(|e| {
+        let EventKind::Meter(ref value) = e.kind else {
+            return None;
+        };
+        let (beats, unit) = value.split_once('/')?;
+        Some((beats.parse::<i128>().ok()?, unit.parse::<i128>().ok()?))
+    });
+    // Times count quarters: bar < 4 * beats / unit.
+    meter.is_some_and(|(beats, unit)| {
+        let length = |t: Time, other: Time| i128::from(t.num) * i128::from(other.den);
+        let quarters = length(bar.end, bar.start) - length(bar.start, bar.end);
+        quarters * unit < 4 * beats * i128::from(bar.start.den) * i128::from(bar.end.den)
+    })
+}
+
+/// An upbeat belongs to the bar it leads into and is no system of its own.
+/// Without this choice every remaining line keeps its cost and its order.
+fn joined_upbeat(rows: &[Vec<Row>]) -> Vec<Vec<Row>> {
+    let mut rows = rows.to_vec();
+    if let Some(first) = rows.first_mut() {
+        first.retain(|row| row.end > 1);
+    }
+    rows
+}
+
 impl Model<'_> {
     fn solve(&self) -> Outcome<Vec<partition::Cut>> {
         let n = self.sizes.len();
@@ -334,13 +364,23 @@ impl Model<'_> {
                 });
             }
         }
-        let result = if let Some(g) = self.grid {
-            g.solve(self, &rows)?
-        } else if self.heads.is_empty() {
-            partition::choose(&rows, self.height, self.s.system_gap_sp)
-        } else {
-            partition::choose_numbered(&rows, self.height, self.s.system_gap_sp, &self.heads)
+        let choose = |rows: &[Vec<Row>]| -> Outcome<Result<Vec<partition::Cut>, String>> {
+            Ok(if let Some(g) = self.grid {
+                g.solve(self, rows)?
+            } else if self.heads.is_empty() {
+                partition::choose(rows, self.height, self.s.system_gap_sp)
+            } else {
+                partition::choose_numbered(rows, self.height, self.s.system_gap_sp, &self.heads)
+            })
         };
+        // Even a further page is better than an upbeat on a line of its own.
+        // Only a break of the source or a sheet without room leaves it there.
+        if n > 1 && opens_with_upbeat(self.p)
+            && let Ok(cuts) = choose(&joined_upbeat(&rows))?
+        {
+            return Ok(cuts);
+        }
+        let result = choose(&rows)?;
         result.map_err(|why| {
             let mut reachable = vec![false; n + 1];
             reachable[0] = true;
@@ -632,4 +672,35 @@ fn verify_bodies(
         paths.swap_remove(i);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod upbeat_tests {
+    use super::*;
+    use crate::{beispiel, z1};
+
+    #[test]
+    fn upbeat_is_shorter_than_its_printed_meter() -> Outcome<()> {
+        let mut plan = z1::plan(&beispiel::input())?;
+        assert!(!opens_with_upbeat(&plan));
+        let end = plan.measures[0].end;
+        plan.measures[0].end = Time::new(end.num, end.den * 2)?;
+        assert!(opens_with_upbeat(&plan));
+        Ok(())
+    }
+
+    #[test]
+    fn upbeat_shares_its_line_even_for_one_more_page() {
+        let row = |end| Row { end, height: 1., cost: 1., page_before: false };
+        // The upbeat with one bar, otherwise two bars to a line.
+        let rows = vec![vec![row(1), row(2)], vec![row(2), row(3)], vec![row(3)]];
+        let ends = |rows: &[Vec<Row>]| {
+            partition::choose(rows, 1., 0.).unwrap().iter().map(|c| c.end).collect::<Vec<_>>()
+        };
+        assert_eq!(ends(&rows), [1, 3]);
+        assert_eq!(ends(&joined_upbeat(&rows)), [2, 3]);
+        // A forced break after the upbeat leaves no joined choice.
+        let forced = vec![vec![row(1)], vec![row(2), row(3)], vec![row(3)]];
+        assert!(partition::choose(&joined_upbeat(&forced), 1., 0.).is_err());
+    }
 }

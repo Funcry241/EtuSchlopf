@@ -2,11 +2,19 @@
 
 <a name="windows-abnahme"></a>
 
-## Quellstand r2272
+## Quellstand r2281
+
+[Druckprüfung](evidence/r2281/README.md) · [Notenbeispiele](examples/README.md#notenbilder) · [Portabler Paketbau](../portable/README.md)
+
+Der Launcher unterscheidet reguläre Satzvorprüfung, Drucknachweis und den optionalen strengen Vergleich der Quellpläne. Für die Wiederholbarkeit eines Drucks werden die fertige XML-Datei und die PDF-Datei geprüft. Zwischenstände können eigene Prüfsummen haben.
+
+## Frühere Windows-Prüfung
+
+### Quellstand r2272
 
 Die [Prüfläufe unter Windows und Linux](evidence/r2272/README.md) umfassen 16 Original-MIDIs. [Notenbilder](examples/README.md#notenbilder) · [Notenbeispiele im Vollkorpus](MATHEMATIK-VOLLKORPUS.md#notenbeispiele)
 
-## Windows-Prüfnachweis
+### Windows-Prüfnachweis r2272
 
 Die portable EXE r2272 erzeugte im Windows-Lauf aus den 16 MIDI-Dateien ohne WAV dieselben 16 PDFs mit 86 Seiten und 32 MusicXML-Dateien wie die Referenz. Geprüft wurden auch die Startoptionen, Pfade mit Leerzeichen und Umlauten sowie wiederholte Aufrufe. Die optionale WAV-Verarbeitung war kein Teil dieses Vergleichs.
 
@@ -14,7 +22,7 @@ Die portable EXE r2272 erzeugte im Windows-Lauf aus den 16 MIDI-Dateien ohne WAV
 
 ## Portabler Windows-Download
 
-[Windows x64 · EXE](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2272/EtuSchlopf-Windows-x64-r2272.exe) · [ZIP mit Lizenzen und Prüfbericht](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2272/EtuSchlopf-Windows-x64-r2272.zip) · [Bedienung](../.github/README.md#dein-erstes-stück) · [Paketbau](../.github/distribution/RELEASE.md)
+[Windows x64 · EXE](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2272/EtuSchlopf-Windows-x64-r2272.exe) · [ZIP mit Lizenzen und Prüfbericht](https://github.com/Funcry241/EtuSchlopf/releases/download/v0.10.1839-r2272/EtuSchlopf-Windows-x64-r2272.zip) · [Bedienung](../.github/README.md#dein-erstes-stück) · [Paketbau](../portable/README.md)
 
 Nach Angabe des Projektinhabers entsteht der Code vollständig mit KI-Assistenten.
 Zielsetzung, Gegenprüfung und Abnahme liegen beim Menschen.

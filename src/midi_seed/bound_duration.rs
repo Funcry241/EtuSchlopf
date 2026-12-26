@@ -531,9 +531,13 @@ fn plan_in(
                 .any(|pitch| !assigned.contains(pitch));
             assigned.extend(pitches.intersection(&unisons).copied());
 
-            let lane = lanes
-                .iter()
-                .position(|release| *release <= start)
+            // In einem belegten Schlag gehört die erste Spur der Linie.
+            let from = usize::from(members.iter().any(|n| linien.figur.contains(&n.source_ordinal)));
+            if from > lanes.len() {
+                lanes.push(i64::MIN);
+            }
+            let lane = (from..lanes.len())
+                .find(|&lane| lanes[lane] <= start)
                 .unwrap_or(lanes.len());
             if lane == lanes.len() {
                 lanes.push(end);

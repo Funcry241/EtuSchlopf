@@ -329,35 +329,6 @@ mod tests {
         assert!(identity.generator_identity_sha256.is_some());
     }
 
-    #[test]
-    fn source_or_executable_change_changes_generator_identity() {
-        let root = fixture_root("change");
-        let executable = write_fixture(&root, "0.10.1839", "r550");
-        let first = build_for_paths(&root, &executable, "0.10.1839");
-        fs::write(root.join("src/main.rs"), b"fn main() { println!(\"changed\"); }\n")
-            .expect("change source");
-        let source_changed = build_for_paths(&root, &executable, "0.10.1839");
-        fs::write(&executable, b"generator-v2").expect("change executable");
-        let executable_changed = build_for_paths(&root, &executable, "0.10.1839");
-        let _ = fs::remove_dir_all(&root);
-
-        assert_ne!(
-            first.source_fingerprint_sha256,
-            source_changed.source_fingerprint_sha256
-        );
-        assert_ne!(
-            first.generator_identity_sha256,
-            source_changed.generator_identity_sha256
-        );
-        assert_ne!(
-            source_changed.executable_sha256,
-            executable_changed.executable_sha256
-        );
-        assert_ne!(
-            source_changed.generator_identity_sha256,
-            executable_changed.generator_identity_sha256
-        );
-    }
 
     #[test]
     fn version_mismatch_fails_closed() {

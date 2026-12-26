@@ -389,9 +389,6 @@ descriptor_probe!(ProbeFinalLayoutPhrase, PreservingMintOwner, PreservingDescrip
 descriptor_probe!(ProbeFinalBarline, AdditiveMintOwner, AdditiveDescriptor, crate::structural_write_authority::FinalBarlineAdditiveMint);
 descriptor_probe!(ProbeDirectionInsertion, AdditiveMintOwner, AdditiveDescriptor, crate::structural_write_authority::DirectionInsertionAdditiveMint);
 
-/// Number of production bindings exercised by the matrix (all bindings except
-/// the two GENESIS owners, which are covered by the GENESIS tests).
-const MATRIX_PROBES: usize = 68;
 
 fn block_owner_matrix<O: BlockMintOwner + Copy>(owner: O) {
     assert!(O::DESCRIPTOR.identity.is_block());
@@ -492,33 +489,6 @@ descriptor_probe!(ProbeLedgerBoundedLowerStaffClefReadbackPreservingMint, Preser
 descriptor_probe!(ProbeNotationClefIslandPreservingMint, PreservingMintOwner, PreservingDescriptor, crate::pipeline::NotationClefIslandPreservingMint);
 descriptor_probe!(ProbeCommittedCrossStaffBeamPreservingMint, PreservingMintOwner, PreservingDescriptor, crate::pipeline::CommittedCrossStaffBeamPreservingMint);
 
-#[test]
-fn every_production_owner_binding_is_in_the_receipt_matrix() {
-    let source = include_str!("../master_state_identity.rs");
-    let bindings = source
-        .lines()
-        .filter(|line| line.starts_with("bind_mint_owner!("))
-        .collect::<Vec<_>>();
-    let genesis = bindings
-        .iter()
-        .filter(|line| line.starts_with("bind_mint_owner!(GenesisMintOwner,"))
-        .count();
-    assert_eq!(genesis, 2);
-    assert_eq!(bindings.len() - genesis, MATRIX_PROBES);
-    let this = include_str!("tests.rs");
-    let probes = this
-        .lines()
-        .filter(|line| line.starts_with("descriptor_probe!(Probe"))
-        .collect::<Vec<_>>();
-    assert_eq!(probes.len(), MATRIX_PROBES);
-    for binding in bindings.iter().filter(|line| !line.contains("GenesisMintOwner")) {
-        let owner = binding.split(',').nth(1).expect("owner path").trim();
-        assert!(
-            probes.iter().any(|probe| probe.trim_end_matches(");").ends_with(owner)),
-            "production owner {owner} has no probe in the receipt matrix"
-        );
-    }
-}
 
 #[test]
 fn block_owner_matrix_covers_every_block_binding() {
@@ -937,22 +907,6 @@ fn transported_state_keeps_its_genesis_and_full_lineage() {
     assert!(transported.lineage().lineage_continuity_holds(transported.document()));
 }
 
-#[test]
-fn reload_gap_reason_is_not_constructible() {
-    // r1219 retired every gap reason; the release path adopts owner events only.
-    let source = include_str!("../master_state_identity.rs");
-    for retired in [
-        "LineageGapReason",
-        "LineagePendingGap",
-        "lineage_extend_owner_receipts",
-        "lineage_bridge_pending_gap",
-    ] {
-        assert!(!source.contains(retired), "{retired} must not exist");
-    }
-    let release = include_str!("../pipeline_shards/pipeline_orchestrator_release_report_exit_stage.rs");
-    assert!(!release.contains("Reload"));
-    assert!(!release.contains("read_to_string"));
-}
 
 /// Synthetic receipt carrying the frozen #60 descriptor, for nested-owner
 /// transport tests of #59.

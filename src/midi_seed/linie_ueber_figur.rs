@@ -27,14 +27,28 @@ pub(super) struct Linien {
     pub(super) einsaetze: BTreeSet<(u8, i64)>,
     /// Schriftliches Ende der Linientöne, die in ihren Nachfolger hinein klingen.
     pub(super) enden: BTreeMap<usize, i64>,
+    /// Belegte Schläge (Regel S): ihre Anschläge und die Töne der Figur darin.
+    pub(super) schlaege: BTreeSet<(u8, i64)>,
+    pub(super) figur: BTreeSet<usize>,
+    /// Schriftliches Ende der Linientöne in belegten Schlägen.
+    pub(super) dauern: BTreeMap<usize, i64>,
+    /// Enden der Töne, die mit einem Linienton einen Akkord bilden.
+    pub(super) teile: BTreeMap<usize, BTreeSet<i64>>,
 }
 
 impl Linien {
     /// Schriftliche Anteile eines Tons. Nur ein Figurton, der über Einsätze der
-    /// Linie klingt, wird dort geteilt; seine Gesamtdauer bleibt gleich.
+    /// Linie klingt, wird dort geteilt, dazu ein Akkord der Linie mit verschiedenen
+    /// Enden. Die Gesamtdauer bleibt gleich.
     pub(super) fn anteile(&self, id: usize, system: u8, dauer: Range<i64>) -> Vec<Range<i64>> {
         let mut anteile = Vec::new();
         let mut von = dauer.start;
+        for &t in self.teile.get(&id).into_iter().flatten() {
+            if von < t && t < dauer.end {
+                anteile.push(von..t);
+                von = t;
+            }
+        }
         if !self.toene.contains(&id) && von < dauer.end {
             for &(_, t) in self.einsaetze.range((system, von + 1)..(system, dauer.end)) {
                 anteile.push(von..t);

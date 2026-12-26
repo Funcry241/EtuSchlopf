@@ -6,6 +6,7 @@ mod framed;
 pub(crate) use framed::verify_reading;
 #[path = "satz_z6_scene.rs"]
 mod scene;
+pub(crate) use scene::{bounds as path_bounds, line as staff_line};
 pub use framed::{Bound, Guard, Receipts, inspect_bound};
 #[path = "satz_z6_xml.rs"]
 mod xml;

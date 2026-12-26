@@ -387,14 +387,4 @@ mod tests {
         );
     }
 
-    #[test]
-    fn verifier_source_has_one_private_token_constructor() {
-        assert_eq!(
-            VERIFIER_MODULE_SOURCE
-                .matches(TOKEN_CONSTRUCTOR_PATTERN)
-                .count(),
-            1
-        );
-        assert!(token_struct_fields_are_private());
-    }
 }

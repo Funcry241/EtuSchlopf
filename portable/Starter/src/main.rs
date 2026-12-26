@@ -105,15 +105,22 @@ fn midi_input(input: &Path) -> Result<(PathBuf, Option<PathBuf>, String)> {
     Ok((full, wavs.pop(), stem))
 }
 
+fn revision() -> &'static str {
+    include_str!("../../../ZIP_KIND.txt")
+        .lines()
+        .find_map(|s| s.strip_prefix("revision="))
+        .expect("Revision im Quellpaket fehlt")
+}
+
 fn run(args: &[String]) -> Result<i32> {
     if args.len() == 1 && matches!(args[0].as_str(), "--help" | "-h") {
         println!(
-            "EtuSchlopf r2272 fuer Windows · PDF-Druck ohne Zusatzprogramme\n\nZiehe deine .mid- oder .midi-Datei auf diese EXE.\nEine gleichnamige WAV-Datei daneben ist optional.\nOhne Argument fragt das Programm nach dem Dateipfad.\n\nEtuSchlopf.exe \"Mein Stueck.mid\" [--no-pdf]\n--no-pdf erzeugt die Notendateien ohne PDF.\n--version zeigt die Programmversion.\nJeder Lauf legt einen neuen Ordner unter EtuSchlopf-Ergebnisse an."
+            "EtuSchlopf {} fuer Windows · PDF-Druck ohne Zusatzprogramme\n\nZiehe deine .mid- oder .midi-Datei auf diese EXE.\nEine gleichnamige WAV-Datei daneben ist optional.\nOhne Argument fragt das Programm nach dem Dateipfad.\n\nEtuSchlopf.exe \"Mein Stueck.mid\" [--no-pdf]\n--no-pdf erzeugt die Notendateien ohne PDF.\n--version zeigt die Programmversion.\nJeder Lauf legt einen neuen Ordner unter EtuSchlopf-Ergebnisse an.", revision()
         );
         return Ok(0);
     }
     if args.len() == 1 && args[0] == "--version" {
-        println!("EtuSchlopf r2272 · Windows x64 · eigener PDF-Druck");
+        println!("EtuSchlopf {} · Windows x64 · eigener PDF-Druck", revision());
         let rt = runtime()?;
         return Ok(Command::new(rt.0.join("etuschlopf_engine.exe"))
             .current_dir(&rt.0)

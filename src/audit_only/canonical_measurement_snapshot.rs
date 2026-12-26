@@ -420,10 +420,10 @@ mod tests {
 
         assert_eq!(json.matches("\"metric_id\"").count(), 6);
         assert!(json.contains("\"binding_state\": \"bound\""));
-        assert!(json.contains("\"count\": 0"));
-        assert!(json.contains("\"count\": 101"));
-        assert!(json.contains("\"count\": 100"));
-        assert!(json.contains("\"count\": 1"));
+        assert_eq!(json.matches("\"count\": 0,").count(), 3);
+        assert_eq!(json.matches("\"count\": 101,").count(), 1);
+        assert_eq!(json.matches("\"count\": 100,").count(), 1);
+        assert_eq!(json.matches("\"count\": 1,").count(), 1);
         assert!(!json.contains("physical_source"));
         assert!(!json.contains("revision"));
         assert!(!json.contains("retention_percent"));

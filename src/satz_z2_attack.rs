@@ -539,6 +539,64 @@ fn identical(a: &Draft, b: &Draft) -> bool {
                 && q.link.is_none()
         })
 }
+/// Up is negative. Signs without a stem have no direction.
+fn direction(m: &Draft) -> Option<f64> {
+    m.ink.iter().enumerate().find_map(|(j, p)| match p.commands.as_slice() {
+        [Command::Move(u), Command::Line(v)] if kind(m, j) == Part::Stem && u.y != v.y => {
+            Some((v.y - u.y).signum())
+        }
+        _ => None,
+    })
+}
+/// The side of a rest is the side of its voice, and the stems name it. The
+/// next attack of that voice in the bar and staff is read first, then the
+/// last one before the rest. The side is proven only while every foreign
+/// voice which sounds at the rest has its stems on the other side and the
+/// voices do not cross there.
+fn side(id: Id, es: &Events<'_>, ms: &Signs) -> Option<f64> {
+    let r = es[&id];
+    let stems = || {
+        es.values()
+            .filter(|e| {
+                e.bar == r.bar
+                    && e.staff == r.staff
+                    && e.visible
+                    && e.grace.is_none()
+                    && e.chord.is_none()
+                    && matches!(e.kind, EventKind::Head { .. })
+            })
+            .map(|e| (*e, ms.get(&e.id).and_then(direction)))
+    };
+    let own = || stems().filter(|(e, _)| e.voice == r.voice);
+    let (near, up) = own()
+        .filter(|(e, _)| !cmp(e.at, r.end).is_lt())
+        .min_by(|a, b| cmp(a.0.at, b.0.at))
+        .or_else(|| {
+            own()
+                .filter(|(e, _)| !cmp(e.end, r.at).is_gt())
+                .max_by(|a, b| cmp(a.0.at, b.0.at))
+        })?;
+    let up = up?;
+    // Heights of an attack with all its chord members, towards that side.
+    let reach = |e: &Event, far: bool| {
+        es.values()
+            .filter(|x| {
+                (x.staff, x.at, &x.voice) == (e.staff, e.at, &e.voice)
+                    && x.grace.is_none()
+                    && matches!(x.kind, EventKind::Head { .. })
+            })
+            .filter_map(|x| ms.get(&x.id).map(|m| m.offset.y * up))
+            .reduce(if far { f64::max } else { f64::min })
+    };
+    let near = reach(near, false)?;
+    let mut others = stems()
+        .filter(|(e, _)| e.voice != r.voice && !cmp(e.at, r.at).is_gt() && cmp(e.end, r.at).is_gt())
+        .peekable();
+    others.peek()?;
+    others
+        .all(|(e, d)| d == Some(-up) && reach(e, true).is_some_and(|y| y < near))
+        .then_some(up)
+}
 pub(super) fn place(ids: &[Id], es: &Events<'_>, ms: &mut Signs, gap: f64, bands: &[super::space::Band], last: bool) {
     let mut roots = vec![];
     let mut rests = vec![];
@@ -621,12 +679,17 @@ pub(super) fn place(ids: &[Id], es: &Events<'_>, ms: &mut Signs, gap: f64, bands
             ms.get_mut(&id).unwrap().offset = offset;
             continue;
         }
+        let known = if shared { None } else { side(id, es, ms) };
         let m = ms.get_mut(&id).unwrap();
         let b = m.bounds;
         // A display pitch may refer to a superseded clef. Retain the side
         // of the voice, but start the collision search inside the staff.
         let y = if shared { 0. } else { m.offset.y.clamp(-1., 1.) };
-        let sign = if k % 2 == 0 { -1. } else { 1. };
+        // While another voice sounds, the middle of the staff belongs to
+        // neither. The rest starts two spaces towards its own side, also
+        // when the foreign head was struck in an earlier column.
+        let y = known.map_or(y, |up| up * (y * up).max(2.));
+        let sign = known.unwrap_or(if k % 2 == 0 { -1. } else { 1. });
         let support = m.uses.first().and_then(|u| match u.code {
             0xe4e3 => Some(-1.),
             0xe4e4 => Some(0.),
@@ -634,7 +697,12 @@ pub(super) fn place(ids: &[Id], es: &Events<'_>, ms: &mut Signs, gap: f64, bands
         });
         let mut pos = y;
         for step in 0.. {
-            pos = y + sign * f64::from((step + 1) / 2) * if step % 2 == 1 { 1. } else { -1. };
+            pos = y + if known.is_some() {
+                // Never cross the other voice in search of a free row.
+                sign * f64::from(step)
+            } else {
+                sign * f64::from((step + 1) / 2) * if step % 2 == 1 { 1. } else { -1. }
+            };
             let mut b = b;
             if let Some(h) = support
                 && (pos + h).abs() > 2.
@@ -757,6 +825,47 @@ mod tests {
                     assert_eq!(ms[&2].offset.y, 0.);
                 }
             }
+        }
+        Ok(())
+    }
+    #[test]
+    fn a_rest_stands_on_the_side_of_its_voice() -> Outcome<()> {
+        let p = crate::z1::plan(&crate::beispiel::input())?;
+        let mut held = p.events.iter().find(|e| !e.heads.is_empty()).unwrap().clone();
+        let t = |n| Time { num: n, den: 1 };
+        (held.id, held.at, held.end) = (1, t(0), t(2));
+        (held.voice, held.chord, held.grace) = ("a".into(), None, None);
+        let mut rest = held.clone();
+        (rest.id, rest.kind, rest.end) = (2, EventKind::Rest, t(1));
+        rest.voice = "b".into();
+        let next = Event { id: 3, at: t(1), voice: "b".into(), ..held.clone() };
+        let es = Events::from([(1, &held), (2, &rest), (3, &next)]);
+        let sign = |id, y: f64, up: f64| -> Outcome<Draft> {
+            let mut m = empty(id);
+            put(&mut m, 0xe0a4, 0., 0., 1.)?;
+            line(&mut m, Point { x: 1., y: 0. }, Point { x: 1., y: 3.5 * up }, 0.12, None);
+            m.offset.y = y;
+            extent(&mut m);
+            Ok(m)
+        };
+        for up in [-1., 1.] {
+            // The entry stands on its own side of the held note.
+            let mut ms = Signs::from([(1, sign(1, 0., -up)?), (3, sign(3, 2. * up, up)?)]);
+            let mut m = empty(2);
+            put(&mut m, 0xe4e6, 0., 0., 1.)?;
+            extent(&mut m);
+            ms.insert(2, m);
+            assert_eq!(side(2, &es, &ms), Some(up));
+            place(&[1, 2], &es, &mut ms, 0.5, &[], true);
+            assert!(ms[&2].offset.y * up > 0.);
+            // The held head stands in an earlier column.
+            place(&[2], &es, &mut ms, 0.5, &[], true);
+            assert_eq!(ms[&2].offset.y, 2. * up);
+            // Crossing voices or equal stems prove nothing.
+            ms.insert(3, sign(3, -2. * up, up)?);
+            assert_eq!(side(2, &es, &ms), None);
+            ms.insert(3, sign(3, 2. * up, -up)?);
+            assert_eq!(side(2, &es, &ms), None);
         }
         Ok(())
     }
