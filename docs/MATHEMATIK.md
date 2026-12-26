@@ -5,6 +5,12 @@ Dauer aus Einsätzen, Artikulation und gleichzeitig laufenden Stimmen ab.
 Daraus entstehen Stimmen, Tonschreibung, Schlüssel und Pausen, und am Ende
 berechnet ein eigener Notensatz den Platz jedes Zeichens auf der Seite.
 
+### Eine Melodie über einer laufenden Figur
+
+In [Chopins Etüde, p02](examples/chopin-op10-no3-p02-r2281.pdf) stehen im sechsten vollen Takt acht Töne über der Begleitung. Welcher Ton gehört zur fortlaufenden Linie? [Regel S](Regel_S_r2274.md) berücksichtigt auch einen gehaltenen Ton und die Anschlüsse der Figur. Beginnt eine zweite Figur auf einem gehaltenen Basston, kann [Regel D](Regel_D_r2275.md) beide Aufgaben durch zwei Hälse an einem Kopf zeigen.
+
+Für die Darstellung ist entscheidend, ob sich der nächste Einsatz noch eindeutig lesen lässt. Ein Beispiel für eine verbliebene Pause zeigt der [Vergleich mit der früheren Fassung](community/Clavio-r2281.md).
+
 <a name="klickzeit"></a>
 **Wie bleibt ein langer Ton beim Spielen zum Klick erhalten?** Verschiebt man eine ganze Einspielung um denselben kleinen Betrag, ändern sich die Haltedauern nicht. Nach einer eindeutigen Zuordnung der Einsätze prüft EtuSchlopf deshalb alle Dauern gemeinsam. Treffen sie das Sechzehntelraster bis auf einen MIDI-Tick und besteht die Zufallsprüfung, kann auch ein Ton von viereinhalb Vierteln als solcher stehen bleiben. Der nächste Anschlag derselben Taste begrenzt ihn weiterhin.
 
@@ -733,7 +739,7 @@ Die Kosten einer Schlüsselpassage entsprechen der Summe ihrer Einzelkosten. Anf
 
 ### 6.15 Metrum und Seitensatz in den Notenbeispielen
 
-Mozarts Sonate KV 331 beginnt im 6/8-Takt mit einer punktierten Viertel als Metronomschlag. [Tempomarke in der Partitur](examples/mozart-k331-p01-r2272.pdf)
+Mozarts Sonate KV 331 beginnt im 6/8-Takt mit einer punktierten Viertel als Metronomschlag. [Tempomarke in der Partitur](examples/mozart-k331-p01-r2281.pdf)
 
 Schuberts Deutscher Tanz D 783 Nr. 15 umfasst sechs Klaviersysteme auf einer Seite.<a name="beleg-6-15-speicher"></a><sup><a href="#quelle-notenbeispiele">[48]</a></sup> [Abstände zwischen den Notenzeilen und Systemen](MATHEMATIK-TECHNIK.md#kapitel-6-15)
 
@@ -1210,7 +1216,7 @@ Die Einträge erläutern den Beitrag der Quellen und verlinken die Projektnachwe
 
 <a name="quelle-beams"></a>**[47]** EtuSchlopf, *Ursprüngliche Gegenstimmen und verbundene Primärbalkenpaare*. Die Rücklesung identifiziert die beiden Endnoten jeder Verbindung vor und nach einem Stimmenwechsel. [Rücklesung](../src/structural_write_authority/primary_beam_pair_readback.rs) · [↑ 6.3](#beleg-6-3-balken)
 
-<a name="quelle-speicher"></a><a name="quelle-notenbeispiele"></a>**[48]** EtuSchlopf, *Notenbeispiele und Druckquellen*. [Galerie](examples/README.md#notenbilder) · [Druckquellennachweis](evidence/r2272/README.md) · [↑ 6.15](#beleg-6-15-speicher) · [↑ 4](#beleg-4-verfahren-38)
+<a name="quelle-speicher"></a><a name="quelle-notenbeispiele"></a>**[48]** EtuSchlopf, *Notenbeispiele und Druckquellen*. [Galerie](examples/README.md#notenbilder) · [Druckquellennachweis](evidence/r2281/README.md) · [↑ 6.15](#beleg-6-15-speicher) · [↑ 4](#beleg-4-verfahren-38)
 
 <a name="kapitel-12-7"></a>
 

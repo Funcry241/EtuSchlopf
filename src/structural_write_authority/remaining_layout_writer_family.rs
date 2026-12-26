@@ -649,23 +649,4 @@ mod tests {
         assert!(authorized_allowed_range_removal_writer(&mut changed, token).is_err());
     }
 
-    #[test]
-    fn three_private_capabilities_and_three_token_only_writers_are_present() {
-        let source = include_str!("remaining_layout_writer_family.rs");
-        let production = source.split("#[cfg(test)]").next().unwrap_or(source);
-        for capability in [
-            "AuthorizedLowerStaffClefMoveBatch",
-            "AuthorizedNoteVisibilityRewrite",
-            "AuthorizedAllowedRangeRemovalBatch",
-        ] {
-            assert!(production.contains(&format!("struct {capability}")));
-        }
-        assert!(!production.contains("pub(crate) struct Authorized"));
-        assert!(!production.contains("#[derive(Clone)]\nstruct Authorized"));
-        assert!(!production.contains("#[derive(Copy)]\nstruct Authorized"));
-        assert_eq!(production.matches("xml.replace_range(").count(), 3);
-        assert_eq!(production.matches("xml.insert_str(").count(), 0);
-        assert_eq!(production.matches("std::fs::write").count(), 0);
-        assert_eq!(production.matches("fs::write").count(), 0);
-    }
 }

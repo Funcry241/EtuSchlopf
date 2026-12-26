@@ -155,8 +155,12 @@ fn arrange(c: &mut Column, es: &Events<'_>, ms: &mut Signs, gap: f64) -> Outcome
 /// below it, but no width of its own between them. Every later column stands
 /// at least as far to the right as the envelopes before it require. This
 /// lower bound names all columns the mark can reach, and it proves that the
-/// mark ends inside its bar. Any other sign above the staff keeps the reserve.
-fn overhang(plan: &Plan, es: &Events<'_>, ms: &mut Signs, columns: &mut [Column], gap: f64) {
+/// mark ends inside its bar. The first column of the piece always opens a
+/// line. Any later bar either follows on that line, or the line ends there
+/// and spans the full page width. A mark on this column may therefore pass
+/// barlines, as long as it stays within half a line. Any other sign above
+/// the staff keeps the reserve.
+fn overhang(plan: &Plan, es: &Events<'_>, ms: &mut Signs, columns: &mut [Column], gap: f64, width: f64) {
     let arcs = plan
         .links
         .iter()
@@ -169,9 +173,12 @@ fn overhang(plan: &Plan, es: &Events<'_>, ms: &mut Signs, columns: &mut [Column]
         .filter(|l| matches!(l.kind, LinkKind::Octave(_)))
         .filter_map(|l| Some((es.get(l.events.first()?)?.at, es.get(l.events.last()?)?.at)))
         .collect::<Vec<_>>();
-    for cs in columns.chunk_by_mut(|a, b| a.bar == b.bar) {
-        for i in 0..cs.len() {
-            let marks = cs[i]
+    let mut from = 0;
+    while from < columns.len() {
+        let bar = columns[from].bar;
+        let size = columns[from..].iter().take_while(|c| c.bar == bar).count();
+        for i in from..from + size {
+            let marks = columns[i]
                 .events
                 .iter()
                 .copied()
@@ -180,10 +187,13 @@ fn overhang(plan: &Plan, es: &Events<'_>, ms: &mut Signs, columns: &mut [Column]
             let [mark] = marks[..] else { continue };
             let reach = |id: &Id| ms[id].offset.x + ms[id].bounds.right;
             let end = reach(&mark);
-            let base = cs[i].events.iter().filter(|id| **id != mark).map(reach).fold(0., f64::max);
+            let base = columns[i].events.iter().filter(|id| **id != mark).map(reach).fold(0., f64::max);
             if es[&mark].staff != 1 || end <= base {
                 continue;
             }
+            // Only the opening column of the piece surely begins a line.
+            let open = i == 0 && columns[0].left + end <= width / 2.;
+            let cs = if open { &mut *columns } else { &mut columns[..from + size] };
             let mut last = i;
             let mut edge = base;
             for (j, c) in cs.iter().enumerate().skip(i + 1) {
@@ -217,6 +227,7 @@ fn overhang(plan: &Plan, es: &Events<'_>, ms: &mut Signs, columns: &mut [Column]
                 cs[i].right = base + (end - edge).max(0.);
             }
         }
+        from += size;
     }
 }
 pub(super) fn finish(
@@ -262,8 +273,8 @@ pub(super) fn finish(
             }
         }
     }
+    overhang(plan, es, &mut signs, &mut columns, gap, width);
     if projected {
-        overhang(plan, es, &mut signs, &mut columns, gap);
         // Leave an attachment corridor between successive chord attacks.
         // The arc starts beyond the first head plus stroke and clearance.
         let mut tied = BTreeSet::new();
@@ -566,7 +577,7 @@ mod clearance_tests {
         Ok(())
     }
     #[test]
-    fn a_tempo_mark_hangs_over_its_own_bar_only() -> Outcome<()> {
+    fn a_tempo_mark_leaves_its_bar_only_on_an_opening_line() -> Outcome<()> {
         let mut p = crate::z1::plan(&crate::beispiel::input())?;
         let mut head = p.events.iter().find(|e| !e.heads.is_empty()).unwrap().clone();
         (head.staff, head.chord, head.grace) = (1, None, None);
@@ -576,7 +587,15 @@ mod clearance_tests {
         let after = |id, kind: &EventKind| Event { id, at: head.end, kind: kind.clone(), ..head.clone() };
         let sign = EventKind::Other("octave:start".into());
         // The next head reaches up to y = -5. The mark is six wide.
-        for (next, width, y) in [(after(2, &head.kind), 3.1, -6.5), (after(2, &sign), 6., -3.)] {
+        let next = |kind| after(2, kind);
+        for (next, bar, line_width, width, y) in [
+            (next(&head.kind), 1, 100., 3.1, -6.5),
+            (next(&sign), 1, 100., 6., -3.),
+            // The next bar follows on the line, or the line ends before it.
+            (next(&head.kind), 2, 100., 3.1, -6.5),
+            // The mark needs more than half a line and keeps its reserve.
+            (next(&head.kind), 2, 10., 6., -3.),
+        ] {
             p.events = vec![Event { id: 1, ..head.clone() }, next, mark.clone()];
             let es = p.events.iter().map(|e| (e.id, e)).collect::<Events<'_>>();
             let mut ms = Signs::new();
@@ -587,9 +606,9 @@ mod clearance_tests {
                 m.offset.y = if id == 9 { -3. } else { 0. };
                 ms.insert(id, m);
             }
-            let column = |id, at, events, right| Column { id, bar: 1, at, events, left: 1.4, right };
-            let mut cs = vec![column(1, head.at, vec![1, 9], 6.), column(2, head.end, vec![2], 1.)];
-            overhang(&p, &es, &mut ms, &mut cs, 0.5);
+            let column = |id, bar, at, events, right| Column { id, bar, at, events, left: 1.4, right };
+            let mut cs = vec![column(1, 1, head.at, vec![1, 9], 6.), column(2, bar, head.end, vec![2], 1.)];
+            overhang(&p, &es, &mut ms, &mut cs, 0.5, line_width);
             assert!((cs[0].right - width).abs() < 1e-9 && (ms[&9].offset.y - y).abs() < 1e-9, "{cs:?} {}", ms[&9].offset.y);
         }
         Ok(())

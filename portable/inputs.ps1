@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 $headers = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github.raw+json' }
-$url = "https://api.github.com/repos/$env:GITHUB_REPOSITORY/contents/proben-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT.bin?ref=satzmaus/windows-r2272"
+$url = "https://api.github.com/repos/$env:GITHUB_REPOSITORY/contents/proben-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT.bin?ref=satzmaus/windows-$env:ETU_REV"
 $path = "$env:RUNNER_TEMP/inputs.bin"
 for ($i=0; $i -lt 60; $i++) {
     try { Invoke-WebRequest -Headers $headers -Uri $url -OutFile $path; break }

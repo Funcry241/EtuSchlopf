@@ -15,6 +15,38 @@ Weitere Beispiele sind Mozart KV 331 und Mendelssohn op. 19 Nr. 1. Chopins Balla
 
 ## Notenbilder
 
+### r2281 · Stimmen und Pausen im eigenen Druck
+
+Die 16 Partituren mit 86 Seiten stammen aus einem Linux-Lauf mit MIDI allein. Die Spalte Druckquelle verlinkt genau die MusicXML, die der Druck für das jeweilige Stück verwendet hat. Der Druck kann musikalische Fehler enthalten.
+
+[Prüfergebnis](../evidence/r2281/README.md) · [Prüfsummen](../evidence/r2281/score-sha256.txt) · [Quellen und Rechte](#quellen-und-rechte)
+
+[Schubert und Chopin im direkten Vergleich mit r2005](../community/Clavio-r2281.md)
+
+| Werk | Seiten | Partitur | Druckquelle | Vorschau |
+| --- | ---: | --- | --- | --- |
+| Bach · Fuge c-Moll BWV 847 | 4 | [PDF](bwv847-fuge-r2281.pdf) | [MusicXML · Render](bwv847-fuge-r2281.render.musicxml?raw=1) | [Erste Seite](../images/bwv847-fuge-r2281-seite1.png) |
+| Chopin · Etüde E-Dur op. 10 Nr. 3, p01 | 2 | [PDF](chopin-op10-no3-p01-r2281.pdf) | [MusicXML · Render](chopin-op10-no3-p01-r2281.render.musicxml?raw=1) | [Erste Seite](../images/chopin-op10-no3-p01-r2281-seite1.png) |
+| Chopin · Etüde E-Dur op. 10 Nr. 3, p02 | 2 | [PDF](chopin-op10-no3-p02-r2281.pdf) | [MusicXML · Render](chopin-op10-no3-p02-r2281.render.musicxml?raw=1) | [Erste Seite](../images/chopin-op10-no3-p02-r2281-seite1.png) |
+| Mozart · Klaviersonate A-Dur KV 331, Andante grazioso | 2 | [PDF](mozart-k331-p01-r2281.pdf) | [MusicXML · Master](mozart-k331-p01-r2281.musicxml?raw=1) | [Erste Seite](../images/mozart-k331-p01-r2281-seite1.png) |
+| Schubert · Deutscher Tanz As-Dur D. 783 Nr. 15 | 1 | [PDF](schubert-d783-no15-p18-r2281.pdf) | [MusicXML · Render](schubert-d783-no15-p18-r2281.render.musicxml?raw=1) | [Erste Seite](../images/schubert-d783-no15-p18-r2281-seite1.png) |
+| Etüde Nr. 1 | 3 | [PDF](etude-1-r2281.pdf) | [MusicXML · Render](etude-1-r2281.render.musicxml?raw=1) | [Erste Seite](../images/etude-1-r2281-seite1.png) |
+| Etüde Nr. 2 | 5 | [PDF](etude-2-r2281.pdf) | [MusicXML · Render](etude-2-r2281.render.musicxml?raw=1) | [Erste Seite](../images/etude-2-r2281-seite1.png) |
+| Etüde Nr. 3 | 4 | [PDF](etude-3-r2281.pdf) | [MusicXML · Render](etude-3-r2281.render.musicxml?raw=1) | [Erste Seite](../images/etude-3-r2281-seite1.png) |
+| Etüde Nr. 4 | 6 | [PDF](etude-4-r2281.pdf) | [MusicXML · Render](etude-4-r2281.render.musicxml?raw=1) | [Erste Seite](../images/etude-4-r2281-seite1.png) |
+| Etüde Nr. 5 | 8 | [PDF](etude-5-r2281.pdf) | [MusicXML · Render](etude-5-r2281.render.musicxml?raw=1) | [Erste Seite](../images/etude-5-r2281-seite1.png) |
+| Etüde Nr. 6 | 8 | [PDF](etude-6-r2281.pdf) | [MusicXML · Render](etude-6-r2281.render.musicxml?raw=1) | [Erste Seite](../images/etude-6-r2281-seite1.png) |
+| Etüde Nr. 7 | 13 | [PDF](etude-7-r2281.pdf) | [MusicXML · Render](etude-7-r2281.render.musicxml?raw=1) | [Erste Seite](../images/etude-7-r2281-seite1.png) |
+| Etüde Nr. 8 | 8 | [PDF](etude-8-r2281.pdf) | [MusicXML · Render](etude-8-r2281.render.musicxml?raw=1) | [Erste Seite](../images/etude-8-r2281-seite1.png) |
+| Etüde Nr. 9 | 7 | [PDF](etude-9-r2281.pdf) | [MusicXML · Render](etude-9-r2281.render.musicxml?raw=1) | [Erste Seite](../images/etude-9-r2281-seite1.png) |
+| Etüde Nr. 10 | 7 | [PDF](etude-10-r2281.pdf) | [MusicXML · Render](etude-10-r2281.render.musicxml?raw=1) | [Erste Seite](../images/etude-10-r2281-seite1.png) |
+| Mendelssohn · Lied ohne Worte op. 19 Nr. 1 | 6 | [PDF](mendelssohn-op19-no1-r2281.pdf) | [MusicXML · Render](mendelssohn-op19-no1-r2281.render.musicxml?raw=1) | [Erste Seite](../images/mendelssohn-op19-no1-r2281-seite1.png) |
+
+Die PDFs und MusicXML-Dateien wurden mit EtuSchlopf r2281 aus den unten genannten Eingaben gesetzt. Die Quellenangaben zu den Einspielungen und die jeweiligen Lizenzbedingungen gelten auch für die Bearbeitungen. Die Vorschaubilder zeigen die erste Seite der jeweiligen PDF.
+
+<details>
+<summary>Frühere Galerie r2272</summary>
+
 ### r2272 · Eigener Rust-Druck
 
 Die 16 Partituren mit 86 Seiten stammen aus einem Linux-Lauf mit MIDI allein. Die Spalte Druckquelle verlinkt genau die MusicXML, die der Druck für das jeweilige Stück verwendet hat. Der Druck kann musikalische Fehler enthalten.
@@ -40,7 +72,9 @@ Die 16 Partituren mit 86 Seiten stammen aus einem Linux-Lauf mit MIDI allein. Di
 | Etüde Nr. 10 | 7 | [PDF](etude-10-r2272.pdf) | [MusicXML · Render](etude-10-r2272.render.musicxml?raw=1) | [Erste Seite](../images/etude-10-r2272-seite1.png) |
 | Mendelssohn · Lied ohne Worte op. 19 Nr. 1 | 6 | [PDF](mendelssohn-op19-no1-r2272.pdf) | [MusicXML · Render](mendelssohn-op19-no1-r2272.render.musicxml?raw=1) | [Erste Seite](../images/mendelssohn-op19-no1-r2272-seite1.png) |
 
-Die neuen PDFs und MusicXML-Dateien wurden mit EtuSchlopf r2272 aus den unten genannten Eingaben gesetzt. Die Quellenangaben zu den Einspielungen und die jeweiligen Lizenzbedingungen gelten auch für die Bearbeitungen. Die Vorschaubilder zeigen die erste Seite der jeweiligen PDF.
+Die damaligen PDFs und MusicXML-Dateien wurden mit EtuSchlopf r2272 aus den unten genannten Eingaben gesetzt. Die Quellenangaben zu den Einspielungen und die jeweiligen Lizenzbedingungen gelten auch für die Bearbeitungen. Die Vorschaubilder zeigen die erste Seite der jeweiligen PDF.
+
+</details>
 
 ### Frühere Windows-Galerie
 

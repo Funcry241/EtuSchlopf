@@ -537,20 +537,12 @@ fn run_arrangement_solver_substance_gesture_stage(
         options,
         next_iteration,
     )?;
-    crate::audit_only::destructive_edit_attribution::observe_lineage_checkpoint(
-        "ArrangementAfterConsensusGestureProbe",
-        best.layout_xml(),
-    );
     detail.enter("ConsensusExitReconcile");
     reconcile_candidate_material_lineage(
         best,
         "ConsensusGestureProbe/ExitInvariant",
         CandidateMaterialDeclaredEffects::representation_only(),
     )?;
-    crate::audit_only::destructive_edit_attribution::observe_lineage_checkpoint(
-        "ArrangementAfterConsensusGestureReconcile",
-        best.layout_xml(),
-    );
     Ok(())
 }
 

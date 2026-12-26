@@ -10,6 +10,9 @@ use std::io::{BufRead, BufReader, Read};
 use std::path::Path;
 use std::time::SystemTime;
 
+#[path = "corpus_proofs.rs"]
+mod proofs;
+
 const REPORT: &str = "corpus_emergence.result.txt";
 
 pub(super) fn explain(
@@ -223,6 +226,8 @@ fn summarize(
     let mut details = Vec::new();
     let mut balance = Some(Attacks::default());
     let mut inactive = Vec::new();
+    let mut plans = proofs::Plans::default();
+    let mut explained = true;
     let mut unbound = Vec::new();
     for row in &m.projects {
         let name = &row.project;
@@ -259,8 +264,16 @@ fn summarize(
                 total.add(&attacks)?;
                 Some(total)
             });
-            if attacks.before != 0 || attacks.within != 0 {
-                inactive.push(format!("  {name} · {}", attacks.display()));
+            match proofs::playback_only(&text, &attacks) {
+                Some(0) => (),
+                Some(n) => inactive.push(format!(
+                    "  {name} · {} MIDI-Anschläge · {} zur Notation · {n} nur Wiedergabe · 0 ungeklärte Auslassungen",
+                    attacks.source, attacks.source - n
+                )),
+                None => {
+                    explained = false;
+                    inactive.push(format!("  {name} · {} · Einzelbelege unvollständig oder widersprüchlich", attacks.display()));
+                }
             }
         } else {
             balance = None;
@@ -268,6 +281,11 @@ fn summarize(
         }
         let row_counts =
             Counts::parse(text.lines().take(10).find(|s| s.starts_with("Blocker: "))?)?;
+        plans.observe(
+            name,
+            &text,
+            row.result_status == "OK" && row_counts.blockers == 0 && row_counts.warnings == 0,
+        );
         counts.add(&row_counts)?;
         let mut suffix = String::new();
         if let Some(rules) = histogram(&text, &row_counts) {
@@ -307,8 +325,13 @@ fn summarize(
         lines.push(summary);
         lines.extend(details);
     }
+    lines.push(plans.summary(m.expected_project_count));
     if !inactive.is_empty() || balance.is_none() {
         lines.push(match balance {
+            Some(total) if explained => format!(
+                "Quellanschläge · {} · alle inaktiven ausdrücklich nur zur Wiedergabe",
+                total.display()
+            ),
             Some(total) => format!(
                 "Quellanschläge · {} · Quelltreue ungeklärt",
                 total.display()

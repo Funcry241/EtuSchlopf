@@ -213,15 +213,4 @@ mod tests {
         assert!(authorized_final_barline_writer(&mut xml, token).0.is_err());
     }
 
-    #[test]
-    fn token_is_private_move_only_and_writer_is_token_only() {
-        let source = include_str!("final_barline.rs");
-        let production = source.split("#[cfg(test)]").next().unwrap_or(source);
-        assert!(production.contains("struct AuthorizedFinalBarlineInsertion"));
-        assert!(!production.contains("#[derive(Clone"));
-        assert!(!production.contains("#[derive(Copy"));
-        assert_eq!(production.matches("xml.insert_str(").count(), 1);
-        assert_eq!(production.matches("std::fs::write").count(), 0);
-        assert_eq!(production.matches("fs::write").count(), 0);
-    }
 }

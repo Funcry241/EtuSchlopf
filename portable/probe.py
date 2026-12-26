@@ -1,6 +1,7 @@
 import os,hashlib,subprocess,tempfile,shutil,json,re,sys
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
+from version import REV, NAME
 HERE=Path(__file__).resolve().parent
 def sha(f):
     return hashlib.sha256(f.read_bytes()).hexdigest()
@@ -49,7 +50,7 @@ def smoke(exe,inputs):
     with tempfile.TemporaryDirectory() as d:
         wd=Path(d).resolve()
         version=invoke(exe,wd,['--version'])
-        need('r2272' in version and '0.10.1839' in version,'Version')
+        need(f'EtuSchlopf {REV} ·' in version and '0.10.1839' in version,'Version')
         need('PDF' in invoke(exe,wd,['--help']),'Hilfe')
         invoke(exe,wd,['fehlt.midi'],True)
         invoke(exe,wd,['Test.exe'],True)

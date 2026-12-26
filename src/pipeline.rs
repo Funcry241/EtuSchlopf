@@ -8,13 +8,13 @@
 use crate::master_state_identity::{
     BlockTransformationReceipt, ExactTransformationReceipt, PreservingTransformationReceipt,
 };
-use super::final_report::{DraftReport, ProjectionIdentity};
+use super::final_report::{DraftReport};
 use etuschlopf::{observation, observation_transport};
 use super::{
     arrangement, cli, corpus_run_file_evidence,
-    corpus_run_project_evidence, feedback_structuralization_gate, master_state_identity, midi_seed,
-    identity_debt_inventory, identity_gate_trust_anchor, layout, model, musicxml,
-    productive_write_path_inventory, push_kurz_no_direct_write_release_green_closed,
+    corpus_run_project_evidence, master_state_identity, midi_seed,
+    layout, model, musicxml,
+    push_kurz_no_direct_write_release_green_closed,
     reference, report, rules, sha256, structural_write_authority,
     validate_corpus_run_manifest, CorpusRunManifest, StaticNamedReportLineV766,
     CORPUS_RUN_MANIFEST_FILE,

@@ -3365,16 +3365,6 @@ mod pruefungen {
     const _: fn(&str) = beobachte_vor_k00;
 
     #[test]
-    fn keine_etueden_takt_oder_positionssonderregel_im_fachmodell() {
-        let quelle = include_str!("mod.rs");
-        let produktivteil = quelle.split("#[cfg(test)]").next().unwrap_or(quelle);
-        assert!(!produktivteil.contains("Etuede Nr."));
-        assert!(!produktivteil.contains("Etüde Nr."));
-        assert!(!produktivteil.contains("Takt 22"));
-        assert!(!produktivteil.contains("Takt 29"));
-        assert!(!produktivteil.contains("Takt 30"));
-    }
-    #[test]
     fn eingehende_ueberbindung_verweigert_geplanten_oktavbeginn() {
         for (label, divisions) in [("Alpha", 24), ("Renamed", 96)] {
             let mut events = four_high_notes(true);

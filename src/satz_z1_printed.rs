@@ -50,8 +50,8 @@ fn cover(s: &Score, lane: &Lane, mut at: Time, end: Time) -> Outcome<()> {
     Ok(())
 }
 // Walk both partitions until their next common boundary. A neutral
-// forward must own exactly one original rest. It cannot participate in
-// a split, a consolidation, or a many-to-many regrouping.
+// forward must own one original rest or an unbroken run of whole ones.
+// It cannot split a rest or take part in a many-to-many regrouping.
 fn piece<'a>(row: &'a [Span], index: &mut usize, at: Time) -> Outcome<&'a Span> {
     let v = row
         .get(*index)
@@ -82,6 +82,9 @@ pub(super) fn compare_lane(s: &Score, key: &Lane, old: &[Span], now: &[Span]) ->
         require(!left.advance, "unexpected earlier cursor")?;
         let (mut a, mut b) = (left.end, right.end);
         if right.advance {
+            while earlier(a, b) {
+                a = extend(old, &mut i, a)?;
+            }
             require(
                 a == b && !occupied(s, key, start, a),
                 "unbound or occupied retirement",
@@ -553,12 +556,16 @@ mod tests {
         assert!(cover(&score, &lane(), time(0), time(2)).is_ok());
     }
     #[test]
-    fn cursor_cannot_consume_two_rests_or_a_fraction() {
+    fn cursor_consumes_whole_adjacent_rests_never_a_fraction() {
         let mut score = Score::default();
         score.events.push(rest(1, "tenor", 0, 3));
         let pair = [span(0, 1, false), span(1, 3, false)];
         assert!(compare_lane(&score, &lane(), &pair, &[span(0, 3, false)]).is_ok());
-        assert!(compare_lane(&score, &lane(), &pair, &[span(0, 3, true)]).is_err());
+        assert!(compare_lane(&score, &lane(), &pair, &[span(0, 3, true)]).is_ok());
+        // Ein Teil einer Pause oder eine Lücke dazwischen bleibt unbelegt.
+        assert!(compare_lane(&score, &lane(), &pair, &[span(0, 2, true)]).is_err());
+        let gap = [span(0, 1, false), span(2, 3, false)];
+        assert!(compare_lane(&score, &lane(), &gap, &[span(0, 3, true)]).is_err());
         assert!(
             compare_lane(
                 &score,

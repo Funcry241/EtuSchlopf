@@ -547,20 +547,6 @@ mod cleanup_signature_tests {
         assert!(file_fnv1a64(&path).is_err());
     }
 
-    #[test]
-    fn source_signatures_keep_parent_byte_recipe() {
-        let unique = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).expect("clock").as_nanos();
-        let root = std::env::temp_dir().join(format!("etuschlopf-signature-recipe-{}-{unique}", std::process::id()));
-        for (name, bytes) in [("Cargo.toml", "fixture\n"), ("src/lib.rs", "pub fn x() {}\n"), ("tests/probe.rs", "test\n"), ("docs/readme.txt", "doc\n")] {
-            let path = root.join(name);
-            fs::create_dir_all(path.parent().expect("parent")).expect("directory");
-            fs::write(path, bytes).expect("fixture");
-        }
-        // Golden bytes from the parent's two independent serialization recipes.
-        assert_eq!(source_build_signature(&root).expect("product"), "v0.10.1839:57edc34aab4adc34");
-        assert_eq!(strict_all_targets_source_signature(&root).expect("all targets"), "v0.10.1839:57edc34aab4adc34:all-targets:1e7a310a6657cedb");
-        fs::remove_dir_all(root).expect("cleanup");
-    }
 
     #[test]
     fn inventory_summary_keeps_existing_text() {

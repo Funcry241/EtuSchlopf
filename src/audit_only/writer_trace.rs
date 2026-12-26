@@ -114,17 +114,15 @@ impl Drop for WriterTraceSession {
             *slot.borrow_mut() = None;
         });
         super::rest_boundary_readback::clear();
-        crate::audit_only::destructive_edit_attribution::clear();
     }
 }
 
 pub fn start(
     request: Option<&str>,
     project: &str,
-    final_render_path: Option<&Path>,
+    _final_render_path: Option<&Path>,
 ) -> Result<WriterTraceSession, String> {
     super::rest_boundary_readback::start();
-    crate::audit_only::destructive_edit_attribution::start(project, final_render_path);
     RENDER_EPOCH_CONTINUITY_STATE.with(|slot| {
         *slot.borrow_mut() = Some(RenderEpochContinuityState::default());
     });
@@ -875,9 +873,6 @@ fn observe_render_epoch(kind: &str, path: &Path, before: Option<&str>, after: &s
         };
         state.observation_serial = state.observation_serial.saturating_add(1);
         let serial = state.observation_serial;
-        crate::audit_only::destructive_edit_attribution::observe_render_epoch_boundary(
-            path, serial, before, after,
-        );
         let after_fingerprint = continuity_fingerprint(after);
         if !trace_accepts_path(path) {
             state.outside_path_calls = state.outside_path_calls.saturating_add(1);
@@ -924,7 +919,7 @@ fn observe_render_epoch(kind: &str, path: &Path, before: Option<&str>, after: &s
         let class = if previous_after.is_none() {
             "SEED"
         } else {
-            crate::audit_only::destructive_carrier_effect_inventory::static_kind_granularity(kind)
+            "OBSERVED"
         };
         state.rows.push(RenderEpochRow {
             kind: kind.to_string(),
@@ -1174,9 +1169,6 @@ pub fn render_epoch_continuity_report_body() -> String {
             ));
         }
     });
-    crate::audit_only::destructive_carrier_effect_inventory::append_static_effect_inventory(&mut out);
-    crate::audit_only::destructive_edit_attribution::append_report(&mut out);
-    crate::audit_only::destructive_edit_attribution::append_identity_coverage_and_thread_loss_report(&mut out);
     crate::master_state_identity::append_master_lineage_report(&mut out);
     crate::master_state_identity::append_render_lineage_report(&mut out);
     WRITER_TRACE_STATE.with(|slot| {
@@ -1434,13 +1426,4 @@ mod render_epoch_continuity_tests {
         drop(session);
     }
 
-    #[test]
-    fn census_separates_visible_and_hidden_carriers() {
-        let session = start(None, "synthetic", None).expect("session");
-        record_after("synthetic_kind", boundary_path(), Some(SEEDED), HIDDEN);
-        let body = render_epoch_continuity_report_body();
-        assert!(body.contains("visible_rests -1; hidden_rests +1; forwards +0; sounding stable; system_silence -2; voice_label_silence -2; silence_levels agree;"));
-        assert!(body.contains("DestructiveCarrierEffectInventory: SourceFiles"));
-        drop(session);
-    }
 }

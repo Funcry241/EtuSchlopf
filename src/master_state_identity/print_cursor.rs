@@ -296,14 +296,11 @@ impl Journal {
                 frame.cursors.is_empty() && frame.labelled == 0,
                 "separate print clock has advances in {stage}"
             );
-            let rests = frame.rests.values().collect::<Vec<_>>();
+            // Der Druck darf aneinander anschließende Pausen einer Stimme zu
+            // einer Pause zusammenfassen, bevor er sie entfernt.
             for (window, lane) in &self.live {
                 ensure!(
-                    rests
-                        .iter()
-                        .filter(|(k, v)| k == window && v == lane)
-                        .count()
-                        == 1,
+                    frame.covered(*window, lane),
                     "{stage} lacks original rest at {window:?} {lane:?}"
                 );
             }

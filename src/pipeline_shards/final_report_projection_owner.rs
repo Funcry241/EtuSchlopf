@@ -1818,45 +1818,6 @@ fn append_u1a_diatonic_comparison(
         },
     )?;
     text.project_section(
-        "global_identity_debt_inventory",
-        "GLOBAL-IDENTITY-DEBT-INVENTORY",
-        identity_debt_inventory::append_global_identity_debt_inventory_section,
-    )?;
-    text.project_bundle(
-        "feedback_identity_firewall",
-        &[
-            ProjectionIdentity::Section("FEEDBACK-IDENTITY-FIREWALL"),
-            ProjectionIdentity::Section("KODEX-BOUNDARY-ADVERSARIAL-COMPLETION"),
-        ],
-        identity_debt_inventory::append_feedback_identity_firewall_section,
-    )?;
-    let feedback_origin_noninterference_pipeline_audit =
-        feedback_structuralization_gate::audit_feedback_origin_noninterference_in_pipeline(
-            &source.input_label,
-            final_render_snapshot_xml,
-        );
-    text.project_section(
-        "feedback_origin_noninterference_pipeline_proof",
-        "FEEDBACK-ORIGIN-NONINTERFERENCE-PIPELINE-PROOF-NO-APPLY",
-        |out| {
-            feedback_structuralization_gate::append_feedback_origin_noninterference_pipeline_proof_section(
-                out,
-                &feedback_origin_noninterference_pipeline_audit,
-            );
-        },
-    )?;
-    text.project_section(
-        "identity_gate_trust_anchor",
-        "IDENTITY-GATE-TRUST-ANCHOR",
-        identity_gate_trust_anchor::append_identity_gate_trust_anchor_section,
-    )?;
-    text.project_owned_section(
-        "productive_write_path_inventory",
-        "PRODUCTIVE-WRITE-PATH-INVENTORY",
-        "---------------------------------",
-        productive_write_path_inventory::append_productive_write_path_inventory_section,
-    )?;
-    text.project_section(
         "key_signature_enharmonic_spelling_render_write",
         "TONAL-KEY-SIGNATURE-FUNCTIONAL-RESPELLING-CANONICAL-MASTER-MIRROR",
         |out| {

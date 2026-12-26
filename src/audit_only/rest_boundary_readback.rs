@@ -299,39 +299,6 @@ mod tests {
         assert!(out.contains("RestReadbackSession: UNAVAILABLE"));
     }
     #[test]
-    fn default_session_captures_sinks_checkpoints_and_collision_free_adoption() {
-        let path = std::path::Path::new("synthetic.render.musicxml");
-        let session =
-            crate::audit_only::writer_trace::start(None, "synthetic", Some(path)).unwrap();
-        let xml = score("opaque", "<note><rest/><duration>4</duration></note>");
-        crate::audit_only::writer_trace::record_after("sink", path, None, &xml);
-        crate::audit_only::writer_trace::record_after("sink", path, Some(&xml), &xml);
-        crate::audit_only::destructive_edit_attribution::observe_lineage_checkpoint(
-            "checkpoint",
-            &xml,
-        );
-        crate::audit_only::voice_run_collision_origin::observe_final_chord_adoption(
-            "adopted", &xml, &xml, &xml,
-        );
-        let out = crate::audit_only::writer_trace::render_epoch_continuity_report_body();
-        assert!(out.contains("RestReadbackSummary: observations 5; distinct_documents 1"));
-        assert!(out.contains("successful_render_sink"));
-        assert!(out.contains("existing_lineage_checkpoint"));
-        assert!(out.contains("committed_final_chord_projection_operands"));
-        assert!(out.contains("committed_final_chord_continuation_operands"));
-        assert!(out.contains("RestReadbackXmlPayload: omitted;"));
-        assert!(out.contains("RestReadbackOccurrence: D1;"));
-        assert!(out.contains("RestReadbackMeasure: M1;"));
-        assert!(!out.contains("RestReadbackXmlBegin"));
-        assert!(!out.contains("RestReadbackXmlLine:"));
-        assert!(!out.contains("RestReadbackXmlEnd"));
-        assert!(crate::audit_only::writer_trace::report_body().is_none());
-        drop(session);
-        let mut ended = String::new();
-        append_report(&mut ended, None);
-        assert!(ended.contains("RestReadbackSession: UNAVAILABLE"));
-    }
-    #[test]
     fn raw_measure_bytes_include_unbound_forwards_hidden_rests_and_chord_members() {
         let body = "<forward><duration>2</duration></forward><backup><duration>2</duration></backup><note print-object='no'><rest/><duration>2</duration></note><note><pitch><step>C</step><octave>4</octave></pitch><duration>2</duration></note><note><chord/><pitch><step>E</step><octave>4</octave></pitch><duration>2</duration></note>";
         let xml = score("arbitrary", body);

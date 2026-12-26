@@ -1050,6 +1050,8 @@ fn resolve_open_performance_durations(
 mod performance_release;
 #[path = "midi_seed/linie_ueber_figur.rs"]
 mod linie_ueber_figur;
+#[path = "midi_seed/linie_im_schlag.rs"]
+mod linie_im_schlag;
 #[path = "midi_seed/hand_path.rs"]
 mod hand_path;
 use performance_release::reconcile_inferred_seed_intervals;

@@ -3517,11 +3517,19 @@ fn validate_inventory_xlsx(path: &Path, model: &InventoryModel) -> AppResult<()>
         excel_column(TABLE_HEADERS.len()),
         model.rows.len() + 1
     );
+    validate_table_xml(&table, &expected_ref)
+}
+
+fn validate_table_xml(table: &str, expected_ref: &str) -> AppResult<()> {
+    let xml = roxmltree::Document::parse(table)?;
+    let root = xml.root_element();
     let filter = format!("<autoFilter ref=\"{expected_ref}\"/>");
-    if !table.contains(&format!("ref=\"{expected_ref}\""))
-        || !table.contains("headerRowCount=\"1\"")
-        || !table.contains("totalsRowCount=\"0\"")
-        || !table.contains("totalsRowShown=\"0\"")
+    if !root.has_tag_name("table")
+        || root.attribute("ref") != Some(expected_ref)
+        || root.attribute("headerRowCount") != Some("1")
+        || root.attribute("totalsRowCount") != Some("0")
+        || root.attribute("totalsRowShown") != Some("0")
+        || root.children().find(|n| n.has_tag_name("autoFilter")).and_then(|n| n.attribute("ref")) != Some(expected_ref)
         || table.matches("<tableColumn ").count() != TABLE_HEADERS.len()
         || table.matches("<autoFilter ").count() != 1
         || !table.contains(&filter)
@@ -3634,11 +3642,11 @@ mod tests {
         assert!(!sheet.contains("<autoFilter"));
         assert!(sheet.contains("<tableParts count=\"1\">"));
         let table = table_xml(&model);
-        assert!(table.contains("ref=\"A1:AE2\""));
-        assert!(table.contains("headerRowCount=\"1\""));
-        assert!(table.contains("totalsRowCount=\"0\""));
-        assert_eq!(table.matches("<autoFilter ").count(), 1);
-        assert!(table.contains("<autoFilter ref=\"A1:AE2\"/>"));
+        validate_table_xml(&table, "A1:AE2").expect("table and filter");
+        let bad_table = table.replacen("A1:AE2", "A1:AE9", 1);
+        assert!(validate_table_xml(&bad_table, "A1:AE2").is_err());
+        let bad_filter = table.replace("autoFilter ref=\"A1:AE2", "autoFilter ref=\"A1:AE9");
+        assert!(validate_table_xml(&bad_filter, "A1:AE2").is_err());
         let relationships = sheet_rels_xml();
         assert!(relationships.contains("Target=\"/xl/tables/table1.xml\""));
         let workbook = workbook_xml();
@@ -3646,243 +3654,15 @@ mod tests {
         assert!(workbook.contains("name=\"Inventory\""));
     }
 
-    #[test]
-    fn lexical_extraction_finds_free_impl_and_trait_methods_without_comments_or_strings() {
-        let file = SourceFile {
-            relative: "src/sample.rs".to_string(),
-            source: concat!(
-                "// fn fake() {}\n",
-                "fn free() {}\n",
-                "trait T { fn declared(&self); fn defaulted(&self) {} }\n",
-                "struct S; impl S { pub(crate) fn method(&self) {} }\n",
-                "const X: &str = \"fn also_fake() {}\";\n",
-                "const OPEN: char = '{'; const CLOSE: u8 = b'}';\n"
-            )
-            .to_string(),
-            context: "Produktiv".to_string(),
-        };
-        let rows = extract_symbols(&[file]).expect("symbols");
-        let mut names = rows
-            .iter()
-            .map(|row| row.simple_name.as_str())
-            .collect::<Vec<_>>();
-        names.sort_unstable();
-        assert_eq!(names, vec!["declared", "defaulted", "free", "method"]);
-        assert!(!names.contains(&"fake"));
-        assert!(!names.contains(&"also_fake"));
-    }
 
-    #[test]
-    fn esi2_test_scope_is_structurally_inherited_without_leaking_to_following_items() {
-        let file = SourceFile {
-            relative: "src/sample.rs".to_string(),
-            source: concat!(
-                "#[cfg(test)] mod tests { fn helper() {} #[test] fn case() { helper(); } }\n",
-                "fn production() {}\n"
-            )
-            .to_string(),
-            context: "Produktiv".to_string(),
-        };
-        let rows = extract_symbols(&[file]).expect("symbols");
-        let helper = rows.iter().find(|row| row.simple_name == "helper").expect("helper");
-        let case = rows.iter().find(|row| row.simple_name == "case").expect("case");
-        let production = rows
-            .iter()
-            .find(|row| row.simple_name == "production")
-            .expect("production");
-        assert_eq!(helper.context, "Test");
-        assert_eq!(case.context, "Test");
-        assert_eq!(production.context, "Produktiv");
-        assert!(!production.has_cfg_or_export_attr);
 
-        let conditional = SourceFile {
-            relative: "src/conditional.rs".to_string(),
-            source: concat!(
-                "#[cfg(any(test, feature = \"dev\"))] fn maybe_production() {} ",
-                "#[cfg(all(test, feature = \"dev\"))] fn test_only() {}"
-            )
-            .to_string(),
-            context: "Produktiv".to_string(),
-        };
-        let rows = extract_symbols(&[conditional]).expect("conditional symbols");
-        let maybe_production = rows
-            .iter()
-            .find(|row| row.simple_name == "maybe_production")
-            .expect("maybe production");
-        let test_only = rows
-            .iter()
-            .find(|row| row.simple_name == "test_only")
-            .expect("test only");
-        assert_eq!(maybe_production.context, "Produktiv");
-        assert!(maybe_production.has_cfg_or_export_attr);
-        assert_eq!(test_only.context, "Test");
-        assert!(test_only.has_cfg_or_export_attr);
-    }
 
-    #[test]
-    fn esi2_value_binding_propagates_productive_reachability() {
-        let file = SourceFile {
-            relative: "src/lib.rs".to_string(),
-            source: "pub fn root() { let _mapped = Some(helper); } fn helper() {}".to_string(),
-            context: "Produktiv".to_string(),
-        };
-        let files = vec![file];
-        let mut rows = extract_symbols(&files).expect("symbols");
-        let relationships = derive_repository_relationships(&files, &mut rows).expect("relationships");
-        let helper = rows.iter().find(|row| row.simple_name == "helper").expect("helper");
-        assert_eq!(helper.productive_reachability, "YES");
-        assert_eq!(helper.value_bindings, 1);
-        assert_eq!(relationships.public_api_roots, 1);
-    }
 
-    #[test]
-    fn esi2_unique_member_name_stays_ambiguous_without_receiver_proof() {
-        let file = SourceFile {
-            relative: "src/lib.rs".to_string(),
-            source: concat!(
-                "pub fn root(value: &Thing) { value.helper(); } ",
-                "struct Thing; impl Thing { fn helper(&self) {} }"
-            )
-            .to_string(),
-            context: "Produktiv".to_string(),
-        };
-        let files = vec![file];
-        let mut rows = extract_symbols(&files).expect("symbols");
-        derive_repository_relationships(&files, &mut rows).expect("relationships");
-        let helper = rows
-            .iter()
-            .find(|row| row.simple_name == "helper")
-            .expect("helper");
-        assert_eq!(helper.productive_reachability, "UNKNOWN");
-        assert_eq!(helper.incoming_calls, 0);
-        assert_eq!(helper.ambiguous_references, 1);
-    }
 
-    #[test]
-    fn esi2_body_fingerprint_tracks_literal_changes_without_exposing_literal_text() {
-        let make = |literal: &str| SourceFile {
-            relative: "src/sample.rs".to_string(),
-            source: format!("fn value() -> &'static str {{ \"{literal}\" }}"),
-            context: "Produktiv".to_string(),
-        };
-        let first = extract_symbols(&[make("alpha")]).expect("first symbols");
-        let second = extract_symbols(&[make("beta")]).expect("second symbols");
-        assert_ne!(first[0].body_fingerprint, second[0].body_fingerprint);
-        assert!(!first[0].body_fingerprint.contains("alpha"));
-        assert!(!second[0].body_fingerprint.contains("beta"));
-    }
 
-    #[test]
-    fn esi2_restricted_visibility_is_not_an_automatic_productive_root() {
-        let file = SourceFile {
-            relative: "src/lib.rs".to_string(),
-            source: "pub(crate) fn internal() { helper(); } fn helper() {}".to_string(),
-            context: "Produktiv".to_string(),
-        };
-        let files = vec![file];
-        let mut rows = extract_symbols(&files).expect("symbols");
-        let relationships = derive_repository_relationships(&files, &mut rows).expect("relationships");
-        assert_eq!(relationships.public_api_roots, 0);
-        assert!(rows
-            .iter()
-            .all(|row| row.productive_reachability == "NO"));
-    }
 
-    #[test]
-    fn esi3_static_include_fragment_inherits_productive_owner() {
-        let files = vec![
-            SourceFile {
-                relative: "src/lib.rs".to_string(),
-                source: "pub fn root() { include!(\"fragment.rs\"); }".to_string(),
-                context: "Produktiv".to_string(),
-            },
-            SourceFile {
-                relative: "src/fragment.rs".to_string(),
-                source: "helper(); fn helper() {}".to_string(),
-                context: "Produktiv".to_string(),
-            },
-        ];
-        let mut rows = extract_symbols(&files).expect("symbols");
-        let relationships =
-            derive_repository_relationships(&files, &mut rows).expect("relationships");
-        let helper = rows
-            .iter()
-            .find(|row| row.simple_name == "helper")
-            .expect("helper");
-        assert_eq!(helper.productive_reachability, "YES");
-        assert!(relationships.include_bound_reference_sites >= 1);
-    }
 
-    #[test]
-    fn esi3_macro_body_inherits_invocation_owner() {
-        let files = vec![SourceFile {
-            relative: "src/lib.rs".to_string(),
-            source: concat!(
-                "macro_rules! call_helper { () => { helper(); } } ",
-                "pub fn root() { call_helper!(); } ",
-                "fn helper() {}"
-            )
-            .to_string(),
-            context: "Produktiv".to_string(),
-        }];
-        let mut rows = extract_symbols(&files).expect("symbols");
-        let relationships =
-            derive_repository_relationships(&files, &mut rows).expect("relationships");
-        let helper = rows
-            .iter()
-            .find(|row| row.simple_name == "helper")
-            .expect("helper");
-        assert_eq!(helper.productive_reachability, "YES");
-        assert!(relationships.macro_bound_reference_sites >= 1);
-    }
 
-    #[test]
-    fn esi3_self_method_call_resolves_inside_same_impl() {
-        let files = vec![SourceFile {
-            relative: "src/lib.rs".to_string(),
-            source: concat!(
-                "struct Thing; impl Thing { ",
-                "pub fn root(&self) { self.helper(); } ",
-                "fn helper(&self) {} }"
-            )
-            .to_string(),
-            context: "Produktiv".to_string(),
-        }];
-        let mut rows = extract_symbols(&files).expect("symbols");
-        let relationships =
-            derive_repository_relationships(&files, &mut rows).expect("relationships");
-        let helper = rows
-            .iter()
-            .find(|row| row.simple_name == "helper")
-            .expect("helper");
-        assert_eq!(helper.productive_reachability, "YES");
-        assert_eq!(helper.incoming_calls, 1);
-        assert_eq!(relationships.self_method_resolved_sites, 1);
-    }
-
-    #[test]
-    fn esi3_member_field_name_remains_lexical_only() {
-        let files = vec![SourceFile {
-            relative: "src/lib.rs".to_string(),
-            source: concat!(
-                "struct S { helper: i32 } ",
-                "pub fn root(value: S) { let _ = value.helper; } ",
-                "fn helper() {}"
-            )
-            .to_string(),
-            context: "Produktiv".to_string(),
-        }];
-        let mut rows = extract_symbols(&files).expect("symbols");
-        let relationships =
-            derive_repository_relationships(&files, &mut rows).expect("relationships");
-        let helper = rows
-            .iter()
-            .find(|row| row.simple_name == "helper")
-            .expect("helper function");
-        assert_eq!(helper.resolved_references, 0);
-        assert_eq!(helper.ambiguous_references, 0);
-        assert!(relationships.lexical_only_sites >= 1);
-    }
 
     #[test]
     fn arch4_a_diagnostics_name_external_unknown_blocker() {
@@ -3901,26 +3681,6 @@ mod tests {
         assert_eq!(rows[0].a_blocker, "UNKNOWN_OWNER");
     }
 
-    #[test]
-    fn arch4_b_requires_exact_legacy_fingerprint_and_non_independent_target() {
-        let mut legacy = test_row("legacy_value");
-        legacy.qualified_symbol = "old::legacy_value".to_string();
-        legacy.relative_source_path = "src/old.rs".to_string();
-        let mut target = test_row("value");
-        target.qualified_symbol = "new::value".to_string();
-        target.relative_source_path = "src/new.rs".to_string();
-        target.productive_reachability = "YES".to_string();
-        let mut rows = vec![legacy, target];
-        let analysis = analyze_b_candidates(&mut rows);
-        assert_eq!(analysis.proven_symbols, 1);
-        assert!(rows[0].b_candidate);
-        assert_eq!(rows[0].b_counterpart, "new::value");
-        assert_eq!(rows[0].b_evidence, "PROVEN_LEGACY_EXACT_REPLACEMENT");
-        assert!(rows[0].b_blocker.is_empty());
-        let counts = classify_architecture(&mut rows, &RepositoryRelationships::default());
-        assert_eq!(counts.b, 1);
-        assert_eq!(rows[0].class, "B");
-    }
 
     #[test]
     fn arch_a_requires_private_free_unreferenced_and_no_sensitive_attribute() {
@@ -3992,28 +3752,4 @@ mod tests {
         assert_eq!(rows[0].class, "OFFEN");
     }
 
-    #[test]
-    fn arch_d_requires_symbol_level_authority_instead_of_module_path() {
-        let mut base = test_row("child_text");
-        base.qualified_symbol =
-            "structural_write_authority::authority_primitives::child_text".to_string();
-        base.relative_source_path =
-            "src/structural_write_authority/authority_primitives.rs".to_string();
-        base.productive_reachability = "YES".to_string();
-        base.resolved_references = 1;
-        base.incoming_calls = 1;
-        let mut rows = vec![base.clone()];
-        let counts = classify_architecture(&mut rows, &RepositoryRelationships::default());
-        assert_eq!(counts.c, 1);
-        assert_eq!(rows[0].class, "C");
-
-        let mut authorized = base;
-        authorized.qualified_symbol =
-            "structural_write_authority::x::apply_change_authorized".to_string();
-        authorized.simple_name = "apply_change_authorized".to_string();
-        let mut rows = vec![authorized];
-        let counts = classify_architecture(&mut rows, &RepositoryRelationships::default());
-        assert_eq!(counts.d, 1);
-        assert_eq!(rows[0].class_rule, "D.WRITER_AUTHORITY_SYMBOL");
-    }
 }

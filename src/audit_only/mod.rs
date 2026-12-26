@@ -20,8 +20,6 @@ pub(crate) mod report_sanitizer_rewrite_scope_projection;
 pub mod mutation_ownership_evidence;
 pub mod writer_trace;
 pub(crate) mod original_beam_diagnostics;
-pub mod destructive_carrier_effect_inventory;
-pub(crate) mod destructive_edit_attribution;
 pub mod renderer_system_break_readback;
 #[cfg(test)]
 pub(crate) mod tied_stem_ink_roster;

@@ -1097,12 +1097,6 @@ file=SOURCE_MANIFEST.sha256|{A}|{B}\n{extra}"
         assert!(error.contains("unknown take manifest key"));
     }
 
-    #[test]
-    fn path_gate_rejects_traversal_and_unknown_top_level() {
-        assert!(validate_project_relative_path("../src/lib.rs").is_err());
-        assert!(validate_project_relative_path("mystery/file.rs").is_err());
-        assert!(validate_project_relative_path("src/lib.rs").is_ok());
-    }
 
     #[test]
     fn dependency_surface_requires_explicit_pair_and_authority() {

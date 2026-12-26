@@ -165,7 +165,6 @@ fn run_master_notation_and_salience_stage(
     console_progress(
         "NotationPolish: Schlussstrich/Spielanweisungen/Oktavierung/Layout werden geschrieben",
     );
-    let receipt_before_master_notation_prelude = best.layout_xml().to_string();
     let tempo_decision = best.reference_signature.opening_tempo.as_ref();
     // ADDITIVE E004 (final barline) followed by ADDITIVE E036 directions.
     best.master_state.adopt_in_place_transformation(
@@ -178,34 +177,18 @@ fn run_master_notation_and_salience_stage(
             (result, receipts)
         },
     )?;
-    crate::audit_only::destructive_edit_attribution::observe_selected_state_successor(
-        &receipt_before_master_notation_prelude,
-        best.layout_xml(),
-    );
     crate::registernotation::loesche();
     crate::registernotation::beobachte_vor_k00(best.layout_xml());
-    crate::audit_only::destructive_edit_attribution::observe_lineage_checkpoint(
-        "MasterBeforeOctaveNotationPolicy",
-        best.layout_xml(),
-    );
     // BLOCK #50 per bound octave measure replacement.
     best.master_state.adopt_in_place_transformation("MasterNotationPrelude/OctaveNotationPolicy", |xml| {
         ((), apply_octave_notation_policy(xml).block_receipts)
     });
-    crate::audit_only::destructive_edit_attribution::observe_lineage_checkpoint(
-        "MasterAfterOctaveNotationPolicy",
-        best.layout_xml(),
-    );
     best.master_state.adopt_in_place_transformation("MasterNotationPrelude/LowerStaffClefReadability", |xml| {
         let lower_clef_policy = apply_lower_staff_clef_readability_policy(xml);
         let mut lower_clef_policy_receipts = master_state_identity::OwnerReceipts::default();
         lower_clef_policy_receipts.push_blocks(lower_clef_policy.block_receipts);
         ((), lower_clef_policy_receipts)
     });
-    crate::audit_only::destructive_edit_attribution::observe_lineage_checkpoint(
-        "MasterAfterLowerStaffClefReadability",
-        best.layout_xml(),
-    );
     let _ = suppress_lower_staff_treble_clef_high_register_hints(
         &mut best.final_result,
         best.master_state.document(),
@@ -215,25 +198,15 @@ fn run_master_notation_and_salience_stage(
             &best.horizontal_layout_seed,
             best.layout_xml(),
         )?;
-    let receipt_before_final_notation_polish = best.layout_xml().to_string();
     // EXACT #5 (note visibility) and EXACT #6 (allowed range removal).
     best.master_state.adopt_in_place_transformation("MasterNotationPrelude/FinalNotationPolishGuard", |xml| {
         ((), apply_final_notation_polish_guard(xml))
     });
-    crate::audit_only::destructive_edit_attribution::observe_exact_state_successor(
-        &receipt_before_final_notation_polish,
-        best.layout_xml(),
-    );
-    crate::audit_only::destructive_edit_attribution::observe_lineage_checkpoint(
-        "MasterAfterFinalNotationPolishGuard",
-        best.layout_xml(),
-    );
     if !horizontal_layout_plan_builder.working_xml_is_compatible(best.layout_xml())? {
         anyhow::bail!(
             "HorizontalLayoutPlanMaterializationClosure: FinalNotationPolishGuard erzeugte unautorisierten horizontalen XML-Zwischenzustand"
         );
     }
-    let receipt_before_final_export_normalization = best.layout_xml().to_string();
     // PRESERVING E055 (generated octave word labels).
     let _ = best
         .master_state
@@ -243,51 +216,25 @@ fn run_master_notation_and_salience_stage(
             receipts.push_preserving(receipt);
             (normalized, receipts)
         })?;
-    crate::audit_only::destructive_edit_attribution::observe_exact_state_successor(
-        &receipt_before_final_export_normalization,
-        best.layout_xml(),
-    );
-    crate::audit_only::destructive_edit_attribution::observe_lineage_checkpoint(
-        "MasterAfterFinalExportNormalization",
-        best.layout_xml(),
-    );
     if !horizontal_layout_plan_builder.working_xml_is_compatible(best.layout_xml())? {
         anyhow::bail!(
             "HorizontalLayoutPlanMaterializationClosure: Normalisierung veraenderte horizontalen XML-Zwischenzustand ausserhalb des Plan-Owners"
         );
     }
-    let receipt_before_visual_layout_pressure = best.layout_xml().to_string();
     // PRESERVING E044 (visual layout defaults).
     best.master_state
         .adopt_in_place_transformation("MasterNotationPrelude/VisualLayoutPressure", |xml| {
             apply_visual_layout_pressure_pass(xml, &mut horizontal_layout_plan_builder)
         })?;
-    crate::audit_only::destructive_edit_attribution::observe_exact_state_successor(
-        &receipt_before_visual_layout_pressure,
-        best.layout_xml(),
-    );
-    crate::audit_only::destructive_edit_attribution::observe_lineage_checkpoint(
-        "MasterAfterVisualLayoutPressure",
-        best.layout_xml(),
-    );
     if !horizontal_layout_plan_builder.working_xml_is_compatible(best.layout_xml())? {
         anyhow::bail!(
             "HorizontalLayoutPlanMaterializationClosure: VisualLayoutPressure schrieb horizontale Geometrie vor PlanClose"
         );
     }
-    let receipt_before_pianistic_readability = best.layout_xml().to_string();
     // PRESERVING E013 (local staff distance) per readability target.
     best.master_state.adopt_in_place_transformation("MasterNotationPrelude/PianisticReadability", |xml| {
         ((), apply_pianistic_readability_polish(xml, &mut horizontal_layout_plan_builder))
     });
-    crate::audit_only::destructive_edit_attribution::observe_exact_state_successor(
-        &receipt_before_pianistic_readability,
-        best.layout_xml(),
-    );
-    crate::audit_only::destructive_edit_attribution::observe_lineage_checkpoint(
-        "MasterAfterPianisticReadability",
-        best.layout_xml(),
-    );
     if !horizontal_layout_plan_builder.working_xml_is_compatible(best.layout_xml())? {
         anyhow::bail!(
             "HorizontalLayoutPlanMaterializationClosure: PianisticReadability schrieb horizontale Geometrie vor PlanClose"
@@ -302,24 +249,12 @@ fn run_master_notation_and_salience_stage(
         "MasterNotationRepresentationPrelude",
         CandidateMaterialDeclaredEffects::representation_only(),
     )?;
-    crate::audit_only::destructive_edit_attribution::observe_lineage_checkpoint(
-        "MasterBeforeEditorialVoiceDecision",
-        best.layout_xml(),
-    );
     let _ = run_editorial_voice_decision_pass(&mut best, options)?;
-    crate::audit_only::destructive_edit_attribution::observe_lineage_checkpoint(
-        "MasterAfterEditorialVoiceDecisionBeforeReconcile",
-        best.layout_xml(),
-    );
     reconcile_candidate_material_lineage(
         &mut best,
         "EditorialVoiceDecision",
         CandidateMaterialDeclaredEffects::candidate_material(),
     )?;
-    crate::audit_only::destructive_edit_attribution::observe_lineage_checkpoint(
-        "MasterAfterEditorialVoiceDecision",
-        best.layout_xml(),
-    );
     console_progress("NotationPolish: portable MusicXML-Anreicherungen validieren");
     run_certified_materializing_local_rewrite_portfolio(
         &mut best,
@@ -331,18 +266,10 @@ fn run_master_notation_and_salience_stage(
         "CertifiedMaterializingLocalRewritePortfolio",
         CandidateMaterialDeclaredEffects::pitch_staff_voice(),
     )?;
-    crate::audit_only::destructive_edit_attribution::observe_lineage_checkpoint(
-        "MasterAfterCertifiedMaterializingLocalRewritePortfolio",
-        best.layout_xml(),
-    );
     mark_candidate_material_freeze_boundary_candidate(&mut best)?;
     // r667 diagnostic only: retain the exact XML bytes at the already-existing r666
     // freeze-boundary candidate so the later report cannot confuse them with persisted master.
     best.consensus_relocation_freeze_boundary_xml = Some(best.layout_xml().to_string());
-    crate::audit_only::destructive_edit_attribution::observe_lineage_checkpoint(
-        "MasterFreezeBoundaryCandidate",
-        best.layout_xml(),
-    );
 
     Ok(MasterNotationAndSalienceStageOutcome { best })
 }

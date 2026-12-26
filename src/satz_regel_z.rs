@@ -3,6 +3,8 @@
 use super::*;
 #[path="satz_register.rs"]
 mod register;
+#[path="satz_einsatzpause.rs"]
+mod einsatzpause;
 use std::collections::{BTreeMap as Map, BTreeSet as Set};
 
 #[derive(Clone, Copy, Debug)]
@@ -606,13 +608,22 @@ impl Sheet {
         let stems=register::halsrichtung::apply(p)?;
         // Rule T needs the final directions and is the last reading change.
         let shared=register::hals_teilen::apply(p)?;
-        info.push_str(&format!(" RegelE={replaced} Randpausen={margins} RegelR={joined}+{halves} RegelV={graces} RegelX={lent} RegelT={shared} H={stems:?}"));
-        if lines==0 && omitted==0 && halves==0 && graces==0 && lent==0 && stems.changed==0 && shared==0 && let Some(checked)=latest {
-            return Ok((checked,info))
+        // Rule D adds a second stem to a head. It reads the settled groups.
+        let opened=register::regel_d::open(p)?;
+        let openings=p.shared_stems.2.len();
+        let retired=opened.len();
+        let omitted=omitted+retired;
+        if retired>0 {
+            let trim=Choice{drop:opened,..Choice::default()};
+            ensure!(lanes(p,&trim)?==0,"Regel D: Akkordtrennung");
         }
-        if c.runs.is_empty() && c.drop.is_empty() && p.print_xml==old.print_xml {return Ok((self,info))}
+        info.push_str(&format!(" RegelE={replaced} Randpausen={margins} RegelR={joined}+{halves} RegelV={graces} RegelX={lent} RegelT={shared} RegelD={openings}/{retired} H={stems:?}"));
+        if lines==0 && omitted==0 && halves==0 && graces==0 && lent==0 && stems.changed==0 && shared==0 && openings==0 && let Some(checked)=latest {
+            return einsatzpause::finish(checked,p,info)
+        }
+        if c.runs.is_empty() && c.drop.is_empty() && p.print_xml==old.print_xml {return einsatzpause::finish(self,&old,info)}
         let checked=admit(p,split+parts,omitted,shared)?;
-        Ok((checked, info))
+        einsatzpause::finish(checked,p,info)
     }
 }
 

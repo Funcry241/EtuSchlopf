@@ -104,12 +104,6 @@ fn run_metric_beam_and_final_notation_stage(
             "ETUSCHLOPF: IR14UpperStaffDuplicateRest: suppressed=0; phase=skipped; projection_only=true"
         );
     }
-    let receipt_checkpoint_metric_entry = render_state.document()
-        .unwrap_or(&initial_render.pre_preview_render_xml_for_gap).to_owned();
-    crate::audit_only::destructive_edit_attribution::observe_lineage_checkpoint(
-        "MetricFinalNotationEntryRender",
-        &receipt_checkpoint_metric_entry,
-    );
     let render_pruned_final_chord_omissions =
         initial_render.render_pruned_final_chord_omissions.clone();
     let mut render_final_chord_structural_plan = initial_render
@@ -132,12 +126,6 @@ fn run_metric_beam_and_final_notation_stage(
         })?;
     crate::master_state_identity::record_render_stage_boundary(
         crate::master_state_identity::RenderStageBoundary::MetricBeam,
-    );
-    let receipt_checkpoint_after_rest = render_state.document()
-        .unwrap_or(&initial_render.pre_preview_render_xml_for_gap).to_owned();
-    crate::audit_only::destructive_edit_attribution::observe_lineage_checkpoint(
-        "MetricAfterRestArticulationRenderStage",
-        &receipt_checkpoint_after_rest,
     );
     if initial_render.final_render_source_available {
         let whole_rest_truth_source_xml = render_state.require_state_root("Metric WholeRest truth").document().to_owned();
@@ -198,12 +186,6 @@ fn run_metric_beam_and_final_notation_stage(
         let post = render_state.require_document("Metric M4 committed");
         render_final_chord_structural_plan.continue_rest_bridge_extensions(&pre, post)?;
     }
-    let receipt_checkpoint_before_final_notation = render_state.document()
-        .unwrap_or(&initial_render.pre_preview_render_xml_for_gap).to_owned();
-    crate::audit_only::destructive_edit_attribution::observe_lineage_checkpoint(
-        "MetricBeforeFinalRenderNotationAuthority",
-        &receipt_checkpoint_before_final_notation,
-    );
     initial_render.render_beam_custody.observe_handoff("before_final_chord_projection", render_state.document());
     let final_notation_authority = run_final_render_notation_authority_stage(
         FinalRenderNotationAuthorityStageInputs {
@@ -222,12 +204,6 @@ fn run_metric_beam_and_final_notation_stage(
     )?;
     metric_clock = pipeline_stage_timing(
         &source.input_label, "MetricBeamAndFinalNotation/SpellingAndFinalRenderAuthority", metric_clock,
-    );
-    let receipt_checkpoint_after_final_notation = render_state.document()
-        .unwrap_or(&initial_render.pre_preview_render_xml_for_gap).to_owned();
-    crate::audit_only::destructive_edit_attribution::observe_lineage_checkpoint(
-        "MetricAfterFinalRenderNotationAuthority",
-        &receipt_checkpoint_after_final_notation,
     );
     initial_render.render_beam_custody.observe_handoff("after_final_notation_authority", render_state.document());
     let mut render_pdf_source_occurrence_continuation = final_notation_authority
@@ -1841,10 +1817,6 @@ fn run_metric_beam_and_final_notation_stage(
         final_chord_obligation_evidence.push_str(&format!("DirectPrintSource: committed sha256={} separate=false scene_permission={permission}\n",
             crate::sha256::hex(committed_source_xml.as_bytes())));
     }
-    crate::audit_only::destructive_edit_attribution::observe_lineage_checkpoint(
-        "MetricCommittedPdfSource",
-        &committed_source_xml,
-    );
 
     metric_clock = pipeline_stage_timing(
         &source.input_label, "MetricBeamAndFinalNotation/TemporalReplayAndSourceBinding", metric_clock,

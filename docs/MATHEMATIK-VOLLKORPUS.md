@@ -3,10 +3,16 @@
 Diese Seite erklärt die Verfahren an der veröffentlichten Galerie. Den eigenen Notensatz des aktuellen Programms beschreibt die [Mathematik-Seite](MATHEMATIK.md#kapitel-6-22).
 
 
-<a name="klickprobe"></a>
-**Prüfung der Klickzeit** · Für die Klickzeit werden zusätzlich sieben MIDI-Fassungen eines 24-Takte-Ausschnitts geprüft. Exakte Zeiten und ein gemeinsamer Versatz von 29 Ticks ergeben dieselben 527 Einsätze und Dauern. Bei zehn Prozent kürzeren Tönen sowie in den angenommenen Varianten mit 10 und 20 ms Streuung bleibt ein langer Ton mehrdeutig. Die zweite 20-ms-Fassung und die Temposchwankung enden ohne Druck.
+## Vergleich r2281
 
-Die Galerie zeigt zu jeder Partitur das PDF und seine Druckquelle. [Notengalerie](examples/README.md#notenbilder) · [Notennachweis](evidence/r2272/README.md)
+Die [neue Galerie](examples/README.md#notenbilder) zeigt den Stand r2281. Bei gleicher Tonhöhe, gleichem Einsatz und gleicher Dauer kann sich die gedruckte Stimmenzuordnung unterscheiden. Am [Beispiel von Chopin](community/Clavio-r2281.md) lassen sich Melodie und Begleitung getrennt verfolgen. Bei Schubert stehen die sieben nur zur Wiedergabe markierten Anschläge außerhalb der 323 notierten Einsätze. [Prüfbedingungen und Grenzen](evidence/r2281/README.md)
+
+Die nachfolgenden Detailmessungen und ihre verlinkten Notenbeispiele bleiben beim jeweils untersuchten Stand.
+
+<a name="klickprobe"></a>
+**Frühere Prüfung der Klickzeit** · Für die Klickzeit werden zusätzlich sieben MIDI-Fassungen eines 24-Takte-Ausschnitts geprüft. Exakte Zeiten und ein gemeinsamer Versatz von 29 Ticks ergeben dieselben 527 Einsätze und Dauern. Bei zehn Prozent kürzeren Tönen sowie in den angenommenen Varianten mit 10 und 20 ms Streuung bleibt ein langer Ton mehrdeutig. Die zweite 20-ms-Fassung und die Temposchwankung enden ohne Druck.
+
+Die Galerie zeigt zu jeder Partitur das PDF und seine Druckquelle. [Notengalerie](examples/README.md#notenbilder) · [Notennachweis](evidence/r2281/README.md)
 
 <a name="wie-die-aussagen-zu-lesen-sind"></a>
 <a name="prüfstände-und-verbleibende-grenzen"></a>

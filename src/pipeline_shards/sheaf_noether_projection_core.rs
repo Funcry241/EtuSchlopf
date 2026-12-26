@@ -290,10 +290,6 @@ fn run_certified_materializing_local_rewrite_portfolio(
         if let Some((_idx, accepted, _pareto_rank, _score, _proof_cost)) =
             owner_approved_materialized.into_iter().next()
         {
-            crate::audit_only::destructive_edit_attribution::observe_selected_state_successor(
-                &base_xml,
-                accepted.layout_xml(),
-            );
             *best = accepted;
             continue;
         }

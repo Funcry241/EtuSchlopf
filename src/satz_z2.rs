@@ -299,6 +299,7 @@ pub(crate) fn measure_inner(
         space::place_attacks(column,&es,&mut signs,gap,&bands,projected);
     }
     place_tempi(&es, &mut signs, &columns, gap)?;
+    double_stems(plan, &mut signs)?;
     // Committed stem changes also affect the ordinary two-document route.
     place_octaves(plan, &es, &mut signs, gap)?;
     let uses = signs
@@ -309,6 +310,50 @@ pub(crate) fn measure_inner(
         space::finish(plan, &es, signs, columns, &repeats, (gap,projected,style.paper_mm[0]/style.sp_mm-style.margins_sp[0]-style.margins_sp[2]))?,
         uses,
     ))
+}
+// The held head which opens a figure gets a second stem on its other side.
+// It ends on the common axis of the beam. The slope and the band between
+// this stem and the figure follow from the final horizontal positions.
+fn double_stems(plan: &Plan, signs: &mut Signs) -> Outcome<()> {
+    for &id in &plan.shared_stems.2 {
+        let o = crate::z1::opening(plan, id, None).ok_or_else(|| bad(id, "Doppelhals ohne Beleg"))?;
+        let tip = signs
+            .get(&o.next)
+            .and_then(|m| {
+                m.ink.iter().find_map(|p| match p.commands.as_slice() {
+                    [Command::Move(_), Command::Line(t)] if p.link == Some(o.beam) => {
+                        Some(m.offset.y + t.y)
+                    }
+                    _ => None,
+                })
+            })
+            .ok_or_else(|| bad(id, "Hals der Figur"))?;
+        let m = signs.get_mut(&id).ok_or_else(|| bad(id, "Doppelhals"))?;
+        let mut stems = m.ink.iter().filter_map(|p| match p.commands.as_slice() {
+            [Command::Move(a), Command::Line(b)] if a.x == b.x => Some((*a, *b, p.stroke_sp?)),
+            _ => None,
+        });
+        let (foot, own, width) = stems.next().ok_or_else(|| bad(id, "Hals der gehaltenen Note"))?;
+        if stems.next().is_some() {
+            return Err(bad(id, "dritter Hals"));
+        }
+        let y = tip - m.offset.y;
+        let out = (y - foot.y).signum();
+        if out == (own.y - foot.y).signum() || (y - foot.y).abs() < 1. {
+            return Err(bad(id, "gleichgerichtete Hälse"));
+        }
+        // Mirror the foot at the centre of the head.
+        let head = {
+            let mut t = empty(id);
+            t.ink.push(m.ink[0].clone());
+            extent(&mut t);
+            t.bounds
+        };
+        let x = head.left + head.right - foot.x;
+        line(m, Point { x, y: -foot.y }, Point { x, y }, width, None);
+        extent(m);
+    }
+    Ok(())
 }
 // A complete octave line has one signed height. Reserve the actual text
 // and inward hook, even if a later line break falls inside its span.

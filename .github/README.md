@@ -21,11 +21,11 @@
 
 ## Notenbilder
 
-Die Galerie zeigt 16 Partituren mit 86 Seiten aus den MIDI-Prüfläufen unter Windows und Linux. [Alle Notenbilder](../docs/examples/README.md#notenbilder) · [Musikquellen](../docs/examples/README.md#quellen-und-rechte)
+Die Galerie zeigt 16 Partituren mit 86 Seiten aus dem Linux-Lauf von r2281. [Alle Notenbilder](../docs/examples/README.md#notenbilder) · [Musikquellen](../docs/examples/README.md#quellen-und-rechte)
 
 | Bach · Fuge c-Moll BWV 847 | Chopin · Etüde E-Dur op. 10 Nr. 3 | Schubert · Deutscher Tanz As-Dur D. 783 Nr. 15 |
 | --- | --- | --- |
-| [![Bach, Fuge c-Moll](../docs/images/bwv847-fuge-r2272-seite1.png)](../docs/examples/bwv847-fuge-r2272.pdf) | [![Chopin, Etüde E-Dur, p02](../docs/images/chopin-op10-no3-p02-r2272-seite1.png)](../docs/examples/chopin-op10-no3-p02-r2272.pdf) | [![Schubert, Deutscher Tanz](../docs/images/schubert-d783-no15-p18-r2272-seite1.png)](../docs/examples/schubert-d783-no15-p18-r2272.pdf) |
+| [![Bach, Fuge c-Moll](../docs/images/bwv847-fuge-r2281-seite1.png)](../docs/examples/bwv847-fuge-r2281.pdf) | [![Chopin, Etüde E-Dur, p02](../docs/images/chopin-op10-no3-p02-r2281-seite1.png)](../docs/examples/chopin-op10-no3-p02-r2281.pdf) | [![Schubert, Deutscher Tanz](../docs/images/schubert-d783-no15-p18-r2281-seite1.png)](../docs/examples/schubert-d783-no15-p18-r2281.pdf) |
 
 <details>
 <summary>Was klopft da im Klavier?</summary>
@@ -36,11 +36,11 @@ Der Otter drückt das rechte Pedal, ruft ins offene Klavier und lauscht. Die Sai
 
 ## Zwei Stellen zum Vergleich
 
-**Mozart, KV 331.** Spiele die ersten vier Takte. Wie liest sich die linke Hand mit Hilfslinien im Vergleich zu den früheren Oktavlinien? [r2272](../docs/examples/mozart-k331-p01-r2272.pdf) · [frühere Fassung](../docs/examples/mozart-k331-p01-r2127.pdf)
+**Schubert, D 783 Nr. 15.** Am Anfang steht der Bass in klingender Lage. Im vierten vollen Takt folgt auf die Vorschlagsgruppe ein Des. [Partitur](../docs/examples/schubert-d783-no15-p18-r2281.pdf)
 
-**Chopin, Etüde op. 10 Nr. 3, p02.** Folge der Melodie über der Begleitfigur. Wo erleichtert die neue Balkenführung das Lesen? [r2272](../docs/examples/chopin-op10-no3-p02-r2272.pdf) · [frühere Fassung](../docs/examples/chopin-op10-no3-p02-r2127.pdf)
+**Chopin, op. 10 Nr. 3, p02.** Im sechsten vollen Takt haben alle acht Melodietöne eigene Hälse nach oben. Die Sechzehntelpause auf dem zweiten Schlag unten ist noch da. Wie würdest du diese Stelle schreiben? [Partitur](../docs/examples/chopin-op10-no3-p02-r2281.pdf)
 
-Die Läufe unterscheiden sich in Programmstand und Eingaben. [Prüfung r2272](../docs/evidence/r2272/README.md) · [Windows-Abnahme r2128](../docs/evidence/r2128/README.md)
+[Damals und heute](../docs/community/Clavio-r2281.md) · [Druckprüfung r2281](../docs/evidence/r2281/README.md)
 
 ## Dokumentation und Beiträge
 

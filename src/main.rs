@@ -25,18 +25,13 @@ use etuschlopf::{corpus_run_manifest, formal_green_contract};
 #[path = "midi_seed.rs"]
 mod midi_seed;
 mod master_state_identity;
-mod feedback_structuralization_gate;
-mod feedback_proof_transport;
 mod final_report;
 mod final_notation_timeline_facts;
-mod identity_debt_inventory;
-mod identity_gate_trust_anchor;
 mod layout;
 mod midi;
 mod model;
 mod musicxml;
 pub mod pipeline_profile;
-mod productive_write_path_inventory;
 #[path = "build_gate/sha256.rs"]
 mod sha256;
 mod reference;

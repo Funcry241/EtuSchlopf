@@ -230,7 +230,6 @@ fn apply_octave_notation_policy(xml: &mut String) -> OctaveNotationPolish {
         .map_err(|fehler| anyhow!("RegisternotationsSichtmaterialisierung: {fehler}"))?;
 
         crate::registernotation::reader_policy::confirm_materialization(xml)?;
-        crate::audit_only::destructive_edit_attribution::observe_selected_state(xml);
         Ok(OctaveNotationPolish { block_receipts })
     })()
     .unwrap_or_else(|fehler| {
@@ -1877,7 +1876,6 @@ fn apply_lower_staff_clef_readability_policy(xml: &mut String) -> LowerStaffClef
         };
     }
     let _ = (measures, total_high_notes);
-    crate::audit_only::destructive_edit_attribution::observe_selected_state(xml);
     LowerStaffClefPolish {
         done_fragment: format!(
             "unteres System: {total_switches} temporäre Violinschlüssel-Wechsel ab A4 gesetzt"
@@ -3801,6 +3799,18 @@ fn realize_metric_rest_continuation( xml: &str, source_label: &str, output_path:
                 {
                     rows.push((2, mark));
                 }
+            }
+            // The rest keeps its proven notes. The connection yields instead of
+            // breaking their custody and with it the whole print.
+            if planned_bridge.iter().any(|(idx, rows)| {
+                raw_notes.iter().find(|raw| raw.start == *idx).is_some_and(|raw| {
+                    voice_guard.carries_bound_rest(span.start + raw.start, span.start + raw.end)
+                        && partial_beat_rewrite_owned_beam_levels(&raw.text, rows, 2)
+                            .is_some_and(|rewritten| rewritten != raw.text)
+                })
+            }) {
+                audit.frozen_voice_split_groups += 1;
+                continue;
             }
             match admission {
                 Some(true) => provisional_flags.push(false),

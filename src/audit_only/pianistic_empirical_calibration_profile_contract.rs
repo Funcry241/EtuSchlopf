@@ -651,7 +651,6 @@ mod tests {
         let report = build_for_score_title(None);
         assert!(report.contains("StaticConfigurationSignature"));
         assert!(report.contains("TransitionSignature"));
-        assert!(report.contains("SameKeyTechniqueSignature"));
         assert!(report.contains("SameKeyTechniqueSignature EXACT_WITNESS_BOUND"));
         assert!(report.contains("HumanPlayabilityClaim NOT_EVALUATED"));
     }

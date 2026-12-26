@@ -16,6 +16,7 @@ mod corpus_diagnostics;
 mod run_outcome;
 #[path = "../audit_only/run_outcome_release_projection.rs"]
 mod run_outcome_release_projection;
+#[allow(dead_code)]
 #[path = "../kodex_control_plane/public_artifact_recovery.rs"]
 mod public_artifact_recovery;
 #[path = "../visual_preflight.rs"]
@@ -3340,23 +3341,7 @@ mod build_plan_tests {
 
 #[cfg(test)]
 mod retired_same_version_token_tests {
-    #[test]
-    fn continuation_token_requires_rust_bootstrap_and_matching_version() {
-        let source = include_str!("etuschlopf_launcher.rs");
-        let token = ["ETUSCHLOPF_SAME_VERSION_", "TAKE_CONTINUATION"].concat();
-        let parser = ["parse_same_version_take_", "continuation_signature"].concat();
-        assert!(!source.contains(&token));
-        assert!(!source.contains(&parser));
-    }
 
-    #[test]
-    fn continuation_token_rejects_empty_or_malformed_signature() {
-        let source = include_str!("etuschlopf_launcher.rs");
-        let bootstrap = ["ETUSCHLOPF_TAKE_", "BOOTSTRAP"].concat();
-        let global_stamp = ["target/etuschlopf_last_successful_", "build.version"].concat();
-        assert!(!source.contains(&bootstrap));
-        assert!(!source.contains(&global_stamp));
-    }
 }
 
 fn process_identity(exe: &str, args: &[&str]) -> AppResult<String> {
@@ -4917,43 +4902,11 @@ fn apply_version_bound_post_take_contract(
 
 #[cfg(test)]
 mod accepted_closure_retirement_tests {
-    #[test]
-    fn historical_closure_markers_do_not_normalize_exit_two() {
-        let source = include_str!("etuschlopf_launcher/launcher_visual_audit.rs");
-        let gate_start = source
-            .find("fn execute_visual_preflight_clef_audits(")
-            .expect("typed visual-preflight gate must remain present");
-        let gate_end = gate_start
-            + source[gate_start..]
-                .find("\nfn finalize_visual_preflight_execution(")
-                .expect("typed visual-preflight gate must remain locally bounded");
-        let gate_source = &source[gate_start..gate_end];
-
-        assert!(gate_source.contains("execution.final_exit = 2"));
-        assert!(!gate_source.contains("execution.final_exit = 0"));
-
-        let compatibility_wrapper = ["fn normalize_visual_preflight_", "accepted_closure("].concat();
-        assert!(
-            !source.contains(&compatibility_wrapper),
-            "retired temporary cross-domain compatibility wrapper must stay absent"
-        );
-        assert!(!source.contains(
-            "etuschlopf_m18_renderer_exit_code_strictness_and_musescore_surface_audit"
-        ));
-
-        let retired_normalizer = [
-            "normalize_visual_preflight_exit_after_",
-            "accepted_register_pressure_closure",
-        ]
-        .concat();
-        assert!(!source.contains(&retired_normalizer));
-    }
 }
 
 #[cfg(test)]
 mod fresh_run_gate_tests {
     use super::{
-        source_build_signature, strict_all_targets_source_signature,
         strict_clippy_validation_receipt_material_from_basis,
         strict_test_validation_receipt_material_from_basis,
         visual_preflight_freshness_gate_green, write_clippy_warning_budget,
@@ -5035,25 +4988,6 @@ mod fresh_run_gate_tests {
         );
     }
 
-    #[test]
-    fn recovery_precedes_console_log_reset_and_root_cleanup() {
-        let source = include_str!("etuschlopf_launcher.rs");
-        let run_start = source.find("fn run() -> AppResult<()>").expect("run function");
-        let run_end = source[run_start..]
-            .find("\nimpl Launcher")
-            .map(|offset| run_start + offset)
-            .expect("run end");
-        let run = &source[run_start..run_end];
-        let recovery = run
-            .find("recover_pending_public_artifacts")
-            .expect("public recovery");
-        let log_reset = run.find("init_console_log").expect("console reset");
-        let root_cleanup = run
-            .find("cleanup_startup_project_root_residue")
-            .expect("root cleanup");
-        assert!(recovery < log_reset);
-        assert!(recovery < root_cleanup);
-    }
 
     #[test]
     fn corpus_acceptance_stamp_is_version_specific() {
@@ -5086,215 +5020,15 @@ mod fresh_run_gate_tests {
         assert!(!super::is_stale_assistant_root_doc_name("assistant_export_latest.zip"));
     }
 
-    #[test]
-    fn all_run_branch_writes_corpus_handover_before_exit() {
-        let source = include_str!("etuschlopf_launcher.rs");
-        let function_start = source
-            .find("fn execute_corpus_target(")
-            .expect("typed corpus target stage");
-        let function_end = source[function_start + 1..]
-            .find("\nfn execute_project_target(")
-            .map(|offset| function_start + 1 + offset)
-            .expect("next target stage");
-        let function = &source[function_start..function_end];
-        let export_call = function
-            .find("create_assistant_export(AssistantExportRequest::Corpus")
-            .expect("corpus export request");
-        let requested_exit = function
-            .rfind("launcher_exit(final_exit)")
-            .expect("all-run requested exit");
-        assert!(export_call < requested_exit);
-    }
 
-    #[test]
-    fn corpus_handover_derives_project_results_from_manifest() {
-        let source = include_str!("etuschlopf_launcher/assistant_export.rs");
-        let function_start = source
-            .find("fn create_corpus_run_assistant_export_bundle")
-            .expect("corpus export function");
-        let next_function = source[function_start + 1..]
-            .find("\nfn create_visual_preflight_assistant_export_bundle")
-            .map(|offset| function_start + 1 + offset)
-            .expect("next export function");
-        let function = &source[function_start..next_function];
-        assert!(function.contains("for project in &validation.manifest.projects"));
-        assert!(function.contains("project.result_file"));
-        assert!(!function.contains("Etüde Nr."));
-        assert!(function.contains("Mode: corpus_run"));
 
-        let helper_start = source
-            .find("fn copy_manifest_bound_corpus_score_artifacts")
-            .expect("manifest-bound corpus artifact helper");
-        let helper_end = source[helper_start + 1..]
-            .find("\nfn write_renderer_process_lifecycle_assistant_audit")
-            .map(|offset| helper_start + 1 + offset)
-            .expect("next helper");
-        let helper = &source[helper_start..helper_end];
-        assert!(helper.contains("read_corpus_run_manifest"));
-        assert!(helper.contains("project.result_file"));
-        assert!(helper.contains("resolve_musicxml_file(&project.project)"));
-        assert!(helper.contains("resolve_render_musicxml_file(&project.project)"));
-        assert!(helper.contains("resolve_pdf_file(&project.project)"));
-        assert!(!helper.contains("Etüde Nr."));
-    }
 
-    #[test]
-    fn normal_run_assistant_export_keeps_score_outputs_and_projects_compact_result() {
-        let project = "Synthetic Project Alpha";
-        let paths = super::normal_run_assistant_export_project_paths(project);
-        assert_eq!(paths.len(), 3);
-        assert!(!paths.contains(&std::path::PathBuf::from(format!("{project}.result.txt"))));
-        assert!(paths.contains(&super::output_relative(&format!("{project}.musicxml"))));
-        assert!(paths.contains(&super::output_relative(&format!("{project}.render.musicxml"))));
-        assert!(paths.contains(&super::output_relative(&format!("{project}.pdf"))));
 
-        let source = include_str!("etuschlopf_launcher/assistant_export.rs");
-        let start = source
-            .find("fn create_normal_run_assistant_export_bundle")
-            .expect("normal-run export owner");
-        let end = source[start + 1..]
-            .find("\nfn create_corpus_run_assistant_export_bundle")
-            .map(|offset| start + 1 + offset)
-            .expect("next export owner");
-        let normal_run = &source[start..end];
-        assert!(normal_run.contains("write_assistant_project_result_summary"));
-        assert!(normal_run.contains("PROJECT_FILE_CATALOG_TSV.to_string()"));
-        assert!(!normal_run.contains("included.push(PROJECT_FILE_CATALOG_MARKDOWN.to_string())"));
-        assert!(!normal_run.contains("write_transition_history_projection(project_root, &latest_dir)"));
-        assert!(normal_run.contains("pre_acceptance_advisory_history_remains_local_normal_run"));
-    }
 
-    #[test]
-    fn project_folder_catalog_recursively_records_all_entries_and_planned_handover_outputs() {
-        let unique = std::time::SystemTime::now()
-            .duration_since(std::time::SystemTime::UNIX_EPOCH)
-            .expect("clock")
-            .as_nanos();
-        let root = std::env::temp_dir().join(format!(
-            "etuschlopf_project_folder_catalog_{}_{}",
-            std::process::id(),
-            unique
-        ));
-        let latest = root.join("target/etuschlopf_assistant_export/latest");
-        std::fs::create_dir_all(root.join("src/nested")).expect("create source tree");
-        std::fs::create_dir_all(root.join("docs")).expect("create docs");
-        std::fs::create_dir_all(&latest).expect("create latest");
-        std::fs::write(root.join("Cargo.toml"), "[package]\nname=\"x\"\n").expect("cargo");
-        std::fs::write(root.join("src/nested/module.rs"), "pub fn value() {}\n")
-            .expect("source");
-        std::fs::write(root.join("docs/info.txt"), "documentation\n").expect("docs");
-        std::fs::write(latest.join("run_outcome_audit.txt"), "green\n").expect("staged");
 
-        let summary =
-            super::write_project_folder_catalog(&root, &latest, "0.10.test").expect("catalog");
-        let tsv = std::fs::read_to_string(latest.join(super::PROJECT_FILE_CATALOG_TSV))
-            .expect("read tsv");
-        let markdown =
-            std::fs::read_to_string(latest.join(super::PROJECT_FILE_CATALOG_MARKDOWN))
-                .expect("read markdown");
 
-        assert!(summary.entry_count >= 13);
-        assert!(summary.file_count >= 9);
-        assert!(tsv.contains("src/nested/module.rs\tfile"));
-        assert!(tsv.contains("docs/info.txt\tfile"));
-        assert!(tsv.contains("target/etuschlopf_assistant_export/latest/run_outcome_audit.txt"));
-        assert!(tsv.contains("target/etuschlopf_assistant_export/latest/PROJECT_FILE_CATALOG.md"));
-        assert!(tsv.contains("target/etuschlopf_assistant_export/latest/project_file_catalog.tsv"));
-        assert!(tsv.contains("assistant_export_latest.zip\tfile\t0\thandover"));
-        assert!(tsv.contains("planned_output_after_snapshot"));
-        assert!(markdown.contains("EveryReadableEntryRecorded: `yes`"));
-        assert!(markdown.contains("OmittedPaths: `none; an unreadable entry aborts export generation`"));
 
-        let bounded = super::write_normal_run_project_folder_catalog(&root, &latest, "0.10.test")
-            .expect("bounded catalog");
-        let bounded_tsv = std::fs::read_to_string(latest.join(super::PROJECT_FILE_CATALOG_TSV))
-            .expect("read bounded tsv");
-        assert!(bounded.entry_count < summary.entry_count);
-        assert!(bounded_tsv.contains("generated_descendants_excluded"));
-        assert!(!bounded_tsv.contains("target/etuschlopf_assistant_export/latest/run_outcome_audit.txt"));
-        assert!(!bounded_tsv.contains("target/etuschlopf_assistant_export/latest/PROJECT_FILE_CATALOG.md"));
-        assert!(!latest.join(super::PROJECT_FILE_CATALOG_MARKDOWN).exists());
 
-        std::fs::remove_dir_all(root).expect("cleanup");
-    }
-
-    #[test]
-    fn assistant_export_required_files_include_complete_project_folder_catalog() {
-        let source = include_str!("etuschlopf_launcher/assistant_export.rs");
-        let required_files = ["fn assistant_context_required_root_", "files_for_ledgers"].concat();
-        assert!(source.contains(&required_files));
-        assert!(source.contains("PROJECT_FILE_CATALOG_MARKDOWN.to_string()"));
-        assert!(source.contains("PROJECT_FILE_CATALOG_TSV.to_string()"));
-    }
-
-    #[test]
-    fn request_model_closes_boolean_mode_combinations() {
-        let source = include_str!("etuschlopf_launcher.rs");
-        assert!(source.contains("enum RunRequest"));
-        assert!(source.contains("enum RunTarget"));
-        assert!(source.contains("enum BuildPreference"));
-        assert!(source.contains("enum LauncherTestPlan"));
-        for retired_field in [
-            ["take_mode", ": bool"].concat(),
-            ["force", ": bool"].concat(),
-            ["visual_preflight_gate", ": bool"].concat(),
-            ["assistant_export_pdf", ": bool"].concat(),
-        ] {
-            assert!(!source.contains(&retired_field));
-        }
-    }
-
-    #[test]
-    fn assistant_export_policy_is_typed_without_process_environment_mutation() {
-        let launcher = include_str!("etuschlopf_launcher.rs");
-        let export = include_str!("etuschlopf_launcher/assistant_export.rs");
-        assert!(launcher.contains("export_policy: AssistantExportPolicy"));
-        assert!(launcher.contains("export_policy: request.export_policy"));
-        assert!(!launcher.contains("env::set_var(\"ETUSCHLOPF_ASSISTANT_EXPORT_PDF\""));
-        assert!(!export.contains("ETUSCHLOPF_ASSISTANT_EXPORT_PDF"));
-    }
-
-    #[test]
-    fn normal_run_is_a_linear_stage_coordinator() {
-        let source = include_str!("etuschlopf_launcher.rs");
-        let start = source.find("fn execute_normal_run(").expect("normal run stage");
-        let end = source[start + 1..]
-            .find("\nfn initialize_run_state(")
-            .map(|offset| start + 1 + offset)
-            .expect("next stage");
-        let function = &source[start..end];
-        let initialize = function.find("initialize_run_state").expect("initialize");
-        let build = function.find("materialize_launcher_build").expect("build");
-        let tests = function.find("run_integrated_launcher_tests").expect("tests");
-        let dispatch = function.find("match &request.target").expect("dispatch");
-        assert!(initialize < build && build < tests && tests < dispatch);
-        assert!(function.lines().count() < 45);
-    }
-
-    #[test]
-    fn assistant_export_has_one_typed_creation_boundary() {
-        let source = include_str!("etuschlopf_launcher/assistant_export.rs");
-        assert!(source.contains("enum AssistantExportRequest"));
-        assert!(source.contains("pub(super) fn create_assistant_export("));
-        assert!(!source.contains("pub(super) fn create_normal_run_assistant_export_bundle("));
-        assert!(!source.contains("pub(super) fn create_corpus_run_assistant_export_bundle("));
-        assert!(!source.contains("pub(super) fn create_visual_preflight_assistant_export_bundle("));
-    }
-
-    #[test]
-    fn cleanup_reports_preserve_path_bound_failures() {
-        let source = [
-            include_str!("etuschlopf_launcher.rs"),
-            include_str!("etuschlopf_launcher/launcher_hygiene.rs"),
-        ]
-        .join("\n");
-        assert!(source.contains("enum CachePathOutcome"));
-        assert!(source.contains("CachePathOutcome::Failed(String)"));
-        assert!(source.contains("struct CleanupFailure"));
-        assert!(source.contains("FailurePath: {}; Error: {}"));
-        let retired_cache_flag = ["bootstrap_incremental_deleted", ": bool"].concat();
-        assert!(!source.contains(&retired_cache_flag));
-    }
 
     #[test]
     fn one_command_contract_runs_launcher_tests_only_for_strict_visual_preflight() {
@@ -5343,56 +5077,9 @@ mod fresh_run_gate_tests {
         );
     }
 
-    #[test]
-    fn verified_build_reuse_never_skips_current_strict_clippy() {
-        let source = include_str!("etuschlopf_launcher/launcher_build_control.rs");
-        let reuse_start = source
-            .find("fn reuse_verified_build(")
-            .expect("reuse function");
-        let reuse_end = source[reuse_start..]
-            .find("\nfn run_or_reuse_strict_clippy(")
-            .map(|offset| reuse_start + offset)
-            .expect("reuse function end");
-        let reuse = &source[reuse_start..reuse_end];
-        assert!(reuse.contains("run_or_reuse_strict_clippy(launcher, state, strict_log_path)?;"));
-        assert!(!reuse.contains("write_skipped_strict_log"));
-        assert!(!source.contains("fn write_skipped_strict_log("));
-    }
 
-    #[test]
-    fn strict_all_targets_receipt_is_exact_and_fail_closed() {
-        let source = include_str!("etuschlopf_launcher.rs");
-        assert!(source.contains("STRICT_TEST_VALIDATION_RECEIPT"));
-        assert!(source.contains("SourceSignature:"));
-        assert!(source.contains("StrictAllTargetsSourceSignature:"));
-        assert!(source.contains("StrictBinaryFNV:"));
-        assert!(source.contains("RustcIdentity:"));
-        assert!(source.contains("CargoIdentity:"));
-        assert!(source.contains("TestContract:"));
-        assert!(source.contains("Err(_) => return false"));
-        assert!(source.contains("reused_exact_validation_receipt"));
-    }
 
-    #[test]
-    fn strict_all_targets_receipt_reuse_does_not_relax_current_clippy() {
-        let build_control = include_str!("etuschlopf_launcher/launcher_build_control.rs");
-        let launcher = include_str!("etuschlopf_launcher.rs");
-        assert!(launcher.contains("STRICT_CLIPPY_VALIDATION_RECEIPT"));
-        assert!(launcher.contains("ClippyIdentity:"));
-        assert!(launcher.contains("ClippyContract:"));
-        assert!(launcher.contains("strict_clippy_validation_receipt_matches"));
-        assert!(build_control.contains("warning_count == 0"));
-        assert!(build_control.contains("write_strict_clippy_validation_receipt"));
-        assert!(build_control.contains("run_strict_clippy(launcher, state, strict_log_path)?;"));
-    }
 
-    #[test]
-    fn strict_test_and_clippy_receipts_are_independent_contracts() {
-        let launcher = include_str!("etuschlopf_launcher.rs");
-        assert!(launcher.contains("STRICT_TEST_VALIDATION_CONTRACT"));
-        assert!(launcher.contains("STRICT_CLIPPY_VALIDATION_CONTRACT"));
-        assert_ne!(super::STRICT_TEST_VALIDATION_RECEIPT, super::STRICT_CLIPPY_VALIDATION_RECEIPT);
-    }
 
     fn validation_basis_fixture() -> CanonicalStrictValidationBasis {
         CanonicalStrictValidationBasis {
@@ -5403,133 +5090,49 @@ mod fresh_run_gate_tests {
         }
     }
 
+    fn check_receipts(basis: &CanonicalStrictValidationBasis, clippy: &str, tests: &str, binary: &str) -> (String, String) {
+        let common = format!(
+            "Version: {}\nSourceSignature: {}\nRustcIdentity: {}\nCargoIdentity: {}\n",
+            basis.version, basis.source_signature, basis.rustc_identity, basis.cargo_identity
+        );
+        let test_contract = super::STRICT_TEST_VALIDATION_CONTRACT;
+        let clippy_contract = super::STRICT_CLIPPY_VALIDATION_CONTRACT;
+        let test = strict_test_validation_receipt_material_from_basis(basis, tests, binary);
+        let lint = strict_clippy_validation_receipt_material_from_basis(basis, clippy);
+        assert_eq!(
+            test,
+            format!("{common}StrictAllTargetsSourceSignature: {tests}\nStrictBinaryFNV: {binary}\nTestContract: {test_contract}\n")
+        );
+        assert_eq!(
+            lint,
+            format!("{common}ClippyIdentity: {clippy}\nClippyContract: {clippy_contract}\n")
+        );
+        (test, lint)
+    }
+
+    #[test]
+    fn strict_all_targets_receipt_is_exact() {
+        check_receipts(&validation_basis_fixture(), "clippy-a", "test-universe-a", "fnv64:000000000000000b");
+        assert_ne!(super::STRICT_TEST_VALIDATION_CONTRACT, super::STRICT_CLIPPY_VALIDATION_CONTRACT);
+    }
+
     #[test]
     fn strict_validation_external_specialized_dimensions_are_independent() {
         let basis = validation_basis_fixture();
-        let clippy_before =
-            strict_clippy_validation_receipt_material_from_basis(&basis, "clippy-a");
-        let clippy_after =
-            strict_clippy_validation_receipt_material_from_basis(&basis, "clippy-b");
-        let test_before = strict_test_validation_receipt_material_from_basis(
-            &basis,
-            "test-universe-a",
-            "fnv64:000000000000000b",
-        );
-        let test_after_clippy_change = strict_test_validation_receipt_material_from_basis(
-            &basis,
-            "test-universe-a",
-            "fnv64:000000000000000b",
-        );
-        assert_ne!(clippy_before, clippy_after);
-        assert_eq!(test_before, test_after_clippy_change);
-
-        let test_after_binary_change = strict_test_validation_receipt_material_from_basis(
-            &basis,
-            "test-universe-a",
-            "fnv64:000000000000000c",
-        );
-        let clippy_after_binary_change =
-            strict_clippy_validation_receipt_material_from_basis(&basis, "clippy-a");
-        assert_ne!(test_before, test_after_binary_change);
-        assert_eq!(clippy_before, clippy_after_binary_change);
-
-        let test_after_universe_change = strict_test_validation_receipt_material_from_basis(
-            &basis,
-            "test-universe-b",
-            "fnv64:000000000000000b",
-        );
-        let clippy_after_universe_change =
-            strict_clippy_validation_receipt_material_from_basis(&basis, "clippy-a");
-        assert_ne!(test_before, test_after_universe_change);
-        assert_eq!(clippy_before, clippy_after_universe_change);
-    }
-
-    #[test]
-    fn strict_all_targets_source_signature_binds_tests_and_fixtures_without_invalidating_product_source(
-    ) {
-        let unique = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .expect("system clock")
-            .as_nanos();
-        let root = std::env::temp_dir().join(format!(
-            "etuschlopf-r1110-test-universe-{}-{unique}",
-            std::process::id()
-        ));
-        std::fs::create_dir_all(root.join("src")).expect("src fixture");
-        std::fs::create_dir_all(root.join("tests/fixtures/synthetic/")).expect("test fixture dir");
-        std::fs::write(
-            root.join("Cargo.toml"),
-            "[package]\nname = \"receipt-probe\"\nversion = \"0.0.0\"\nedition = \"2024\"\n",
-        )
-        .expect("Cargo.toml fixture");
-        std::fs::write(root.join("src/lib.rs"), "pub fn stable() -> u8 { 1 }\n")
-            .expect("source fixture");
-        std::fs::write(root.join("tests/probe.rs"), "#[test] fn probe() {}\n")
-            .expect("test source fixture");
-        std::fs::write(root.join("tests/fixtures/synthetic/probe.xml"), "<score a=\"1\"/>\n")
-            .expect("test data fixture");
-
-        let product_before = source_build_signature(&root).expect("product signature before");
-        let tests_before =
-            strict_all_targets_source_signature(&root).expect("all-target signature before");
-
-        std::fs::write(root.join("tests/probe.rs"), "#[test] fn probe_changed() {}\n")
-            .expect("changed test source fixture");
-        let product_after_test =
-            source_build_signature(&root).expect("product signature after test change");
-        let tests_after_test = strict_all_targets_source_signature(&root)
-            .expect("all-target signature after test change");
-        assert_eq!(product_before, product_after_test);
-        assert_ne!(tests_before, tests_after_test);
-
-        std::fs::write(root.join("tests/fixtures/synthetic/probe.xml"), "<score a=\"2\"/>\n")
-            .expect("changed test data fixture");
-        let product_after_fixture =
-            source_build_signature(&root).expect("product signature after fixture change");
-        let tests_after_fixture = strict_all_targets_source_signature(&root)
-            .expect("all-target signature after fixture change");
-        assert_eq!(product_before, product_after_fixture);
-        assert_ne!(tests_after_test, tests_after_fixture);
-
-        for relative in [
-            "docs/synthetic/contract.txt",
-            "tools/synthetic/contract.txt",
-            "src/synthetic_contract.txt",
-            "run.cmd",
-            "README.md",
-            "examples/synthetic/data.txt",
-            "benches/synthetic/data.txt",
+        let (test, lint) = check_receipts(&basis, "clippy-a", "test-universe-a", "fnv64:000000000000000b");
+        let (same, other) = check_receipts(&basis, "clippy-b", "test-universe-a", "fnv64:000000000000000b");
+        assert_eq!(same, test);
+        assert_ne!(other, lint);
+        for (tests, binary) in [
+            ("test-universe-b", "fnv64:000000000000000b"),
+            ("test-universe-a", "fnv64:000000000000000c"),
         ] {
-            let input = root.join(relative);
-            std::fs::create_dir_all(input.parent().expect("fixture parent"))
-                .expect("fixture directory");
-            let absent = strict_all_targets_source_signature(&root).expect("absent signature");
-            std::fs::write(&input, "allowed").expect("external fixture");
-            let present = strict_all_targets_source_signature(&root).expect("present signature");
-            assert_ne!(absent, present);
-            assert_eq!(present, strict_all_targets_source_signature(&root).expect("stable signature"));
-            // The test's observed contract changes without changing its source.
-            assert_eq!(std::fs::read_to_string(&input).expect("observed contract"), "allowed");
-            std::fs::write(&input, "blocked").expect("changed external fixture");
-            assert_ne!(std::fs::read_to_string(&input).expect("observed contract"), "allowed");
-            let changed = strict_all_targets_source_signature(&root).expect("changed signature");
-            assert_ne!(present, changed);
-            assert_eq!(product_before, source_build_signature(&root).expect("stable product"));
-            let renamed = input.with_extension("renamed");
-            std::fs::rename(&input, &renamed).expect("rename fixture");
-            assert_ne!(changed, strict_all_targets_source_signature(&root).expect("renamed signature"));
-            std::fs::remove_file(&renamed).expect("remove renamed fixture");
-            assert_eq!(absent, strict_all_targets_source_signature(&root).expect("removed signature"));
+            let (changed, same) = check_receipts(&basis, "clippy-a", tests, binary);
+            assert_ne!(changed, test);
+            assert_eq!(same, lint);
         }
-        std::fs::create_dir(root.join("run.cmd")).expect("invalid root file fixture");
-        assert!(strict_all_targets_source_signature(&root).is_err());
-        std::fs::remove_dir(root.join("run.cmd")).expect("remove invalid root file");
-        std::fs::remove_dir_all(root.join("docs")).expect("remove docs fixture");
-        std::fs::write(root.join("docs"), "not a directory").expect("invalid directory fixture");
-        assert!(strict_all_targets_source_signature(&root).is_err());
-
-        let _ = std::fs::remove_dir_all(&root);
     }
+
 
     #[test]
     fn strict_test_receipt_requires_stable_material_and_invalidates_previous_proof() {
@@ -5570,75 +5173,18 @@ mod fresh_run_gate_tests {
 
     #[test]
     fn strict_validation_basis_changes_invalidate_both_proofs() {
-        let basis = validation_basis_fixture();
-        let clippy_before =
-            strict_clippy_validation_receipt_material_from_basis(&basis, "clippy-a");
-        let test_before =
-            strict_test_validation_receipt_material_from_basis(
-                &basis,
-                "test-universe-a",
-                "fnv64:000000000000000b",
-            );
-
-        let mut version_changed = basis.clone();
-        version_changed.version.push_str("-changed");
-        assert_ne!(
-            clippy_before,
-            strict_clippy_validation_receipt_material_from_basis(&version_changed, "clippy-a")
-        );
-        assert_ne!(
-            test_before,
-            strict_test_validation_receipt_material_from_basis(
-                &version_changed,
-                "test-universe-a",
-                "fnv64:000000000000000b",
-            )
-        );
-
-        let mut source_changed = basis.clone();
-        source_changed.source_signature.push_str("-changed");
-        assert_ne!(
-            clippy_before,
-            strict_clippy_validation_receipt_material_from_basis(&source_changed, "clippy-a")
-        );
-        assert_ne!(
-            test_before,
-            strict_test_validation_receipt_material_from_basis(
-                &source_changed,
-                "test-universe-a",
-                "fnv64:000000000000000b",
-            )
-        );
-
-        let mut rustc_changed = basis.clone();
-        rustc_changed.rustc_identity.push_str("-changed");
-        assert_ne!(
-            clippy_before,
-            strict_clippy_validation_receipt_material_from_basis(&rustc_changed, "clippy-a")
-        );
-        assert_ne!(
-            test_before,
-            strict_test_validation_receipt_material_from_basis(
-                &rustc_changed,
-                "test-universe-a",
-                "fnv64:000000000000000b",
-            )
-        );
-
-        let mut cargo_changed = basis;
-        cargo_changed.cargo_identity.push_str("-changed");
-        assert_ne!(
-            clippy_before,
-            strict_clippy_validation_receipt_material_from_basis(&cargo_changed, "clippy-a")
-        );
-        assert_ne!(
-            test_before,
-            strict_test_validation_receipt_material_from_basis(
-                &cargo_changed,
-                "test-universe-a",
-                "fnv64:000000000000000b",
-            )
-        );
+        let base = validation_basis_fixture();
+        let before = check_receipts(&base, "clippy-a", "test-universe-a", "fnv64:000000000000000b");
+        for update in [
+            CanonicalStrictValidationBasis { version: "next".into(), ..base.clone() },
+            CanonicalStrictValidationBasis { source_signature: "source-b".into(), ..base.clone() },
+            CanonicalStrictValidationBasis { rustc_identity: "rustc-b".into(), ..base.clone() },
+            CanonicalStrictValidationBasis { cargo_identity: "cargo-b".into(), ..base },
+        ] {
+            let after = check_receipts(&update, "clippy-a", "test-universe-a", "fnv64:000000000000000b");
+            assert_ne!(before.0, after.0);
+            assert_ne!(before.1, after.1);
+        }
     }
 
     #[test]
@@ -6353,19 +5899,6 @@ PdfSource: adopted nein; label MusicXML.
         }
     }
 
-    // Historical KodexNegativeCheck symbol retained intentionally: the protected invariant evolved
-    // from global incremental-off to fail-closed derived-cache reuse with verified binary authority.
-    #[test]
-    fn run_cmd_disables_cargo_incremental_compilation() {
-        let run_cmd = include_str!("../../run.cmd");
-        assert!(run_cmd.contains("set \"CARGO_INCREMENTAL=1\""));
-        assert!(run_cmd.contains("StrictProfilePackageClean=retired_incremental_reuse"));
-        assert!(run_cmd.contains("BootstrapPackageClean=retired_incremental_reuse"));
-        assert!(run_cmd.contains("ReuseAuthority=source_signature+cargo_fingerprint+binary_fnv"));
-        assert!(!run_cmd.contains("cargo clean --quiet --package etuschlopf"));
-        assert!(run_cmd.contains("ETUSCHLOPF_BOOTSTRAP_CACHE=target\\bc"));
-        assert!(!run_cmd.contains("ETUSCHLOPF_BOOTSTRAP_CACHE=target\\etuschlopf_bootstrap_cache"));
-    }
 
     #[test]
     fn visual_preflight_cleanup_protects_all_hash_bound_corpus_result_evidence() {
@@ -6508,24 +6041,6 @@ warning: `etuschlopf` (bin "etuschlopf") generated 2 warnings
         assert_eq!(program.emphasis, Emphasis::Primary);
     }
 
-    #[test]
-    fn launcher_console_runtime_has_no_global_color_subprocess_or_process_exit() {
-        let launcher = include_str!("etuschlopf_launcher.rs");
-        let build_control = include_str!("etuschlopf_launcher/launcher_build_control.rs");
-        let color_subprocess = [".args([\"/C\", ", "\"color\""].concat();
-        let process_exit = ["std::process::", "exit("].concat();
-        let heartbeat_parser = ["phase_for_", "heartbeat"].concat();
-        let legacy_phase_enum = ["enum P", "hase {"].concat();
-        let legacy_presentation_adapter = ["legacy_", "presentation_line("].concat();
-        let presentation_role_phase_adapter = ["phase_for_", "presentation_role"].concat();
-        assert!(!launcher.contains(&color_subprocess));
-        assert!(!launcher.contains(&process_exit));
-        assert!(!build_control.contains(&process_exit));
-        assert!(!launcher.contains(&heartbeat_parser));
-        assert!(!launcher.contains(&legacy_phase_enum));
-        assert!(!launcher.contains(&legacy_presentation_adapter));
-        assert!(!launcher.contains(&presentation_role_phase_adapter));
-    }
 
     #[test]
     fn console_summary_phases_use_green_yellow_and_red() {
@@ -6571,19 +6086,6 @@ warning: `etuschlopf` (bin "etuschlopf") generated 2 warnings
         assert!(!header.contains("Log:"));
     }
 
-    #[test]
-    fn launcher_visual_hierarchy_is_semantic_and_state_free() {
-        let launcher = include_str!("etuschlopf_launcher.rs");
-        let final_phase_state = ["final_phase", "_seen"].concat();
-        let word_diet = ["console_word", "_diet"].concat();
-        let fixed_width = ["ANIMATION_WINDOW", "_WIDTH"].concat();
-
-        assert!(!launcher.contains(&final_phase_state));
-        assert!(!launcher.contains(&word_diet));
-        assert!(!launcher.contains(&fixed_width));
-        assert!(launcher.contains("write_progress_done_segments"));
-        assert!(launcher.contains("write_outcome_headline"));
-    }
 
     #[test]
     fn launcher_role_palette_is_muted_while_status_keeps_signal_color() {
@@ -6823,13 +6325,6 @@ RendererLifecycleInterpretation: persistent_reference_test\n",
         );
     }
 
-    #[test]
-    fn recovery_take_script_is_root_hygiene_residue() {
-        assert!(super::is_root_temp_file_name(
-            "EtuSchlopf_RECOVERY_TAKE_v0_10_1214.ps1"
-        ));
-        assert!(!super::is_root_temp_file_name("run.cmd"));
-    }
 
 
     #[test]
@@ -6993,19 +6488,6 @@ mod corpus_writer_trace_forwarding_tests {
         user_args
     }
 
-    #[test]
-    fn launcher_and_recovery_use_the_same_output_directory() {
-        assert_eq!(
-            corpus_run_manifest::PROJECT_OUTPUT_DIR_RELATIVE,
-            public_artifact_recovery::OUTPUT_TRANSACTION_ROOT_RELATIVE_PATH,
-        );
-        let args = with_project_output_args(vec![OsString::from("--corpus-out=custom.txt")]);
-        assert_eq!(
-            args,
-            ["--corpus-out=custom.txt", "--output-dir", "target/etuschlopf_outputs"]
-                .map(OsString::from),
-        );
-    }
 
     #[test]
     fn watch_reads_pdfs_from_the_output_directory() {

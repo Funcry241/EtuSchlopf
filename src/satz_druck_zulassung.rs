@@ -675,6 +675,17 @@ pub enum Declaration {
     Playback { midi: u8 },
     Grace { host: Id },
 }
+// A grace note is engraved before the whole chord of its main note. The plan
+// points to the first head of that chord, the clock to the main note itself.
+fn chord_host(member: &Event, root: &Event, declared: Declaration) -> bool {
+    member.chord == Some(root.id)
+        && member.visible
+        && member.grace.is_none()
+        && (member.bar, member.at, member.end, member.staff, &member.voice)
+            == (root.bar, root.at, root.end, root.staff, &root.voice)
+        && matches!(member.heads.as_slice(), [host] if declared == Declaration::Grace { host: *host })
+}
+
 // Independent of the text in the source record. A missing declaration,
 // wrong host, reused row or a source with unexpected ink blocks admission.
 fn special_sources(
@@ -720,7 +731,10 @@ fn special_sources(
                 && root.chord.is_none()
                 && id != host
                 && (root.bar, root.at, root.staff, &root.voice) == (e.bar, e.at, e.staff, &e.voice)
-                && remaining.remove(id) == Some(Declaration::Grace { host: *host }),
+                && remaining.remove(id).is_some_and(|declared| {
+                    declared == Declaration::Grace { host: *host }
+                        || p.events.iter().any(|member| chord_host(member, root, declared))
+                }),
             "unconfirmed grace {id} -> {host}"
         );
         remove(todo, &format!("Vorschlag/Akkord {} Herkunft", e.id))?;
@@ -966,6 +980,24 @@ mod written_clock_tests {
                 assert_eq!(tempo_matches(&bpm.to_string(), Some(&sound)), delta == 0.);
             }
         }
+    }
+    #[test]
+    fn a_grace_note_may_belong_to_any_head_of_its_printed_chord() {
+        let p = crate::z1::plan(&crate::beispiel::input()).unwrap();
+        let root = p.events.iter().find(|e| e.visible && e.heads.len() == 1).unwrap().clone();
+        let mut member = root.clone();
+        member.id = 900;
+        member.chord = Some(root.id);
+        member.heads = vec![901];
+        let declared = Declaration::Grace { host: 901 };
+        assert!(chord_host(&member, &root, declared));
+        assert!(!chord_host(&member, &root, Declaration::Grace { host: 902 }));
+        assert!(!chord_host(&member, &root, Declaration::Playback { midi: 60 }));
+        let mut other = member.clone();
+        other.voice.push('9');
+        assert!(!chord_host(&other, &root, declared));
+        member.chord = None;
+        assert!(!chord_host(&member, &root, declared));
     }
     #[test]
     fn playback_text_is_never_an_independent_declaration() {

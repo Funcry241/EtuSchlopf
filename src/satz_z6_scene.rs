@@ -1,12 +1,12 @@
 use super::*;
-fn line(q: &Path, u: Point, v: Point) -> bool {
+pub(crate) fn line(q: &Path, u: Point, v: Point) -> bool {
     q.link.is_none()
         && !q.fill
         && q.stroke_sp == Some(0.1)
         && q.rgb == [0; 3]
         && q.commands == [Command::Move(u), Command::Line(v)]
 }
-fn bounds(q: &Path) -> Option<Bounds> {
+pub(crate) fn bounds(q: &Path) -> Option<Bounds> {
     let mut b = Bounds {
         left: f64::INFINITY,
         top: f64::INFINITY,

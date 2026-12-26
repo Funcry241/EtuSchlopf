@@ -14,4 +14,4 @@ for action in ['test','build']:
     cargo(action,'--release','--manifest-path','portable/Starter/Cargo.toml')
 out=Path('dist')
 out.mkdir()
-shutil.copyfile(target/'release/etuschlopf_windows_download.exe',out/'EtuSchlopf-Windows-x64-r2272.exe')
+shutil.copyfile(target/'release/etuschlopf_windows_download.exe',out/f'{NAME}.exe')

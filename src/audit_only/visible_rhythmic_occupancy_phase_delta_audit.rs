@@ -2761,7 +2761,7 @@ pub(crate) fn append_visible_rhythmic_occupancy_phase_delta_audit_section(
     let _ = writeln!(out, "RendererVisiblePrimaryBeamGeometryAuthority: none");
     let _ = writeln!(out, "RendererVisiblePrimaryBeamGeometryRuleChange: nein");
     let _ = writeln!(out, "RendererVisiblePrimaryBeamGeometryProductiveSelector: none");
-    let _ = writeln!(out, "RendererVisiblePrimaryBeamGeometrySource: final_musescore_pdf_vector_paths");
+    let _ = writeln!(out, "RendererVisiblePrimaryBeamGeometrySource: final_pdf_vector_paths");
     let _ = writeln!(out, "RendererVisiblePrimaryBeamGeometryXmlSubstitution: forbidden");
     let _ = writeln!(out, "RendererVisiblePrimaryBeamGeometryOcr: none");
     let _ = writeln!(out, "RendererVisiblePrimaryBeamGeometrySecondRendererRun: none");

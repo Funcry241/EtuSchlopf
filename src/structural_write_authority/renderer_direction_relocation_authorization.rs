@@ -1010,58 +1010,6 @@ pub(super) fn authorize_renderer_direction_relocation_for_writer(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    
 
-    #[test]
-    fn writer_boundary_accepts_only_private_capability_and_has_exactly_one_call_site() {
-        assert_eq!(
-            WRITER_MODULE_SOURCE
-                .matches(WRITER_ENTRY_DEFINITION_PATTERN)
-                .count(),
-            1
-        );
-        assert_eq!(
-            WRITER_MODULE_SOURCE
-                .matches(WRITER_ENTRY_TOKEN_PARAMETER_PATTERN)
-                .count(),
-            1
-        );
-        assert_eq!(
-            WRITER_MODULE_SOURCE
-                .matches(RAW_PLAN_WRITER_PARAMETER_PATTERN)
-                .count(),
-            0
-        );
-        assert_eq!(
-            WRITER_MODULE_SOURCE
-                .matches(TOKEN_CONSTRUCTOR_IN_WRITER_PATTERN)
-                .count(),
-            0
-        );
-        assert_eq!(
-            AUTHORITY_MODULE_SOURCE
-                .matches(WRITER_ENTRY_CALL_PATTERN)
-                .count(),
-            1
-        );
-        assert_eq!(
-            VERIFIER_MODULE_SOURCE
-                .matches(TOKEN_CONSTRUCTOR_PATTERN)
-                .count(),
-            1
-        );
-        assert!(token_struct_fields_are_private());
-        assert_eq!(
-            VERIFIER_MODULE_SOURCE
-                .matches(TOKEN_CLONE_DERIVE_PATTERN)
-                .count(),
-            0
-        );
-        assert_eq!(
-            VERIFIER_MODULE_SOURCE
-                .matches(TOKEN_CLONE_CALL_PATTERN)
-                .count(),
-            0
-        );
-    }
 }

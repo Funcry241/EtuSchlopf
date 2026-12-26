@@ -226,6 +226,231 @@ impl FrozenSerializationVoiceChannelPlan {
     }
 }
 
+/// Geschriebene Stimme je Anfang des Notenelements und je Takt und Stimme die
+/// Zeitspannen der Pausen.
+type WrittenVoices = (BTreeMap<usize, usize>, BTreeMap<(usize, usize), Vec<(i64, i64)>>);
+
+fn written_voices(xml: &str) -> io::Result<WrittenVoices> {
+    let doc = roxmltree::Document::parse(xml).map_err(invalid)?;
+    let mut labels = BTreeMap::new();
+    let mut rests = BTreeMap::<_, Vec<_>>::new();
+    let field = |n: &roxmltree::Node<'_, '_>, name| {
+        let child = n.children().find(|c| c.has_tag_name(name))?;
+        child.text()?.trim().parse::<i64>().ok()
+    };
+    for measure in doc.descendants().filter(|n| n.has_tag_name("measure")) {
+        let number = measure
+            .attribute("number")
+            .and_then(|n| n.parse::<usize>().ok())
+            .ok_or_else(|| invalid("missing measure number"))?;
+        let mut at = 0;
+        for n in measure.children().filter(roxmltree::Node::is_element) {
+            let len = field(&n, "duration").unwrap_or(0);
+            match n.tag_name().name() {
+                "backup" => at -= len,
+                "forward" => at += len,
+                "note" => {
+                    let voice = field(&n, "voice")
+                        .and_then(|v| usize::try_from(v).ok())
+                        .ok_or_else(|| invalid("missing written voice"))?;
+                    labels.insert(n.range().start, voice);
+                    if n.children().any(|c| c.has_tag_name("rest")) {
+                        rests.entry((number, voice)).or_default().push((at, at + len));
+                    }
+                    if !n.children().any(|c| c.has_tag_name("chord")) {
+                        at += len;
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    Ok((labels, rests))
+}
+
+impl FrozenSerializedVoicePlan {
+    /// Eine Balkengruppe des ersten Plans bleibt samt den Pausen zwischen ihren
+    /// Noten in einer Stimme, ein Vorschlag in der Stimme seiner Hauptnote.
+    pub(crate) fn check_written_groups(
+        &self,
+        canonical: &CanonicalFinalChordStructuralPlan,
+        beams: &ActualSourceBeamBindingObservation,
+    ) -> io::Result<()> {
+        let written = canonical
+            .written_projection
+            .as_ref()
+            .ok_or_else(|| invalid("missing written projection"))?;
+        let (labels, rests) = written_voices(&written.xml)?;
+        let voice = |row: &FinalChordWrittenOccurrence| labels.get(&row.projected_note_start);
+        let by_fragment = written
+            .occurrences
+            .iter()
+            .map(|row| (row.fragment_id, row))
+            .collect::<BTreeMap<_, _>>();
+        let mut groups = BTreeMap::<_, Vec<&FinalChordWrittenOccurrence>>::new();
+        for row in beams
+            .graph_received_occurrences(canonical)
+            .map_err(invalid)?
+        {
+            let Some(&note) = by_fragment.get(&row.fragment) else {
+                continue;
+            };
+            for (level, group, _) in &row.levels {
+                if let Some(group) = group {
+                    groups.entry((*level, *group)).or_default().push(note);
+                }
+            }
+        }
+        for notes in groups.values() {
+            let label = self.label_for_source(notes[0].source_event_id);
+            if notes
+                .iter()
+                .any(|n| self.label_for_source(n.source_event_id) != label)
+            {
+                return Err(invalid(format!("beam group torn in measure {}", notes[0].measure)));
+            }
+            let Some(&own) = voice(notes[0]) else {
+                continue;
+            };
+            if label == Some(own.to_string().as_str()) {
+                continue;
+            }
+            let from = notes.iter().map(|n| n.onset).min();
+            let to = notes.iter().map(|n| n.onset).max();
+            if let (Some(from), Some(to), Some(rests)) =
+                (from, to, rests.get(&(notes[0].measure, own)))
+                && rests.iter().any(|&(at, end)| from < end && at < to)
+            {
+                return Err(invalid(format!("rest left its beam in measure {}", notes[0].measure)));
+            }
+        }
+        for grace in written.occurrences.iter().filter(|row| row.is_grace) {
+            let label = self.label_for_source(grace.source_event_id);
+            let host = written.occurrences.iter().find(|row| {
+                !row.is_grace
+                    && (row.measure, row.onset, voice(row))
+                        == (grace.measure, grace.onset, voice(grace))
+            });
+            if host.is_some_and(|row| self.label_for_source(row.source_event_id) != label) {
+                return Err(invalid(format!("grace left its note in measure {}", grace.measure)));
+            }
+        }
+        Ok(())
+    }
+}
+
+impl FrozenSerializationVoiceChannelPlan {
+    /// Übernimmt die Stimmen, die der erste Stimmenplan bereits geschrieben
+    /// hat. Sie gelten nur vollständig: Jeder Anschlag steht mit allen seinen
+    /// geschriebenen Teilen in einer Stimme seines Systems, Akkorde und harte
+    /// Bindungen kreuzen keine Stimme, keine Stimme trägt zwei gleichzeitige
+    /// Einträge oder Pausen vor ihrem Eintritt. Pausen und Balken bleiben so
+    /// bei ihren Noten.
+    pub(crate) fn from_written_voices(
+        canonical: &CanonicalFinalChordStructuralPlan,
+        attacks: &[FrozenVoiceAttackEvidenceRow],
+    ) -> io::Result<(Self, FrozenSerializedVoicePlan)> {
+        if !canonical.voice_free_evidence_sufficiency_green() || !canonical.is_bound() {
+            return Err(invalid("missing sealed canonical plan"));
+        }
+        if canonical.actions.iter().any(|action| {
+            action.representation_role == FinalChordRepresentationRole::IndependentAuxiliaryFragment
+        }) {
+            return Err(invalid("auxiliary fragment needs its own role"));
+        }
+        let written = canonical
+            .written_projection
+            .as_ref()
+            .ok_or_else(|| invalid("missing written projection"))?;
+        let (labels, rests) = written_voices(&written.xml)?;
+        let mut source_to_channel = BTreeMap::new();
+        let mut chords = BTreeMap::new();
+        let mut taken = BTreeMap::<(usize, usize), Vec<&FinalChordWrittenOccurrence>>::new();
+        for row in written.occurrences.iter() {
+            let id = row.source_event_id;
+            let voice = *labels
+                .get(&row.projected_note_start)
+                .ok_or_else(|| invalid(format!("missing written voice at source {id}")))?;
+            if !(1..=8).contains(&voice) || voice % 2 != usize::from(row.staff) % 2 {
+                return Err(invalid(format!("voice {voice} outside staff {}", row.staff)));
+            }
+            if source_to_channel.insert(id, voice).is_some_and(|v| v != voice) {
+                return Err(invalid(format!("source {id} spans two voices")));
+            }
+            if chords.insert(row.chord_anchor_start, voice).is_some_and(|v| v != voice) {
+                return Err(invalid(format!("chord crosses voices at source {id}")));
+            }
+            let lane = taken.entry((row.measure, voice)).or_default();
+            if let Some(other) = lane.iter().find(|other| {
+                row.written_interval().overlaps(other.written_interval())
+                    && !row.shares_projected_chord(other)
+            }) {
+                return Err(invalid(format!(
+                    "voice {voice} holds sources {} and {id} at once in measure {}",
+                    other.source_event_id, row.measure
+                )));
+            }
+            lane.push(row);
+        }
+        // Vor ihrem ersten Ton ist eine Stimme noch nicht eingetreten. Pausen, die sie
+        // dort neben einer klingenden Stimme desselben Systems trägt, gehören nicht zu
+        // ihr, und der Plan belegt seine Stimmen dann nicht vollständig.
+        if let Some((measure, voice)) = rests.keys().find(|&&(measure, voice)| {
+            !taken.keys().any(|&(m, v)| v == voice && m <= measure)
+                && taken.keys().any(|&(m, v)| m == measure && v % 2 == voice % 2)
+        }) {
+            return Err(invalid(format!(
+                "voice {voice} rests before its entry in measure {measure}"
+            )));
+        }
+        let attack_staff = attacks
+            .iter()
+            .map(|a| (a.source_event_id, a.staff))
+            .collect::<BTreeMap<_, _>>();
+        if attack_staff.len() != attacks.len() || attack_staff.keys().ne(source_to_channel.keys()) {
+            return Err(invalid("incomplete attack coverage"));
+        }
+        let fragments = canonical
+            .source_locators
+            .iter()
+            .map(|row| (row.fragment_id, row.source_event_id))
+            .collect::<BTreeMap<_, _>>();
+        for edge in canonical.hard_same_edges.iter() {
+            let ends = [edge.left_fragment_id, edge.right_fragment_id]
+                .map(|f| fragments.get(&f).and_then(|s| source_to_channel.get(s)));
+            if ends[0].is_none() || ends[0] != ends[1] {
+                return Err(invalid("hard binding crosses voices"));
+            }
+        }
+        let mut source_to_role = BTreeMap::new();
+        let mut channel_to_role = BTreeMap::new();
+        let mut signature = String::from("ETUSCHLOPF_WRITTEN_VOICES_V1\n");
+        for (&id, &voice) in &source_to_channel {
+            let staff = attack_staff[&id];
+            if voice % 2 != usize::from(staff) % 2 {
+                return Err(invalid(format!("source {id} left its staff")));
+            }
+            let role = final_chord_default_presentation_role(staff, voice.div_ceil(2))?;
+            source_to_role.insert(id, role);
+            channel_to_role.insert(voice, role);
+            let _ = writeln!(signature, "{id}|{staff}|{voice}");
+        }
+        let channels = Self {
+            authority_bound: true,
+            source_to_channel,
+            source_to_role,
+            channel_count: channel_to_role.len(),
+            channel_to_role,
+            semantic_fingerprint_fnv64: fingerprint(&signature),
+            consumer_allocation: ChannelConsumerAllocation::BoundEarlyVoices,
+            label_continuation: None,
+        };
+        let voices = bind_musicxml_voice_labels(&channels, &[])?;
+        channels.require_consumer_admission(canonical, &voices)?;
+        Ok((channels, voices))
+    }
+}
+
 #[cfg(test)]
 #[path = "../../tests/unit/beam_voice_places.rs"]
 mod tests;

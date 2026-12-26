@@ -14,8 +14,15 @@ pub use carrier::*;
 mod frame;
 #[path = "satz_z3_ink.rs"]
 mod ink;
+#[path="satz_z3_kopfversatz.rs"]
+mod kopfversatz;
+pub(crate) use kopfversatz::compact_attacks;
 #[path="satz_z3_rests.rs"]
 mod rests;
+#[path = "satz_z3_doppelhals.rs"]
+mod doppelhals;
+#[path = "satz_z3_haltebogen.rs"]
+mod haltebogen;
 #[path = "satz_z3_links.rs"]
 mod links;
 #[path="satz_z3_oktavtext.rs"] mod oktavtext;
@@ -25,6 +32,7 @@ mod supplement;
 #[path = "satz_z3_trace.rs"]
 mod trace;
 use ink::*;
+pub(crate) use ink::translate;
 pub use supplement::{Addition, ExtraKind, supplement};
 pub use trace::{Origin, Record, trace_variants};
 fn bad(s: impl Into<String>) -> Stop {
@@ -73,6 +81,8 @@ enum Role {
     Ledger,
     Staccato,
     Stem,
+    /// Second stem of a held head and its part of the beam (rule D).
+    Opening,
     Beam(u8),
     Arc,
 }
@@ -110,6 +120,9 @@ struct World<'a> {
     heavy: Set<Id>,
     whole_chords: Set<Id>,
     stems: Map<Id, (Point, Point)>,
+    /// Held head -> its figure, proved from the plan.
+    openings: Map<Id, crate::z1::Opening>,
+    ties: Set<Id>,
 }
 fn grace_crossing(slash: &Path, stem: &Path) -> bool {
     let [Command::Move(foot), Command::Line(tip)] = stem.commands.as_slice() else {
@@ -605,6 +618,8 @@ pub fn inspect_carrier(
         heavy: frame::styles(p, l)?,
         whole_chords,
         stems: Map::new(),
+        openings: doppelhals::proved(p)?,
+        ties: p.links.iter().filter(|l| l.kind == LinkKind::Tie).map(|l| l.id).collect(),
     };
     for e in &p.events {
         require(
@@ -745,7 +760,11 @@ pub fn inspect_carrier(
                 require(u.x<b.left && v.x>b.right && ((u.y-b.top).abs()<0.08 || (u.y-b.bottom).abs()<0.08),"Pausenhilfslinie")?;
                 role=Role::Ledger;
             }
-            if index > 0 && path.link.is_none() && !e.heads.is_empty() {
+            if index > 0 && w.openings.contains_key(&id) && w.stems.contains_key(&id)
+                && doppelhals::candidate(&path, w.marks.last().is_some_and(|m| m.role == Role::Opening && m.id() == id)) {
+                // The form is checked as a whole once the figure is known.
+                role = Role::Opening;
+            } else if index > 0 && path.link.is_none() && !e.heads.is_empty() {
                 if let [Command::Move(u), Command::Line(v)] = path.commands.as_slice() {
                     if u.x == v.x {
                         role = Role::Stem
@@ -856,6 +875,7 @@ pub fn inspect_carrier(
         "fehlender Staccato-Punkt",
     )?;
     verify_stem_feet(&w, &chord_directions)?;
+    doppelhals::verify(&w, p)?;
     for g in p.links.iter().filter(|l| l.kind == LinkKind::Beam(1)) {
         for id in &g.events {
             require(
@@ -932,6 +952,9 @@ impl World<'_> {
     fn related(&self, a: &Mark, b: &Mark) -> bool {
         if a.sys != b.sys {
             return false;
+        }
+        if a.role == Role::Opening {
+            return self.opens(a, b);
         }
         let e = self.events[&a.id()];
         let f = self.events[&b.id()];
@@ -1128,7 +1151,7 @@ impl World<'_> {
                 {
                     gap_sp.min(0.15)
                 } else {
-                    gap_sp
+                    self.tie_gap(a, b).unwrap_or(gap_sp)
                 };
                 if !a.parts.iter().any(|u| {
                     b.parts.iter().any(|v| {

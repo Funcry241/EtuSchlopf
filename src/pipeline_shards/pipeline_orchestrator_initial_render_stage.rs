@@ -167,10 +167,6 @@ fn run_initial_render_transaction_stage(
         source,
         reference,
     } = inputs;
-    crate::audit_only::destructive_edit_attribution::observe_lineage_checkpoint(
-        "InitialRenderEntryMaster",
-        best.layout_xml(),
-    );
     let render_xml_hidden_material_prune_audit =
         build_render_xml_hidden_material_prune_audit(best.layout_xml());
     let render_xml_trial_path = render_xml_trial_path_for_source(source);
@@ -242,15 +238,6 @@ fn run_initial_render_transaction_stage(
             render_xml_pruned_pdf_receipts,
         );
     }
-    let receipt_checkpoint_after_pruned_write = render_state.observed_document_or(best.layout_xml()).to_owned();
-    crate::audit_only::destructive_edit_attribution::observe_lineage_checkpoint(
-        "InitialRenderPrunedPdfMaterializedBeforeAdvance",
-        &receipt_checkpoint_after_pruned_write,
-    );
-    crate::audit_only::destructive_edit_attribution::observe_lineage_checkpoint(
-        "InitialRenderAfterPrunedPdfTrial",
-        render_state.observed_document_or(best.layout_xml()),
-    );
     let render_xml_hidden_rest_dependency_audit = build_render_xml_hidden_rest_dependency_audit(render_state.observed_document_or(best.layout_xml()));
     let render_xml_hidden_rest_forward_collapse_root = render_state.initial_trial_root(false);
     let render_xml_hidden_rest_forward_collapse_source = render_xml_hidden_rest_forward_collapse_root.document().to_owned();
@@ -262,10 +249,6 @@ fn run_initial_render_transaction_stage(
             &mut render_state,
             render_xml_hidden_rest_forward_collapse_root,
         )?;
-    crate::audit_only::destructive_edit_attribution::observe_lineage_checkpoint(
-        "InitialRenderAfterHiddenRestForwardCollapse",
-        render_state.observed_document_or(best.layout_xml()),
-    );
     let render_xml_visible_rest_readability_audit = build_render_xml_visible_rest_readability_audit(
         render_state.observed_document_or(best.layout_xml()),
         if render_xml_hidden_rest_forward_collapse_trial.written {
@@ -313,11 +296,6 @@ fn run_initial_render_transaction_stage(
             render_xml_pianistic_rest_repair_receipts,
         );
     }
-    crate::audit_only::destructive_edit_attribution::observe_lineage_checkpoint(
-        "InitialRenderAfterPianisticRestRepair",
-        render_state.observed_document_or(best.layout_xml()),
-    );
-    let render_xml_print_cleanup_pre = render_state.observed_document_or(best.layout_xml()).to_string();
     let render_xml_print_cleanup_root = render_state.initial_trial_root(false);
     let render_xml_print_cleanup_source_label = if render_xml_pianistic_rest_repair_trial.written {
         "Render-XML nach Pausenketten-Repair"
@@ -366,16 +344,8 @@ fn run_initial_render_transaction_stage(
         )
         .with_context(|| "RenderSovereignty IR4 PrintCleanup konnte nicht adoptiert werden")??;
     if render_xml_print_cleanup_one_safe_visual_trial.written
-        && let Some(adopted_post) = render_state.document() {
-            crate::audit_only::destructive_edit_attribution::observe_selected_state_successor(
-                &render_xml_print_cleanup_pre,
-                adopted_post,
-            );
+        && let Some(_adopted_post) = render_state.document() {
     }
-    crate::audit_only::destructive_edit_attribution::observe_lineage_checkpoint(
-        "InitialRenderAfterPrintCleanupOneSafeVisual",
-        render_state.observed_document_or(best.layout_xml()),
-    );
     let render_xml_pianistic_missing_rest_insert_root = render_state.initial_trial_root(false);
     let (
         _,
@@ -421,10 +391,6 @@ fn run_initial_render_transaction_stage(
             render_xml_pianistic_missing_rest_insert_receipts,
         );
     }
-    crate::audit_only::destructive_edit_attribution::observe_lineage_checkpoint(
-        "InitialRenderAfterMissingRestInsert",
-        render_state.observed_document_or(best.layout_xml()),
-    );
     let behind_bars_root = render_state.initial_trial_root(false);
     let (behind_bars_rule_check_rest_and_tie_audit, behind_bars_candidate, behind_bars_receipts) =
         build_behind_bars_rule_check_rest_and_tie_audit(
@@ -453,10 +419,6 @@ fn run_initial_render_transaction_stage(
     } else {
         render_state.decline_transition(behind_bars_root, behind_bars_receipts);
     }
-    crate::audit_only::destructive_edit_attribution::observe_lineage_checkpoint(
-        "InitialRenderAfterBehindBarsRestTie",
-        render_state.observed_document_or(best.layout_xml()),
-    );
     let cross_staff_hand_role_materialization_trial =
         build_cross_staff_hand_role_materialization_trial(
             render_state.observed_document_or(best.layout_xml()),
@@ -467,10 +429,6 @@ fn run_initial_render_transaction_stage(
             },
             &render_xml_trial_path,
         )?;
-    crate::audit_only::destructive_edit_attribution::observe_lineage_checkpoint(
-        "InitialRenderAfterCrossStaffHandRole",
-        render_state.observed_document_or(best.layout_xml()),
-    );
     let lower_staff_visible_rhythm_root = render_state.initial_trial_root(false);
     let (
         lower_staff_visible_rhythm_rest_lane_trial,
@@ -514,10 +472,6 @@ fn run_initial_render_transaction_stage(
             lower_staff_visible_rhythm_receipts,
         );
     }
-    crate::audit_only::destructive_edit_attribution::observe_lineage_checkpoint(
-        "InitialRenderAfterLowerStaffVisibleRhythm",
-        render_state.observed_document_or(best.layout_xml()),
-    );
     let final_master_beam_tag_rewrite = polish_musicxml(best.layout_xml()).with_context(|| {
         "LowerStaffClefIslandDecompositionRule konnte finale Master-MusicXML nicht erneut polieren"
     })?;
@@ -527,10 +481,6 @@ fn run_initial_render_transaction_stage(
         final_master_beam_tag_rewrite.xml,
         final_master_beam_polish_receipts,
         "InitialRender/FinalMasterBeamPolish",
-    );
-    crate::audit_only::destructive_edit_attribution::observe_lineage_checkpoint(
-        "InitialRenderAfterFinalMasterBeamPolish",
-        best.layout_xml(),
     );
     let legacy_render_source_available = lower_staff_visible_rhythm_rest_lane_trial.written
         || cross_staff_hand_role_materialization_trial.written

@@ -7,6 +7,8 @@ use super::*;
 
 const HALF: f64 = 0.25;
 const LEVEL: f64 = 0.75;
+/// The band of an opening value runs into the stroke of the next stem.
+const LAP: f64 = 0.05;
 /// Steps of a quarter space, from the outer interval and from the span.
 fn wanted(steps: f64, span: f64, remote: bool) -> f64 {
     let wide = [3., 5., 7.5, 10., 15., 20.]
@@ -19,7 +21,9 @@ fn wanted(steps: f64, span: f64, remote: bool) -> f64 {
 }
 
 struct Group {
+    /// The first one may be a held head which opens the figure.
     ids: Vec<Id>,
+    opening: Option<crate::z1::Opening>,
     system: usize,
     staff: u8,
     out: f64,
@@ -84,12 +88,20 @@ pub(crate) fn apply(plan: &Plan, style: &Style, l: &Layout, metrics: &mut Metric
             row.extend(m.ink.iter().filter_map(|p| Some((p.link, m.event, cover(p, a.point)?))));
         }
     }
+    let mut openings = Map::new();
+    for &id in &plan.shared_stems.2 {
+        let o = crate::z1::opening(plan, id, None).ok_or_else(|| bad("double stem without proof"))?;
+        if openings.insert(o.beam, (id, o)).is_some() {
+            return Err(bad("two openings of one beam"));
+        }
+    }
     let mut groups = Vec::new();
     {
         let signs: Map<_, _> = metrics.signs.iter().map(|m| (m.event, m)).collect();
         for beam in plan.links.iter().filter(|k| k.kind == LinkKind::Beam(1)) {
             let mut g = Group {
                 ids: beam.events.clone(),
+                opening: None,
                 system: anchor(&beam.events[0])?.system,
                 staff: events[&beam.events[0]].staff,
                 out: 0.,
@@ -126,6 +138,21 @@ pub(crate) fn apply(plan: &Plan, style: &Style, l: &Layout, metrics: &mut Metric
                 }
                 g.near.push(near);
             }
+            if let Some((id, o)) = openings.remove(&beam.id) {
+                let a = anchor(&id)?;
+                let tip = signs.get(&id).and_then(|m| second(m)).ok_or_else(|| bad("second stem"))?;
+                let h = g.out * (a.point.y - mid);
+                level &= a.system == g.system && (g.out * (a.point.y + tip.y - mid) - g.axis).abs() < 1e-9;
+                if !level {
+                    return Err(bad("second stem off the beam"));
+                }
+                g.ids.insert(0, id);
+                g.x.insert(0, a.point.x + tip.x);
+                g.near.insert(0, h);
+                g.far = g.far.min(h);
+                g.depth = g.depth.max(f64::from(o.levels));
+                g.opening = Some(o);
+            }
             for k in &plan.links {
                 if !k.events.first().is_some_and(|id| beam.events.contains(id)) {
                     continue;
@@ -140,7 +167,11 @@ pub(crate) fn apply(plan: &Plan, style: &Style, l: &Layout, metrics: &mut Metric
             groups.push((beam.id, level, g));
         }
     }
+    if !openings.is_empty() {
+        return Err(bad("double stem without beam"));
+    }
     let mut edits = Vec::new();
+    let mut drops = Map::new();
     for (link, level, g) in &groups {
         let n = g.x.len() - 1;
         let (first, last) = (g.near[0], g.near[n]);
@@ -192,7 +223,9 @@ pub(crate) fn apply(plan: &Plan, style: &Style, l: &Layout, metrics: &mut Metric
                     && f.grace.is_none()
             })
         };
-        for (_, id, b) in boxes[&g.system].iter().filter(|b| b.0 != Some(*link)) {
+        // The held head which opens this group is one of its members.
+        let opens = |id: &Id| g.opening.is_some() && *id == g.ids[0];
+        for (_, id, b) in boxes[&g.system].iter().filter(|b| b.0 != Some(*link) && !opens(&b.1)) {
             if !beside(id, b) {
                 place(*b);
             }
@@ -210,6 +243,7 @@ pub(crate) fn apply(plan: &Plan, style: &Style, l: &Layout, metrics: &mut Metric
         if drop <= 0. {
             continue;
         }
+        drops.insert(*link, (pivot, drop));
         for (x, id) in g.x.iter().zip(&g.ids) {
             let h = g.axis - drop * (x - g.x[pivot]).abs() / span;
             edits.push((*id, *link, mid + g.out * h - anchor(id)?.point.y));
@@ -226,7 +260,59 @@ pub(crate) fn apply(plan: &Plan, style: &Style, l: &Layout, metrics: &mut Metric
             }
         }
     }
+    for (link, _, g) in &groups {
+        let Some(o) = g.opening else { continue };
+        let (pivot, drop) = drops.get(link).copied().unwrap_or((0, 0.));
+        let span = g.x[g.x.len() - 1] - g.x[0];
+        let mid = l.systems[g.system].staff_mid_y[usize::from(g.staff - 1)];
+        let a = anchor(&g.ids[0])?.point;
+        // Heights relative to the held head, along the line of the beam.
+        let line = |x: f64| mid + g.out * (g.axis - drop * (x - g.x[pivot]).abs() / span) - a.y;
+        let m = signs.get_mut(&g.ids[0]).ok_or_else(|| bad("double stem"))?;
+        let i = m.ink.iter().rposition(is_stem).ok_or_else(|| bad("second stem"))?;
+        if let [Command::Move(_), Command::Line(tip)] = m.ink[i].commands.as_mut_slice() {
+            tip.y = line(g.x[0]);
+        }
+        if g.x[1] - g.x[0] <= 1. + LAP {
+            return Err(bad("opening narrower than a hook"));
+        }
+        for k in 1..=o.levels {
+            let end = if k <= o.joined { g.x[1] + LAP } else { g.x[0] + 1. };
+            let inward = g.out * LEVEL * f64::from(k - 1);
+            let (p, q) = (
+                Point { x: g.x[0] - a.x, y: line(g.x[0]) - inward },
+                Point { x: end - a.x, y: line(end) - inward },
+            );
+            let at = |p: Point, dy: f64| Point { x: p.x, y: p.y + dy };
+            m.ink.push(Path {
+                owners: vec![m.event],
+                link: None,
+                commands: vec![
+                    Command::Move(at(p, -HALF)),
+                    Command::Line(at(q, -HALF)),
+                    Command::Line(at(q, HALF)),
+                    Command::Line(at(p, HALF)),
+                    Command::Close,
+                ],
+                rgb: [0; 3],
+                fill: true,
+                stroke_sp: None,
+            });
+        }
+    }
     Ok(())
+}
+fn is_stem(p: &Path) -> bool {
+    matches!(p.commands.as_slice(), [Command::Move(a), Command::Line(b)] if a.x == b.x)
+}
+/// Tip of the second stem of one head.
+fn second(m: &Metric) -> Option<Point> {
+    let mut stems = m.ink.iter().filter(|p| is_stem(p));
+    stems.next()?;
+    match stems.next()?.commands.as_slice() {
+        [_, Command::Line(tip)] if stems.next().is_none() => Some(*tip),
+        _ => None,
+    }
 }
 
 #[cfg(test)]
