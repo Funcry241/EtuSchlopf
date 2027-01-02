@@ -2,10 +2,6 @@ name: README download check
 on:
   pull_request:
     branches: [main]
-    paths:
-      - 'README.md'
-      - '.github/README.md'
-      - '.github/workflows/readme-download-check.yml'
 
 permissions:
   contents: read
